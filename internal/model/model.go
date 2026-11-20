@@ -1,0 +1,210 @@
+// Package model holds the types shared by adapters, ingest and the store.
+//
+// This package is a contract: adapters produce these records, the store
+// persists them. Change docs/implementation-plan.md before changing it.
+//
+// Conventions: timestamps are UTC unix milliseconds, token counts are int64,
+// costs are US dollars. Prompt and response text never enters these types.
+package model
+
+const (
+	AgentClaudeCode = "claude-code"
+	AgentCodex      = "codex"
+)
+
+// Origin says who started the work a request belongs to.
+type Origin string
+
+const (
+	OriginHuman      Origin = "human"      // a person typing in an interactive session
+	OriginAutomation Origin = "automation" // headless runs, task notifications, schedulers
+	OriginSubagent   Origin = "subagent"   // work delegated by another agent
+	OriginTokenDot   Origin = "tokendot"   // TokenDot's own model analysis
+)
+
+// RequestKind says where a request row comes from.
+type RequestKind string
+
+const (
+	// KindMessage is a model request recorded line by line in the session file.
+	KindMessage RequestKind = "message"
+	// KindAdvisor is a server-side advisor call. Claude Code records its usage
+	// inside the parent request as usage.iterations[type=advisor_message].
+	KindAdvisor RequestKind = "advisor"
+	// KindUnrecorded is usage the agent reported in its session totals but did
+	// not record per request. The store derives these rows; adapters never emit them.
+	KindUnrecorded RequestKind = "unrecorded"
+)
+
+// Error types for Request.ErrorType. Empty means the request succeeded.
+const (
+	ErrRateLimit   = "rate_limit"
+	ErrServerError = "server_error"
+	ErrAuth        = "auth"
+	ErrOther       = "other"
+)
+
+// Tool kinds for ToolCall.Kind.
+const (
+	ToolRead   = "read"
+	ToolSearch = "search"
+	ToolEdit   = "edit"
+	ToolExec   = "exec"
+	ToolWeb    = "web"
+	ToolAgent  = "agent"
+	ToolMCP    = "mcp"
+	ToolOther  = "other"
+)
+
+// Turn endings for Turn.Ended.
+const (
+	TurnCompleted   = "completed"
+	TurnInterrupted = "interrupted"
+	TurnOpen        = "open" // no end record seen yet
+)
+
+// Bits of Turn.PromptFlags.
+const (
+	PromptHasPath      = 1 << iota // names a file or directory
+	PromptHasURL                   // contains an http(s) URL
+	PromptHasImage                 // has an attached image
+	PromptHasErrorText             // quotes an error, a stack trace or a code block
+	PromptIsCommand                // is a slash command or a skill invocation
+)
+
+// Session event kinds for SessionEvent.Kind.
+const (
+	EventCompaction = "compaction"  // Data: {"trigger","pre_tokens","post_tokens"}
+	EventInterrupt  = "interrupt"   // Data: {"during_tool":bool}
+	EventModeChange = "mode_change" // Data: {"mode":"..."}
+)
+
+// Record is one of Session, Request, Turn, ToolCall, SessionEvent,
+// ReportedCost or RateLimit.
+type Record interface{ isRecord() }
+
+// Session is one agent session, or one subagent run inside a session.
+type Session struct {
+	ID         string // "<agent>:<raw id>"; subagents append "/<agent file stem>"
+	Agent      string
+	ParentID   string // parent session for a subagent, otherwise ""
+	Cwd        string
+	Title      string
+	Client     string // Claude Code entrypoint, Codex originator
+	CLIVersion string
+	StartedAt  int64
+	LastAt     int64
+	FilePath   string
+}
+
+// Request is one model request, or one error response.
+type Request struct {
+	ID        string // stable dedup key, see docs/implementation-plan.md §5
+	SessionID string
+	TurnID    string
+	Agent     string
+	TS        int64
+	Model     string
+	Effort    string
+	Origin    Origin
+	Kind      RequestKind
+
+	InputTokens        int64 // excludes cache reads and cache writes
+	OutputTokens       int64 // includes reasoning
+	CacheReadTokens    int64
+	CacheWriteTokens   int64 // all cache-write tiers
+	CacheWrite1hTokens int64 // the 1-hour tier part of CacheWriteTokens
+	ReasoningTokens    int64 // part of OutputTokens
+
+	// CostUSD is nil when no price is known. Adapters leave it nil; ingest
+	// fills it from the price table before the request is stored.
+	CostUSD *float64
+
+	DurationMS  *int64
+	ErrorType   string
+	ErrorStatus int
+	SrcOff      int64 // byte offset of the last line that contributed
+}
+
+// Turn runs from one user prompt until the agent stops.
+type Turn struct {
+	ID          string
+	SessionID   string
+	Agent       string
+	StartedAt   int64
+	DurationMS  *int64
+	TTFTMS      *int64 // only Codex reports time to first token
+	Model       string // model of the main-thread requests in this turn
+	Origin      Origin
+	Ended       string
+	PromptChars int
+	// PromptFlags describes the prompt that started the turn, as a bit set of
+	// the Prompt* constants. The prompt text itself is never kept.
+	PromptFlags int
+	SrcOff      int64
+}
+
+// ToolCall is one tool invocation and, once seen, its result.
+type ToolCall struct {
+	ID          string
+	SessionID   string
+	TurnID      string
+	TS          int64
+	Name        string
+	Kind        string
+	Model       string // model that issued the call
+	Origin      Origin
+	OK          *bool // nil when the outcome cannot be determined
+	ResultChars int
+	InputHash   string // hash of the tool input, to spot the same call failing repeatedly
+	// Verify is true for a command that checks the work: tests, a build, a
+	// linter or a type check. See docs/implementation-plan.md §13.2.
+	Verify bool
+	SrcOff int64
+}
+
+// SessionEvent is a notable point in a session that is not a request.
+type SessionEvent struct {
+	ID        string
+	SessionID string
+	TS        int64
+	Kind      string
+	Data      string // JSON object, see the Event* constants
+	SrcOff    int64
+}
+
+// ReportedCost is one model's cumulative usage as reported by the agent
+// itself. Only Claude Code writes these (cost-state records). The totals cover
+// the session and its subagents up to TS.
+type ReportedCost struct {
+	SessionID        string
+	Seq              int // index of the cost-state record within the file
+	TS               int64
+	Model            string
+	InputTokens      int64
+	OutputTokens     int64
+	CacheReadTokens  int64
+	CacheWriteTokens int64
+	CostUSD          float64
+	SrcOff           int64
+}
+
+// RateLimit is the latest plan-limit snapshot an agent wrote. Only Codex
+// records these. The store keeps the newest one per (Agent, Name).
+type RateLimit struct {
+	Agent         string
+	Name          string // "primary" or "secondary"
+	TS            int64
+	UsedPercent   float64
+	WindowMinutes int64
+	ResetsAt      int64 // unix ms
+	PlanType      string
+}
+
+func (Session) isRecord()      {}
+func (Request) isRecord()      {}
+func (Turn) isRecord()         {}
+func (ToolCall) isRecord()     {}
+func (SessionEvent) isRecord() {}
+func (ReportedCost) isRecord() {}
+func (RateLimit) isRecord()    {}

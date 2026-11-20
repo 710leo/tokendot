@@ -1,0 +1,181 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func openTest(t *testing.T) *Store {
+	t.Helper()
+	s, err := Open(context.Background(), filepath.Join(t.TempDir(), "tokendot.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	return s
+}
+
+func TestOpenPragmasAndSchema(t *testing.T) {
+	ctx := context.Background()
+	for _, name := range []string{"Application Support/數據 a#b%20.db", "x/a?b.db"} {
+		p := filepath.Join(t.TempDir(), name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		s, err := Open(ctx, p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.Close()
+		if _, err := os.Stat(p); err != nil {
+			t.Fatalf("database not at %q: %v", p, err)
+		}
+	}
+	path := filepath.Join(t.TempDir(), "a?b.db")
+	s, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mode string
+	var fk, ver, tables int
+	if err := s.w.QueryRowContext(ctx, "PRAGMA journal_mode").Scan(&mode); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.r.QueryRowContext(ctx, "PRAGMA foreign_keys").Scan(&fk); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.r.QueryRowContext(ctx, "PRAGMA user_version").Scan(&ver); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.r.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_master WHERE type = 'table'").Scan(&tables); err != nil {
+		t.Fatal(err)
+	}
+	if mode != "wal" || fk != 1 || ver != 3 || tables != 16 {
+		t.Fatalf("journal_mode=%s foreign_keys=%d user_version=%d tables=%d", mode, fk, ver, tables)
+	}
+	// The reader pool must refuse writes.
+	if _, err := s.r.ExecContext(ctx, "INSERT INTO settings VALUES('x','y')"); err == nil {
+		t.Fatal("reader accepted a write")
+	}
+	s.Close()
+
+	// Reopening an existing database keeps it and does not reapply the schema.
+	s, err = Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("database not at the given path: %v", err)
+	}
+}
+
+func TestSettingsAndPrices(t *testing.T) {
+	ctx := context.Background()
+	s := openTest(t)
+
+	if _, ok, err := s.Setting(ctx, "theme"); err != nil || ok {
+		t.Fatalf("missing setting: ok=%v err=%v", ok, err)
+	}
+	for _, v := range []string{"dark", "light"} {
+		if err := s.SetSetting(ctx, "theme", v); err != nil {
+			t.Fatal(err)
+		}
+		got, ok, err := s.Setting(ctx, "theme")
+		if err != nil || !ok || got != v {
+			t.Fatalf("setting = %q %v %v, want %q", got, ok, err, v)
+		}
+	}
+	if err := s.SetSetting(ctx, retentionKey, "1"); !errors.Is(err, ErrBadQuery) {
+		t.Fatalf("reserved key write: %v", err)
+	}
+	if err := s.Prune(ctx, 5*hourMS); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, _ := s.Setting(ctx, retentionKey); ok {
+		t.Fatal("reserved key readable")
+	}
+
+	p := PriceOverride{Model: "m1", Input: 1, Output: 2, CacheRead: 0.1, CacheWrite5m: 1.25, CacheWrite1h: 2, UpdatedAt: 42}
+	if err := s.SetPriceOverride(ctx, p); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetPriceOverride(ctx, PriceOverride{Model: "a0", Input: 3}); err != nil {
+		t.Fatal(err)
+	}
+	p.Output = 5
+	if err := s.SetPriceOverride(ctx, p); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.PriceOverrides(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].Model != "a0" || got[0].UpdatedAt == 0 || got[1] != p {
+		t.Fatalf("overrides = %+v", got)
+	}
+	if err := s.DeletePriceOverride(ctx, "a0"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeletePriceOverride(ctx, "nope"); err != nil {
+		t.Fatal(err)
+	}
+	got, _ = s.PriceOverrides(ctx)
+	if len(got) != 1 || got[0] != p {
+		t.Fatalf("after delete = %+v", got)
+	}
+}
+
+// TestConcurrentWritesAndReads runs applies, reprices and queries in
+// parallel; writes must serialize without SQLITE_BUSY and reads must not block.
+func TestConcurrentWritesAndReads(t *testing.T) {
+	ctx := context.Background()
+	s := openTest(t)
+	s.SetPricer(testPricer)
+	d := genDataset(3)
+	done := make(chan error, 8)
+	for w := range 3 {
+		go func() {
+			for i := w; i < len(d.batches); i += 3 {
+				if err := s.Apply(ctx, d.batches[i]); err != nil {
+					done <- err
+					return
+				}
+			}
+			done <- nil
+		}()
+	}
+	go func() {
+		for range 5 {
+			if err := s.Reprice(ctx); err != nil {
+				done <- err
+				return
+			}
+		}
+		done <- nil
+	}()
+	for range 4 {
+		go func() {
+			for range 20 {
+				if _, err := s.Summary(ctx, Filter{From: genStart, To: genEnd}); err != nil {
+					done <- err
+					return
+				}
+				if _, err := s.Sessions(ctx, SessionQuery{}); err != nil {
+					done <- err
+					return
+				}
+			}
+			done <- nil
+		}()
+	}
+	for range 8 {
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+	}
+	checkRollups(t, s, "concurrent")
+}

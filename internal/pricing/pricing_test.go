@@ -1,0 +1,355 @@
+package pricing
+
+import (
+	"math"
+	"os"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/710leo/tokendot/internal/model"
+)
+
+func TestBuiltinKnownModels(t *testing.T) {
+	tab, err := Builtin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(tab.Entries()); n != 152 {
+		t.Errorf("builtin has %d models, want 152", n)
+	}
+	cases := map[string]Price{
+		"claude-opus-5-5": {Input: 4, Output: 20, CacheRead: 0.2, CacheWrite5m: 5, CacheWrite1h: 8},
+		// No 1-hour tier: falls back to the 5-minute price.
+		"gpt-6.1-sol": {Input: 2, Output: 10, CacheRead: 0.1, CacheWrite5m: 2.5, CacheWrite1h: 2.5},
+		// No cache-write prices at all: both tiers fall back to input.
+		"chat-latest": {Input: 5, Output: 30, CacheRead: 0.5, CacheWrite5m: 5, CacheWrite1h: 5},
+	}
+	for name, want := range cases {
+		got, ok := tab.Lookup(name)
+		if !ok || got != want {
+			t.Errorf("Lookup(%q) = %+v, %v; want %+v", name, got, ok, want)
+		}
+	}
+}
+
+func TestLookupFallbacks(t *testing.T) {
+	tab := &Table{}
+	tab.ReplaceBuiltin(map[string]Price{
+		"m":                 {Input: 1},
+		"dated":             {Input: 2},
+		"dated-20250101":    {Input: 3},
+		"tagged-20250101":   {Input: 4},
+		"Case":              {Input: 5},
+		"model-1234567":     {Input: 6},
+		"exact[1m]":         {Input: 7},
+		"exact":             {Input: 8},
+		"exact-20250101[x]": {Input: 9},
+	})
+	cases := []struct {
+		name  string
+		input float64 // 0 means not found
+	}{
+		{"m", 1},
+		{"m[1m]", 1},               // tag removed
+		{"m-20251231", 1},          // date removed
+		{"m-20251231[1m]", 1},      // both removed
+		{"dated-20250101", 3},      // exact beats date removal
+		{"dated-20250102", 2},      // date removed
+		{"tagged-20250101[1m]", 4}, // tag removed, date kept
+		{"exact[1m]", 7},           // exact beats tag removal
+		{"exact-20250101[x]", 9},   // exact
+		{"exact-20250102[x]", 8},   // both removed
+		{"case", 0},                // case-sensitive
+		{"m-2025010", 0},           // seven digits is not a date
+		{"m-2025010a", 0},          // not all digits
+		{"model-1234567-x", 0},     // no suffix to strip
+		{"m[1m]-20251231", 0},      // date removal then tag removal is not tried
+		{"", 0},
+	}
+	for _, c := range cases {
+		p, ok := tab.Lookup(c.name)
+		if ok != (c.input != 0) || p.Input != c.input {
+			t.Errorf("Lookup(%q) = %v, %v; want input %v", c.name, p.Input, ok, c.input)
+		}
+	}
+}
+
+func TestLookupOverrides(t *testing.T) {
+	tab := &Table{}
+	tab.ReplaceBuiltin(map[string]Price{
+		"a":          {Input: 1},
+		"b":          {Input: 2},
+		"c-20250101": {Input: 3},
+	})
+	tab.SetOverrides(map[string]Price{
+		"a": {Input: 10},
+		"c": {Input: 30},
+		"d": {Input: 40},
+	})
+	cases := []struct {
+		name  string
+		input float64
+	}{
+		{"a", 10},          // override hides built-in
+		{"a[1m]", 10},      // also after stripping
+		{"b", 2},           // built-in still visible
+		{"d-20250101", 40}, // override only
+		// An override that only matches after stripping the date still
+		// beats the exact built-in name.
+		{"c-20250101", 30},
+		{"c-20250102", 30},
+	}
+	for _, c := range cases {
+		if p, ok := tab.Lookup(c.name); !ok || p.Input != c.input {
+			t.Errorf("Lookup(%q) = %v, %v; want %v", c.name, p.Input, ok, c.input)
+		}
+	}
+
+	// SetOverrides replaces the whole set.
+	tab.SetOverrides(map[string]Price{"d": {Input: 41}})
+	if p, _ := tab.Lookup("a"); p.Input != 1 {
+		t.Errorf("after replacing overrides, a = %v, want built-in 1", p.Input)
+	}
+	// ReplaceBuiltin replaces the whole set.
+	tab.ReplaceBuiltin(map[string]Price{"e": {Input: 5}})
+	if _, ok := tab.Lookup("b"); ok {
+		t.Error("b still found after ReplaceBuiltin")
+	}
+	if p, _ := tab.Lookup("d"); p.Input != 41 {
+		t.Errorf("override d = %v after ReplaceBuiltin, want 41", p.Input)
+	}
+}
+
+func TestSetOverridesCopiesMap(t *testing.T) {
+	tab := &Table{}
+	o := map[string]Price{"a": {Input: 1}}
+	tab.SetOverrides(o)
+	o["a"] = Price{Input: 2}
+	o["b"] = Price{Input: 3}
+	if p, _ := tab.Lookup("a"); p.Input != 1 {
+		t.Errorf("a = %v after caller mutated its map, want 1", p.Input)
+	}
+	if _, ok := tab.Lookup("b"); ok {
+		t.Error("b visible after caller mutated its map")
+	}
+}
+
+func TestCost(t *testing.T) {
+	tab := &Table{}
+	tab.ReplaceBuiltin(map[string]Price{
+		"opus": {Input: 4, Output: 20, CacheRead: 0.2, CacheWrite5m: 5, CacheWrite1h: 8},
+	})
+	cases := []struct {
+		name string
+		r    model.Request
+		want float64
+	}{
+		{"input only", model.Request{InputTokens: 1_000_000}, 4},
+		// 1000*4 + 2000*20 + 10000*0.2 = 4000 + 40000 + 2000 = 46000 -> 0.046
+		{"no cache writes", model.Request{InputTokens: 1000, OutputTokens: 2000, CacheReadTokens: 10000}, 0.046},
+		// 5m part 300*5 = 1500, 1h part 200*8 = 1600 -> 3100 -> 0.0031
+		{"two cache tiers", model.Request{CacheWriteTokens: 500, CacheWrite1hTokens: 200}, 0.0031},
+		// All of it at the 1-hour price: 500*8 = 4000 -> 0.004
+		{"1h above total", model.Request{CacheWriteTokens: 500, CacheWrite1hTokens: 900}, 0.004},
+		// Reasoning is part of output and is not charged again: 2000*20 -> 0.04
+		{"reasoning", model.Request{OutputTokens: 2000, ReasoningTokens: 1500}, 0.04},
+		// 100*4 + 200*20 + 300*0.2 + 400*5 + 100*8 = 400+4000+60+2000+800 = 7260
+		{"everything", model.Request{InputTokens: 100, OutputTokens: 200, CacheReadTokens: 300,
+			CacheWriteTokens: 500, CacheWrite1hTokens: 100, ReasoningTokens: 50}, 0.00726},
+		{"error row", model.Request{InputTokens: 1000, OutputTokens: 1000, ErrorType: model.ErrRateLimit}, 0},
+		{"model with date and tag", model.Request{Model: "opus-20250101[1m]", InputTokens: 1_000_000}, 4},
+	}
+	for _, c := range cases {
+		if c.r.Model == "" {
+			c.r.Model = "opus"
+		}
+		got := tab.Cost(c.r)
+		if got == nil {
+			t.Errorf("%s: Cost = nil, want %v", c.name, c.want)
+			continue
+		}
+		if math.Abs(*got-c.want) > 1e-12 {
+			t.Errorf("%s: Cost = %v, want %v", c.name, *got, c.want)
+		}
+	}
+
+	if got := tab.Cost(model.Request{Model: "unknown", InputTokens: 1}); got != nil {
+		t.Errorf("unpriced model: Cost = %v, want nil", *got)
+	}
+	if got := tab.Cost(model.Request{Model: "unknown", ErrorType: model.ErrOther}); got != nil {
+		t.Errorf("unpriced error row: Cost = %v, want nil", *got)
+	}
+}
+
+func TestEntries(t *testing.T) {
+	tab := &Table{}
+	if e := tab.Entries(); e == nil || len(e) != 0 {
+		t.Errorf("empty table Entries = %#v, want empty non-nil slice", e)
+	}
+	tab.ReplaceBuiltin(map[string]Price{
+		"c": {Input: 3},
+		"a": {Input: 1},
+		"B": {Input: 2},
+	})
+	tab.SetOverrides(map[string]Price{
+		"a":  {Input: 10},
+		"aa": {Input: 11},
+	})
+	want := []Entry{
+		{Model: "B", Price: Price{Input: 2}, Source: "builtin"},
+		{Model: "a", Price: Price{Input: 10}, Source: "user"},
+		{Model: "aa", Price: Price{Input: 11}, Source: "user"},
+		{Model: "c", Price: Price{Input: 3}, Source: "builtin"},
+	}
+	got := tab.Entries()
+	if len(got) != len(want) {
+		t.Fatalf("Entries = %+v, want %+v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("Entries[%d] = %+v, want %+v", i, got[i], want[i])
+		}
+	}
+}
+
+const liteLLMSample = `{
+  "sample_spec": {"litellm_provider": "one of https://docs.litellm.ai/docs/providers", "mode": "one of: chat, embedding, completion", "input_cost_per_token": 0.0, "output_cost_per_token": 0.0, "nested": {"x": 1}},
+  "a_string": "not an object",
+  "a_number": 3,
+  "full": {"litellm_provider": "anthropic", "mode": "chat",
+    "input_cost_per_token": 3e-06, "output_cost_per_token": 1.5e-05,
+    "cache_read_input_token_cost": 3e-07, "cache_creation_input_token_cost": 3.75e-06,
+    "cache_creation_input_token_cost_above_1hr": 6e-06,
+    "input_cost_per_token_batches": 1.5e-06,
+    "search_context_cost_per_query": {"search_context_size_low": 0.01}},
+  "no-1h": {"litellm_provider": "openai", "mode": "responses",
+    "input_cost_per_token": 2e-06, "output_cost_per_token": 1e-05,
+    "cache_read_input_token_cost": 2e-07, "cache_creation_input_token_cost": 2.5e-06},
+  "read-only-cache": {"litellm_provider": "openai", "mode": "chat",
+    "input_cost_per_token": 1.75e-06, "output_cost_per_token": 1.4e-05, "cache_read_input_token_cost": 1.75e-07},
+  "no-cache": {"litellm_provider": "openai",
+    "input_cost_per_token": 1.1e-06, "output_cost_per_token": 4.4e-06},
+  "free": {"litellm_provider": "openai", "mode": "chat",
+    "input_cost_per_token": 0, "output_cost_per_token": 0, "cache_read_input_token_cost": 0},
+  "embedding": {"litellm_provider": "openai", "mode": "embedding", "input_cost_per_token": 1e-07, "output_cost_per_token": 0},
+  "image": {"litellm_provider": "openai", "mode": "image_generation", "input_cost_per_token": 1e-07, "output_cost_per_token": 1e-07},
+  "azure-model": {"litellm_provider": "azure", "mode": "chat", "input_cost_per_token": 1e-06, "output_cost_per_token": 1e-06},
+  "no-provider": {"mode": "chat", "input_cost_per_token": 1e-06, "output_cost_per_token": 1e-06},
+  "openai/gpt-x": {"litellm_provider": "openai", "mode": "chat", "input_cost_per_token": 1e-06, "output_cost_per_token": 1e-06},
+  "no-output": {"litellm_provider": "openai", "mode": "chat", "input_cost_per_token": 1e-06},
+  "no-input": {"litellm_provider": "anthropic", "mode": "chat", "output_cost_per_token": 1e-06},
+  "bad-type": {"litellm_provider": "openai", "mode": "chat", "input_cost_per_token": "cheap", "output_cost_per_token": 1e-06},
+  "other-provider-bad-type": {"litellm_provider": ["x"], "max_tokens": "lots"}
+}`
+
+func TestParseLiteLLM(t *testing.T) {
+	got, err := ParseLiteLLM(strings.NewReader(liteLLMSample))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]Price{
+		"full":  {Input: 3, Output: 15, CacheRead: 0.3, CacheWrite5m: 3.75, CacheWrite1h: 6},
+		"no-1h": {Input: 2, Output: 10, CacheRead: 0.2, CacheWrite5m: 2.5, CacheWrite1h: 2.5},
+		// Cache writes fall back to input, not to the cache-read price.
+		"read-only-cache": {Input: 1.75, Output: 14, CacheRead: 0.175, CacheWrite5m: 1.75, CacheWrite1h: 1.75},
+		"no-cache":        {Input: 1.1, Output: 4.4, CacheRead: 1.1, CacheWrite5m: 1.1, CacheWrite1h: 1.1},
+		// A present zero is a price, not a missing field.
+		"free": {},
+	}
+	if len(got) != len(want) {
+		t.Errorf("got %d models %v, want %d", len(got), keys(got), len(want))
+	}
+	for name, w := range want {
+		g, ok := got[name]
+		if !ok {
+			t.Errorf("%s missing", name)
+			continue
+		}
+		// Exact comparison: the conversion must not leave float noise.
+		if g != w {
+			t.Errorf("%s = %+v, want %+v", name, g, w)
+		}
+	}
+}
+
+func TestParseLiteLLMErrors(t *testing.T) {
+	for _, in := range []string{"", "[]", "{", `"x"`} {
+		if _, err := ParseLiteLLM(strings.NewReader(in)); err == nil {
+			t.Errorf("ParseLiteLLM(%q) succeeded, want error", in)
+		}
+	}
+}
+
+// TestParseLiteLLMUpstream checks the parser against a real copy of LiteLLM's
+// price file: it must reproduce builtin.json exactly. Set TOKENDOT_LITELLM to
+// the file's path to run it.
+func TestParseLiteLLMUpstream(t *testing.T) {
+	path := os.Getenv("TOKENDOT_LITELLM")
+	if path == "" {
+		t.Skip("TOKENDOT_LITELLM not set")
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	got, err := ParseLiteLLM(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tab, err := Builtin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries := tab.Entries()
+	if len(got) != len(entries) {
+		t.Errorf("parsed %d models, builtin has %d", len(got), len(entries))
+	}
+	for _, e := range entries {
+		g, ok := got[e.Model]
+		if !ok {
+			t.Errorf("%s: in builtin, not parsed", e.Model)
+		} else if g != e.Price {
+			t.Errorf("%s: parsed %+v, builtin %+v", e.Model, g, e.Price)
+		}
+	}
+}
+
+func TestConcurrentUse(t *testing.T) {
+	tab, err := Builtin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	builtin := map[string]Price{"claude-opus-5-5": {Input: 4, Output: 20}}
+	var wg sync.WaitGroup
+	for i := range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for j := range 200 {
+				switch (i + j) % 5 {
+				case 0:
+					tab.SetOverrides(map[string]Price{"x": {Input: float64(j)}})
+				case 1:
+					tab.ReplaceBuiltin(builtin)
+				case 2:
+					tab.Entries()
+				case 3:
+					tab.Cost(model.Request{Model: "claude-opus-5-5[1m]", InputTokens: 10})
+				default:
+					tab.Lookup("x-20250101")
+				}
+			}
+		}()
+	}
+	wg.Wait()
+}
+
+func keys(m map[string]Price) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	return out
+}

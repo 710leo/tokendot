@@ -1,0 +1,137 @@
+// Number, money, token, duration and date formatting (ui-design.md §2.2).
+// Formatters that produce words take the translate function, so units such
+// as "秒" / "s" live in the locale files rather than in code.
+
+export type Lang = 'zh' | 'en';
+export type Translate = (key: string, params?: Record<string, string | number>) => string;
+
+/** Shown wherever a value does not exist. Never 0. */
+export const DASH = '–';
+
+// Grouping digits the same way in both languages keeps columns comparable.
+const nf0 = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
+const nf2 = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+export function fmtInt(v: number | null | undefined): string {
+  return v == null ? DASH : nf0.format(v);
+}
+
+/** US dollars; whole dollars from $1,000 up. */
+export function fmtUSD(v: number | null | undefined): string {
+  if (v == null) return DASH;
+  if (v > 0 && v < 0.005) return '<$0.01';
+  return '$' + (Math.abs(v) >= 1000 ? nf0.format(v) : nf2.format(v));
+}
+
+/** Tokens in K, M, B so they line up with per-million prices. */
+export function fmtTok(v: number | null | undefined): string {
+  if (v == null) return DASH;
+  const a = Math.abs(v);
+  if (a >= 1e9) return (v / 1e9).toFixed(2) + 'B';
+  if (a >= 1e6) return (v / 1e6).toFixed(1) + 'M';
+  if (a >= 1e3) return (v / 1e3).toFixed(1) + 'K';
+  return String(Math.round(v));
+}
+
+/** Axis labels: ticks are round numbers, so no fixed decimals. */
+export function fmtTokTick(v: number): string {
+  if (v >= 1e9) return trim(v / 1e9) + 'B';
+  if (v >= 1e6) return trim(v / 1e6) + 'M';
+  if (v >= 1e3) return trim(v / 1e3) + 'K';
+  return trim(v);
+}
+
+export function fmtUSDTick(v: number): string {
+  return '$' + (v >= 1000 ? trim(v / 1000) + 'K' : trim(v));
+}
+
+export function fmtCountTick(v: number): string {
+  return trim(v);
+}
+
+// Removes float noise such as 0.30000000000000004 from tick values.
+function trim(v: number): string {
+  return String(+v.toPrecision(6));
+}
+
+/** Seconds on the axis of the duration chart. */
+export function fmtSecTick(ms: number): string {
+  return trim(ms / 1000);
+}
+
+/**
+ * A duration such as a turn median: "8.4 秒", "60 秒", "2 分 30 秒", "2 时 5 分".
+ * Below ten seconds one decimal matters; above it, it is noise. Seconds go
+ * up to 99 so neighbouring medians such as "47 秒" and "60 秒" compare at a glance.
+ */
+export function fmtDuration(ms: number | null | undefined, t: Translate): string {
+  if (ms == null) return DASH;
+  const s = ms / 1000;
+  if (s < 10) return t('fmt.sec', { n: (Math.round(s * 10) / 10).toFixed(1) });
+  if (s < 99.5) return t('fmt.sec', { n: Math.round(s) });
+  const totalS = Math.round(s);
+  if (totalS < 3600) {
+    const m = Math.floor(totalS / 60), r = totalS % 60;
+    return r ? t('fmt.minSec', { m, s: r }) : t('fmt.min', { n: m });
+  }
+  const totalM = Math.round(totalS / 60);
+  const h = Math.floor(totalM / 60), m = totalM % 60;
+  return m ? t('fmt.hourMin', { h, m }) : t('fmt.hour', { n: h });
+}
+
+/** A long span such as a session's active time, in whole minutes. */
+export function fmtSpan(ms: number | null | undefined, t: Translate): string {
+  if (ms == null) return DASH;
+  if (ms < 60_000) return fmtDuration(ms, t);
+  const totalM = Math.round(ms / 60_000);
+  if (totalM < 60) return t('fmt.min', { n: totalM });
+  const h = Math.floor(totalM / 60), m = totalM % 60;
+  return m ? t('fmt.hourMin', { h, m }) : t('fmt.hour', { n: h });
+}
+
+/** Share of a whole, "9%" or "0.4%". */
+export function fmtPct(part: number, whole: number): string {
+  if (!whole) return DASH;
+  const p = (part / whole) * 100;
+  return (p < 1 && p > 0 ? p.toFixed(1) : Math.round(p).toString()) + '%';
+}
+
+const LOCALE: Record<Lang, string> = { zh: 'zh-CN', en: 'en-US' };
+const cache = new Map<string, Intl.DateTimeFormat>();
+function dtf(lang: Lang, opts: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  const k = lang + JSON.stringify(opts);
+  let f = cache.get(k);
+  if (!f) {
+    f = new Intl.DateTimeFormat(LOCALE[lang], opts);
+    cache.set(k, f);
+  }
+  return f;
+}
+
+/** "11月18日" / "Nov 18". */
+export function fmtDay(ts: number, lang: Lang): string {
+  // zh-CN writes "long" months as "11月"; "numeric" would give "11/18".
+  return dtf(lang, { month: lang === 'zh' ? 'long' : 'short', day: 'numeric' }).format(ts);
+}
+
+/** "11月18日 周二" / "Tue, Nov 18". */
+export function fmtDayWeek(ts: number, lang: Lang): string {
+  const wd = dtf(lang, { weekday: 'short' }).format(ts);
+  return lang === 'zh' ? fmtDay(ts, lang) + ' ' + wd : wd + ', ' + fmtDay(ts, lang);
+}
+
+/** "14:32". */
+export function fmtTime(ts: number): string {
+  const d = new Date(ts);
+  return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+}
+
+/** "11月18日 14:32" / "Nov 18 14:32". */
+export function fmtDayTime(ts: number, lang: Lang): string {
+  return fmtDay(ts, lang) + ' ' + fmtTime(ts);
+}
+
+/** With the year, for timestamps that may be far back: "2025年11月18日 14:32". */
+export function fmtFullDateTime(ts: number, lang: Lang): string {
+  return dtf(lang, { year: 'numeric', month: lang === 'zh' ? 'long' : 'short', day: 'numeric' }).format(ts) + ' ' + fmtTime(ts);
+}

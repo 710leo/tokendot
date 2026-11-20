@@ -1,0 +1,44 @@
+# TokenDot build entry points. `make help` lists them.
+
+VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+LDFLAGS := -s -w -X main.version=$(VERSION)
+
+.PHONY: help
+help:
+	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
+
+.PHONY: web
+web: ## build the web interface and copy it to where the Go binary embeds it
+	cd web && pnpm install --frozen-lockfile && pnpm build
+	find internal/webui/dist -mindepth 1 ! -name .gitkeep -delete
+	cp -R web/dist/. internal/webui/dist/
+
+.PHONY: core
+core: ## build the core binary into bin/ (run `make web` first to include the interface)
+	go build -trimpath -ldflags '$(LDFLAGS)' -o bin/tokendot ./cmd/tokendot
+
+.PHONY: build
+build: web core ## build the interface and the core
+
+.PHONY: desktop
+desktop: web ## build the desktop app for this machine
+	cd desktop && pnpm install --frozen-lockfile && pnpm build
+
+.PHONY: dmg
+dmg: ## build a signed and notarized macOS arm64 disk image
+	+@bash desktop/scripts/release-macos.sh
+
+.PHONY: test
+test: ## run the Go and web tests
+	go vet ./...
+	go test ./...
+	cd web && pnpm typecheck && pnpm test
+
+.PHONY: fixtures
+fixtures: ## recompute testdata/expected.json from the fixtures
+	python3 tools/fixtures/expected.py testdata > testdata/expected.json
+
+.PHONY: clean
+clean: ## remove build output
+	rm -rf bin web/dist desktop/src-tauri/target
+	find internal/webui/dist -mindepth 1 ! -name .gitkeep -delete

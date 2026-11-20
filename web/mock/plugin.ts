@@ -1,0 +1,337 @@
+// Vite plugin that serves /api/v1/* from the deterministic mock store, for
+// `pnpm dev` and for the e2e preview server. It never ships in a bundle.
+//
+// Modes, picked by a `mock` query parameter on the page URL (read from the
+// Referer) or on the API request itself:
+//   ?mock=backfill      first run: backfill in progress, nothing stored yet
+//   ?mock=empty         idle, nothing stored
+//   ?mock=unauthorized  every request answers 401
+//   ?mock=recent        data starts 5 days ago, as after the agent deleted older files
+//   ?insight=off|none|two|fail|nocli   model analysis: off; on with no report; on with two
+//                       reports (default); runs fail midway; no command line found
+// Test control, GET /__mock/control:
+//   ?fail=/usage/series&count=1   the next `count` matching requests fail with 500;
+//                                 "PUT /settings" limits it to one method
+//   ?delay=/usage/series&ms=1500&count=1   hold the next matching responses
+//   ?emit=changed                 push a `changed` event to every /events client
+//   ?reset=1                      clear pending failures and delays, restore the sample findings decisions
+import { appendFileSync } from 'node:fs';
+import type { IncomingMessage, Server, ServerResponse } from 'node:http';
+import type { Connect, Plugin } from 'vite';
+import { MockStore, MEASURES, GROUP_FNS, status, emptyTotals, type Query } from './data';
+import { addDays, startOfDay, validZone } from './tz';
+import { findingsResult, resetFindings, setFindingState } from './findings';
+import { cancelRun, insightPreview, insightStatus, reportById, reportList, resetInsight, startRun, type InsightMode } from './insight';
+import { getSettings, priceList, putPrice, putSettings, overrides, resetSettings } from './settings';
+import type { InsightRun } from '../src/lib/api-types';
+
+type Mode = 'normal' | 'backfill' | 'empty' | 'unauthorized' | 'recent';
+
+const store = new MockStore();
+const failures = new Map<string, number>();
+const delays = new Map<string, { ms: number; count: number }>();
+const clients = new Set<{ res: ServerResponse; mode: Mode }>();
+const startedAt = Date.now();
+const BACKFILL_TOTAL = 412;
+
+function backfillDone(): number {
+  return Math.min(BACKFILL_TOTAL - 1, 37 + Math.floor((Date.now() - startedAt) / 1000) * 3);
+}
+
+function modeOf(req: IncomingMessage, url: URL): Mode {
+  let m = url.searchParams.get('mock');
+  if (!m && req.headers.referer) {
+    try {
+      m = new URL(req.headers.referer).searchParams.get('mock');
+    } catch {
+      m = null;
+    }
+  }
+  return m === 'backfill' || m === 'empty' || m === 'unauthorized' || m === 'recent' ? m : 'normal';
+}
+
+function insightModeOf(req: IncomingMessage, url: URL): InsightMode {
+  let m = url.searchParams.get('insight');
+  if (!m && req.headers.referer) {
+    try {
+      m = new URL(req.headers.referer).searchParams.get('insight');
+    } catch {
+      m = null;
+    }
+  }
+  return m === 'off' || m === 'none' || m === 'fail' || m === 'nocli' ? m : 'two';
+}
+
+/** Reads a JSON body; undefined when it is not JSON. */
+function readJSON(req: IncomingMessage): Promise<unknown> {
+  return new Promise(resolve => {
+    let raw = '';
+    req.on('data', (c: Buffer) => (raw += c));
+    req.on('end', () => {
+      try {
+        resolve(raw ? JSON.parse(raw) : {});
+      } catch {
+        resolve(undefined);
+      }
+    });
+  });
+}
+
+function pushInsight(r: InsightRun): void {
+  for (const c of clients) sse(c.res, 'insight', r);
+}
+
+function send(res: ServerResponse, code: number, body: unknown): void {
+  res.statusCode = code;
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+  res.end(JSON.stringify(body));
+}
+
+function fail(res: ServerResponse, code: number, errCode: string, message: string): void {
+  send(res, code, { error: { code: errCode, message } });
+}
+
+function num(url: URL, k: string): number | undefined {
+  const v = url.searchParams.get(k);
+  if (v == null || v === '') return undefined;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : undefined;
+}
+
+function query(url: URL): Query {
+  const to = num(url, 'to') ?? Date.now();
+  const from = num(url, 'from') ?? to - 30 * 86_400_000;
+  return {
+    from,
+    to,
+    agent: url.searchParams.get('agent') || undefined,
+    origin: url.searchParams.get('origin') || undefined,
+    model: url.searchParams.get('model') || undefined,
+    project_id: num(url, 'project_id'),
+  };
+}
+
+function sse(res: ServerResponse, event: string, data: unknown): void {
+  res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+}
+
+function progress(mode: Mode) {
+  const st = status(store, Date.now(), 'UTC', mode === 'backfill' ? { done: backfillDone(), total: BACKFILL_TOTAL } : null, mode === 'empty');
+  return st.ingest;
+}
+
+/** TOKENDOT_MOCK_LOG=<file> appends one line per API request: start, then status and time. For debugging the e2e. */
+const LOG = process.env.TOKENDOT_MOCK_LOG;
+function logRequest(req: IncomingMessage, res: ServerResponse): void {
+  if (!LOG || !req.url?.startsWith('/api/')) return;
+  const t0 = Date.now();
+  const line = (s: string) => appendFileSync(LOG, `${new Date().toISOString().slice(11, 23)} ${s}\n`);
+  line(`> ${req.method} ${req.url}`);
+  res.on('finish', () => line(`< ${req.method} ${req.url} ${res.statusCode} ${Date.now() - t0}ms`));
+  res.on('close', () => !res.writableFinished && line(`x ${req.method} ${req.url} closed after ${Date.now() - t0}ms`));
+}
+
+function handle(req: IncomingMessage, res: ServerResponse, next: Connect.NextFunction): void {
+  if (!(req as { logged?: boolean }).logged) {
+    (req as { logged?: boolean }).logged = true;
+    logRequest(req, res);
+  }
+  const url = new URL(req.url ?? '/', 'http://mock.local');
+  if (url.pathname === '/__mock/control') {
+    const f = url.searchParams.get('fail');
+    if (f) failures.set(f, Number(url.searchParams.get('count') ?? '1'));
+    const dl = url.searchParams.get('delay');
+    if (dl) delays.set(dl, { ms: Number(url.searchParams.get('ms') ?? '1000'), count: Number(url.searchParams.get('count') ?? '1') });
+    if (url.searchParams.get('reset')) {
+      failures.clear();
+      delays.clear();
+      resetFindings();
+      resetInsight();
+      resetSettings();
+    }
+    const emit = url.searchParams.get('emit');
+    if (emit) for (const c of clients) sse(c.res, emit, { kind: emit, progress: progress(c.mode) });
+    send(res, 200, { ok: true, clients: clients.size });
+    return;
+  }
+  if (!url.pathname.startsWith('/api/v1/')) return next();
+  const path = url.pathname.slice('/api/v1'.length);
+  const mode = modeOf(req, url);
+  if (mode === 'unauthorized') return fail(res, 401, 'unauthorized', 'missing or invalid token');
+
+  const delay = delays.get(path);
+  if (delay && !(req as { delayed?: boolean }).delayed) {
+    if (delay.count <= 1) delays.delete(path);
+    else delay.count--;
+    (req as { delayed?: boolean }).delayed = true;
+    setTimeout(() => handle(req, res, next), delay.ms);
+    return;
+  }
+
+  // A failure may name a method ("PUT /settings") so reads of the same path are not affected.
+  const failKey = failures.has(`${req.method} ${path}`) ? `${req.method} ${path}` : path;
+  const left = failures.get(failKey);
+  if (left) {
+    if (left <= 1) failures.delete(failKey);
+    else failures.set(failKey, left - 1);
+    return fail(res, 500, 'read_failed', 'database is locked: ~/Library/Application Support/TokenDot/tokendot.db');
+  }
+
+  const tz = url.searchParams.get('tz') || store.zone;
+  if (!validZone(tz)) return fail(res, 400, 'bad_request', 'unknown time zone: ' + tz);
+  const now = Date.now();
+  store.floor = mode === 'recent' ? addDays(startOfDay(now, tz), -4, tz) : 0;
+  const noData = mode === 'backfill' || mode === 'empty';
+  // An empty store answers like the real one would: same shapes, no rows.
+  const q: Query = noData ? { ...query(url), agent: '__none__' } : query(url);
+
+  if (path === '/events') {
+    res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
+    res.write('retry: 3000\n\n');
+    const client = { res, mode };
+    clients.add(client);
+    sse(res, 'ingest', { kind: 'ingest', progress: progress(mode) });
+    const timer = setInterval(() => {
+      if (mode === 'backfill') sse(res, 'ingest', { kind: 'ingest', progress: progress(mode) });
+      else res.write(': keep-alive\n\n');
+    }, mode === 'backfill' ? 1000 : 15000);
+    req.on('close', () => {
+      clearInterval(timer);
+      clients.delete(client);
+    });
+    return;
+  }
+
+  switch (path) {
+    case '/status':
+      return send(res, 200, status(store, now, tz, mode === 'backfill' ? { done: backfillDone(), total: BACKFILL_TOTAL } : null, mode === 'empty'));
+    case '/today': {
+      if (noData) {
+        const t = store.today(now, tz);
+        return send(res, 200, { ...t, totals: emptyTotals(), baseline_cost_usd: null, by_model: [], rate_limits: [] });
+      }
+      return send(res, 200, store.today(now, tz));
+    }
+    case '/usage/summary': {
+      return send(res, 200, store.summary(q, tz));
+    }
+    case '/usage/series': {
+      const measure = url.searchParams.get('measure') ?? 'cost';
+      const group = url.searchParams.get('group') ?? 'model';
+      const bucket = url.searchParams.get('bucket') ?? 'day';
+      const tokenType = url.searchParams.get('token_type') ?? '';
+      if (!MEASURES.includes(measure)) return fail(res, 400, 'bad_request', 'unknown measure: ' + measure);
+      if (!(group in GROUP_FNS)) return fail(res, 400, 'bad_request', 'unknown group: ' + group);
+      if (!['hour', 'day', 'week'].includes(bucket)) return fail(res, 400, 'bad_request', 'unknown bucket: ' + bucket);
+      if (group === 'kind' && (measure === 'turn_p50' || measure === 'ttft_p50')) return fail(res, 400, 'bad_request', 'medians cannot be grouped by kind');
+      return send(res, 200, store.series(q, measure, group, bucket, tokenType, tz));
+    }
+    case '/usage/table': {
+      const group = url.searchParams.get('group') ?? 'model';
+      if (!(group in GROUP_FNS)) return fail(res, 400, 'bad_request', 'unknown group: ' + group);
+      return send(res, 200, store.table(q, group, tz));
+    }
+    case '/sessions': {
+      const limit = Math.min(200, Math.max(1, num(url, 'limit') ?? 50));
+      return send(res, 200, store.sessionList(q, limit, url.searchParams.get('cursor') ?? '', tz));
+    }
+    case '/projects':
+      return send(res, 200, []);
+    case '/models':
+      return send(res, 200, noData ? [] : store.models());
+    case '/reconcile':
+      return send(res, 200, noData ? [] : store.reconcile(now, tz));
+  }
+  const im = insightModeOf(req, url);
+  const method = req.method ?? 'GET';
+  const withBody = (fn: (b: unknown) => void) => {
+    void readJSON(req).then(b => (b === undefined ? fail(res, 400, 'bad_request', 'body is not JSON') : fn(b)));
+  };
+  if (path === '/settings' && method === 'PUT')
+    return withBody(b => {
+      const err = putSettings(b);
+      return err ? fail(res, 400, 'bad_request', err) : send(res, 200, getSettings());
+    });
+  if (path === '/settings') return send(res, 200, getSettings());
+  if (path === '/pricing' && method === 'GET') return send(res, 200, priceList());
+  if (path === '/pricing/refresh' && method === 'POST') return send(res, 200, priceList());
+  const priceMatch = /^\/pricing\/(.+)$/.exec(path);
+  if (priceMatch && path !== '/pricing/refresh') {
+    const model = decodeURIComponent(priceMatch[1]!);
+    if (method === 'DELETE') {
+      overrides.delete(model);
+      return send(res, 200, priceList());
+    }
+    if (method === 'PUT')
+      return withBody(b => {
+        const err = putPrice(model, b);
+        return err ? fail(res, 400, 'bad_request', err) : send(res, 200, priceList());
+      });
+  }
+  if (path === '/insight/status') return send(res, 200, insightStatus(store, im, now, tz));
+  if (path === '/insight/preview') return send(res, 200, insightPreview(store, now, tz));
+  if (path === '/insight/cancel' && method === 'POST') {
+    cancelRun(pushInsight);
+    return send(res, 200, insightStatus(store, im, now, tz));
+  }
+  if (path === '/reports' && method === 'POST')
+    return withBody(b => {
+      const body = b as { tz?: string; language?: string };
+      if (body.language !== 'zh' && body.language !== 'en') return fail(res, 400, 'bad_request', 'language must be one of "zh", "en"');
+      const r = startRun(store, im, body.tz && validZone(body.tz) ? body.tz : tz, body.language, pushInsight);
+      return Array.isArray(r) ? fail(res, r[0], r[1], r[2]) : send(res, 200, r);
+    });
+  if (path === '/reports') return send(res, 200, noData ? [] : reportList(store, im, now, tz));
+  const reportMatch = /^\/reports\/([^/]+)$/.exec(path);
+  if (reportMatch) {
+    const r = noData ? null : reportById(store, im, now, tz, decodeURIComponent(reportMatch[1]!));
+    return r ? send(res, 200, r) : fail(res, 404, 'not_found', 'no such report');
+  }
+  if (path === '/findings') return send(res, 200, findingsResult(store, now, tz, noData));
+  const stateMatch = /^\/findings\/([^/]+)\/state$/.exec(path);
+  if (stateMatch) {
+    if (req.method !== 'POST') return fail(res, 405, 'method_not_allowed', 'use POST');
+    let raw = '';
+    req.on('data', (c: Buffer) => (raw += c));
+    req.on('end', () => {
+      let body: { state?: string; reason?: string } = {};
+      try {
+        body = JSON.parse(raw || '{}') as typeof body;
+      } catch {
+        return fail(res, 400, 'bad_request', 'body is not JSON');
+      }
+      const id = decodeURIComponent(stateMatch[1]!);
+      const err = setFindingState(id, body, Date.now());
+      if (err) return fail(res, err.startsWith('unknown') ? 404 : 400, err.startsWith('unknown') ? 'not_found' : 'bad_request', err);
+      send(res, 200, findingsResult(store, Date.now(), tz, false));
+    });
+    return;
+  }
+  if (path.startsWith('/sessions/')) {
+    const d = noData ? null : store.session(decodeURIComponent(path.slice('/sessions/'.length)), tz);
+    return d ? send(res, 200, d) : fail(res, 404, 'not_found', 'no such session');
+  }
+  fail(res, 404, 'not_found', 'no such endpoint: ' + path);
+}
+
+function install(middlewares: Connect.Server, httpServer: Server | null | undefined): void {
+  middlewares.use(handle);
+  // Open event streams would keep the server from shutting down.
+  httpServer?.on('close', () => {
+    for (const c of clients) c.res.end();
+    clients.clear();
+  });
+}
+
+export function mockApi(): Plugin {
+  return {
+    name: 'tokendot-mock-api',
+    configureServer(server) {
+      install(server.middlewares, server.httpServer as Server | null);
+    },
+    configurePreviewServer(server) {
+      install(server.middlewares, server.httpServer as Server);
+    },
+  };
+}

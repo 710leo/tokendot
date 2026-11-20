@@ -1,0 +1,88 @@
+// In-memory /settings and /pricing, validated like internal/api/settings.go
+// and pricing.go so the interface sees the same errors.
+import type { Price } from '../src/lib/api-types';
+
+type Rule = ((v: string) => string | null) | null;
+
+const oneOf = (...allowed: string[]): Rule => v => (allowed.includes(v) ? null : 'must be one of ' + allowed.map(a => JSON.stringify(a)).join(', '));
+const intRange = (lo: number, hi: number): Rule => v => (/^-?\d+$/.test(v) && +v >= lo && +v <= hi ? null : `must be an integer from ${lo} to ${hi}`);
+
+const RULES: Record<string, Rule> = {
+  language: oneOf('', 'zh', 'en'),
+  theme: oneOf('', 'light', 'dark'),
+  retention_months: intRange(1, 120),
+  codex_human_originators: null,
+  insight_enabled: oneOf('true', 'false'),
+  insight_sample: intRange(4, 30),
+  insight_review_model_claude: null,
+  insight_review_model_codex: null,
+  insight_cross_vendor: oneOf('true', 'false'),
+};
+const KEYS = Object.keys(RULES).sort();
+
+export const settings = new Map<string, string>();
+
+export function getSettings(): Record<string, string> {
+  return Object.fromEntries(KEYS.filter(k => settings.has(k)).map(k => [k, settings.get(k)!]));
+}
+
+/** Applies a PUT body; returns an error message and changes nothing when any key or value is bad. */
+export function putSettings(body: unknown): string | null {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return 'body must be a JSON object of strings';
+  const entries = Object.entries(body as Record<string, unknown>);
+  const unknown = entries.map(([k]) => k).filter(k => !(k in RULES)).sort();
+  if (unknown.length) return `unknown setting ${unknown.join(', ')}; allowed: ${KEYS.join(', ')}`;
+  for (const [k, v] of entries) {
+    if (typeof v !== 'string') return `${k} must be a string`;
+    const err = RULES[k]?.(v);
+    if (err) return `${k} ${err}`;
+  }
+  for (const [k, v] of entries) settings.set(k, v as string);
+  return null;
+}
+
+type Five = Pick<Price, 'input' | 'output' | 'cache_read' | 'cache_write_5m' | 'cache_write_1h'>;
+
+const BUILTIN: [string, Five][] = [
+  ['claude-opus-5-5', { input: 5, output: 25, cache_read: 0.5, cache_write_5m: 6.25, cache_write_1h: 10 }],
+  ['claude-fable-5-2', { input: 8, output: 40, cache_read: 0.8, cache_write_5m: 10, cache_write_1h: 16 }],
+  ['claude-sonnet-5', { input: 3, output: 15, cache_read: 0.3, cache_write_5m: 3.75, cache_write_1h: 6 }],
+  ['claude-haiku-5-5', { input: 1, output: 5, cache_read: 0.1, cache_write_5m: 1.25, cache_write_1h: 2 }],
+  ['gpt-6.1-sol', { input: 2, output: 12, cache_read: 0.2, cache_write_5m: 0, cache_write_1h: 0 }],
+  ['gpt-6.1-mini', { input: 0.4, output: 1.6, cache_read: 0.04, cache_write_5m: 0, cache_write_1h: 0 }],
+  ['gpt-6', { input: 1.25, output: 10, cache_read: 0.125, cache_write_5m: 0, cache_write_1h: 0 }],
+  // Not in the sample data: shown only under "all models".
+  ['claude-opus-4-8', { input: 5, output: 25, cache_read: 0.5, cache_write_5m: 6.25, cache_write_1h: 10 }],
+  ['claude-haiku-4-6', { input: 0.8, output: 4, cache_read: 0.08, cache_write_5m: 1, cache_write_1h: 1.6 }],
+  ['gpt-5.5', { input: 1.25, output: 10, cache_read: 0.125, cache_write_5m: 0, cache_write_1h: 0 }],
+];
+/** One override from the start, on a model outside the data, so "in your data" still lists it. */
+const SEED_OVERRIDES: [string, Five][] = [['claude-haiku-4-6', { input: 0.5, output: 2.5, cache_read: 0.05, cache_write_5m: 0.6, cache_write_1h: 1 }]];
+
+export const overrides = new Map<string, Five>(SEED_OVERRIDES);
+
+export function priceList(): Price[] {
+  const out: Price[] = BUILTIN.map(([model, p]) => (overrides.has(model) ? { model, ...overrides.get(model)!, source: 'user' as const } : { model, ...p, source: 'builtin' as const }));
+  for (const [model, p] of overrides) if (!BUILTIN.some(([m]) => m === model)) out.push({ model, ...p, source: 'user' });
+  return out.sort((a, b) => a.model.localeCompare(b.model));
+}
+
+export function putPrice(model: string, body: unknown): string | null {
+  if (!model.trim()) return 'model is required';
+  const b = (body ?? {}) as Record<string, unknown>;
+  const p = {} as Five;
+  for (const f of ['input', 'output', 'cache_read', 'cache_write_5m', 'cache_write_1h'] as const) {
+    const v = b[f];
+    if (typeof v !== 'number') return `${f} is required`;
+    if (v < 0) return `${f} must not be negative`;
+    p[f] = v;
+  }
+  overrides.set(model, p);
+  return null;
+}
+
+export function resetSettings(): void {
+  settings.clear();
+  overrides.clear();
+  for (const [m, p] of SEED_OVERRIDES) overrides.set(m, p);
+}

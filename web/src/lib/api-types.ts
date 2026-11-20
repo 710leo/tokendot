@@ -1,0 +1,439 @@
+// Mirror of internal/store/contract.go and internal/ingest/contract.go.
+// Contract file: keep it in step with the Go types, field for field.
+// Timestamps are UTC unix milliseconds. Costs are US dollars.
+
+export type Agent = 'claude-code' | 'codex';
+export type Origin = 'human' | 'automation' | 'subagent' | 'tokendot';
+export type RequestKind = 'message' | 'advisor' | 'unrecorded';
+
+export type Measure =
+  | 'cost' | 'tokens' | 'requests' | 'errors' | 'api_errors' | 'tool_failures' | 'turn_p50' | 'ttft_p50';
+export type Group = 'model' | 'agent' | 'project' | 'origin' | 'kind';
+export type Bucket = 'hour' | 'day' | 'week';
+export type TokenType = '' | 'input' | 'output' | 'cache_read' | 'cache_write';
+
+/** Query parameters shared by the usage and session endpoints. All optional. */
+export interface Filter {
+  from?: number; // inclusive
+  to?: number; // exclusive
+  agent?: Agent | '';
+  origin?: Origin | '';
+  model?: string;
+  project_id?: number;
+}
+
+export interface Tokens {
+  input: number;
+  output: number;
+  cache_read: number;
+  cache_write: number;
+}
+
+export interface Totals {
+  cost_usd: number;
+  /** Successful requests whose model has no price. Their cost is not in cost_usd. */
+  unpriced_requests: number;
+  /** Parts of cost_usd. */
+  advisor_cost_usd: number;
+  unrecorded_cost_usd: number;
+  tokens: Tokens;
+  requests: number;
+  /** null when no agent in scope records API errors. */
+  api_errors: number | null;
+  tool_failures: number;
+  turns: number;
+  /** null when there are no finished turns. */
+  turn_p50_ms: number | null;
+  /** null when no agent in scope reports time to first token. */
+  ttft_p50_ms: number | null;
+}
+
+export interface Summary {
+  from: number;
+  to: number;
+  current: Totals;
+  previous: Totals;
+}
+
+export interface SeriesItem {
+  /** Stable identifier of the group. Colors follow it. "other" is the folded tail. */
+  key: string;
+  name: string;
+  /** One value per bucket. Additive measures use 0 for an empty bucket, medians use null. */
+  values: (number | null)[];
+}
+
+export interface Series {
+  /** Start of each bucket. Covers the whole requested range. */
+  buckets: number[];
+  unit: 'usd' | 'tokens' | 'count' | 'ms';
+  /** Ordered by total, largest first. At most 8 groups plus "other". */
+  series: SeriesItem[];
+  /** Names folded into "other", if any. */
+  other?: string[];
+}
+
+export interface TableRow extends Totals {
+  key: string;
+  name: string;
+}
+
+export interface SessionRow {
+  id: string;
+  agent: Agent;
+  title: string;
+  project_id: number;
+  project: string;
+  /** The model with the highest cost in the session. */
+  model: string;
+  origin: Origin;
+  started_at: number;
+  last_at: number;
+  turn_count: number;
+  tokens: number;
+  cost_usd: number;
+  /** Sum of turn durations. */
+  active_ms: number;
+  subagents: number;
+  errors: number;
+  interrupts: number;
+  compactions: number;
+}
+
+export interface SessionPage {
+  items: SessionRow[];
+  next_cursor?: string;
+}
+
+export interface TurnRow {
+  id: string;
+  started_at: number;
+  duration_ms: number | null;
+  ttft_ms: number | null;
+  model: string;
+  origin: Origin;
+  ended: 'completed' | 'interrupted' | 'open';
+  requests: number;
+  tokens: Tokens;
+  cost_usd: number;
+  /** Largest single prompt in the turn: input + cache read + cache write. */
+  context_tokens: number;
+  tool_calls: number;
+  tool_failures: number;
+}
+
+export interface ToolSummary {
+  name: string;
+  kind: 'read' | 'search' | 'edit' | 'exec' | 'web' | 'agent' | 'mcp' | 'other';
+  calls: number;
+  failures: number;
+  unknown: number;
+}
+
+export interface EventRow {
+  ts: number;
+  kind: 'compaction' | 'interrupt' | 'mode_change';
+  /** JSON object as a string. */
+  data: string;
+}
+
+export interface ReportedRow {
+  model: string;
+  tokens: Tokens;
+  cost_usd: number;
+}
+
+export interface SessionDetail extends SessionRow {
+  cwd: string;
+  client: string;
+  cli_version: string;
+  file_path: string;
+  /** false once the agent has deleted the source file. */
+  raw_available: boolean;
+  models: TableRow[];
+  turns: TurnRow[];
+  tools: ToolSummary[];
+  events: EventRow[];
+  reported: ReportedRow[];
+}
+
+export interface RateLimitRow {
+  agent: Agent;
+  name: 'primary' | 'secondary';
+  ts: number;
+  used_percent: number;
+  window_minutes: number;
+  resets_at: number;
+  plan_type: string;
+}
+
+export interface Today {
+  day_start: number;
+  now: number;
+  totals: Totals;
+  /** Mean cost of the previous 7 days up to the same time of day. null when they have no data. */
+  baseline_cost_usd: number | null;
+  by_model: TableRow[];
+  rate_limits: RateLimitRow[];
+}
+
+export interface Project {
+  id: number;
+  root: string;
+  name: string;
+  kind: 'repo' | 'dir' | 'temp';
+}
+
+export interface AgentOverview {
+  agent: Agent;
+  files: number;
+  missing_files: number;
+  file_errors: number;
+  sessions: number;
+  requests: number;
+  first_ts: number;
+  last_ts: number;
+  unknown_types?: Record<string, number>;
+}
+
+export interface Overview {
+  agents: AgentOverview[];
+  retention_cutoff: number;
+}
+
+export interface IngestProgress {
+  state: 'backfill' | 'idle';
+  files_total: number;
+  files_done: number;
+  last_sync_at: number;
+  file_errors: number;
+}
+
+/** Payload of GET /events (server-sent events named after `kind`). */
+export interface IngestEvent {
+  kind: 'ingest' | 'changed';
+  progress: IngestProgress;
+}
+
+export interface Status {
+  version: string;
+  db_path: string;
+  ingest: IngestProgress;
+  overview: Overview;
+}
+
+export interface ReconcileRow {
+  model: string;
+  sessions: number;
+  parsed: Tokens;
+  unrecorded: Tokens;
+  reported: Tokens;
+}
+
+/** US dollars per million tokens. */
+export interface Price {
+  model: string;
+  input: number;
+  output: number;
+  cache_read: number;
+  cache_write_5m: number;
+  cache_write_1h: number;
+  /** "builtin" or "user". */
+  source: 'builtin' | 'user';
+}
+
+// ---- findings (mirror of internal/detect/contract.go) ----
+
+export type DetectorId =
+  | 'cache_rebuild' | 'premium_readonly' | 'context_pressure' | 'large_command_output'
+  | 'tool_failure_loop' | 'rate_limited' | 'long_sessions' | 'advisor_cost'
+  | 'unverified_edits' | 'opener_without_anchor';
+export type GoodId = 'verified_edits' | 'anchored_openers' | 'no_failure_loops' | 'no_cache_rebuilds';
+export type FindingState = 'new' | 'adopted' | 'improved' | 'not_improved' | 'ignored';
+
+export interface FindingMetric {
+  unit: 'count' | 'percent' | 'usd';
+  /** Four 7-day windows, oldest first; the last is the current one. null = nothing to measure. */
+  values: (number | null)[];
+}
+
+export interface FindingImpact {
+  kind: 'confirmed' | 'estimated' | 'none';
+  usd: number;
+  low: number;
+  high: number;
+}
+
+export interface FindingEvidence {
+  session_id: string;
+  title: string;
+  project: string;
+  ts: number;
+  /** 1-based turn index within the session; 0 when unknown. */
+  turn: number;
+  value: number;
+  label: string;
+}
+
+export interface Finding {
+  id: DetectorId;
+  category: 'cost' | 'reliability' | 'collaboration' | 'quality';
+  state: FindingState;
+  hit: boolean;
+  metric: FindingMetric;
+  impact: FindingImpact;
+  /** Numbers for the text, keyed as documented per detector. */
+  params: Record<string, number>;
+  /** Names for the text, for example a model name. */
+  labels: Record<string, string>;
+  evidence: FindingEvidence[];
+  adopted_at: number;
+  baseline: number | null;
+  reason: string;
+}
+
+export interface GoodPattern {
+  id: GoodId;
+  params: Record<string, number>;
+}
+
+export interface FindingsResult {
+  from: number;
+  to: number;
+  findings: Finding[];
+  good: GoodPattern[];
+}
+
+// ---- model analysis and reports (mirror of internal/insight/contract.go) ----
+
+export type BehaviorId =
+  | 'states_goal' | 'gives_scope' | 'gives_done_criteria' | 'gives_example' | 'aligns_first'
+  | 'points_missing_context' | 'questions_reasoning' | 'verifies_claims' | 'iterates'
+  | 'closes_loop' | 'writes_down_rules';
+export type Mark = 'done' | 'partial' | 'not' | 'na';
+export type DimensionId =
+  | 'prompting' | 'context' | 'tooling' | 'iteration' | 'workflow' | 'quality' | 'knowledge' | 'autonomy';
+export type Verdict = 'ok' | 'one_habit' | 'weak' | 'costly';
+
+export interface RuleMetric {
+  id: string;
+  unit: 'count' | 'percent' | 'ms' | 'usd';
+  current: number | null;
+  previous: number | null;
+}
+
+export interface SessionMark {
+  session_id: string;
+  title: string;
+  mark: Mark;
+  /** A short excerpt of the user's own words; empty for "not" and "na". */
+  quote: string;
+}
+
+export interface BehaviorStat {
+  id: BehaviorId;
+  /** One per sampled session, in sampling order. */
+  marks: SessionMark[];
+  done: number;
+  /** Sampled sessions minus those marked "na". */
+  applicable: number;
+  prev_done: number | null;
+  prev_applicable: number | null;
+}
+
+export interface ReportDimension {
+  id: DimensionId;
+  verdict: Verdict;
+  /** One sentence written by the model, in the report's language. */
+  reason: string;
+  metrics: RuleMetric[];
+  behaviors: BehaviorStat[];
+}
+
+export interface ReportSuggestion {
+  text: string;
+  dimension: DimensionId;
+  /** A rule metric ID or a behavior ID to recheck next period. */
+  metric: string;
+}
+
+export interface RunUsage {
+  calls: number;
+  input_tokens: number;
+  output_tokens: number;
+  cost_usd: number;
+}
+
+export interface Report {
+  id: string;
+  from: number;
+  to: number;
+  created_at: number;
+  language: 'zh' | 'en';
+  eligible: number;
+  sampled: number;
+  /** Sampled sessions the model could not read. */
+  failed_reviews: number;
+  reviewer: string;
+  highlights: string[];
+  autonomy: { level: number; metrics: RuleMetric[] };
+  /** Always eight, in the order of DimensionId. */
+  dimensions: ReportDimension[];
+  suggestions: ReportSuggestion[];
+  /** first_try | minor_fixes | rework | abandoned | unclear -> sessions */
+  outcomes: Record<string, number>;
+  usage: RunUsage;
+}
+
+export interface ReportMeta {
+  id: string;
+  from: number;
+  to: number;
+  created_at: number;
+}
+
+export interface InsightRun {
+  id: string;
+  state: 'running' | 'done' | 'failed' | 'cancelled';
+  step: 'sampling' | 'reviewing' | 'writing' | '';
+  done: number;
+  total: number;
+  error: string;
+  report_id: string;
+}
+
+export interface AgentCLI {
+  agent: Agent;
+  found: boolean;
+  path: string;
+  version: string;
+}
+
+export interface InsightEstimate {
+  eligible: number;
+  sampled: number;
+  cached: number;
+  calls: number;
+  input_tokens: number;
+}
+
+export interface InsightStatus {
+  enabled: boolean;
+  clis: AgentCLI[];
+  run: InsightRun | null;
+  estimate: InsightEstimate;
+}
+
+export interface InsightPreview {
+  session_id: string;
+  title: string;
+  agent: Agent;
+  recipient: string;
+  /** The redacted digest, verbatim: exactly what would be sent. */
+  digest: string;
+  redacted: number;
+}
+
+export interface ApiError {
+  error: { code: string; message: string };
+}

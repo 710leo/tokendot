@@ -1,0 +1,76 @@
+import { describe, expect, it } from 'vitest';
+import { DASH, fmtDay, fmtDayWeek, fmtDuration, fmtInt, fmtPct, fmtSpan, fmtTok, fmtTokTick, fmtUSD, fmtUSDTick, fmtTime, fmtSecTick } from './format';
+import { makeT } from './i18n';
+
+const zh = makeT('zh');
+const en = makeT('en');
+
+describe('numbers', () => {
+  it('groups integers and dashes missing values', () => {
+    expect(fmtInt(28565)).toBe('28,565');
+    expect(fmtInt(0)).toBe('0');
+    expect(fmtInt(null)).toBe(DASH);
+  });
+
+  it('writes money with cents below $1,000 and whole dollars above', () => {
+    expect(fmtUSD(811.954)).toBe('$811.95');
+    expect(fmtUSD(1907.6)).toBe('$1,908');
+    expect(fmtUSD(0)).toBe('$0.00');
+    expect(fmtUSD(0.003)).toBe('<$0.01');
+    expect(fmtUSD(undefined)).toBe(DASH);
+  });
+
+  it('writes tokens in K, M and B', () => {
+    expect(fmtTok(950)).toBe('950');
+    expect(fmtTok(1500)).toBe('1.5K');
+    expect(fmtTok(896_200_000)).toBe('896.2M');
+    expect(fmtTok(1_690_000_000)).toBe('1.69B');
+    expect(fmtTok(null)).toBe(DASH);
+  });
+
+  it('writes round axis ticks without float noise', () => {
+    expect(fmtTokTick(0.3 * 1e6)).toBe('300K');
+    expect(fmtTokTick(2_500_000)).toBe('2.5M');
+    expect(fmtUSDTick(150)).toBe('$150');
+    expect(fmtUSDTick(2500)).toBe('$2.5K');
+    expect(fmtSecTick(45_000)).toBe('45');
+  });
+
+  it('writes shares', () => {
+    expect(fmtPct(237, 2600)).toBe('9%');
+    expect(fmtPct(1, 400)).toBe('0.3%');
+    expect(fmtPct(1, 0)).toBe(DASH);
+  });
+});
+
+describe('durations', () => {
+  it('keeps one decimal below ten seconds', () => {
+    expect(fmtDuration(8_440, zh)).toBe('8.4 秒');
+    expect(fmtDuration(9_960, en)).toBe('10.0 s');
+  });
+  it('rounds to whole seconds, then minutes and hours', () => {
+    expect(fmtDuration(46_400, zh)).toBe('46 秒');
+    expect(fmtDuration(72_000, zh)).toBe('72 秒');
+    expect(fmtDuration(150_000, zh)).toBe('2 分 30 秒');
+    expect(fmtDuration(120_000, en)).toBe('2 min');
+    expect(fmtDuration(2 * 3600_000 + 5 * 60_000, zh)).toBe('2 时 5 分');
+    expect(fmtDuration(3600_000, en)).toBe('1 h');
+    expect(fmtDuration(null, zh)).toBe(DASH);
+  });
+  it('writes session spans in minutes', () => {
+    expect(fmtSpan(18 * 60_000, zh)).toBe('18 分');
+    expect(fmtSpan(95 * 60_000, en)).toBe('1 h 35 min');
+    expect(fmtSpan(30_000, zh)).toBe('30 秒');
+  });
+});
+
+describe('dates', () => {
+  const ts = new Date(2026, 10, 18, 9, 5).getTime();
+  it('formats days per language', () => {
+    expect(fmtDay(ts, 'zh')).toBe('11月18日');
+    expect(fmtDay(ts, 'en')).toBe('Nov 18');
+    expect(fmtDayWeek(ts, 'zh')).toBe('11月18日 周三');
+    expect(fmtDayWeek(ts, 'en')).toBe('Wed, Nov 18');
+    expect(fmtTime(ts)).toBe('09:05');
+  });
+});

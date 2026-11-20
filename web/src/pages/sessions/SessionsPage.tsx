@@ -1,0 +1,208 @@
+import { useState } from 'react';
+import { useI18n } from '../../app/i18n';
+import { useLive } from '../../app/live';
+import type { Update } from '../../app/route';
+import { useResource } from '../../app/useResource';
+import { Block, ErrorBlock } from '../../components/Block';
+import { Chip, Dot } from '../../components/controls';
+import { TableSkeleton } from '../../components/Skeleton';
+import { ApiFailure, apiGet, type Params } from '../../lib/api';
+import type { SessionPage, SessionRow } from '../../lib/api-types';
+import { slotColor, slotsFor } from '../../lib/colors';
+import { fmtDay, fmtDayTime, fmtInt, fmtSpan, fmtTok, fmtUSD, type Translate } from '../../lib/format';
+import type { HashState } from '../../lib/hash';
+import { daySpan, lastDays } from '../../lib/time';
+import { EmptyState, scopeEmptyText } from '../EmptyState';
+import { SessionDrawer } from './SessionDrawer';
+import { untitledText } from './untitled';
+import { useDrawerReturn } from './useDrawerReturn';
+
+const PAGE_SIZE = 50;
+
+/**
+ * Plain facts worth a look, until rule-based findings arrive in a later
+ * milestone. Thresholds keep ordinary sessions blank.
+ */
+export function sessionFlags(s: SessionRow, t: Translate): string[] {
+  const out: string[] = [];
+  if (s.compactions > 0) out.push(t('flag.compactions', { n: s.compactions }));
+  if (s.errors >= 3) out.push(t('flag.errors', { n: s.errors }));
+  if (s.interrupts >= 2) out.push(t('flag.interrupts', { n: s.interrupts }));
+  return out;
+}
+
+export function SessionsPage({ state, update }: { state: HashState; update: Update }) {
+  const { t, lang } = useI18n();
+  const { status } = useLive();
+  const day = state.day ? daySpan(state.day) : null;
+  const span = day ?? lastDays(state.range);
+  const scope: Params = { from: span.from, to: span.to, agent: state.agent, origin: state.origin };
+  const scopeKey = JSON.stringify(scope);
+
+  const first = useResource<SessionPage>('sessions' + scopeKey, s => apiGet('/sessions', { ...scope, limit: PAGE_SIZE }, s));
+  const [more, setMore] = useState<{ scope: string; items: SessionRow[]; cursor?: string }>({ scope: '', items: [] });
+  const [moreBusy, setMoreBusy] = useState(false);
+  const [moreError, setMoreError] = useState<ApiFailure | null>(null);
+  const extra = more.scope === scopeKey ? more : { scope: scopeKey, items: [], cursor: undefined };
+  const cursor = extra.items.length ? extra.cursor : first.data?.next_cursor;
+
+  const loadMore = () => {
+    if (!cursor) return;
+    setMoreBusy(true);
+    setMoreError(null);
+    apiGet<SessionPage>('/sessions', { ...scope, limit: PAGE_SIZE, cursor }).then(
+      p => {
+        setMore({ scope: scopeKey, items: [...extra.items, ...p.items], cursor: p.next_cursor });
+        setMoreBusy(false);
+      },
+      (e: unknown) => {
+        setMoreError(e instanceof ApiFailure ? e : new ApiFailure(0, 'unknown', String(e)));
+        setMoreBusy(false);
+      },
+    );
+  };
+
+  const open = useDrawerReturn(state.session, update, id => document.querySelector<HTMLElement>(`tr[data-session-id="${CSS.escape(id)}"]`));
+  const filtered = !!(state.agent || state.origin);
+
+  return (
+    <>
+      <div className="head">
+        <div className="head-title">
+          <h1 tabIndex={-1}>{t('nav.sessions')}</h1>
+          {(day || state.agent || state.origin) && (
+            <div className="chips">
+              {day && (
+                <Chip removeLabel={t('sessions.clearDay')} onRemove={() => update({ day: '' })}>
+                  {t('sessions.chipDay', { day: fmtDay(day.from, lang) })}
+                </Chip>
+              )}
+              {state.agent && (
+                <Chip removeLabel={t('sessions.clearFilter', { name: t('filter.agent') })} onRemove={() => update({ agent: '' })}>
+                  {t('sessions.chip', { name: t('filter.agent'), value: t('agent.' + state.agent) })}
+                </Chip>
+              )}
+              {state.origin && (
+                <Chip removeLabel={t('sessions.clearFilter', { name: t('filter.origin') })} onRemove={() => update({ origin: '' })}>
+                  {t('sessions.chip', { name: t('filter.origin'), value: t('origin.' + state.origin) })}
+                </Chip>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+      <p className="sub">{day ? t('sessions.subDay', { day: fmtDay(day.from, lang) }) : t('sessions.subRange', { n: state.range })}</p>
+
+      <Block res={first} what={t('block.sessions')} skeleton={<TableSkeleton rows={8} cols={9} />} minHeight={120}>
+        {page => {
+          const seen = new Set(page.items.map(s => s.id));
+          const rows = [...page.items, ...extra.items.filter(s => !seen.has(s.id))];
+          if (rows.length === 0) {
+            return day ? (
+              <EmptyState
+                action={
+                  <button type="button" className="btn" onClick={() => update({ day: '' })}>
+                    {t('sessions.clearDay')}
+                  </button>
+                }
+              >
+                {t('sessions.emptyDay')}
+              </EmptyState>
+            ) : (
+              <EmptyState>{status?.ingest.state === 'backfill' ? scopeEmptyText(t, status, filtered) : filtered ? t('sessions.emptyFiltered') : t('sessions.empty')}</EmptyState>
+            );
+          }
+          const slots = slotsFor('model', [...new Set(rows.map(r => r.model))]);
+          return (
+            <>
+              <SessionTable rows={rows} colorOf={m => slotColor(slots.get(m))} onOpen={open} />
+              <div className="list-foot">
+                <span className="foot-count">{t('sessions.shown', { n: rows.length })}</span>
+                {cursor && (
+                  <button type="button" className="btn" onClick={loadMore} disabled={moreBusy} data-testid="load-more">
+                    {moreBusy ? t('sessions.loading') : t('sessions.loadMore')}
+                  </button>
+                )}
+              </div>
+              {moreError && <ErrorBlock what={t('block.moreSessions')} error={moreError} onRetry={loadMore} />}
+            </>
+          );
+        }}
+      </Block>
+
+      {state.session && <SessionDrawer id={state.session} onClose={() => update({ session: '' })} />}
+    </>
+  );
+}
+
+function SessionTable({ rows, colorOf, onOpen }: { rows: SessionRow[]; colorOf: (model: string) => string; onOpen: (id: string) => void }) {
+  const { t, lang } = useI18n();
+  return (
+    <div className="table-wrap">
+      <table className="sessions" data-testid="sessions-table">
+        <thead>
+          <tr>
+            <th>{t('sessions.col.start')}</th>
+            <th className="text task">{t('sessions.col.task')}</th>
+            <th className="text">{t('sessions.col.project')}</th>
+            <th className="text">{t('sessions.col.model')}</th>
+            <th>{t('sessions.col.turns')}</th>
+            <th>{t('measure.tokens')}</th>
+            <th>{t('measure.cost')}</th>
+            <th>{t('sessions.col.duration')}</th>
+            <th className="text">{t('sessions.col.flags')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(s => {
+            const flags = sessionFlags(s, t);
+            return (
+              <tr
+                key={s.id}
+                data-session-id={s.id}
+                tabIndex={0}
+                className="clickable"
+                aria-label={t('sessions.openRow', { title: s.title || untitledText(s, t) })}
+                onClick={() => onOpen(s.id)}
+                onKeyDown={e => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    onOpen(s.id);
+                  }
+                }}
+              >
+                <td className="muted">{fmtDayTime(s.started_at, lang)}</td>
+                <td className="text name task">
+                  <span className={s.title ? 'truncate' : 'truncate untitled'} title={s.title || undefined}>
+                    {s.title || untitledText(s, t)}
+                  </span>
+                </td>
+                <td className="text">{s.project || <span className="muted">{t('project.none')}</span>}</td>
+                <td className="text">
+                  <span className="ident">
+                    <Dot color={colorOf(s.model)} />
+                    {s.model}
+                  </span>
+                </td>
+                <td>{fmtInt(s.turn_count)}</td>
+                <td>{fmtTok(s.tokens)}</td>
+                <td>{fmtUSD(s.cost_usd)}</td>
+                <td>{fmtSpan(s.active_ms, t)}</td>
+                <td className="text">
+                  {/* The first flag keeps the column narrow; all of them are in the tooltip. */}
+                  {flags.length > 0 && (
+                    <span className="flag" title={flags.join(t('list.sep'))}>
+                      <i className="dot" aria-hidden="true" />
+                      {flags[0]}
+                      {flags.length > 1 && <span className="muted"> +{flags.length - 1}</span>}
+                    </span>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}

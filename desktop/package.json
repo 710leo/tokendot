@@ -1,0 +1,16 @@
+{
+  "name": "tokendot-desktop",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "prepare-sidecar": "bash scripts/prepare-sidecar.sh",
+    "dev": "pnpm prepare-sidecar && tauri dev",
+    "build": "pnpm prepare-sidecar && tauri build",
+    "icons": "node scripts/gen-icons.mjs && tauri icon src-tauri/icons/app-source.png && cd src-tauri/icons && rm -rf android ios Square*Logo.png StoreLogo.png 64x64.png icon.png",
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.10.1"
+  }
+}

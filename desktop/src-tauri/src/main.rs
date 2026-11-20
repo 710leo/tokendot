@@ -1,0 +1,431 @@
+//! TokenDot desktop shell: a tray icon, two windows, and the lifecycle of the
+//! Go core that serves the interface. Everything else belongs in the core
+//! (docs/implementation-plan.md §9), which is why this file stays small.
+
+// Without this, Windows opens a console window next to the app.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod core;
+
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+use std::sync::{Arc, LazyLock, Mutex};
+use std::time::{Duration, Instant};
+
+use tauri::image::Image;
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::webview::{cookie::SameSite, Cookie, PageLoadEvent, PageLoadPayload};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Manager, PhysicalPosition, RunEvent, Url, Webview, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
+
+use crate::core::{Core, Event};
+
+/// Where the core serves the tray panel. The mockup (run with
+/// TOKENDOT_STATIC=docs/mockups/tokendot-ui.html) has it at "/#page=tray".
+const PANEL_PATH: &str = "/#/popover";
+
+/// The cookie the core accepts in place of the bearer token (implementation-plan.md §7).
+const TOKEN_COOKIE: &str = "tokendot_token";
+
+const MAIN: &str = "main";
+const PANEL: &str = "panel";
+const TRAY: &str = "tray";
+
+static ZH: LazyLock<bool> = LazyLock::new(|| sys_locale::get_locale().is_some_and(|l| l.starts_with("zh")));
+
+fn t(zh: &'static str, en: &'static str) -> &'static str {
+    if *ZH { zh } else { en }
+}
+
+/// Where Tauri serves the bundled pages (ui/). Windows' WebView2 cannot use
+/// a custom scheme, so Tauri maps it to a reserved http host there.
+#[cfg(windows)]
+const LOCAL_ORIGIN: &str = "http://tauri.localhost";
+#[cfg(not(windows))]
+const LOCAL_ORIGIN: &str = "tauri://localhost";
+
+/// Defines `window.__TOKENDOT_SHELL__` in the panel. The origin test only
+/// keeps the object off other pages; the real check happens in Rust.
+#[cfg(not(target_os = "linux"))]
+const SHELL_BRIDGE: &str = r#"
+if (location.protocol === "http:" && location.hostname === "127.0.0.1") {
+  const call = (cmd) => window.__TAURI_INTERNALS__.invoke(cmd);
+  Object.defineProperty(window, "__TOKENDOT_SHELL__", {
+    value: Object.freeze({ open: () => call("open"), settings: () => call("settings"), quit: () => call("quit") }),
+  });
+}
+"#;
+
+fn main() {
+    tauri::Builder::default()
+        // Registered first: a second launch hands over to the first and exits
+        // before anything else (including the core) starts.
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| show_main(app)))
+        .manage(Arc::new(Core::new()))
+        .invoke_handler(tauri::generate_handler![open, settings, quit, retry])
+        .setup(|app| {
+            let app = app.handle();
+            create_main(app)?;
+            #[cfg(not(target_os = "linux"))]
+            create_panel(app)?;
+            create_tray(app)?;
+            start_core(app);
+            #[cfg(target_os = "macos")]
+            {
+                let app = app.clone();
+                std::thread::spawn(move || loop {
+                    std::thread::sleep(Duration::from_secs(60));
+                    refresh_title(&app);
+                });
+            }
+            Ok(())
+        })
+        .build(tauri::generate_context!())
+        .expect("failed to build TokenDot")
+        .run(|app, event| match event {
+            // Every way out (tray Quit, Cmd+Q, log out) ends here.
+            RunEvent::Exit => app.state::<Arc<Core>>().stop(),
+            // Dock icon clicked, or the app opened again through LaunchServices.
+            #[cfg(target_os = "macos")]
+            RunEvent::Reopen { .. } => show_main(app),
+            _ => {}
+        });
+}
+
+fn local_page() -> WebviewUrl {
+    WebviewUrl::App(format!("index.html?lang={}", t("zh", "en")).into())
+}
+
+fn create_main(app: &AppHandle) -> tauri::Result<()> {
+    set_loading(MAIN, true);
+    let win = WebviewWindowBuilder::new(app, MAIN, local_page())
+        .on_page_load(page_loaded)
+        .title("TokenDot")
+        .inner_size(1180.0, 780.0)
+        .min_inner_size(880.0, 560.0)
+        .visible(false)
+        .build()?;
+    hide_on_close(&win);
+    Ok(())
+}
+
+#[cfg(not(target_os = "linux"))]
+fn create_panel(app: &AppHandle) -> tauri::Result<()> {
+    set_loading(PANEL, true);
+    let win = WebviewWindowBuilder::new(app, PANEL, local_page())
+        .on_page_load(page_loaded)
+        .title("TokenDot") // never drawn, but read by accessibility tools
+        .inner_size(340.0, 440.0)
+        .decorations(false)
+        .resizable(false)
+        .skip_taskbar(true)
+        .always_on_top(true)
+        // Otherwise macOS switches to the Space the panel was created on.
+        .visible_on_all_workspaces(true)
+        .visible(false)
+        .initialization_script(SHELL_BRIDGE)
+        .build()?;
+    hide_on_close(&win);
+    let panel = win.clone();
+    win.on_window_event(move |event| {
+        if let WindowEvent::Focused(false) = event {
+            let _ = panel.hide();
+            *PANEL_BLURRED_AT.lock().unwrap() = Some(Instant::now());
+        }
+    });
+    Ok(())
+}
+
+/// Closing a window only hides it; the app lives in the tray until Quit.
+fn hide_on_close(win: &WebviewWindow) {
+    let w = win.clone();
+    win.on_window_event(move |event| {
+        if let WindowEvent::CloseRequested { api, .. } = event {
+            api.prevent_close();
+            let _ = w.hide();
+        }
+    });
+}
+
+fn create_tray(app: &AppHandle) -> tauri::Result<()> {
+    let open = MenuItem::with_id(app, "open", t("打开 TokenDot", "Open TokenDot"), true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", t("退出", "Quit"), true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&open, &PredefinedMenuItem::separator(app)?, &quit])?;
+
+    // Linux tray hosts only show the menu, whatever is set here.
+    let tray = TrayIconBuilder::with_id(TRAY)
+        .tooltip("TokenDot")
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            "open" => show_main(app),
+            "quit" => app.exit(0),
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, rect, .. } = event {
+                toggle_panel(tray.app_handle(), rect);
+            }
+        });
+
+    // A template image is drawn by macOS in the menu bar's own color.
+    #[cfg(target_os = "macos")]
+    let tray = tray.icon(Image::from_bytes(include_bytes!("../icons/tray-template.png"))?).icon_as_template(true);
+    #[cfg(not(target_os = "macos"))]
+    let tray = tray.icon(Image::from_bytes(include_bytes!("../icons/tray.png"))?);
+
+    tray.build(app)?;
+    Ok(())
+}
+
+static PANEL_BLURRED_AT: Mutex<Option<Instant>> = Mutex::new(None);
+
+fn toggle_panel(app: &AppHandle, icon: tauri::Rect) {
+    let Some(panel) = app.get_webview_window(PANEL) else { return };
+    if panel.is_visible().unwrap_or(false) {
+        let _ = panel.hide();
+        return;
+    }
+    // Clicking the icon while the panel is open first blurs the panel, which
+    // hides it; without this the same click would show it again.
+    if PANEL_BLURRED_AT.lock().unwrap().is_some_and(|at| at.elapsed() < Duration::from_millis(300)) {
+        return;
+    }
+    place_panel(&panel, icon);
+    let _ = panel.show();
+    // Focus also activates the app, without which the panel never gets the blur that hides it.
+    let _ = panel.set_focus();
+}
+
+/// Centers the panel on the tray icon, below it on macOS (menu bar at the
+/// top) and above it on Windows (task bar usually at the bottom), then keeps
+/// it inside the monitor's work area. All in physical pixels: the tray
+/// reports physical coordinates, so the logical panel size is scaled first.
+fn place_panel(panel: &WebviewWindow, icon: tauri::Rect) {
+    let pos = icon.position.to_physical::<f64>(1.0);
+    let size = icon.size.to_physical::<f64>(1.0);
+    // Not monitor_from_point: it takes points on macOS but pixels on Windows.
+    let (cx, cy) = (pos.x + size.width / 2.0, pos.y + size.height / 2.0);
+    let monitors = panel.available_monitors().unwrap_or_default();
+    let Some(monitor) = monitors.into_iter().find(|m| {
+        let (p, s) = (m.position(), m.size());
+        (p.x as f64..p.x as f64 + s.width as f64).contains(&cx) && (p.y as f64..p.y as f64 + s.height as f64).contains(&cy)
+    }) else {
+        return;
+    };
+    let scale = monitor.scale_factor();
+    let (w, h) = (340.0 * scale, 440.0 * scale);
+    let x = cx - w / 2.0;
+    let y = if cfg!(target_os = "macos") { pos.y + size.height } else { pos.y - h };
+    let area = monitor.work_area();
+    let (left, top) = (area.position.x as f64, area.position.y as f64);
+    let x = x.min(left + area.size.width as f64 - w).max(left);
+    let y = y.min(top + area.size.height as f64 - h).max(top);
+    let _ = panel.set_position(PhysicalPosition::new(x, y));
+}
+
+fn show_main(app: &AppHandle) {
+    if let Some(panel) = app.get_webview_window(PANEL) {
+        let _ = panel.hide();
+    }
+    if let Some(win) = app.get_webview_window(MAIN) {
+        let _ = win.unminimize();
+        let _ = win.show();
+        let _ = win.set_focus();
+    }
+}
+
+fn start_core(app: &AppHandle) {
+    let handle = app.clone();
+    let core = app.state::<Arc<Core>>().inner().clone();
+    core.supervise(move |event| match event {
+        Event::Ready(port) => on_ready(&handle, port),
+        Event::Restarting => show_status(&handle, None),
+        Event::Failed(why) => {
+            show_status(&handle, Some(&why));
+            show_main(&handle);
+        }
+    });
+}
+
+static SHOWN_ONCE: AtomicBool = AtomicBool::new(false);
+
+fn on_ready(app: &AppHandle, port: u16) {
+    let token = &app.state::<Arc<Core>>().token;
+    // The windows get the core's access cookie straight from the shell rather
+    // than by opening /?token=…, whose redirect carries the cookie as
+    // SameSite=Strict: WebKit leaves a Strict cookie off the redirected request
+    // when the navigation starts on the bundled page (tauri://localhost is
+    // another site), so a window coming from the status page got a 401. Lax
+    // still keeps it off cross-site subrequests, and the token stays out of URLs.
+    for label in [MAIN, PANEL] {
+        if let Some(win) = app.get_webview_window(label) {
+            let cookie = Cookie::build((TOKEN_COOKIE, token.clone()))
+                .domain("127.0.0.1")
+                .path("/")
+                .http_only(true)
+                .same_site(SameSite::Lax);
+            if let Err(e) = win.set_cookie(cookie.build()) {
+                eprintln!("[shell] cannot set the access cookie: {e}");
+            }
+        }
+    }
+    let core_url = |path: &str| Url::parse(&format!("http://127.0.0.1:{port}{path}")).expect("valid core URL");
+    load(app, MAIN, core_url("/"), false);
+    load(app, PANEL, core_url(PANEL_PATH), false);
+    #[cfg(target_os = "macos")]
+    refresh_title(app);
+    if !SHOWN_ONCE.swap(true, SeqCst) {
+        show_main(app);
+    }
+}
+
+/// Windows whose bundled page is still loading. Navigating such a window
+/// away aborts the app: Tauri then answers the cancelled tauri:// request and
+/// WebKit throws an exception that cannot unwind (it hit about one launch in
+/// four, when the core was ready within milliseconds). So `load` waits.
+static LOADING: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+fn set_loading(label: &str, loading: bool) {
+    let mut list = LOADING.lock().unwrap();
+    list.retain(|l| l != label);
+    if loading {
+        list.push(label.to_string());
+    }
+}
+
+fn page_loaded(win: WebviewWindow, payload: PageLoadPayload) {
+    // Only a bundled page counts: a late event from the core's page must not
+    // clear the flag for a status page that is still loading.
+    if payload.event() == PageLoadEvent::Finished && payload.url().as_str().starts_with(LOCAL_ORIGIN) {
+        set_loading(win.label(), false);
+    }
+}
+
+/// Points a window at `url` once its bundled page (if any) has loaded. It
+/// blocks, so it runs on the supervisor thread, never on the main thread
+/// that delivers the load events.
+fn load(app: &AppHandle, label: &str, url: Url, local: bool) {
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while LOADING.lock().unwrap().iter().any(|l| l == label) && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    if let Some(win) = app.get_webview_window(label) {
+        set_loading(label, local);
+        let _ = win.navigate(url);
+    }
+}
+
+/// Puts the bundled status page in the main window: "starting", or the error and a retry button.
+fn show_status(app: &AppHandle, error: Option<&str>) {
+    let mut url = Url::parse(&format!("{LOCAL_ORIGIN}/index.html")).expect("valid local URL");
+    url.query_pairs_mut().append_pair("lang", t("zh", "en"));
+    if let Some(error) = error {
+        url.query_pairs_mut().append_pair("error", error);
+    }
+    load(app, MAIN, url, true);
+}
+
+#[cfg(target_os = "macos")]
+fn refresh_title(app: &AppHandle) {
+    let core = app.state::<Arc<Core>>();
+    let title = core.port().and_then(|port| core::today_cost(port, &core.token)).map(format_cost);
+    if let Some(tray) = app.tray_by_id(TRAY) {
+        let _ = tray.set_title(title);
+    }
+}
+
+/// "$38.42" below $1,000, then whole dollars with separators: "$1,234".
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn format_cost(usd: f64) -> String {
+    let cents = (usd * 100.0).round() as u64; // negative and NaN saturate to 0
+    if cents < 100_000 {
+        return format!("${}.{:02}", cents / 100, cents % 100);
+    }
+    let digits = (usd.round() as u64).to_string();
+    let mut out = String::from("$");
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i) % 3 == 0 {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
+}
+
+// How the panel's three commands are restricted to the core's pages:
+//  1. build.rs lists the app's commands, which puts them under the capability
+//     system: a page may call a command only if a capability grants it.
+//  2. capabilities/core-panel.json grants open/settings/quit to the panel
+//     window only, and only while it shows a page from http://127.0.0.1 (any
+//     port: capability files are static and the port is chosen at run time).
+//     No other capability names a remote URL, and no Tauri core or plugin
+//     permission is granted to any page, so nothing else is exposed.
+//  3. from_core() then requires the calling page to be on the running core's
+//     exact port, so another local server cannot use them even if the panel
+//     were sent there.
+fn from_core(webview: &Webview) -> Result<(), String> {
+    let port = webview.state::<Arc<Core>>().port();
+    match webview.url() {
+        Ok(url) if is_core_url(&url, port) => Ok(()),
+        _ => Err("only the TokenDot core's pages may call this".into()),
+    }
+}
+
+fn is_core_url(url: &Url, port: Option<u16>) -> bool {
+    port.is_some() && url.scheme() == "http" && url.host_str() == Some("127.0.0.1") && url.port() == port
+}
+
+#[tauri::command]
+fn open(webview: Webview) -> Result<(), String> {
+    from_core(&webview)?;
+    show_main(webview.app_handle());
+    Ok(())
+}
+
+/// The interface has no settings route yet, so this opens the main window too.
+#[tauri::command]
+fn settings(webview: Webview) -> Result<(), String> {
+    open(webview)
+}
+
+#[tauri::command]
+fn quit(webview: Webview) -> Result<(), String> {
+    from_core(&webview)?;
+    webview.app_handle().exit(0);
+    Ok(())
+}
+
+/// Called by the status page's retry button (capabilities/status-page.json).
+/// The page shows "starting" itself: navigating it away while this call is
+/// still being answered would hit the same abort as described at LOADING.
+#[tauri::command]
+fn retry(app: AppHandle) {
+    start_core(&app);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cost_format() {
+        assert_eq!(format_cost(0.0), "$0.00");
+        assert_eq!(format_cost(38.42), "$38.42");
+        assert_eq!(format_cost(999.994), "$999.99");
+        assert_eq!(format_cost(999.996), "$1,000");
+        assert_eq!(format_cost(1234.5), "$1,235");
+        assert_eq!(format_cost(1_234_567.0), "$1,234,567");
+        assert_eq!(format_cost(-3.0), "$0.00");
+    }
+
+    #[test]
+    fn core_origin() {
+        let ok = Url::parse("http://127.0.0.1:5000/#/popover").unwrap();
+        assert!(is_core_url(&ok, Some(5000)));
+        assert!(!is_core_url(&ok, Some(5001)));
+        assert!(!is_core_url(&ok, None));
+        assert!(!is_core_url(&Url::parse("http://localhost:5000/").unwrap(), Some(5000)));
+        assert!(!is_core_url(&Url::parse("https://127.0.0.1:5000/").unwrap(), Some(5000)));
+        assert!(!is_core_url(&Url::parse("tauri://localhost/index.html").unwrap(), Some(5000)));
+    }
+}

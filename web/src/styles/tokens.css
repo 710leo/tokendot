@@ -1,0 +1,71 @@
+/* Design tokens, values from ui-design.md §2.1 and the mockup.
+   Categorical slots 5–8 are not in the spec; they come from the dataviz
+   reference palette, whose 8-slot order passes the CVD validator in both modes. */
+:root {
+  color-scheme: light;
+  --page: #f9f9f7;
+  --surface: #fcfcfb;
+  --raised: #ffffff;
+  --ink: #0b0b0b;
+  --ink-2: #52514e;
+  --ink-3: #898781;
+  --line: rgba(11, 11, 11, 0.10);
+  --line-strong: rgba(11, 11, 11, 0.18);
+  --hover: rgba(11, 11, 11, 0.04);
+  --selected: rgba(11, 11, 11, 0.07);
+  --grid: #e1e0d9;
+  --axis: #c3c2b7;
+  --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100;
+  --s5: #e87ba4; --s6: #008300; --s7: #6250d6; --s8: #e34948;
+  --s-other: #b3b1a8;
+  --good-text: #006300;
+  --bad-text: #d03b3b;
+  --warn: #fab219;
+  --critical: #d03b3b;
+  --skeleton: rgba(11, 11, 11, 0.06);
+  --backdrop: rgba(11, 11, 11, 0.18);
+  --overlay-shadow: 0 6px 20px rgba(11, 11, 11, 0.10);
+}
+
+/* Dark has its own values, not an inversion. Declared twice: once for the
+   system preference, once for the manual override. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0d0d0d;
+  --surface: #1a1a19;
+  --raised: #232321;
+  --ink: #f0efec;
+  --ink-2: #c3c2b7;
+  --ink-3: #898781;
+  --line: rgba(255, 255, 255, 0.10);
+  --line-strong: rgba(255, 255, 255, 0.20);
+  --hover: rgba(255, 255, 255, 0.05);
+  --selected: rgba(255, 255, 255, 0.09);
+  --grid: #2c2c2a;
+  --axis: #383835;
+  --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500;
+  --s5: #d55181; --s6: #008300; --s7: #9085e9; --s8: #e66767;
+  --s-other: #6a6963;
+  --good-text: #0ca30c;
+  --bad-text: #e66767;
+  --skeleton: rgba(255, 255, 255, 0.07);
+  --backdrop: rgba(0, 0, 0, 0.5);
+  --overlay-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --page: #0d0d0d; --surface: #1a1a19; --raised: #232321;
+    --ink: #f0efec; --ink-2: #c3c2b7; --ink-3: #898781;
+    --line: rgba(255, 255, 255, 0.10); --line-strong: rgba(255, 255, 255, 0.20);
+    --hover: rgba(255, 255, 255, 0.05); --selected: rgba(255, 255, 255, 0.09);
+    --grid: #2c2c2a; --axis: #383835;
+    --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500;
+    --s5: #d55181; --s6: #008300; --s7: #9085e9; --s8: #e66767;
+    --s-other: #6a6963;
+    --good-text: #0ca30c; --bad-text: #e66767;
+    --skeleton: rgba(255, 255, 255, 0.07);
+    --backdrop: rgba(0, 0, 0, 0.5);
+    --overlay-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+  }
+}

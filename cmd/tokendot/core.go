@@ -1,0 +1,241 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"time"
+
+	// Windows ships no time zone database; day buckets need one.
+	_ "time/tzdata"
+
+	"github.com/710leo/tokendot/internal/adapter/claudecode"
+	"github.com/710leo/tokendot/internal/adapter/codex"
+	"github.com/710leo/tokendot/internal/detect"
+	"github.com/710leo/tokendot/internal/ingest"
+	"github.com/710leo/tokendot/internal/insight"
+	"github.com/710leo/tokendot/internal/model"
+	"github.com/710leo/tokendot/internal/pricing"
+	"github.com/710leo/tokendot/internal/project"
+	"github.com/710leo/tokendot/internal/store"
+)
+
+const (
+	priceListURL           = "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
+	defaultRetentionMonths = 13
+)
+
+// core is everything both `serve` and `doctor` need: the database, the price
+// table and the ingest service.
+type core struct {
+	dataDir string
+	dbPath  string
+	store   *store.Store
+	prices  *pricing.Table
+	ingest  *ingest.Service
+	detect  *detect.Engine
+	insight *insight.Engine
+	log     *slog.Logger
+}
+
+// defaultDataDir is where the database lives when --data-dir is not given.
+func defaultDataDir() (string, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	switch runtime.GOOS {
+	case "darwin":
+		return filepath.Join(home, "Library", "Application Support", "TokenDot"), nil
+	case "windows":
+		// Local, not Roaming: a usage database should not follow the user between machines.
+		if d := os.Getenv("LOCALAPPDATA"); d != "" {
+			return filepath.Join(d, "TokenDot"), nil
+		}
+		return filepath.Join(home, "AppData", "Local", "TokenDot"), nil
+	default:
+		if d := os.Getenv("XDG_DATA_HOME"); d != "" {
+			return filepath.Join(d, "tokendot"), nil
+		}
+		return filepath.Join(home, ".local", "share", "tokendot"), nil
+	}
+}
+
+func openCore(ctx context.Context, dataDir string, log *slog.Logger) (*core, error) {
+	if dataDir == "" {
+		d, err := defaultDataDir()
+		if err != nil {
+			return nil, err
+		}
+		dataDir = d
+	}
+	if err := os.MkdirAll(dataDir, 0o700); err != nil {
+		return nil, err
+	}
+	c := &core{dataDir: dataDir, dbPath: filepath.Join(dataDir, "tokendot.db"), log: log}
+
+	prices, err := pricing.Builtin()
+	if err != nil {
+		return nil, fmt.Errorf("built-in prices: %w", err)
+	}
+	c.prices = prices
+	// A refreshed price list, if the user downloaded one, replaces the built-in snapshot.
+	if f, err := os.Open(c.refreshedPricesPath()); err == nil {
+		if list, err := pricing.ParseLiteLLM(f); err == nil && len(list) > 0 {
+			prices.ReplaceBuiltin(list)
+		} else if err != nil {
+			log.Warn("ignoring the saved price list", "err", err)
+		}
+		f.Close()
+	}
+
+	st, err := store.Open(ctx, c.dbPath)
+	if err != nil {
+		return nil, fmt.Errorf("open database: %w", err)
+	}
+	c.store = st
+	st.SetPricer(prices.Cost)
+	if err := c.loadOverrides(ctx); err != nil {
+		st.Close()
+		return nil, err
+	}
+
+	c.ingest = ingest.New(ingest.Options{
+		Adapters: []model.Adapter{claudecode.New(), codex.New()},
+		Store:    st,
+		Prices:   prices,
+		Resolve:  project.Resolve,
+		Logger:   log,
+	})
+	c.detect = detect.New(st.Reader(), findingStates{st}, prices)
+	// The model analysis stays idle unless the user switched it on in settings.
+	c.insight = insight.New(insight.Options{Store: insightStore{st}, Findings: c.detect, Prices: prices, Logger: log})
+	return c, nil
+}
+
+func (c *core) close() { c.store.Close() }
+
+// findingStates lets the detectors keep the user's decisions in the store
+// without the two packages importing each other.
+type findingStates struct{ s *store.Store }
+
+func (f findingStates) List(ctx context.Context) ([]detect.State, error) {
+	rows, err := f.s.FindingStates(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]detect.State, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, detect.State{Detector: r.Detector, State: r.State, AdoptedAt: r.AdoptedAt, Baseline: r.Baseline, Reason: r.Reason, UpdatedAt: r.UpdatedAt})
+	}
+	return out, nil
+}
+
+func (f findingStates) Set(ctx context.Context, s detect.State) error {
+	return f.s.SetFindingState(ctx, store.FindingState{Detector: s.Detector, State: s.State, AdoptedAt: s.AdoptedAt, Baseline: s.Baseline, Reason: s.Reason, UpdatedAt: s.UpdatedAt})
+}
+
+func (c *core) refreshedPricesPath() string { return filepath.Join(c.dataDir, "prices.json") }
+
+// loadOverrides copies the user's price overrides from the database into the table.
+func (c *core) loadOverrides(ctx context.Context) error {
+	list, err := c.store.PriceOverrides(ctx)
+	if err != nil {
+		return err
+	}
+	o := make(map[string]pricing.Price, len(list))
+	for _, p := range list {
+		o[p.Model] = pricing.Price{Input: p.Input, Output: p.Output, CacheRead: p.CacheRead, CacheWrite5m: p.CacheWrite5m, CacheWrite1h: p.CacheWrite1h}
+	}
+	c.prices.SetOverrides(o)
+	return nil
+}
+
+// refreshPrices downloads the upstream price list, installs it and keeps a
+// copy so it survives a restart. It runs only when the user asks for it.
+func (c *core) refreshPrices(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, priceListURL, nil)
+	if err != nil {
+		return err
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("price list: HTTP %d", resp.StatusCode)
+	}
+	tmp := c.refreshedPricesPath() + ".tmp"
+	f, err := os.Create(tmp)
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp)
+	if _, err := f.ReadFrom(http.MaxBytesReader(nil, resp.Body, 64<<20)); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	// Parse before replacing anything: a broken download must not wipe the working list.
+	in, err := os.Open(tmp)
+	if err != nil {
+		return err
+	}
+	list, err := pricing.ParseLiteLLM(in)
+	in.Close()
+	if err != nil {
+		return err
+	}
+	if len(list) == 0 {
+		return errors.New("price list: no usable models")
+	}
+	if err := os.Rename(tmp, c.refreshedPricesPath()); err != nil {
+		return err
+	}
+	c.prices.ReplaceBuiltin(list)
+	return nil
+}
+
+// retentionCutoff is the time before which request detail is deleted.
+func (c *core) retentionCutoff(ctx context.Context, now time.Time) time.Time {
+	months := defaultRetentionMonths
+	if v, ok, err := c.store.Setting(ctx, "retention_months"); err == nil && ok {
+		if n, err := strconv.Atoi(v); err == nil && n >= 1 && n <= 120 {
+			months = n
+		}
+	}
+	return now.AddDate(0, -months, 0)
+}
+
+// pruneLoop deletes old detail once at start and then once a day.
+func (c *core) pruneLoop(ctx context.Context) {
+	t := time.NewTicker(24 * time.Hour)
+	defer t.Stop()
+	for {
+		if err := c.store.Prune(ctx, c.retentionCutoff(ctx, time.Now()).UnixMilli()); err != nil && ctx.Err() == nil {
+			c.log.Warn("pruning old detail failed", "err", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
+func printJSON(v any) {
+	b, _ := json.Marshal(v)
+	fmt.Println(string(b))
+}

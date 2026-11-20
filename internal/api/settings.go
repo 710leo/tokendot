@@ -1,0 +1,121 @@
+package api
+
+import (
+	"errors"
+	"fmt"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+// settingRules are the settings the interface may read and write, each with
+// the check its value must pass on PUT (nil accepts any string). Other keys in
+// the settings table, such as the retention cutoff, belong to the core.
+var settingRules = map[string]func(string) error{
+	"language":                    oneOfValue("", "zh", "en"),
+	"theme":                       oneOfValue("", "light", "dark"),
+	"retention_months":            intRange(1, 120),
+	"codex_human_originators":     nil,
+	"insight_enabled":             oneOfValue("true", "false"),
+	"insight_sample":              intRange(4, 30),
+	"insight_review_model_claude": nil,
+	"insight_review_model_codex":  nil,
+	"insight_cross_vendor":        oneOfValue("true", "false"),
+}
+
+// settingKeys is settingRules' keys in a stable order, for reads and messages.
+var settingKeys = func() []string {
+	keys := make([]string, 0, len(settingRules))
+	for k := range settingRules {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	return keys
+}()
+
+func oneOfValue(allowed ...string) func(string) error {
+	return func(v string) error {
+		if slices.Contains(allowed, v) {
+			return nil
+		}
+		quoted := make([]string, len(allowed))
+		for i, a := range allowed {
+			quoted[i] = strconv.Quote(a)
+		}
+		return errors.New("must be one of " + strings.Join(quoted, ", "))
+	}
+}
+
+func intRange(lo, hi int) func(string) error {
+	return func(v string) error {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < lo || n > hi {
+			return fmt.Errorf("must be an integer from %d to %d", lo, hi)
+		}
+		return nil
+	}
+}
+
+func (s *server) getSettings(w http.ResponseWriter, r *http.Request) {
+	s.writeSettings(w, r)
+}
+
+// writeSettings responds with the whitelisted settings that have a value.
+// Unset keys are left out so the frontend applies its own defaults.
+func (s *server) writeSettings(w http.ResponseWriter, r *http.Request) {
+	out := make(map[string]string, len(settingKeys))
+	for _, k := range settingKeys {
+		v, ok, err := s.Store.Setting(r.Context(), k)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		if ok {
+			out[k] = v
+		}
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *server) putSettings(w http.ResponseWriter, r *http.Request) {
+	var in map[string]string
+	if err := decodeBody(r, &in); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	// Check every key and value before writing any, so a bad request changes
+	// nothing.
+	var unknown []string
+	for k := range in {
+		if _, ok := settingRules[k]; !ok {
+			unknown = append(unknown, k)
+		}
+	}
+	if len(unknown) > 0 {
+		slices.Sort(unknown)
+		s.fail(w, r, badRequest("unknown setting %s; allowed: %s",
+			strings.Join(unknown, ", "), strings.Join(settingKeys, ", ")))
+		return
+	}
+	for _, k := range settingKeys {
+		v, ok := in[k]
+		if check := settingRules[k]; ok && check != nil {
+			if err := check(v); err != nil {
+				s.fail(w, r, badRequest("%s %v", k, err))
+				return
+			}
+		}
+	}
+	for _, k := range settingKeys {
+		v, ok := in[k]
+		if !ok {
+			continue
+		}
+		if err := s.Store.SetSetting(r.Context(), k, v); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	}
+	s.writeSettings(w, r)
+}

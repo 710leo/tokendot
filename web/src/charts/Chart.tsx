@@ -1,0 +1,234 @@
+// Stacked daily columns for additive measures, one line per group for
+// medians. Geometry, hover, keyboard and click-through follow the mockup's
+// drawChart (ui-design.md §2.4).
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react';
+import { fmtDay, fmtDayWeek, type Lang, type Translate } from '../lib/format';
+import { niceScale, xTickIndexes } from '../lib/scale';
+
+export interface ChartSeries {
+  key: string;
+  name: string;
+  color: string;
+  values: (number | null)[];
+}
+
+interface Props {
+  buckets: number[];
+  series: ChartSeries[];
+  line: boolean;
+  /** Counts get whole-number ticks. */
+  integer: boolean;
+  fmt: (v: number) => string;
+  tick: (v: number) => string;
+  ariaLabel: string;
+  onPick: (index: number) => void;
+  lang: Lang;
+  t: Translate;
+}
+
+const H = 248, MT = 8, MB = 22, ML = 42;
+
+function useWidth() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [w, setW] = useState(0);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    setW(el.clientWidth);
+    const ro = new ResizeObserver(() => setW(el.clientWidth));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return [ref, w] as const;
+}
+
+export function Chart({ buckets, series, line, integer, fmt, tick, ariaLabel, onPick, lang, t }: Props) {
+  const [box, width] = useWidth();
+  const tipRef = useRef<HTMLDivElement>(null);
+  const [active, setActive] = useState(-1);
+  const [tipLeft, setTipLeft] = useState(0);
+  const n = buckets.length;
+  const W = Math.max(width, 480);
+
+  const stackMax = Math.max(0, ...buckets.map((_, i) => series.reduce((a, x) => a + (x.values[i] ?? 0), 0)));
+  const lineMax = Math.max(0, ...series.flatMap(x => x.values.filter((v): v is number => v != null)));
+  const scale = niceScale(line ? lineMax : stackMax, integer);
+  const ih = H - MT - MB;
+  const Y = (v: number) => MT + ih - (v / scale.top) * ih;
+
+  // End labels on lines only when they do not crowd each other; otherwise the legend carries identity.
+  const ends = line
+    ? series
+        .map(x => {
+          let i = n - 1;
+          while (i >= 0 && x.values[i] == null) i--;
+          return { x, i };
+        })
+        .filter(e => e.i >= 0)
+    : [];
+  const labelOK =
+    line &&
+    ends.length <= 4 &&
+    ends
+      .map(e => Y(e.x.values[e.i]!))
+      .sort((a, b) => a - b)
+      .every((y, i, a) => i === 0 || y - a[i - 1]! >= 13);
+  const MR = labelOK ? 118 : line ? 10 : 4;
+  const iw = W - ML - MR;
+  const band = iw / Math.max(1, n);
+  const X = (i: number) => ML + band * i + band / 2;
+  const bw = Math.max(2, Math.min(20, band * 0.64));
+
+  useLayoutEffect(() => {
+    if (active < 0 || !tipRef.current || !box.current) return;
+    const bwidth = box.current.clientWidth;
+    const px = X(active) * (bwidth / W);
+    const tw = tipRef.current.offsetWidth;
+    setTipLeft(Math.round(px + 14 + tw > bwidth ? px - 14 - tw : px + 14));
+  });
+
+  const at = (e: ReactMouseEvent<SVGRectElement>) => {
+    const b = (e.currentTarget.ownerSVGElement as SVGSVGElement).getBoundingClientRect();
+    return Math.max(0, Math.min(n - 1, Math.floor((((e.clientX - b.left) / b.width) * W - ML) / band)));
+  };
+  const onKey = (e: KeyboardEvent<SVGSVGElement>) => {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+      e.preventDefault();
+      setActive(a => (a < 0 ? n - 1 : Math.max(0, Math.min(n - 1, a + (e.key === 'ArrowRight' ? 1 : -1)))));
+    } else if (e.key === 'Enter' && active >= 0) {
+      onPick(active);
+    } else if (e.key === 'Escape') {
+      setActive(-1);
+    }
+  };
+
+  const tipList =
+    active < 0
+      ? []
+      : series
+          .filter(x => x.values[active] != null && (line || x.values[active]! > 0))
+          .sort((a, b) => b.values[active]! - a.values[active]!);
+
+  return (
+    <div className="chart" ref={box}>
+      {width > 0 && (
+        <svg
+          viewBox={`0 0 ${W} ${H}`}
+          height={H}
+          tabIndex={0}
+          role="img"
+          aria-label={ariaLabel}
+          onKeyDown={onKey}
+          onBlur={() => setActive(-1)}
+        >
+          {scale.ticks.map(v => (
+            <g key={v}>
+              <line x1={ML} x2={ML + iw} y1={Y(v)} y2={Y(v)} stroke={v === 0 ? 'var(--axis)' : 'var(--grid)'} strokeWidth={1} />
+              <text x={ML - 8} y={Y(v) + 4} textAnchor="end" className="axis-text">
+                {tick(v)}
+              </text>
+            </g>
+          ))}
+          {xTickIndexes(buckets).map(i => (
+            <text key={i} x={X(i)} y={H - 6} textAnchor="middle" className="axis-text">
+              {fmtDay(buckets[i]!, lang)}
+            </text>
+          ))}
+          {line ? (
+            <>
+              {series.map(x => {
+                let d = '', pen = false;
+                x.values.forEach((v, i) => {
+                  if (v == null) {
+                    pen = false;
+                    return;
+                  }
+                  d += (pen ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(v).toFixed(1);
+                  pen = true;
+                });
+                return <path key={x.key} d={d} fill="none" stroke={x.color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />;
+              })}
+              {ends.map(e => {
+                const y = Y(e.x.values[e.i]!);
+                return (
+                  <g key={e.x.key}>
+                    <circle cx={X(e.i)} cy={y} r={4} fill={e.x.color} stroke="var(--surface)" strokeWidth={2} />
+                    {labelOK && (
+                      <text x={X(e.i) + 10} y={y + 4} className="end-label">
+                        {e.x.name}
+                      </text>
+                    )}
+                  </g>
+                );
+              })}
+              {active >= 0 && <line x1={X(active)} x2={X(active)} y1={MT} y2={MT + ih} stroke="var(--ink-3)" strokeWidth={1} />}
+            </>
+          ) : (
+            buckets.map((_, i) => <Column key={i} i={i} series={series} x0={X(i) - bw / 2} bw={bw} Y={Y} dim={active >= 0 && active !== i} />)
+          )}
+          <rect
+            x={ML}
+            y={MT}
+            width={iw}
+            height={ih}
+            fill="transparent"
+            style={{ cursor: 'pointer' }}
+            onPointerMove={e => setActive(at(e))}
+            onPointerLeave={() => setActive(-1)}
+            onClick={e => onPick(at(e))}
+          />
+        </svg>
+      )}
+      {active >= 0 && (
+        <div className="tip" role="status" ref={tipRef} style={{ left: tipLeft, top: 12 }}>
+          <div className="tip-date">{fmtDayWeek(buckets[active]!, lang)}</div>
+          {tipList.map(x => (
+            <div className="tip-row" key={x.key}>
+              <i className="tip-key" style={{ background: x.color }} />
+              <span className="tip-name">{x.name}</span>
+              <span className="tip-val">{fmt(x.values[active]!)}</span>
+            </div>
+          ))}
+          {tipList.length === 0 ? (
+            <div className="tip-name">{t('chart.noUsageDay')}</div>
+          ) : (
+            !line &&
+            tipList.length > 1 && (
+              <div className="tip-row tip-total">
+                <span className="tip-name">{t('chart.total')}</span>
+                <span className="tip-val">{fmt(tipList.reduce((a, x) => a + x.values[active]!, 0))}</span>
+              </div>
+            )
+          )}
+          <div className="tip-hint">{t('chart.clickHint')}</div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** One day's stack: 2px surface gaps between segments, only the top one rounded. */
+function Column({ i, series, x0, bw, Y, dim }: { i: number; series: ChartSeries[]; x0: number; bw: number; Y: (v: number) => number; dim: boolean }) {
+  const live = series.filter(x => (x.values[i] ?? 0) > 0);
+  let acc = 0;
+  return (
+    <g opacity={dim ? 0.45 : 1}>
+      {live.map((x, j) => {
+        const v = x.values[i]!;
+        const y1 = Y(acc + v), y0 = Y(acc);
+        acc += v;
+        let hh = y0 - y1;
+        const gap = j > 0 && hh > 3 ? 2 : 0;
+        hh -= gap;
+        const r = j === live.length - 1 ? Math.min(4, bw / 2, hh) : 0;
+        return (
+          <path
+            key={x.key}
+            fill={x.color}
+            d={`M${x0} ${y1 + hh}V${y1 + r}Q${x0} ${y1} ${x0 + r} ${y1}H${x0 + bw - r}Q${x0 + bw} ${y1} ${x0 + bw} ${y1 + r}V${y1 + hh}Z`}
+          />
+        );
+      })}
+    </g>
+  );
+}

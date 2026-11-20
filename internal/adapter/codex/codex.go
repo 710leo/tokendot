@@ -1,0 +1,814 @@
+// Package codex reads Codex rollout files (~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl).
+//
+// The parsing rules are docs/implementation-plan.md §5.4. tools/fixtures/expected.py
+// implements the same rules independently and the tests compare the two.
+package codex
+
+import (
+	"bufio"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/710leo/tokendot/internal/model"
+)
+
+// Adapter implements model.Adapter for Codex. It is safe for concurrent use.
+type Adapter struct {
+	titles titleCache
+}
+
+// New returns a Codex adapter.
+func New() *Adapter { return &Adapter{} }
+
+var _ model.Adapter = (*Adapter)(nil)
+
+func (*Adapter) Name() string { return model.AgentCodex }
+
+// Version 2 added session titles from session_index.jsonl, version 3 the
+// prompt flags and ToolCall.Verify.
+func (*Adapter) Version() int { return 3 }
+
+// Roots returns $CODEX_HOME/sessions, or ~/.codex/sessions.
+func (*Adapter) Roots() []string {
+	if home := os.Getenv("CODEX_HOME"); home != "" {
+		return []string{filepath.Join(home, "sessions")}
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil
+	}
+	return []string{filepath.Join(home, ".codex", "sessions")}
+}
+
+// Match accepts <root>/YYYY/MM/DD/rollout-*.jsonl.
+func (a *Adapter) Match(path string) bool {
+	path = filepath.Clean(path)
+	base := filepath.Base(path)
+	if !strings.HasPrefix(base, "rollout-") || !strings.HasSuffix(base, ".jsonl") {
+		return false
+	}
+	day := filepath.Dir(path)
+	month := filepath.Dir(day)
+	year := filepath.Dir(month)
+	if !digits(filepath.Base(day), 2) || !digits(filepath.Base(month), 2) || !digits(filepath.Base(year), 4) {
+		return false
+	}
+	root := filepath.Dir(year)
+	for _, r := range a.Roots() {
+		if filepath.Clean(r) == root {
+			return true
+		}
+	}
+	return false
+}
+
+func digits(s string, n int) bool {
+	if len(s) != n {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+// Parse implements model.Adapter.
+func (a *Adapter) Parse(ctx context.Context, f model.SourceFile, r io.Reader, since int64, emit func(model.Record)) (model.ParseResult, error) {
+	p := newParser(f.Path)
+	p.titles = a.titles.get(a.indexPath())
+	br := bufio.NewReaderSize(r, 1<<20)
+	var off int64
+	var long []byte // accumulates lines longer than the reader's buffer
+	for n := 0; ; n++ {
+		if n%1024 == 0 {
+			if err := ctx.Err(); err != nil {
+				return model.ParseResult{}, err
+			}
+		}
+		chunk, err := br.ReadSlice('\n')
+		if errors.Is(err, bufio.ErrBufferFull) {
+			long = append(long, chunk...)
+			continue
+		}
+		line := chunk
+		if len(long) > 0 {
+			long = append(long, chunk...)
+			line = long
+		}
+		if err != nil {
+			if errors.Is(err, io.EOF) {
+				// A final line without a newline is still being written.
+				break
+			}
+			return model.ParseResult{}, err
+		}
+		p.line(off, line)
+		off += int64(len(line))
+		long = long[:0]
+	}
+	p.finish(since, emit)
+	return model.ParseResult{NextOffset: off, UnknownTypes: p.unknown}, nil
+}
+
+// Session origin by originator, for sessions that are not subagents.
+var humanOriginators = map[string]bool{
+	"codex-tui":     true,
+	"Codex Desktop": true,
+	"codex_vscode":  true,
+	"codex_cli_rs":  true,
+}
+
+// Record types the spec lists as known but not used.
+var (
+	ignoredTop      = map[string]bool{"world_state": true, "inter_agent_communication_metadata": true}
+	ignoredEvent    = map[string]bool{"item_completed": true, "thread_settings_applied": true, "thread_goal_updated": true}
+	ignoredResponse = map[string]bool{"message": true, "reasoning": true, "additional_tools": true, "configuration_update": true, "agent_message": true}
+)
+
+// exitRe finds the exit code in a tool result; Codex has no success field.
+var exitRe = regexp.MustCompile(`(?i)\bexit(?:ed with)? code:?\s*(-?\d+)|"exit_code\\?"\s*:\s*(-?\d+)`)
+
+type usage struct {
+	Input     int64 `json:"input_tokens"`
+	Cached    int64 `json:"cached_input_tokens"`
+	CacheW    int64 `json:"cache_write_input_tokens"`
+	Output    int64 `json:"output_tokens"`
+	Reasoning int64 `json:"reasoning_output_tokens"`
+}
+
+type ctxEntry struct {
+	off                 int64
+	turn, model, effort string
+}
+
+type reqState struct {
+	id   string
+	turn string // raw turn id, may be empty
+	ts   int64
+	off  int64
+	u    usage
+}
+
+type turnState struct {
+	id        string
+	startedAt int64
+	startOff  int64
+	endOff    int64
+	ended     string
+	dur, ttft *int64
+
+	// ctxSeen is set once this turn's turn_context follows its latest
+	// task_started; user messages before it are context Codex injects
+	// (AGENTS.md, environment_context), not the prompt.
+	ctxSeen     bool
+	hasPrompt   bool
+	promptChars int
+	promptFlags int
+	promptOff   int64
+}
+
+type toolState struct {
+	callID      string
+	turn        string
+	ts          int64
+	name, kind  string
+	hash        string
+	off, outOff int64
+	ok          *bool
+	chars       int
+	verify      bool
+}
+
+type eventState struct {
+	key  string // ordinal, or the byte offset when the line has none
+	ts   int64
+	kind string
+	data string
+	off  int64
+}
+
+type rateState struct {
+	rl  model.RateLimit
+	off int64
+}
+
+type metaInfo struct {
+	ID         string          `json:"id"`
+	Cwd        string          `json:"cwd"`
+	Originator string          `json:"originator"`
+	CLIVersion string          `json:"cli_version"`
+	Source     json.RawMessage `json:"source"`
+}
+
+type parser struct {
+	path    string
+	titles  map[string]string // thread names by raw session ID
+	unknown map[string]int
+
+	firstTS, lastTS int64
+	haveTS          bool
+	lastLineOff     int64 // offset of the last complete line, -1 when none
+
+	meta    *metaInfo
+	metaOff int64
+
+	ctxs      []ctxEntry
+	ctxByTurn map[string][]int
+
+	curTurn   string
+	turns     map[string]*turnState
+	turnOrder []string
+
+	hasRecords bool
+	reqs       map[string]*reqState // token_usage_record, by response_id
+	reqOrder   []string
+	fallback   map[string]*reqState // token_count, by ordinal key
+	fbOrder    []string
+
+	tools     map[string]*toolState
+	toolOrder []string
+
+	events []eventState
+	rate   map[string]*rateState
+}
+
+func newParser(path string) *parser {
+	return &parser{
+		path:        path,
+		unknown:     map[string]int{},
+		lastLineOff: -1,
+		ctxByTurn:   map[string][]int{},
+		turns:       map[string]*turnState{},
+		reqs:        map[string]*reqState{},
+		fallback:    map[string]*reqState{},
+		tools:       map[string]*toolState{},
+		rate:        map[string]*rateState{},
+	}
+}
+
+func (p *parser) unknownType(t string) { p.unknown[t]++ }
+
+// line handles one complete line, newline included.
+func (p *parser) line(off int64, b []byte) {
+	p.lastLineOff = off
+	if !valid(b) {
+		return
+	}
+	h, ok := readHeader(b)
+	if !ok {
+		return
+	}
+	if h.hasTS {
+		if !p.haveTS {
+			p.firstTS, p.haveTS = h.ts, true
+		}
+		p.lastTS = h.ts
+	}
+	switch h.typ {
+	case "session_meta":
+		// Forked subagent files copy the parent's history, including its
+		// session_meta, after their own. The first one describes this file.
+		if p.meta == nil {
+			var m metaInfo
+			decode(h.payload, &m)
+			p.meta, p.metaOff = &m, off
+		}
+	case "turn_context":
+		var c struct {
+			TurnID string `json:"turn_id"`
+			Model  string `json:"model"`
+			Effort string `json:"effort"`
+		}
+		decode(h.payload, &c)
+		if c.Model == "" {
+			c.Model = "unknown"
+		}
+		p.ctxs = append(p.ctxs, ctxEntry{off: off, turn: c.TurnID, model: c.Model, effort: c.Effort})
+		if c.TurnID != "" {
+			p.ctxByTurn[c.TurnID] = append(p.ctxByTurn[c.TurnID], len(p.ctxs)-1)
+			if t := p.turns[c.TurnID]; t != nil {
+				t.ctxSeen = true
+			}
+		}
+	case "compacted":
+		p.events = append(p.events, eventState{key: h.eventKey(off), ts: h.ts, kind: model.EventCompaction, data: "{}", off: off})
+	case "token_usage_record":
+		p.hasRecords = true
+		var rec struct {
+			TurnID     string `json:"turn_id"`
+			ResponseID string `json:"response_id"`
+			Usage      usage  `json:"usage"`
+		}
+		decode(h.payload, &rec)
+		if rec.ResponseID == "" {
+			return
+		}
+		if _, dup := p.reqs[rec.ResponseID]; dup {
+			return
+		}
+		p.reqs[rec.ResponseID] = &reqState{id: "cx:" + rec.ResponseID, turn: rec.TurnID, ts: h.ts, off: off, u: rec.Usage}
+		p.reqOrder = append(p.reqOrder, rec.ResponseID)
+	case "event_msg":
+		p.eventMsg(off, &h)
+	case "response_item":
+		p.responseItem(off, &h)
+	default:
+		if !ignoredTop[h.typ] {
+			p.unknownType(h.typ)
+		}
+	}
+}
+
+func (p *parser) eventMsg(off int64, h *header) {
+	switch h.ptype {
+	case "task_started":
+		var e struct {
+			TurnID    string   `json:"turn_id"`
+			StartedAt *float64 `json:"started_at"`
+		}
+		decode(h.payload, &e)
+		p.curTurn = e.TurnID
+		if e.TurnID == "" {
+			return
+		}
+		start := h.ts
+		if e.StartedAt != nil {
+			start = int64(*e.StartedAt * 1000)
+		}
+		if _, seen := p.turns[e.TurnID]; !seen {
+			p.turnOrder = append(p.turnOrder, e.TurnID)
+		}
+		// A repeated task_started restarts the turn, as in the reference.
+		p.turns[e.TurnID] = &turnState{id: e.TurnID, startedAt: start, startOff: off, ended: model.TurnOpen}
+	case "task_complete", "turn_aborted":
+		var e struct {
+			TurnID     string `json:"turn_id"`
+			DurationMS *int64 `json:"duration_ms"`
+			TTFTMS     *int64 `json:"time_to_first_token_ms"`
+		}
+		decode(h.payload, &e)
+		t := p.turns[e.TurnID]
+		if h.ptype == "turn_aborted" {
+			p.events = append(p.events, eventState{key: h.eventKey(off), ts: h.ts, kind: model.EventInterrupt, data: `{"during_tool":false}`, off: off})
+			if t != nil {
+				t.ended, t.dur, t.endOff = model.TurnInterrupted, e.DurationMS, off
+			}
+			return
+		}
+		if t != nil {
+			t.ended, t.dur, t.ttft, t.endOff = model.TurnCompleted, e.DurationMS, e.TTFTMS, off
+		}
+	case "token_count":
+		p.tokenCount(off, h)
+	default:
+		if !ignoredEvent[h.ptype] {
+			p.unknownType("event_msg:" + h.ptype)
+		}
+	}
+}
+
+type rateWindow struct {
+	UsedPercent   *float64 `json:"used_percent"`
+	WindowMinutes *float64 `json:"window_minutes"`
+	ResetsAt      *float64 `json:"resets_at"`
+}
+
+func (p *parser) tokenCount(off int64, h *header) {
+	var e struct {
+		Info *struct {
+			Last json.RawMessage `json:"last_token_usage"`
+		} `json:"info"`
+		RateLimits *struct {
+			Primary   *rateWindow `json:"primary"`
+			Secondary *rateWindow `json:"secondary"`
+			PlanType  string      `json:"plan_type"`
+		} `json:"rate_limits"`
+	}
+	decode(h.payload, &e)
+	// Kept even when the file turns out to have token_usage_record lines;
+	// finish decides which source to use once the whole file is known.
+	if e.Info != nil && isObject(e.Info.Last) {
+		var u usage
+		decode(e.Info.Last, &u)
+		key := h.eventKey(off)
+		if _, seen := p.fallback[key]; !seen {
+			p.fbOrder = append(p.fbOrder, key)
+		}
+		p.fallback[key] = &reqState{turn: p.curTurn, ts: h.ts, off: off, u: u}
+	}
+	if rl := e.RateLimits; rl != nil {
+		for _, w := range []struct {
+			name string
+			w    *rateWindow
+		}{{"primary", rl.Primary}, {"secondary", rl.Secondary}} {
+			if w.w == nil || w.w.UsedPercent == nil {
+				continue
+			}
+			r := model.RateLimit{Agent: model.AgentCodex, Name: w.name, TS: h.ts, UsedPercent: *w.w.UsedPercent, PlanType: rl.PlanType}
+			if w.w.WindowMinutes != nil {
+				r.WindowMinutes = int64(*w.w.WindowMinutes)
+			}
+			if w.w.ResetsAt != nil {
+				r.ResetsAt = int64(*w.w.ResetsAt * 1000)
+			}
+			p.rate[w.name] = &rateState{rl: r, off: off}
+		}
+	}
+}
+
+func (p *parser) responseItem(off int64, h *header) {
+	// Tool inputs and outputs can be megabytes; walk the payload once instead
+	// of decoding it with encoding/json, which would validate it again.
+	switch h.ptype {
+	case "custom_tool_call", "function_call":
+		var callID, name, ns string
+		var input []byte
+		inputKey := "input"
+		if h.ptype == "function_call" {
+			inputKey = "arguments"
+		}
+		members(h.payload, func(key, val []byte) {
+			switch string(key) {
+			case "call_id":
+				callID = stringValue(val)
+			case "name":
+				name = stringValue(val)
+			case "namespace":
+				ns = stringValue(val)
+			case inputKey:
+				input = val
+			}
+		})
+		if callID == "" {
+			return
+		}
+		if _, dup := p.tools[callID]; dup {
+			return
+		}
+		full, kind := toolName(name, ns)
+		p.tools[callID] = &toolState{
+			callID: callID, turn: p.curTurn, ts: h.ts, name: full, kind: kind,
+			hash: inputHash(full, input), off: off,
+			verify: kind == model.ToolExec && isVerify(inputText(input)),
+		}
+		p.toolOrder = append(p.toolOrder, callID)
+	case "message":
+		if h.role == "user" {
+			p.userMessage(off, h)
+		}
+	case "custom_tool_call_output", "function_call_output":
+		var callID string
+		var output []byte
+		members(h.payload, func(key, val []byte) {
+			switch string(key) {
+			case "call_id":
+				callID = stringValue(val)
+			case "output":
+				output = val
+			}
+		})
+		t := p.tools[callID]
+		if t == nil {
+			return
+		}
+		text := outputText(output)
+		t.chars = utf8.RuneCountInString(text)
+		t.outOff = off
+		if ok, found := exitStatus(text); found {
+			t.ok = &ok
+		}
+	default:
+		if !ignoredResponse[h.ptype] {
+			p.unknownType("response_item:" + h.ptype)
+		}
+	}
+}
+
+// userMessage takes the first user message of the current turn as its
+// prompt. It must come after the turn's turn_context and before the turn
+// ends, and it must not be injected context such as <heartbeat>. A repeated task_started restarts the turn and its prompt, which is
+// what drops the copied history at the top of a forked thread: that history
+// replays the parent's turn and ends with a task_started for the fork's own
+// work, whose task arrives as an agent message rather than a user message.
+func (p *parser) userMessage(off int64, h *header) {
+	t := p.turns[p.curTurn]
+	if t == nil || t.ended != model.TurnOpen || !t.ctxSeen || t.hasPrompt {
+		return
+	}
+	var content []byte
+	members(h.payload, func(key, val []byte) {
+		if string(key) == "content" {
+			content = val
+		}
+	})
+	chars, flags, injected := userPrompt(content)
+	if injected {
+		return // wait for the next user message of the turn
+	}
+	t.hasPrompt, t.promptOff = true, off
+	t.promptChars, t.promptFlags = chars, flags
+}
+
+// inputText is a tool call's whole input as text: the decoded string, or the
+// raw JSON when the input is not a string.
+func inputText(input []byte) string {
+	if len(input) > 0 && input[0] == '"' {
+		return unquote(input)
+	}
+	return string(input)
+}
+
+// exitStatus reads the exit code from a tool result. Like the reference it
+// compares the captured text with "0", so "-0" and "00" are failures.
+func exitStatus(text string) (ok, found bool) {
+	// Both alternatives of exitRe contain "exit"; most results do not, and
+	// skipping the regex for them matters on large outputs.
+	if !containsFoldASCII(text, "exit") {
+		return false, false
+	}
+	m := exitRe.FindStringSubmatch(text)
+	if m == nil {
+		return false, false
+	}
+	code := m[1]
+	if code == "" {
+		code = m[2]
+	}
+	return code == "0", true
+}
+
+// containsFoldASCII reports whether s contains lower, a lowercase ASCII
+// word, in any letter case.
+func containsFoldASCII(s, lower string) bool {
+	n := len(lower)
+	for i := 0; i+n <= len(s); i++ {
+		if s[i]|0x20 != lower[0] {
+			continue
+		}
+		j := 1
+		for j < n && s[i+j]|0x20 == lower[j] {
+			j++
+		}
+		if j == n {
+			return true
+		}
+	}
+	return false
+}
+
+func toolName(name, ns string) (string, string) {
+	full := name
+	if ns != "" && ns != "functions" {
+		full = ns + "." + name
+	}
+	switch {
+	case strings.HasPrefix(ns, "mcp__"):
+		return full, model.ToolMCP
+	case name == "exec" || name == "exec_command" || name == "shell":
+		return full, model.ToolExec
+	case name == "apply_patch":
+		return full, model.ToolEdit
+	}
+	return full, model.ToolOther
+}
+
+// inputHash hashes the tool name and the raw JSON of its input.
+func inputHash(name string, input []byte) string {
+	h := sha256.New()
+	h.Write([]byte(name))
+	h.Write([]byte{0})
+	h.Write(input)
+	return hex.EncodeToString(h.Sum(nil))[:16]
+}
+
+// outputText is the result body: a string as is, or the text of each list
+// item joined by newlines.
+func outputText(raw []byte) string {
+	raw = trimSpace(raw)
+	if len(raw) == 0 {
+		return ""
+	}
+	switch raw[0] {
+	case '"':
+		return unquote(raw)
+	case '[':
+		var parts []string
+		elements(raw, func(item []byte) {
+			if len(item) == 0 || item[0] != '{' {
+				return
+			}
+			var text []byte
+			members(item, func(key, val []byte) {
+				if string(key) == "text" {
+					text = val
+				}
+			})
+			parts = append(parts, pyStr(text))
+		})
+		return strings.Join(parts, "\n")
+	}
+	return ""
+}
+
+// pyStr mirrors the reference's str(item.get("text", "")) for scalar values.
+func pyStr(raw []byte) string {
+	switch {
+	case len(raw) == 0:
+		return ""
+	case raw[0] == '"':
+		return unquote(raw)
+	case string(raw) == "null":
+		return "None"
+	case string(raw) == "true":
+		return "True"
+	case string(raw) == "false":
+		return "False"
+	}
+	return string(raw)
+}
+
+// finish resolves models and origins now that the whole file is known, and
+// emits the records that lines at or after since created or changed.
+func (p *parser) finish(since int64, emit func(model.Record)) {
+	if p.lastLineOff < since {
+		return
+	}
+	raw := p.rawID()
+	sid := "codex:" + raw
+	origin, parent := model.OriginAutomation, ""
+	sess := model.Session{ID: sid, Agent: model.AgentCodex, Title: p.titles[raw], StartedAt: p.firstTS, LastAt: p.lastTS, FilePath: p.path}
+	if m := p.meta; m != nil {
+		sess.Cwd, sess.Client, sess.CLIVersion = m.Cwd, m.Originator, m.CLIVersion
+		if sub, ok := subagentOf(m.Source); ok {
+			origin = model.OriginSubagent
+			if sub != "" {
+				parent = "codex:" + sub
+			}
+		} else if humanOriginators[m.Originator] {
+			origin = model.OriginHuman
+		}
+	}
+	sess.ParentID = parent
+	emit(sess)
+
+	// Every record carries the session ID and origin from session_meta.
+	base := p.metaOff
+	turnID := func(t string) string {
+		if t == "" {
+			return ""
+		}
+		return "cx:" + t
+	}
+	request := func(id string, r *reqState) {
+		m, effort, ctxOff := p.resolve(r.turn, r.off)
+		src := max(r.off, ctxOff, base)
+		if src < since {
+			return
+		}
+		cached := r.u.Cached
+		emit(model.Request{
+			ID: id, SessionID: sid, TurnID: turnID(r.turn), Agent: model.AgentCodex,
+			TS: r.ts, Model: m, Effort: effort, Origin: origin, Kind: model.KindMessage,
+			InputTokens:      max(0, r.u.Input-cached),
+			OutputTokens:     r.u.Output,
+			CacheReadTokens:  cached,
+			CacheWriteTokens: r.u.CacheW,
+			ReasoningTokens:  r.u.Reasoning,
+			SrcOff:           src,
+		})
+	}
+	if p.hasRecords {
+		for _, rid := range p.reqOrder {
+			r := p.reqs[rid]
+			request(r.id, r)
+		}
+	} else {
+		for _, key := range p.fbOrder {
+			request("cx:"+raw+":"+key, p.fallback[key])
+		}
+	}
+
+	for _, id := range p.turnOrder {
+		t := p.turns[id]
+		m, _, ctxOff := p.resolve(t.id, t.startOff)
+		src := max(t.startOff, t.endOff, ctxOff, t.promptOff, base)
+		if src < since {
+			continue
+		}
+		emit(model.Turn{
+			ID: "cx:" + t.id, SessionID: sid, Agent: model.AgentCodex, StartedAt: t.startedAt,
+			DurationMS: t.dur, TTFTMS: t.ttft, Model: m, Origin: origin, Ended: t.ended,
+			PromptChars: t.promptChars, PromptFlags: t.promptFlags, SrcOff: src,
+		})
+	}
+
+	for _, id := range p.toolOrder {
+		t := p.tools[id]
+		m, _, ctxOff := p.resolve(t.turn, t.off)
+		src := max(t.off, t.outOff, ctxOff, base)
+		if src < since {
+			continue
+		}
+		emit(model.ToolCall{
+			ID: "cx:tool:" + t.callID, SessionID: sid, TurnID: turnID(t.turn), TS: t.ts,
+			Name: t.name, Kind: t.kind, Model: m, Origin: origin, OK: t.ok,
+			ResultChars: t.chars, InputHash: t.hash, Verify: t.verify, SrcOff: src,
+		})
+	}
+
+	for _, e := range p.events {
+		src := max(e.off, base)
+		if src < since {
+			continue
+		}
+		emit(model.SessionEvent{ID: "cx:evt:" + raw + ":" + e.key, SessionID: sid, TS: e.ts, Kind: e.kind, Data: e.data, SrcOff: src})
+	}
+
+	for _, name := range []string{"primary", "secondary"} {
+		if r := p.rate[name]; r != nil && r.off >= since {
+			emit(r.rl)
+		}
+	}
+}
+
+// resolve picks the turn_context that gives a record at pos its model: the
+// latest one of the same turn at or before pos, else the first one of the
+// same turn after pos, else the latest one of any turn before pos. ctxOff is
+// the offset of the context used, so a record whose model comes from a later
+// line is re-emitted when that line is new.
+func (p *parser) resolve(turn string, pos int64) (mdl, effort string, ctxOff int64) {
+	if idx := p.ctxByTurn[turn]; turn != "" && len(idx) > 0 {
+		k := sort.Search(len(idx), func(i int) bool { return p.ctxs[idx[i]].off > pos })
+		c := p.ctxs[idx[0]]
+		if k > 0 {
+			c = p.ctxs[idx[k-1]]
+		}
+		return c.model, c.effort, c.off
+	}
+	k := sort.Search(len(p.ctxs), func(i int) bool { return p.ctxs[i].off > pos })
+	if k == 0 {
+		return "unknown", "", 0
+	}
+	c := p.ctxs[k-1]
+	return c.model, c.effort, c.off
+}
+
+// rawID is the session's raw ID, from session_meta or, failing that, from
+// the file name rollout-YYYY-MM-DDTHH-MM-SS-<id>.jsonl.
+func (p *parser) rawID() string {
+	if p.meta != nil && p.meta.ID != "" {
+		return p.meta.ID
+	}
+	stem := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(p.path), "rollout-"), ".jsonl")
+	if len(stem) > 20 && stem[19] == '-' {
+		return stem[20:]
+	}
+	return stem
+}
+
+// subagentOf reports whether source marks a subagent and returns its parent
+// thread ID, which may be empty.
+func subagentOf(source json.RawMessage) (string, bool) {
+	if !isObject(source) {
+		return "", false
+	}
+	var s map[string]json.RawMessage
+	decode(source, &s)
+	sub, ok := s["subagent"]
+	if !ok {
+		return "", false
+	}
+	var v struct {
+		ThreadSpawn struct {
+			ParentThreadID string `json:"parent_thread_id"`
+		} `json:"thread_spawn"`
+	}
+	decode(sub, &v)
+	return v.ThreadSpawn.ParentThreadID, true
+}
+
+// decode fills v from raw JSON that is known to be valid. A field whose JSON
+// type does not match is left at its zero value, like a missing key.
+func decode(raw []byte, v any) {
+	if len(raw) == 0 {
+		return
+	}
+	_ = json.Unmarshal(raw, v)
+}
+
+func isObject(raw []byte) bool {
+	raw = trimSpace(raw)
+	return len(raw) > 0 && raw[0] == '{'
+}

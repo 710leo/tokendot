@@ -1,0 +1,671 @@
+// Deterministic sample data in the exact API contract shapes, ported from
+// the mockup's seeded generator. Data is anchored to the current local day,
+// so the newest day is always today; the same day gives the same numbers.
+import type {
+  Agent,
+  AgentOverview,
+  EventRow,
+  Origin,
+  RateLimitRow,
+  ReconcileRow,
+  ReportedRow,
+  RequestKind,
+  Series,
+  SeriesItem,
+  SessionDetail,
+  SessionPage,
+  SessionRow,
+  Status,
+  TableRow,
+  Today,
+  Tokens,
+  ToolSummary,
+  Totals,
+  TurnRow,
+} from '../src/lib/api-types';
+import { addDays, startOfDay, startOfWeek } from './tz';
+
+export const DAYS = 180;
+
+function rng(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+interface ModelDef {
+  id: string;
+  agent: Agent;
+  w: number;
+  /** $/M tokens: input, output, cache read, cache write. null = no price. */
+  p: [number, number, number, number] | null;
+  cr: number;
+  durS: number;
+  ttftS?: number;
+  since: number;
+  org: [number, number, number];
+}
+
+const MODELS: ModelDef[] = [
+  { id: 'claude-opus-5-5', agent: 'claude-code', w: 1.0, p: [5, 25, 0.5, 6.25], cr: 72000, durS: 46, since: 999, org: [0.6, 0.15, 0.25] },
+  { id: 'claude-fable-5-2', agent: 'claude-code', w: 0.42, p: [8, 40, 0.8, 10], cr: 68000, durS: 58, since: 38, org: [0.85, 0.15, 0] },
+  { id: 'claude-haiku-5-5', agent: 'claude-code', w: 0.38, p: [1, 5, 0.1, 1.25], cr: 14000, durS: 9, since: 999, org: [0.05, 0.15, 0.8] },
+  { id: 'gpt-6.1-sol', agent: 'codex', w: 0.4, p: [2, 12, 0.2, 0], cr: 30000, durS: 34, ttftS: 5.2, since: 999, org: [0.5, 0.5, 0] },
+  // Two small models so today's list in the tray panel has more than five entries.
+  { id: 'claude-sonnet-5', agent: 'claude-code', w: 0.06, p: [3, 15, 0.3, 3.75], cr: 40000, durS: 31, since: 999, org: [0.7, 0.3, 0] },
+  { id: 'gpt-6.1-mini', agent: 'codex', w: 0.08, p: [0.4, 1.6, 0.04, 0], cr: 20000, durS: 18, ttftS: 2.4, since: 999, org: [0.4, 0.6, 0] },
+  // No price in the table: exercises unpriced_requests.
+  { id: 'gpt-6.2-preview', agent: 'codex', w: 0.05, p: null, cr: 26000, durS: 29, ttftS: 4.1, since: 12, org: [1, 0, 0] },
+];
+const ORIGINS: Origin[] = ['human', 'automation', 'subagent'];
+/** Eleven projects plus "no project", so grouping by project folds into "other". */
+export const PROJECTS: { id: number; name: string; root: string; w: number }[] = [
+  ['api-server', 0.24], ['web-console', 0.17], ['infra', 0.12], ['docs-site', 0.09], ['billing', 0.08], ['mobile-app', 0.07],
+  ['data-pipeline', 0.06], ['auth-service', 0.05], ['design-system', 0.04], ['cli-tools', 0.03], ['notebooks', 0.02],
+].map(([name, w], i) => ({ id: i + 1, name: name as string, root: '/Users/dev/src/' + name, w: w as number }));
+const NO_PROJECT = { id: 0, name: '', root: '', w: 0.03 };
+const ALL_PROJECTS = [...PROJECTS, NO_PROJECT];
+
+export interface Row {
+  ts: number;
+  agent: Agent;
+  model: string;
+  origin: Origin;
+  project: number;
+  kind: RequestKind;
+  requests: number;
+  unpriced: number;
+  apiErrors: number;
+  toolFailures: number;
+  tokens: Tokens;
+  cost: number;
+  turns: number;
+  turnMs: number;
+  ttftMs: number | null;
+}
+
+function price(m: ModelDef, t: Tokens): number {
+  if (!m.p) return 0;
+  return (t.input * m.p[0] + t.output * m.p[1] + t.cache_read * m.p[2] + t.cache_write * m.p[3]) / 1e6;
+}
+
+function generateRows(now: number, tz: string): Row[] {
+  const R = rng(20261119);
+  const rows: Row[] = [];
+  const today = startOfDay(now, tz);
+  for (let d = 0; d < DAYS; d++) {
+    const ago = DAYS - 1 - d;
+    const dayStart = addDays(today, -ago, tz);
+    const dow = new Date(dayStart + 12 * 3600_000).getDay();
+    let base = 640 * (0.92 + (0.12 * d) / DAYS) * (dow === 0 || dow === 6 ? 0.3 : 1) * (0.7 + 0.6 * R());
+    if (ago === 0) base *= 0.55;
+    const ps = ALL_PROJECTS.map(p => p.w * (0.5 + R()));
+    const psum = ps.reduce((a, b) => a + b, 0);
+    // Today only has data up to now.
+    const span = ago === 0 ? Math.max(60_000, now - dayStart) : 86_400_000;
+    const at = () => (ago === 0 ? dayStart + Math.floor(R() * (span - 1000)) : dayStart + Math.floor((8 + R() * 13) * 3600_000));
+    MODELS.forEach((m, mi) => {
+      if (ago > m.since) return;
+      let reqM = base * m.w * (0.7 + 0.6 * R());
+      if (mi === 0 && ago <= 38) reqM *= 0.66;
+      let crDay = 0;
+      m.org.forEach((os, oi) => {
+        if (!os) return;
+        ALL_PROJECTS.forEach((proj, pi) => {
+          const req = Math.round((reqM * os * ps[pi]!) / psum);
+          if (!req) return;
+          const tokens: Tokens = {
+            input: Math.round(req * (30 + 40 * R())),
+            output: Math.round(req * (250 + 300 * R())),
+            cache_read: Math.round(req * m.cr * (0.7 + 0.6 * R())),
+            cache_write: 0,
+          };
+          if (m.p && m.p[3]) tokens.cache_write = Math.round(tokens.cache_read * 0.07);
+          crDay += tokens.cache_read;
+          let err = 0;
+          for (let k = 0; k < 3; k++) if (R() < req * 0.0011) err++;
+          if (mi === 0 && ago === 9 && oi === 0 && pi < 2) err += 7;
+          const tf = Math.round(req * 0.03 * R());
+          const turns = Math.max(1, Math.round(req / (5 + 3 * R())));
+          rows.push({
+            ts: at(),
+            agent: m.agent,
+            model: m.id,
+            origin: ORIGINS[oi]!,
+            project: proj.id,
+            kind: 'message',
+            requests: req,
+            unpriced: m.p ? 0 : req,
+            apiErrors: m.agent === 'claude-code' ? err : 0,
+            toolFailures: tf,
+            tokens,
+            cost: price(m, tokens),
+            turns,
+            turnMs: Math.round(m.durS * 1000 * (0.85 + 0.3 * R()) * [1, 1.14, 0.9, 1.06][pi % 4]!),
+            ttftMs: m.ttftS ? Math.round(m.ttftS * 1000 * (0.85 + 0.3 * R())) : null,
+          });
+        });
+      });
+      if (m.agent !== 'claude-code' || !crDay) return;
+      // Advisor calls: whole conversations sent to opus, uncached.
+      if (mi === 0) {
+        const calls = Math.round((base / 640) * 8 * R());
+        if (calls > 0) {
+          const tk: Tokens = { input: Math.round(calls * 190_000 * (0.8 + 0.4 * R())), output: Math.round(calls * 9500 * (0.8 + 0.4 * R())), cache_read: 0, cache_write: 0 };
+          rows.push(derived(at(), m, 'advisor', 1 + Math.floor(R() * 3), tk, calls));
+        }
+      }
+      // Reconciliation gap: what the agent reported beyond the parsed requests.
+      const gap: Tokens = { input: Math.round(crDay * 0.002), output: Math.round(crDay * 0.0006), cache_read: Math.round(crDay * 0.1), cache_write: Math.round(crDay * 0.004) };
+      rows.push(derived(at(), m, 'unrecorded', 1 + Math.floor(R() * 4), gap, 0));
+    });
+    // API errors that arrive before a model is known: zero tokens, zero cost, model "unknown".
+    rows.push({ ...derived(at(), MODELS[0]!, 'message', 1, { input: 0, output: 0, cache_read: 0, cache_write: 0 }, 0), model: 'unknown', apiErrors: 1 + Math.floor(R() * 2) });
+  }
+  return rows;
+}
+
+function derived(ts: number, m: ModelDef, kind: RequestKind, project: number, tokens: Tokens, requests: number): Row {
+  return {
+    ts, agent: m.agent, model: m.id, origin: 'human', project, kind, requests, unpriced: 0,
+    apiErrors: 0, toolFailures: 0, tokens, cost: price(m, tokens), turns: 0, turnMs: 0, ttftMs: null,
+  };
+}
+
+// ------------------------------------------------------------------ sessions
+
+const TASKS = [
+  '修复分页接口返回越界', '给告警规则加批量导入', '排查构建缓存失效', 'Upgrade dependencies and rerun regression tests',
+  '写数据迁移脚本', 'Add unit tests for the order module', '重构配置加载逻辑', 'Investigate steady memory growth',
+  '给列表页加筛选条件', 'Tidy up the API docs', '调研消息队列替换方案', 'Fix time zone conversion bug',
+  '拆分过长的处理函数', 'Add progress feedback to export', '排查偶发的 502',
+];
+
+interface SessionSeed extends SessionRow {
+  seed: number;
+}
+
+function generateSessions(now: number, tz: string): SessionSeed[] {
+  const r = rng(7);
+  const out: SessionSeed[] = [];
+  const today = startOfDay(now, tz);
+  for (let ago = DAYS - 1; ago >= 0; ago--) {
+    const dayStart = addDays(today, -ago, tz);
+    const dow = new Date(dayStart + 12 * 3600_000).getDay();
+    const count = dow === 0 || dow === 6 ? Math.floor(r() * 3) : 4 + Math.floor(r() * 6);
+    for (let i = 0; i < count; i++) {
+      const mi = [0, 0, 0, 1, 1, 3, 3, 2][Math.floor(r() * 8)]!;
+      const m = ago > MODELS[mi]!.since ? MODELS[0]! : MODELS[mi]!;
+      let started = dayStart + Math.floor((9 + r() * 11) * 3600_000);
+      if (ago === 0) started = dayStart + Math.floor(r() * Math.max(60_000, now - dayStart - 60_000));
+      const turns = 3 + Math.floor(r() * 60);
+      const tokens = Math.round(turns * (0.4 + r() * 1.6) * 1e6 * (m.agent === 'codex' ? 0.4 : 1));
+      const activeMs = Math.round(turns * (0.8 + r() * 2.5) * 60_000 * 0.35);
+      const proj = ALL_PROJECTS[Math.floor(r() * 9)]!;
+      const seed = Math.floor(r() * 1e9);
+      const compactions = r() < 0.18 ? 1 + Math.floor(r() * 3) : 0;
+      const errors = r() < 0.25 ? 1 + Math.floor(r() * 6) : 0;
+      const interrupts = r() < 0.2 ? 1 + Math.floor(r() * 3) : 0;
+      const origin: Origin = r() < 0.8 ? 'human' : 'automation';
+      out.push({
+        id: (m.agent === 'codex' ? 'cx-' : 'cc-') + seed.toString(16).padStart(8, '0'),
+        agent: m.agent,
+        // Automated `codex exec` runs never get a title; a few interactive sessions lack one too.
+        title: ((t: string) => ((m.agent === 'codex' && origin === 'automation') || seed % 17 === 0 ? '' : t))(TASKS[Math.floor(r() * TASKS.length)]!),
+        project_id: proj.id,
+        project: proj.name,
+        model: m.id,
+        origin,
+        started_at: started,
+        last_at: Math.min(now, started + activeMs + Math.floor(r() * 3600_000)),
+        turn_count: turns,
+        tokens,
+        cost_usd: (tokens / 1e6) * (m.agent === 'codex' ? 0.3 : m.id.includes('fable') ? 1.1 : 0.75),
+        active_ms: activeMs,
+        subagents: m.agent === 'claude-code' && r() < 0.3 ? 1 + Math.floor(r() * 4) : 0,
+        errors,
+        interrupts,
+        compactions,
+        seed,
+      });
+    }
+  }
+  return out.sort((a, b) => b.started_at - a.started_at || (a.id < b.id ? 1 : -1));
+}
+
+const TOOLS: [string, ToolSummary['kind']][] = [
+  ['Read', 'read'], ['Grep', 'search'], ['Glob', 'search'], ['Edit', 'edit'], ['Bash', 'exec'], ['WebFetch', 'web'], ['Task', 'agent'], ['mcp__github__get_issue', 'mcp'],
+];
+const CODEX_TOOLS: [string, ToolSummary['kind']][] = [['shell', 'exec'], ['apply_patch', 'edit'], ['web_search', 'web']];
+
+function detail(s: SessionSeed, now: number): SessionDetail {
+  const r = rng(s.seed);
+  const turns: TurnRow[] = [];
+  const events: EventRow[] = [];
+  let ctx = 18_000 + Math.floor(r() * 12_000);
+  let t = s.started_at;
+  const compactAt = new Set<number>();
+  for (let i = 0; i < s.compactions; i++) compactAt.add(Math.floor(((i + 1) * s.turn_count) / (s.compactions + 1)));
+  const interruptAt = new Set<number>();
+  for (let i = 0; i < s.interrupts; i++) interruptAt.add(Math.floor(r() * s.turn_count));
+  const weights: number[] = [];
+  const secondary = s.agent === 'claude-code' && s.model !== 'claude-haiku-5-5' ? 'claude-haiku-5-5' : s.model;
+  for (let i = 0; i < s.turn_count; i++) {
+    if (compactAt.has(i)) {
+      events.push({ ts: t, kind: 'compaction', data: JSON.stringify({ trigger: 'auto', pre_tokens: ctx }) });
+      ctx = 24_000 + Math.floor(r() * 10_000);
+    }
+    ctx += Math.floor(1500 + r() * 9000);
+    const dur = Math.round((s.active_ms / s.turn_count) * (0.4 + r() * 1.2));
+    const interrupted = interruptAt.has(i);
+    if (interrupted) events.push({ ts: t + dur, kind: 'interrupt', data: '{}' });
+    const open = i === s.turn_count - 1 && now - s.last_at < 120_000;
+    const requests = 1 + Math.floor(r() * 9);
+    const calls = Math.floor(r() * 8);
+    weights.push(ctx * requests);
+    turns.push({
+      id: `${s.id}:t${i + 1}`,
+      started_at: t,
+      duration_ms: open ? null : dur,
+      ttft_ms: s.agent === 'codex' ? Math.round(3000 + r() * 4000) : null,
+      model: r() < 0.12 ? secondary : s.model,
+      origin: s.origin,
+      ended: open ? 'open' : interrupted ? 'interrupted' : 'completed',
+      requests,
+      tokens: { input: 0, output: 0, cache_read: 0, cache_write: 0 },
+      cost_usd: 0,
+      context_tokens: ctx,
+      tool_calls: calls,
+      tool_failures: calls && r() < 0.15 ? 1 : 0,
+    });
+    t += dur + Math.floor(r() * 120_000);
+  }
+  if (r() < 0.25 && s.agent === 'claude-code') events.push({ ts: s.started_at + 30_000, kind: 'mode_change', data: JSON.stringify({ mode: 'acceptEdits' }) });
+  events.sort((a, b) => a.ts - b.ts);
+  // Spread the session totals over turns by how large each turn's prompts were.
+  const wsum = weights.reduce((a, b) => a + b, 0) || 1;
+  const byModel = new Map<string, TableRow>();
+  turns.forEach((tr, i) => {
+    const share = weights[i]! / wsum;
+    const tok = s.tokens * share;
+    tr.tokens = { input: Math.round(tok * 0.002), output: Math.round(tok * 0.012), cache_read: Math.round(tok * 0.92), cache_write: Math.round(tok * 0.066) };
+    tr.cost_usd = s.cost_usd * share;
+    const row = byModel.get(tr.model) ?? { key: tr.model, name: tr.model, ...emptyTotals() };
+    row.cost_usd += tr.cost_usd;
+    row.requests += tr.requests;
+    row.turns += 1;
+    row.tool_failures += tr.tool_failures;
+    for (const k of ['input', 'output', 'cache_read', 'cache_write'] as const) row.tokens[k] += tr.tokens[k];
+    byModel.set(tr.model, row);
+  });
+  const models = [...byModel.values()].sort((a, b) => b.cost_usd - a.cost_usd);
+  for (const m of models) {
+    m.api_errors = s.agent === 'codex' ? null : 0;
+    const durs = turns.filter(x => x.model === m.key && x.duration_ms != null).map(x => x.duration_ms!).sort((a, b) => a - b);
+    m.turn_p50_ms = durs.length ? durs[Math.floor(durs.length / 2)]! : null;
+    m.ttft_p50_ms = s.agent === 'codex' ? 4200 : null;
+  }
+  const toolDefs = s.agent === 'codex' ? CODEX_TOOLS : TOOLS;
+  const totalCalls = turns.reduce((a, x) => a + x.tool_calls, 0);
+  const totalFail = turns.reduce((a, x) => a + x.tool_failures, 0);
+  const tools: ToolSummary[] = [];
+  let left = totalCalls, leftFail = totalFail;
+  toolDefs.forEach(([name, kind], i) => {
+    const calls = i === toolDefs.length - 1 ? left : Math.floor(left * (0.35 + r() * 0.25));
+    if (calls <= 0) return;
+    const failures = Math.min(calls, i === toolDefs.length - 1 ? leftFail : Math.floor(leftFail * r()));
+    left -= calls;
+    leftFail -= failures;
+    tools.push({ name, kind, calls, failures, unknown: r() < 0.2 ? 1 : 0 });
+  });
+  tools.sort((a, b) => b.calls - a.calls);
+  const ageDays = (now - s.started_at) / 86_400_000;
+  const reported: ReportedRow[] =
+    s.agent === 'claude-code' && r() < 0.8
+      ? models.map(m => ({
+          model: m.key,
+          tokens: { input: Math.round(m.tokens.input * 1.08), output: Math.round(m.tokens.output * 1.01), cache_read: Math.round(m.tokens.cache_read * 1.11), cache_write: Math.round(m.tokens.cache_write * 1.02) },
+          cost_usd: m.cost_usd * 1.09,
+        }))
+      : [];
+  const proj = ALL_PROJECTS.find(p => p.id === s.project_id)!;
+  const { seed: _seed, ...row } = s;
+  void _seed;
+  return {
+    ...row,
+    cwd: proj.root || '/private/tmp/scratch',
+    client: s.agent === 'codex' ? 'codex_cli_rs' : 'cli',
+    cli_version: s.agent === 'codex' ? '0.170.0' : '2.1.311',
+    file_path: s.agent === 'codex' ? `~/.codex/sessions/${s.id}.jsonl` : `~/.claude/projects/${proj.name || 'tmp'}/${s.id}.jsonl`,
+    // Claude Code deletes old transcripts after 30 days by default.
+    raw_available: !(s.agent === 'claude-code' && ageDays > 30),
+    models,
+    turns,
+    tools,
+    events,
+    reported,
+  };
+}
+
+// ------------------------------------------------------------- aggregation
+
+export interface Query {
+  from: number;
+  to: number;
+  agent?: string;
+  origin?: string;
+  model?: string;
+  project_id?: number;
+}
+
+export function emptyTotals(): Totals {
+  return {
+    cost_usd: 0, unpriced_requests: 0, advisor_cost_usd: 0, unrecorded_cost_usd: 0,
+    tokens: { input: 0, output: 0, cache_read: 0, cache_write: 0 }, requests: 0,
+    api_errors: null, tool_failures: 0, turns: 0, turn_p50_ms: null, ttft_p50_ms: null,
+  };
+}
+
+function inScope(r: { ts: number; agent: string; origin: string; model: string; project: number }, q: Query): boolean {
+  return r.ts >= q.from && r.ts < q.to && (!q.agent || r.agent === q.agent) && (!q.origin || r.origin === q.origin) && (!q.model || r.model === q.model) && (q.project_id == null || r.project === q.project_id);
+}
+
+export function totals(rows: Row[]): Totals {
+  const t = emptyTotals();
+  let turnW = 0, ttftW = 0, ttftN = 0, cc = false;
+  for (const r of rows) {
+    t.cost_usd += r.cost;
+    t.unpriced_requests += r.unpriced;
+    if (r.kind === 'advisor') t.advisor_cost_usd += r.cost;
+    if (r.kind === 'unrecorded') t.unrecorded_cost_usd += r.cost;
+    t.tokens.input += r.tokens.input;
+    t.tokens.output += r.tokens.output;
+    t.tokens.cache_read += r.tokens.cache_read;
+    t.tokens.cache_write += r.tokens.cache_write;
+    if (r.kind !== 'unrecorded') t.requests += r.requests;
+    if (r.agent === 'claude-code') {
+      cc = true;
+      t.api_errors = (t.api_errors ?? 0) + r.apiErrors;
+    }
+    t.tool_failures += r.toolFailures;
+    t.turns += r.turns;
+    turnW += r.turnMs * r.turns;
+    if (r.ttftMs != null) {
+      ttftW += r.ttftMs * r.requests;
+      ttftN += r.requests;
+    }
+  }
+  if (!cc) t.api_errors = null;
+  t.turn_p50_ms = t.turns ? Math.round(turnW / t.turns) : null;
+  t.ttft_p50_ms = ttftN ? Math.round(ttftW / ttftN) : null;
+  return t;
+}
+
+export const AGENT_NAMES: Record<Agent, string> = { 'claude-code': 'Claude Code', codex: 'Codex' };
+
+type GroupFn = (r: Row) => [string, string];
+export const GROUP_FNS: Record<string, GroupFn> = {
+  model: r => [r.model, r.model],
+  agent: r => [r.agent, AGENT_NAMES[r.agent]],
+  project: r => {
+    const p = ALL_PROJECTS.find(x => x.id === r.project)!;
+    return [String(p.id), p.name];
+  },
+  origin: r => [r.origin, r.origin],
+  kind: r => [r.kind, r.kind],
+};
+
+const UNITS: Record<string, Series['unit']> = {
+  cost: 'usd', tokens: 'tokens', requests: 'count', errors: 'count', api_errors: 'count', tool_failures: 'count', turn_p50: 'ms', ttft_p50: 'ms',
+};
+export const MEASURES = Object.keys(UNITS);
+
+function bucketStarts(from: number, to: number, bucket: string, tz: string): number[] {
+  const out: number[] = [];
+  if (bucket === 'hour') {
+    for (let t = Math.floor(from / 3600_000) * 3600_000; t < to; t += 3600_000) out.push(t);
+    return out;
+  }
+  let t = bucket === 'week' ? startOfWeek(from, tz) : startOfDay(from, tz);
+  while (t < to) {
+    out.push(t);
+    t = addDays(t, bucket === 'week' ? 7 : 1, tz);
+  }
+  return out;
+}
+
+function additive(rows: Row[], measure: string, tokenType: string): number {
+  let v = 0;
+  for (const r of rows) {
+    switch (measure) {
+      case 'cost': v += r.cost; break;
+      case 'tokens': v += tokenType ? r.tokens[tokenType as keyof Tokens] : r.tokens.input + r.tokens.output + r.tokens.cache_read + r.tokens.cache_write; break;
+      case 'requests': v += r.kind === 'unrecorded' ? 0 : r.requests; break;
+      case 'errors': v += r.apiErrors + r.toolFailures; break;
+      case 'api_errors': v += r.apiErrors; break;
+      case 'tool_failures': v += r.toolFailures; break;
+    }
+  }
+  return v;
+}
+
+function median(rows: Row[], measure: string): number | null {
+  const t = totals(rows);
+  return measure === 'turn_p50' ? t.turn_p50_ms : t.ttft_p50_ms;
+}
+
+// ------------------------------------------------------------------- store
+
+export class MockStore {
+  private day = '';
+  private allRows: Row[] = [];
+  private allSessions: SessionSeed[] = [];
+  /**
+   * Nothing before this timestamp exists, as when the agent has deleted older
+   * session files. Set per request (handlers run synchronously); 0 = no floor.
+   */
+  floor = 0;
+
+  private get rows(): Row[] {
+    return this.floor ? this.allRows.filter(r => r.ts >= this.floor) : this.allRows;
+  }
+
+  private get sessions(): SessionSeed[] {
+    return this.floor ? this.allSessions.filter(x => x.started_at >= this.floor) : this.allSessions;
+  }
+  private tz = '';
+
+  /** Regenerates when the local day rolls over, so "today" stays today. */
+  private ensure(now: number, tz: string): void {
+    const key = new Date(startOfDay(now, tz)).toISOString();
+    if (key === this.day && tz === this.tz) return;
+    this.day = key;
+    this.tz = tz;
+    this.allRows = generateRows(now, tz);
+    this.allSessions = generateSessions(now, tz);
+  }
+
+  private scoped(q: Query, tz: string): Row[] {
+    this.ensure(Date.now(), tz);
+    return this.rows.filter(r => inScope(r, q));
+  }
+
+  summary(q: Query, tz: string) {
+    const len = q.to - q.from;
+    return { from: q.from, to: q.to, current: totals(this.scoped(q, tz)), previous: totals(this.scoped({ ...q, from: q.from - len, to: q.from }, tz)) };
+  }
+
+  series(q: Query, measure: string, group: string, bucket: string, tokenType: string, tz: string): Series {
+    const rows = this.scoped(q, tz);
+    const buckets = bucketStarts(q.from, q.to, bucket, tz);
+    const isMedian = measure === 'turn_p50' || measure === 'ttft_p50';
+    const groups = new Map<string, { key: string; name: string; rows: Row[] }>();
+    for (const r of rows) {
+      if (isMedian && r.kind !== 'message') continue;
+      const [key, name] = GROUP_FNS[group]!(r);
+      let g = groups.get(key);
+      if (!g) groups.set(key, (g = { key, name, rows: [] }));
+      g.rows.push(r);
+    }
+    const rank = (g: { rows: Row[] }) => (isMedian ? g.rows.reduce((a, r) => a + r.turns, 0) : additive(g.rows, measure, tokenType));
+    let list = [...groups.values()].sort((a, b) => rank(b) - rank(a));
+    let other: string[] | undefined;
+    if (list.length > 8) {
+      const tail = list.slice(8);
+      other = tail.map(g => g.name);
+      list = [...list.slice(0, 8), { key: 'other', name: 'other', rows: tail.flatMap(g => g.rows) }];
+    }
+    const series: SeriesItem[] = list.map(g => {
+      const per: Row[][] = buckets.map(() => []);
+      for (const r of g.rows) {
+        let i = buckets.length - 1;
+        while (i > 0 && buckets[i]! > r.ts) i--;
+        per[i]!.push(r);
+      }
+      return { key: g.key, name: g.name, values: per.map(b => (isMedian ? (b.length ? median(b, measure) : null) : additive(b, measure, tokenType))) };
+    });
+    return other ? { buckets, unit: UNITS[measure]!, series, other } : { buckets, unit: UNITS[measure]!, series };
+  }
+
+  table(q: Query, group: string, tz: string): TableRow[] {
+    const groups = new Map<string, { key: string; name: string; rows: Row[] }>();
+    for (const r of this.scoped(q, tz)) {
+      const [key, name] = GROUP_FNS[group]!(r);
+      let g = groups.get(key);
+      if (!g) groups.set(key, (g = { key, name, rows: [] }));
+      g.rows.push(r);
+    }
+    return [...groups.values()].map(g => ({ key: g.key, name: g.name, ...totals(g.rows) })).sort((a, b) => b.cost_usd - a.cost_usd);
+  }
+
+  sessionList(q: Query, limit: number, cursor: string, tz: string): SessionPage {
+    this.ensure(Date.now(), tz);
+    const all = this.sessions.filter(s => inScope({ ts: s.started_at, agent: s.agent, origin: s.origin, model: s.model, project: s.project_id }, q));
+    const offset = cursor ? Number.parseInt(Buffer.from(cursor, 'base64url').toString(), 10) || 0 : 0;
+    const items = all.slice(offset, offset + limit).map(({ seed: _s, ...row }) => {
+      void _s;
+      return row;
+    });
+    const next = offset + limit < all.length ? Buffer.from(String(offset + limit)).toString('base64url') : undefined;
+    return next ? { items, next_cursor: next } : { items };
+  }
+
+  /** The zone the data was last generated for; requests without `tz` reuse it. */
+  get zone(): string {
+    return this.tz || 'UTC';
+  }
+
+  /** Top-level sessions started in [from, to), oldest first. */
+  sessionsBetween(from: number, to: number, tz: string): SessionRow[] {
+    this.ensure(Date.now(), tz);
+    return this.sessions
+      .filter(s => s.started_at >= from && s.started_at < to)
+      .sort((a, b) => a.started_at - b.started_at)
+      .map(({ seed: _s, ...row }) => {
+        void _s;
+        return row;
+      });
+  }
+
+  session(id: string, tz: string): SessionDetail | null {
+    this.ensure(Date.now(), tz);
+    const s = this.sessions.find(x => x.id === id);
+    return s ? detail(s, Date.now()) : null;
+  }
+
+  today(now: number, tz: string): Today {
+    this.ensure(now, tz);
+    const dayStart = startOfDay(now, tz);
+    const todays = this.rows.filter(r => r.ts >= dayStart && r.ts < now);
+    const elapsed = now - dayStart;
+    const days: number[] = [];
+    for (let k = 1; k <= 7; k++) {
+      const s = addDays(dayStart, -k, tz);
+      const rs = this.rows.filter(r => r.ts >= s && r.ts < s + elapsed);
+      if (rs.length) days.push(totals(rs).cost_usd);
+    }
+    const byModel = new Map<string, Row[]>();
+    for (const r of todays) byModel.set(r.model, [...(byModel.get(r.model) ?? []), r]);
+    return {
+      day_start: dayStart,
+      now,
+      totals: totals(todays),
+      baseline_cost_usd: days.length ? days.reduce((a, b) => a + b, 0) / days.length : null,
+      by_model: [...byModel.entries()].map(([k, rs]) => ({ key: k, name: k, ...totals(rs) })).sort((a, b) => b.cost_usd - a.cost_usd),
+      rate_limits: rateLimits(now),
+    };
+  }
+
+  overview(now: number, tz: string): AgentOverview[] {
+    this.ensure(now, tz);
+    return (['claude-code', 'codex'] as Agent[]).map(agent => {
+      const rs = this.rows.filter(r => r.agent === agent);
+      const ss = this.sessions.filter(s => s.agent === agent);
+      return {
+        agent,
+        files: agent === 'claude-code' ? 318 : 94,
+        missing_files: agent === 'claude-code' ? 12 : 0,
+        file_errors: agent === 'claude-code' ? 1 : 0,
+        sessions: ss.length,
+        requests: rs.reduce((a, r) => a + (r.kind === 'unrecorded' ? 0 : r.requests), 0),
+        first_ts: rs.length ? Math.min(...rs.map(r => r.ts)) : 0,
+        last_ts: rs.length ? Math.max(...rs.map(r => r.ts)) : 0,
+        ...(agent === 'claude-code' ? { unknown_types: { 'queue-operation': 14, 'pr-link': 2 } } : {}),
+      };
+    });
+  }
+
+  reconcile(now: number, tz: string): ReconcileRow[] {
+    this.ensure(now, tz);
+    return MODELS.filter(m => m.agent === 'claude-code').map((m, i) => {
+      const rs = this.rows.filter(r => r.model === m.id);
+      const sum = (kinds: RequestKind[]): Tokens => {
+        const t = { input: 0, output: 0, cache_read: 0, cache_write: 0 };
+        for (const r of rs) if (kinds.includes(r.kind)) for (const k of Object.keys(t) as (keyof Tokens)[]) t[k] += r.tokens[k];
+        return t;
+      };
+      const parsed = sum(['message', 'advisor']);
+      const unrecorded = sum(['unrecorded']);
+      // Output is a little over-reported on one model, as observed on real data.
+      const reported: Tokens = {
+        input: parsed.input + unrecorded.input,
+        output: Math.round((parsed.output + unrecorded.output) * (i === 1 ? 0.992 : 1)),
+        cache_read: parsed.cache_read + unrecorded.cache_read,
+        cache_write: parsed.cache_write + unrecorded.cache_write,
+      };
+      return { model: m.id, sessions: this.sessions.filter(s => s.model === m.id).length, parsed, unrecorded, reported };
+    });
+  }
+
+  /**
+   * Model names as the agents write them: some carry a date or a bracket
+   * suffix the price list does not, one has no price, and error rows add "unknown".
+   */
+  models(): string[] {
+    const asWritten: Record<string, string> = { 'claude-haiku-5-5': 'claude-haiku-5-5-20261001', 'claude-sonnet-5': 'claude-sonnet-5[1m]' };
+    return [...MODELS.map(m => asWritten[m.id] ?? m.id), 'unknown'];
+  }
+}
+
+function rateLimits(now: number): RateLimitRow[] {
+  return [
+    { agent: 'codex', name: 'primary', ts: now - 300_000, used_percent: 23, window_minutes: 300, resets_at: now + (2 * 60 + 13) * 60_000, plan_type: 'pro' },
+    { agent: 'codex', name: 'secondary', ts: now - 300_000, used_percent: 59, window_minutes: 10080, resets_at: now + (3 * 24 + 20) * 3600_000, plan_type: 'pro' },
+  ];
+}
+
+export function status(store: MockStore, now: number, tz: string, backfill: { done: number; total: number } | null, empty: boolean): Status {
+  return {
+    version: '0.1.0-mock',
+    db_path: '~/Library/Application Support/TokenDot/tokendot.db',
+    ingest: backfill
+      ? { state: 'backfill', files_total: backfill.total, files_done: backfill.done, last_sync_at: now - 1000, file_errors: 0 }
+      : { state: 'idle', files_total: 412, files_done: 412, last_sync_at: now - 2 * 60_000, file_errors: 1 },
+    overview: { agents: backfill || empty ? [] : store.overview(now, tz), retention_cutoff: 0 },
+  };
+}
