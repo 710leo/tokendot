@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { niceScale, xTickIndexes } from './scale';
+import { logScale, niceScale, xTickIndexes } from './scale';
 
 describe('niceScale', () => {
   it('starts at zero with three or four steps above it', () => {
@@ -28,6 +28,19 @@ describe('niceScale', () => {
   });
 });
 
+describe('logScale', () => {
+  it('spans the powers of ten around the values', () => {
+    expect(logScale([21, 8_200, 44_000])).toEqual({ lo: 10, hi: 100_000, ticks: [10, 100, 1000, 10_000, 100_000] });
+    expect(logScale([1000, 100_000]).ticks).toEqual([1000, 10_000, 100_000]);
+  });
+  it('always has two ticks, and never goes below one', () => {
+    expect(logScale([300]).ticks).toEqual([100, 1000]);
+    expect(logScale([1000]).ticks).toEqual([1000, 10_000]);
+    expect(logScale([0, 0.4, 50]).ticks).toEqual([1, 10, 100]);
+    expect(logScale([]).ticks.length).toBeGreaterThanOrEqual(2);
+  });
+});
+
 describe('xTickIndexes', () => {
   const days = (start: Date, n: number) => Array.from({ length: n }, (_, i) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + i).getTime());
   it('labels every day up to a week', () => {
@@ -38,6 +51,19 @@ describe('xTickIndexes', () => {
     const idx = xTickIndexes(b);
     expect(idx.length).toBe(4);
     for (const i of idx) expect(new Date(b[i]!).getDay()).toBe(1);
+  });
+  it('labels round times of day for buckets shorter than a day', () => {
+    const slots = (start: Date, n: number, ms: number) => Array.from({ length: n }, (_, i) => start.getTime() + i * ms);
+    const minutes = (b: number[], idx: number[]) => idx.map(i => new Date(b[i]!).getHours() * 60 + new Date(b[i]!).getMinutes());
+    // One hour in 5-minute slots: every quarter of an hour.
+    const h1 = slots(new Date(2026, 10, 19, 13, 35), 12, 300_000);
+    expect(minutes(h1, xTickIndexes(h1, 300_000))).toEqual([13 * 60 + 45, 14 * 60, 14 * 60 + 15, 14 * 60 + 30]);
+    // Six hours in 15-minute slots: every hour.
+    const h6 = slots(new Date(2026, 10, 19, 8, 45), 24, 900_000);
+    expect(minutes(h6, xTickIndexes(h6, 900_000))).toEqual([9, 10, 11, 12, 13, 14].map(h => h * 60));
+    // A day in hourly slots: every three hours, wherever the range starts.
+    const h24 = slots(new Date(2026, 10, 18, 15), 24, 3600_000);
+    expect(minutes(h24, xTickIndexes(h24, 3600_000))).toEqual([15, 18, 21, 0, 3, 6, 9, 12].map(h => h * 60));
   });
   it('labels every other Monday over 90 days, anchored to the calendar', () => {
     const a = xTickIndexes(days(new Date(2026, 7, 22), 90)).map(i => days(new Date(2026, 7, 22), 90)[i]);

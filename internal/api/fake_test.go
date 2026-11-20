@@ -28,16 +28,23 @@ type fakeStore struct {
 
 	err error // returned by every query method when set
 
-	gotFilter    store.Filter
-	gotSeries    store.SeriesQuery
-	gotTable     store.TableQuery
-	gotSessions  store.SessionQuery
-	gotSessionID string
-	gotToday     store.TodayQuery
-	gotReconcile store.Filter
+	gotFilter     store.Filter
+	gotSeries     store.SeriesQuery
+	gotSpans      store.SpanQuery
+	gotSpanSeries store.SpanSeriesQuery
+	gotTurn       string
+	gotTable      store.TableQuery
+	gotSessions   store.SessionQuery
+	gotSessionID  string
+	gotToday      store.TodayQuery
+	gotReconcile  store.Filter
 
 	summary   store.Summary
 	series    store.Series
+	spanStats store.SpanStats
+	turnSpans []store.Span
+	files     []store.SessionFile
+	sources   map[string]store.SpanSource
 	table     []store.TableRow
 	page      store.SessionPage
 	detail    store.SessionDetail
@@ -114,6 +121,36 @@ func (f *fakeStore) Table(_ context.Context, q store.TableQuery) ([]store.TableR
 	defer f.lock()()
 	f.gotTable = q
 	return f.table, f.err
+}
+
+func (f *fakeStore) Spans(_ context.Context, q store.SpanQuery) (store.SpanStats, error) {
+	defer f.lock()()
+	f.gotSpans = q
+	return f.spanStats, f.err
+}
+
+func (f *fakeStore) SpanSeries(_ context.Context, q store.SpanSeriesQuery) (store.Series, error) {
+	defer f.lock()()
+	f.gotSpanSeries = q
+	return f.series, f.err
+}
+
+func (f *fakeStore) TurnSpans(_ context.Context, turnID string) ([]store.Span, error) {
+	defer f.lock()()
+	f.gotTurn = turnID
+	return f.turnSpans, f.err
+}
+
+func (f *fakeStore) SessionFiles(_ context.Context, id string) ([]store.SessionFile, error) {
+	defer f.lock()()
+	f.gotSessionID = id
+	return f.files, f.err
+}
+
+func (f *fakeStore) SpanSource(_ context.Context, id string) (store.SpanSource, bool, error) {
+	defer f.lock()()
+	src, ok := f.sources[id]
+	return src, ok, f.err
 }
 
 func (f *fakeStore) Sessions(_ context.Context, q store.SessionQuery) (store.SessionPage, error) {

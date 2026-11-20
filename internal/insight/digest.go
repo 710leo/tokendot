@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/710leo/tokendot/internal/model"
+	"github.com/710leo/tokendot/internal/transcript"
 )
 
 // Digest limits, docs/implementation-plan.md §14.3.
@@ -165,7 +166,7 @@ func (e *Engine) buildDigest(ctx context.Context, sessions map[string]*sessionRo
 	for i, t := range turns {
 		turnIDs[i] = t.id
 	}
-	texts, err := readTurnTexts(s.agent, s.filePath, turnIDs)
+	texts, err := transcript.TurnTexts(s.agent, s.filePath, turnIDs)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		e.log.Debug("insight: reading session text", "session", s.id, "err", err)
 	}
@@ -189,11 +190,11 @@ func anys(ss []string) []any {
 
 // assembleDigest renders the digest text. Only human turns are listed; the
 // automation turns between them are merged into a count.
-func assembleDigest(s *sessionRow, turns []digestTurn, tools map[string]*toolStats, texts map[string]turnText,
+func assembleDigest(s *sessionRow, turns []digestTurn, tools map[string]*toolStats, texts map[string]transcript.TurnText,
 	loc *time.Location, cost float64, events func(add func(ts int64, kind string))) digest {
 	d := digest{}
 	clean := func(text string, limit int) string {
-		text, n := redact(text)
+		text, n := transcript.Redact(text)
 		d.redacted += n
 		return truncate(strings.Join(strings.Fields(text), " "), limit)
 	}
@@ -236,13 +237,13 @@ func assembleDigest(s *sessionRow, turns []digestTurn, tools map[string]*toolSta
 		b := block{}
 		head := fmt.Sprintf("[%d] user (%s)", n, time.UnixMilli(t.started).In(loc).Format("15:04"))
 		tt := texts[t.id]
-		if tt.prompt != "" {
-			b.prompt = clean(tt.prompt, maxPromptChars)
+		if tt.Prompt != "" {
+			b.prompt = clean(tt.Prompt, maxPromptChars)
 			head += ": " + b.prompt
 		}
 		b.lines = append(b.lines, head, "    agent: "+agentLine(ts, t))
-		if tt.last != "" {
-			b.lines = append(b.lines, "    agent said last: "+clean(tt.last, maxLastChars))
+		if tt.Last != "" {
+			b.lines = append(b.lines, "    agent said last: "+clean(tt.Last, maxLastChars))
 		}
 		blocks = append(blocks, b)
 		humanStarts = append(humanStarts, t.started)
@@ -325,7 +326,7 @@ func assembleDigest(s *sessionRow, turns []digestTurn, tools map[string]*toolSta
 		text = render()
 	}
 	text = truncate(text, maxDigestChars)
-	text, n := redact(text)
+	text, n := transcript.Redact(text)
 	d.redacted += n
 	d.text = text
 	for i, b := range blocks {

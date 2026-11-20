@@ -123,8 +123,8 @@ try {
   const otherDot = await ev(`getComputedStyle(document.documentElement).getPropertyValue('--s-other').trim()`);
   const last = models[models.length - 1];
   check(
-    '托盘模型列表：去掉 $0.00，最多 5 个，其余并入灰色“其他”',
-    models.length === 6 && last.key === 'other' && last.text.startsWith('其他') && models.every(m => !m.text.includes('$0.00') && m.key !== 'unknown') && last.dot === 'rgb(179, 177, 168)' && otherDot === '#b3b1a8',
+    '托盘模型列表：去掉 $0.00，最多 5 个，其余并入灰色“其他”，每行有 Token 数',
+    models.length === 6 && last.key === 'other' && last.text.startsWith('其他') && models.every(m => !m.text.includes('$0.00') && m.key !== 'unknown' && /\d(\.\d)?[KMB]? \$/.test(m.text)) && last.dot === 'rgb(179, 177, 168)' && otherDot === '#b3b1a8',
     JSON.stringify(models),
   );
   const { identifier } = await c.send('Page.addScriptToEvaluateOnNewDocument', {
@@ -167,41 +167,78 @@ try {
   const rowId = await ev(`document.querySelector('tr[data-session-id]').dataset.sessionId`);
   const r = await ev(`(()=>{const e=document.querySelector('tr[data-session-id] td.name').getBoundingClientRect();return [e.left+20,e.top+e.height/2]})()`);
   await click(r[0], r[1]);
-  const opened = await waitFor(`document.querySelector('dialog[data-testid="drawer"]')?.open && !!document.querySelector('.drawer-body') && location.hash.includes('session=')`);
-  check('点击会话打开详情抽屉', opened && (await ev(`!!document.querySelector('.context-line') && document.querySelectorAll('.drawer-body table').length >= 2`)), await ev('location.hash'));
-  await c.shot(join(OUT, 'check-drawer.png'));
+  const pageOpen = `!!document.querySelector('[data-testid="session-page"] .stat-strip') && document.querySelector('[data-testid="sessions-table"]').closest('[hidden]') !== null`;
+  const opened = await waitFor(`${pageOpen} && location.hash.includes('session=')`);
+  check('点击会话打开会话页，列表隐藏', opened && (await ev(`!!document.querySelector('.context-line') && document.querySelectorAll('[data-testid="session-page"] table').length >= 2`)), await ev('location.hash'));
+  const texts = await waitFor(`document.querySelectorAll('[data-testid="turn-line"] .turn-msg.user').length > 0`);
+  check('回合时间线显示提示和最后的回复', texts && (await ev(`document.querySelectorAll('[data-testid="turn-line"] .turn-item').length`)) === Math.min(50, await ev(`fetch('/api/v1/sessions/'+encodeURIComponent(${JSON.stringify(rowId)})).then(r=>r.json()).then(d=>d.turns.filter(t=>t.session_id===d.id).length)`)) && (await ev(`!!document.querySelector('[data-testid="turn-line"] .turn-msg.agent')`)));
+  const clamped = await ev(`!!document.querySelector('.msg-text.clamped')`);
+  await ev(`document.querySelector('.msg-foot .link-btn').click()`);
+  check('长消息先折叠，展开后显示全文', clamped && (await waitFor(`document.querySelector('.msg-foot .link-btn').getAttribute('aria-expanded') === 'true' && !document.querySelector('.turn-item:nth-child(2) .msg-text.clamped')`)));
+  await c.shot(join(OUT, 'check-session.png'));
   await c.send('Page.reload');
-  check('刷新后抽屉仍然打开', await waitFor(`document.querySelector('dialog[data-testid="drawer"]')?.open && !!document.querySelector('.drawer-body')`, 6000));
+  check('刷新后会话页仍然打开', await waitFor(pageOpen, 6000));
+
+  // A turn as a trace: its spans, then one span's content.
+  await ev(`document.querySelector('.turn-open').click()`);
+  const traceOpen = await waitFor(`!!document.querySelector('[data-testid="trace"] .trace-row') && location.hash.includes('turn=')`);
+  check('点回合打开它的 span 列表', traceOpen && (await ev(`[...document.querySelectorAll('.trace-row .span-time')].every(e=>/秒|毫秒|–/.test(e.textContent))`)), await ev('location.hash'));
+  check('默认选中第一个 span 并显示内容', await waitFor(`document.querySelector('.trace-row[aria-selected="true"]') === document.querySelector('.trace-row') && !!document.querySelector('[data-testid="span-detail"] .span-io')`));
+  await ev(`document.querySelector('.trace-list').focus()`);
+  await key('ArrowDown');
+  const second = await ev(`document.querySelectorAll('.trace-row')[1].dataset.spanId`);
+  check('方向键移动选中的 span，地址跟着变', await waitFor(`location.hash.includes('span='+encodeURIComponent(${JSON.stringify(second)}).replace(/%3A/g,'%3A')) && document.querySelectorAll('.trace-row')[1].getAttribute('aria-selected') === 'true'`), await ev('location.hash'));
+  const tool = await ev(`[...document.querySelectorAll('.trace-row')].find(r=>r.querySelector('.badge.tool'))?.dataset.spanId`);
+  await ev(`document.querySelector('.trace-row[data-span-id="${tool}"]').click()`);
+  check('工具调用显示输入和输出', await waitFor(`document.querySelectorAll('[data-testid="span-detail"] pre.io-text').length === 2`), tool);
+  await ev(`document.querySelector('[data-testid="llm-only"]').click()`);
+  check('只看模型请求时列表只剩模型请求', await waitFor(`[...document.querySelectorAll('.trace-row')].length > 0 && [...document.querySelectorAll('.trace-row')].every(r=>r.querySelector('.badge.llm'))`));
+  await ev(`[...document.querySelectorAll('.trace-row')][0].click()`);
+  check('模型请求说明输入是整段对话，不留空框', await waitFor(`document.querySelector('[data-testid="span-detail"] .span-io')?.textContent.includes('整段对话') && document.querySelectorAll('[data-testid="span-detail"] pre.io-text').length <= 1`));
+  await c.shot(join(OUT, 'check-trace.png'));
   await key('Escape');
-  const closed = await waitFor(`!document.querySelector('dialog[data-testid="drawer"]') && !location.hash.includes('session=')`);
+  check('Esc 从 span 列表回到会话页', await waitFor(`!location.hash.includes('turn=') && !!document.querySelector('[data-testid="turn-line"]')`));
+  await key('Escape');
+  const closed = await waitFor(`!location.hash.includes('session=') && !document.querySelector('[data-testid="session-page"]')`);
   await sleep(100);
   const focused = await ev(`document.activeElement?.dataset?.sessionId || document.activeElement?.tagName`);
-  check('Esc 关闭抽屉并把焦点还给那一行', closed && focused === rowId, `closed=${closed} focus=${focused} want=${rowId}`);
+  check('再按 Esc 回到列表，焦点回到那一行', closed && focused === rowId, `closed=${closed} focus=${focused} want=${rowId}`);
 
-  // Opening from a row by keyboard, then closing with the close button.
+  // A turn far down a long session: back from it lands on that turn, not at the top.
+  const long = await ev(`fetch('/api/v1/sessions?limit=200&from='+(Date.now()-90*864e5)+'&to='+Date.now()).then(r=>r.json()).then(p=>p.items.find(x=>x.turn_count>56).id)`);
+  await go('#/sessions?range=90&session=' + encodeURIComponent(long));
+  await waitFor(`!!document.querySelector('[data-testid="all-turns"]')`);
+  await ev(`document.querySelector('[data-testid="all-turns"]').click()`);
+  await waitFor(`document.querySelectorAll('[data-testid="turn-line"] .turn-item').length > 55`);
+  const far = await ev(`(()=>{const it=document.querySelectorAll('[data-testid="turn-line"] .turn-item')[54];it.scrollIntoView({block:'center'});return it.dataset.turnId})()`);
+  await sleep(100);
+  const scrolled = await ev('window.scrollY');
+  await ev(`document.querySelector('[data-turn-id="${far}"] .turn-open').click()`);
+  await waitFor(`!!document.querySelector('[data-testid="trace"]') && window.scrollY === 0`);
+  await key('Escape');
+  const backFar = await waitFor(`!document.querySelector('[data-testid="trace"]') && document.activeElement?.closest('[data-turn-id]')?.dataset.turnId === ${JSON.stringify(far)}`);
+  check('从靠后的回合返回时回到原来的位置，焦点在那个回合上', backFar && Math.abs((await ev('window.scrollY')) - scrolled) < 40 && (await ev(`document.querySelectorAll('[data-testid="turn-line"] .turn-item').length`)) > 55, `scroll ${scrolled} -> ${await ev('window.scrollY')}`);
+
+  // Opening from a row by keyboard, then going back with the back link and with the browser.
+  await go('#/sessions');
+  await waitFor(`document.querySelectorAll('[data-testid="sessions-table"] tbody tr').length > 0 && !document.querySelector('[data-testid="session-page"]')`);
   await ev(`document.querySelector('tr[data-session-id]').focus()`);
   await key('Enter');
-  await waitFor(`document.querySelector('dialog[data-testid="drawer"]')?.open`);
-  await ev(`document.querySelector('dialog[data-testid="drawer"] .close').click()`);
-  check('键盘打开、关闭按钮关闭', await waitFor(`!document.querySelector('dialog[data-testid="drawer"]') && document.activeElement?.dataset?.sessionId === ${JSON.stringify(rowId)}`));
-
-  // Empty space inside the panel keeps it open; the backdrop beside it closes it.
+  await waitFor(pageOpen);
+  await ev(`document.querySelector('[data-testid="back"]').click()`);
+  check('键盘打开、返回链接回到列表', await waitFor(`!document.querySelector('[data-testid="session-page"]') && document.activeElement?.dataset?.sessionId === ${JSON.stringify(rowId)}`));
+  // The reload above dropped the extra page of rows; load it again first.
+  await ev(`document.querySelector('[data-testid="load-more"]').click()`);
+  await waitFor(`document.querySelectorAll('[data-testid="sessions-table"] tbody tr').length > 50`);
   await ev(`document.querySelector('tr[data-session-id]').click()`);
-  await waitFor(`!!document.querySelector('.drawer-body')`);
-  const dr = await ev(`(()=>{const r=document.querySelector('dialog[data-testid="drawer"]').getBoundingClientRect();return [r.left,r.top,r.right,r.bottom]})()`);
-  await click(dr[2] - 4, dr[1] + 4);
-  // With short content the dialog element itself is exposed inside the panel;
-  // a click there targets the dialog just like a backdrop click does.
-  await ev(`(()=>{const d=document.querySelector('dialog[data-testid="drawer"]');const r=d.getBoundingClientRect();d.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:r.left+10,clientY:r.bottom-2}));return true})()`);
-  await sleep(150);
-  const stillOpen = await ev(`!!document.querySelector('dialog[data-testid="drawer"]')?.open`);
-  await click(dr[0] - 60, (dr[1] + dr[3]) / 2);
-  check('点抽屉内空白不关闭，点旁边的遮罩关闭', stillOpen && (await waitFor(`!document.querySelector('dialog[data-testid="drawer"]')`)));
+  await waitFor(pageOpen);
+  await c.send('Runtime.evaluate', { expression: 'history.back()' });
+  check('浏览器后退回到列表，已加载的行还在', await waitFor(`!document.querySelector('[data-testid="session-page"]') && document.querySelectorAll('[data-testid="sessions-table"] tbody tr').length > 50`));
 
   // A Claude Code session older than 30 days: the transcript is gone.
   const old = await ev(`fetch('/api/v1/sessions?agent=claude-code&limit=1&from='+(Date.now()-60*864e5)+'&to='+(Date.now()-45*864e5)).then(r=>r.json()).then(p=>p.items[0].id)`);
   await go('#/sessions?range=90&agent=claude-code&session=' + encodeURIComponent(old));
-  check('原始文件被删除时抽屉里说明', await waitFor(`document.querySelector('[data-testid="raw-gone"]')?.textContent.includes('Claude Code')`), old);
+  check('原始文件被删除时会话页说明，也说明看不到对话内容', await waitFor(`document.querySelector('[data-testid="raw-gone"]')?.textContent.includes('Claude Code') && document.querySelector('.session-section .sub')?.textContent.includes('已被删除') && !document.querySelector('.turn-msg')`), old);
 
   await go('');
   await waitFor(chartReady);
@@ -234,8 +271,32 @@ try {
   const legendDots = await ev(`[...document.querySelectorAll('.legend .dot')].map(d=>getComputedStyle(d).backgroundColor)`);
   check('切换分组再切回后颜色不变、图例无重复色', opusBefore && opusBefore === opusAfter && new Set(legendDots).size === legendDots.length, `${opusBefore} / ${opusAfter} / ${legendDots}`);
 
-  await go('#/?measure=turn_p50');
-  check('回合耗时用折线', await waitFor(`document.querySelectorAll('.chart svg path[fill="none"]').length >= 2`));
+  // Latency: spans by type and by name, with the turns below them.
+  await go('#/?measure=latency');
+  check('延迟用折线', await waitFor(`document.querySelectorAll('.chart svg path[fill="none"]').length >= 2`));
+  const spanKeys = `[...document.querySelectorAll('[data-testid="span-table"] tbody tr')].map(r=>r.dataset.key)`;
+  await waitFor(`!!document.querySelector('[data-testid="span-table"] tbody tr')`);
+  const byType = await ev(spanKeys);
+  check('延迟表按 span 类型列出，底部是回合', byType.includes('llm') && byType.includes('tool:exec') && (await ev(`!!document.querySelector('[data-testid="span-table"] tfoot tr[data-key="turn"]')`)) && !(await ev(`!!document.querySelector('[data-testid="usage-table"]')`)), String(byType));
+  const tileP50 = await ev(`document.querySelector('.tile[data-measure="latency"] .tile-value').textContent`);
+  const rowP50 = await ev(`document.querySelector('[data-testid="span-table"] tr[data-key="llm"]').children[2].textContent`);
+  check('延迟指标的数值是模型请求的 P50', /秒|毫秒/.test(tileP50) && /秒|毫秒/.test(rowP50), `${tileP50} / ${rowP50}`);
+  await select('span-by', 'name');
+  check('按名称时列出具体的模型和工具', (await waitFor(`${spanKeys}.includes('llm:claude-opus-5-5') && ${spanKeys}.includes('tool:Bash')`)) && (await ev(`location.hash.includes('by=name')`)), String(await ev(spanKeys)));
+  await select('span-stat', 'p99');
+  check('切换分位数后图的标题跟着变', await waitFor(`document.querySelector('.chart-title').textContent.includes('P99') && !document.querySelector('.stale')`), await ev(`document.querySelector('.chart-title').textContent`));
+  check('旧的回合耗时链接打开延迟视图', (await go('#/?measure=turn_p50'), await waitFor(`document.querySelector('.tile[data-measure="latency"]')?.getAttribute('aria-pressed') === 'true'`)));
+
+  // Ranges of hours: finer buckets, labelled by time of day.
+  await go('');
+  await waitFor(chartReady);
+  await ev(`[...document.querySelectorAll('.seg button')].find(b=>b.textContent==='24 小时').click()`);
+  const hourly = await waitFor(`location.hash.includes('range=24h') && !document.querySelector('.stale') && /\\d\\d:\\d\\d/.test(document.querySelector('[data-testid="range-sub"]').textContent)`);
+  const hourTicks = await ev(`[...document.querySelectorAll('.chart svg .axis-text')].map(e=>e.textContent).filter(x=>/^\\d\\d:00$/.test(x)).length`);
+  check('切到 24 小时后按小时分桶', hourly && hourTicks >= 6, `ticks=${hourTicks} sub=${await ev(`document.querySelector('[data-testid="range-sub"]').textContent`)}`);
+  check('对比说明跟着范围变', (await ev(`document.querySelector('.tile-delta').textContent`)).includes('24 小时') || (await ev(`document.querySelector('.tile-delta').textContent`)).includes('无法对比'), await ev(`document.querySelector('.tile-delta').textContent`));
+  await ev(`[...document.querySelectorAll('.seg button')].find(b=>b.textContent==='1 小时').click()`);
+  check('切到 1 小时后是 12 个 5 分钟的桶', await waitFor(`location.hash.includes('range=1h') && !document.querySelector('.stale')`) && (await ev(`performance.getEntriesByType('resource').some(e=>e.name.includes('/usage/series') && e.name.includes('bucket=5m'))`)));
 
   await go('');
   await waitFor(chartReady);
@@ -299,7 +360,7 @@ try {
 
   await navigate(base + '/#/sessions');
   await waitFor(`document.querySelectorAll('[data-testid="sessions-table"] tbody tr').length > 0`);
-  const untitled = await ev(`(()=>{const els=[...document.querySelectorAll('[data-testid="sessions-table"] .untitled')];return {n:els.length, texts:[...new Set(els.map(e=>e.textContent))], ok:els.every(e=>{const s=getComputedStyle(e);const td=e.closest('td');return s.fontWeight==='400'&&s.color==='rgb(137, 135, 129)'&&s.whiteSpace==='nowrap'&&td.getBoundingClientRect().height<=35})}})()`);
+  const untitled = await ev(`(()=>{const els=[...document.querySelectorAll('[data-testid="sessions-table"] .untitled')];return {n:els.length, texts:[...new Set(els.map(e=>e.textContent))], ok:els.every(e=>{const s=getComputedStyle(e);const td=e.closest('td');return s.fontWeight==='400'&&s.color==='rgb(137, 135, 129)'&&s.whiteSpace==='nowrap'&&e.getBoundingClientRect().height<=22})}})()`);
   check('无标题的会话按来源显示弱化文字且不换行', untitled.n > 0 && untitled.ok && untitled.texts.includes('自动化运行') && untitled.texts.includes('无标题'), JSON.stringify(untitled));
   check('内联 SVG 图标，不请求 /favicon.ico', await ev(`document.querySelector('link[rel="icon"]')?.getAttribute('href').startsWith('data:image/svg+xml')`));
 
@@ -342,10 +403,10 @@ try {
 
   const link = await ev(`(()=>{const a=document.querySelector('article[data-finding="cache_rebuild"] a.session-link');const r=a.getBoundingClientRect();return {id:a.dataset.evidenceSession,x:r.left+r.width/2,y:r.top+r.height/2}})()`);
   await click(link.x, link.y);
-  const drawerOpen = await waitFor(`document.querySelector('dialog[data-testid="drawer"]')?.open && !!document.querySelector('.drawer-body') && location.hash.includes('session=')`);
+  const drawerOpen = await waitFor(`!!document.querySelector('[data-testid="session-page"] .stat-strip') && location.hash.includes('session=') && location.hash.startsWith('#/findings')`);
   await key('Escape');
-  const backToLink = await waitFor(`!document.querySelector('dialog[data-testid="drawer"]') && document.activeElement?.dataset?.evidenceSession === ${JSON.stringify(link.id)}`);
-  check('证据里的会话标题打开详情抽屉，关闭后焦点回到链接', drawerOpen && backToLink, `${drawerOpen} ${backToLink}`);
+  const backToLink = await waitFor(`!document.querySelector('[data-testid="session-page"]') && document.activeElement?.dataset?.evidenceSession === ${JSON.stringify(link.id)}`);
+  check('证据里的会话标题打开会话页，返回后焦点回到链接', drawerOpen && backToLink, `${drawerOpen} ${backToLink}`);
 
   await c.send('Browser.grantPermissions', { origin: base, permissions: ['clipboardReadWrite', 'clipboardSanitizedWrite'] });
   await ev(`document.querySelector('article[data-finding="unverified_edits"] .snippet button').click()`);
@@ -384,10 +445,10 @@ try {
   const tip = await waitFor(`!!document.querySelector('.mark-tip .mark-tip-quote')`);
   check('悬停圆点显示会话标题和原话', tip, await ev(`document.querySelector('.mark-tip')?.innerText`));
   await click(dot.x, dot.y);
-  const dOpen = await waitFor(`document.querySelector('dialog[data-testid="drawer"]')?.open && location.hash.includes('session=')`);
+  const dOpen = await waitFor(`!!document.querySelector('[data-testid="session-page"]') && location.hash.includes('session=')`);
   await key('Escape');
-  const dBack = await waitFor(`!document.querySelector('dialog[data-testid="drawer"]') && document.activeElement?.dataset?.markSession === ${JSON.stringify(dot.id)}`);
-  check('点圆点打开会话抽屉，关闭后焦点回到圆点', dOpen && dBack, `${dOpen} ${dBack}`);
+  const dBack = await waitFor(`!document.querySelector('[data-testid="session-page"]') && document.activeElement?.dataset?.markSession === ${JSON.stringify(dot.id)}`);
+  check('点圆点打开会话页，返回后焦点回到圆点', dOpen && dBack, `${dOpen} ${dBack}`);
   await ev(`document.querySelector('.mark-btn').focus()`);
   check('键盘聚焦圆点也显示提示', await waitFor(`!!document.querySelector('.mark-tip')`));
 
@@ -545,7 +606,8 @@ try {
   const pages = [
     ['usage', ''],
     ['sessions', '#/sessions'],
-    ['drawer', '#/sessions'],
+    ['session', '#/sessions'],
+    ['trace', '#/sessions'],
     ['findings', '#/findings'],
     ['report', '#/report'],
     ['settings', '#/settings'],
@@ -558,9 +620,13 @@ try {
       for (const [name, hash] of pages) {
         await go(hash);
         await waitFor(`!!document.querySelector('main h1') && !document.querySelector('[aria-busy="true"]') && !document.querySelector('.sk')`, 6000);
-        if (name === 'drawer') {
+        if (name === 'session' || name === 'trace') {
           await ev(`document.querySelector('tr[data-session-id]').click()`);
-          await waitFor(`!!document.querySelector('.drawer-body')`);
+          await waitFor(`!!document.querySelector('.turn-msg')`);
+        }
+        if (name === 'trace') {
+          await ev(`document.querySelector('.turn-open').click()`);
+          await waitFor(`!!document.querySelector('[data-testid="span-detail"] .span-io')`);
         }
         await sleep(250);
         await c.shot(join(OUT, `${name}-${theme}-${lang}.png`));

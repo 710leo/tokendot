@@ -488,6 +488,9 @@ func (p *parser) user(u *userLine, ts int64, hasTS bool, off int64) {
 			ok := !truthy(b.IsError)
 			tc.OK = &ok
 			tc.ResultChars = textLen(b.Content)
+			if hasTS && tc.TS > 0 {
+				tc.DurationMS = ptr(max(ts-tc.TS, 0))
+			}
 			tc.SrcOff = off
 		}
 	}
@@ -767,6 +770,7 @@ func (p *parser) finish(emit func(model.Record)) {
 	// a contributing line.
 	for _, r := range p.reqList {
 		if a, ok := p.apiReqs[r.ref]; ok && a.hasTS {
+			r.rec.StartedAt = a.ts
 			r.rec.DurationMS = ptr(r.lastTS - a.ts)
 			r.rec.SrcOff = max(r.rec.SrcOff, a.off)
 		}

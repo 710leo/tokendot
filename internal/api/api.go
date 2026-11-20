@@ -126,6 +126,11 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("GET /api/v1/usage/summary", s.summary)
 	mux.HandleFunc("GET /api/v1/usage/series", s.series)
 	mux.HandleFunc("GET /api/v1/usage/table", s.table)
+	mux.HandleFunc("GET /api/v1/usage/spans", s.spans)
+	mux.HandleFunc("GET /api/v1/usage/spans/series", s.spanSeries)
+	mux.HandleFunc("GET /api/v1/spans", s.turnSpans)
+	mux.HandleFunc("GET /api/v1/content/turns", s.turnTexts)
+	mux.HandleFunc("GET /api/v1/content/span", s.spanText)
 	mux.HandleFunc("GET /api/v1/sessions", s.sessions)
 	// Session IDs contain ':' and '/', so the wildcard takes the whole rest.
 	mux.HandleFunc("GET /api/v1/sessions/{id...}", s.session)

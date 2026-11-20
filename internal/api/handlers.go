@@ -97,6 +97,53 @@ func (s *server) table(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, nonNil(rows))
 }
 
+func (s *server) spans(w http.ResponseWriter, r *http.Request) {
+	q, err := parseSpanQuery(r.URL.Query())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	res, err := s.Store.Spans(r.Context(), q)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	res.Spans = nonNil(res.Spans)
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (s *server) spanSeries(w http.ResponseWriter, r *http.Request) {
+	q, err := parseSpanSeriesQuery(r.URL.Query())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	res, err := s.Store.SpanSeries(r.Context(), q)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	res.Buckets = nonNil(res.Buckets)
+	res.Series = nonNil(res.Series)
+	writeJSON(w, http.StatusOK, res)
+}
+
+// turnSpans lists the spans of one turn. The turn is a query parameter
+// because turn IDs come from the agents and may hold any character.
+func (s *server) turnSpans(w http.ResponseWriter, r *http.Request) {
+	turn := r.URL.Query().Get("turn")
+	if turn == "" {
+		s.fail(w, r, badRequest("turn is required"))
+		return
+	}
+	spans, err := s.Store.TurnSpans(r.Context(), turn)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, nonNil(spans))
+}
+
 func (s *server) sessions(w http.ResponseWriter, r *http.Request) {
 	q, err := parseSessionQuery(r.URL.Query())
 	if err != nil {

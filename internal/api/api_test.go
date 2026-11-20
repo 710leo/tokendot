@@ -336,6 +336,50 @@ func TestSeries(t *testing.T) {
 	}
 }
 
+func TestSpans(t *testing.T) {
+	st := newFakeStore()
+	h := New(testDeps(st))
+	w := get(h, "/api/v1/usage/spans?from=1&to=2&by=type&agent=codex")
+	if body := w.Body.String(); w.Code != http.StatusOK || !strings.Contains(body, `"spans":[]`) {
+		t.Fatalf("got %d %s", w.Code, body)
+	}
+	if want := (store.SpanQuery{Filter: store.Filter{From: 1, To: 2, Agent: "codex"}, By: "type"}); st.gotSpans != want {
+		t.Errorf("query = %+v, want %+v", st.gotSpans, want)
+	}
+	p50 := int64(1200)
+	st.spanStats = store.SpanStats{
+		Turn:  store.SpanRow{Key: "turn", Type: "turn", Count: 2, Timed: 2, P50MS: &p50, TotalMS: 2400},
+		Spans: []store.SpanRow{{Key: "tool:exec", Type: "tool", Kind: "exec", Count: 3, Timed: 1, Failures: 1, P50MS: &p50, TotalMS: 1200}},
+	}
+	if got := decode[store.SpanStats](t, get(h, "/api/v1/usage/spans?from=1&to=2&by=name")); !reflect.DeepEqual(got, st.spanStats) {
+		t.Errorf("body = %+v", got)
+	}
+
+	w = get(h, "/api/v1/usage/spans/series?from=1&to=2&by=name&stat=p90&bucket=5m&tz=Asia/Singapore&origin=human")
+	if body := w.Body.String(); w.Code != http.StatusOK || !strings.Contains(body, `"series":[]`) {
+		t.Fatalf("got %d %s", w.Code, body)
+	}
+	want := store.SpanSeriesQuery{
+		Filter: store.Filter{From: 1, To: 2, Origin: "human"}, By: "name", Stat: "p90", Bucket: "5m", TZ: "Asia/Singapore",
+	}
+	if st.gotSpanSeries != want {
+		t.Errorf("query = %+v, want %+v", st.gotSpanSeries, want)
+	}
+
+	w = get(h, "/api/v1/spans?turn=cc%3At%3Aa%2Fb")
+	if w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) != "[]" {
+		t.Fatalf("got %d %s", w.Code, w.Body)
+	}
+	if st.gotTurn != "cc:t:a/b" {
+		t.Errorf("turn = %q", st.gotTurn)
+	}
+	ok := false
+	st.turnSpans = []store.Span{{ID: "c1", Type: "tool", Kind: "exec", Name: "Bash", StartedAt: 5, DurationMS: &p50, OK: &ok}}
+	if got := decode[[]store.Span](t, get(h, "/api/v1/spans?turn=t1")); !reflect.DeepEqual(got, st.turnSpans) {
+		t.Errorf("body = %+v", got)
+	}
+}
+
 func TestTable(t *testing.T) {
 	st := newFakeStore()
 	h := New(testDeps(st))
@@ -474,13 +518,22 @@ func TestValidation(t *testing.T) {
 		"/api/v1/usage/series?" + r + "&measure=tokens&group=model&bucket=day&token_type=all":  "token_type",
 		"/api/v1/usage/series?" + r + "&measure=tokens&group=model&bucket=day&tz=Nowhere/City": "tz",
 		"/api/v1/usage/table?" + r:                                                             "group",
-		"/api/v1/usage/table?" + r + "&group=x":                                                "group",
-		"/api/v1/usage/table?to=2&group=model":                                                 "from",
-		"/api/v1/sessions?from=1":                                                              "to",
-		"/api/v1/sessions?" + r + "&limit=0":                                                   "limit",
-		"/api/v1/sessions?" + r + "&limit=201":                                                 "limit",
-		"/api/v1/sessions?" + r + "&limit=ten":                                                 "limit",
-		"/api/v1/reconcile?from=abc":                                                           "from",
+		"/api/v1/usage/spans?" + r:                                                             "by",
+		"/api/v1/usage/spans?" + r + "&by=color":                                               "by",
+		"/api/v1/usage/spans?by=type":                                                          "from",
+		"/api/v1/usage/spans/series?" + r + "&stat=p50&bucket=hour":                            "by",
+		"/api/v1/usage/spans/series?" + r + "&by=type&bucket=hour":                             "stat",
+		"/api/v1/usage/spans/series?" + r + "&by=type&stat=avg&bucket=hour":                    "stat",
+		"/api/v1/usage/spans/series?" + r + "&by=type&stat=p50":                                "bucket",
+		"/api/v1/usage/spans/series?" + r + "&by=type&stat=p50&bucket=1m":                      "bucket",
+		"/api/v1/spans":                         "turn",
+		"/api/v1/usage/table?" + r + "&group=x": "group",
+		"/api/v1/usage/table?to=2&group=model":  "from",
+		"/api/v1/sessions?from=1":               "to",
+		"/api/v1/sessions?" + r + "&limit=0":    "limit",
+		"/api/v1/sessions?" + r + "&limit=201":  "limit",
+		"/api/v1/sessions?" + r + "&limit=ten":  "limit",
+		"/api/v1/reconcile?from=abc":            "from",
 	} {
 		t.Run(path, func(t *testing.T) {
 			wantError(t, get(h, path), http.StatusBadRequest, codeBadRequest, param)

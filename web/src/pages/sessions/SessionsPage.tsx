@@ -9,13 +9,14 @@ import { TableSkeleton } from '../../components/Skeleton';
 import { ApiFailure, apiGet, type Params } from '../../lib/api';
 import type { SessionPage, SessionRow } from '../../lib/api-types';
 import { slotColor, slotsFor } from '../../lib/colors';
-import { fmtDay, fmtDayTime, fmtInt, fmtSpan, fmtTok, fmtUSD, type Translate } from '../../lib/format';
+import { fmtDay, fmtDayTime, fmtInt, fmtLatency, fmtSpan, fmtTime, fmtTok, fmtUSD, type Translate } from '../../lib/format';
 import type { HashState } from '../../lib/hash';
-import { daySpan, lastDays } from '../../lib/time';
+import { daySpan, rangeSpan } from '../../lib/time';
+import { rangeLabel } from '../usage/measures';
 import { EmptyState, scopeEmptyText } from '../EmptyState';
-import { SessionDrawer } from './SessionDrawer';
+import { SessionHost } from './SessionView';
 import { untitledText } from './untitled';
-import { useDrawerReturn } from './useDrawerReturn';
+import { useSessionReturn } from './useSessionReturn';
 
 const PAGE_SIZE = 50;
 
@@ -35,7 +36,7 @@ export function SessionsPage({ state, update }: { state: HashState; update: Upda
   const { t, lang } = useI18n();
   const { status } = useLive();
   const day = state.day ? daySpan(state.day) : null;
-  const span = day ?? lastDays(state.range);
+  const span = day ?? rangeSpan(state.range);
   const scope: Params = { from: span.from, to: span.to, agent: state.agent, origin: state.origin };
   const scopeKey = JSON.stringify(scope);
 
@@ -62,11 +63,11 @@ export function SessionsPage({ state, update }: { state: HashState; update: Upda
     );
   };
 
-  const open = useDrawerReturn(state.session, update, id => document.querySelector<HTMLElement>(`tr[data-session-id="${CSS.escape(id)}"]`));
+  const open = useSessionReturn(state.session, update, id => document.querySelector<HTMLElement>(`tr[data-session-id="${CSS.escape(id)}"]`));
   const filtered = !!(state.agent || state.origin);
 
   return (
-    <>
+    <SessionHost state={state} update={update}>
       <div className="head">
         <div className="head-title">
           <h1 tabIndex={-1}>{t('nav.sessions')}</h1>
@@ -91,7 +92,7 @@ export function SessionsPage({ state, update }: { state: HashState; update: Upda
           )}
         </div>
       </div>
-      <p className="sub">{day ? t('sessions.subDay', { day: fmtDay(day.from, lang) }) : t('sessions.subRange', { n: state.range })}</p>
+      <p className="sub">{day ? t('sessions.subDay', { day: fmtDay(day.from, lang) }) : t('sessions.subRange', { range: rangeLabel(state.range, t) })}</p>
 
       <Block res={first} what={t('block.sessions')} skeleton={<TableSkeleton rows={8} cols={9} />} minHeight={120}>
         {page => {
@@ -129,9 +130,7 @@ export function SessionsPage({ state, update }: { state: HashState; update: Upda
           );
         }}
       </Block>
-
-      {state.session && <SessionDrawer id={state.session} onClose={() => update({ session: '' })} />}
-    </>
+    </SessionHost>
   );
 }
 
@@ -142,27 +141,27 @@ function SessionTable({ rows, colorOf, onOpen }: { rows: SessionRow[]; colorOf: 
       <table className="sessions" data-testid="sessions-table">
         <thead>
           <tr>
-            <th>{t('sessions.col.start')}</th>
             <th className="text task">{t('sessions.col.task')}</th>
             <th className="text">{t('sessions.col.project')}</th>
             <th className="text">{t('sessions.col.model')}</th>
             <th>{t('sessions.col.turns')}</th>
-            <th>{t('measure.tokens')}</th>
+            <th>{t('sessions.col.errorTurns')}</th>
             <th>{t('measure.cost')}</th>
-            <th>{t('sessions.col.duration')}</th>
+            <th className="text">{t('sessions.col.time')}</th>
             <th className="text">{t('sessions.col.flags')}</th>
           </tr>
         </thead>
         <tbody>
           {rows.map(s => {
             const flags = sessionFlags(s, t);
+            const title = s.title || untitledText(s, t);
             return (
               <tr
                 key={s.id}
                 data-session-id={s.id}
                 tabIndex={0}
                 className="clickable"
-                aria-label={t('sessions.openRow', { title: s.title || untitledText(s, t) })}
+                aria-label={t('sessions.openRow', { title })}
                 onClick={() => onOpen(s.id)}
                 onKeyDown={e => {
                   if (e.key === 'Enter' || e.key === ' ') {
@@ -171,11 +170,11 @@ function SessionTable({ rows, colorOf, onOpen }: { rows: SessionRow[]; colorOf: 
                   }
                 }}
               >
-                <td className="muted">{fmtDayTime(s.started_at, lang)}</td>
                 <td className="text name task">
                   <span className={s.title ? 'truncate' : 'truncate untitled'} title={s.title || undefined}>
-                    {s.title || untitledText(s, t)}
+                    {title}
                   </span>
+                  <span className="cell-sub mono">{shortID(s.id)}</span>
                 </td>
                 <td className="text">{s.project || <span className="muted">{t('project.none')}</span>}</td>
                 <td className="text">
@@ -183,11 +182,18 @@ function SessionTable({ rows, colorOf, onOpen }: { rows: SessionRow[]; colorOf: 
                     <Dot color={colorOf(s.model)} />
                     {s.model}
                   </span>
+                  {s.subagents > 0 && <span className="cell-sub">{t('drawer.subagents', { n: s.subagents })}</span>}
                 </td>
                 <td>{fmtInt(s.turn_count)}</td>
-                <td>{fmtTok(s.tokens)}</td>
-                <td>{fmtUSD(s.cost_usd)}</td>
-                <td>{fmtSpan(s.active_ms, t)}</td>
+                <td className={s.error_turns ? 'bad-text' : 'muted'}>{fmtInt(s.error_turns)}</td>
+                <td>
+                  {fmtUSD(s.cost_usd)}
+                  <span className="cell-sub">{t('sessions.tokens', { v: fmtTok(s.tokens) })}</span>
+                </td>
+                <td className="text">
+                  {fmtDayTime(s.started_at, lang)} – {fmtTime(s.last_at)}
+                  <span className="cell-sub">{t('sessions.spanActive', { span: fmtLatency(Math.max(s.last_at - s.started_at, 0), t), active: fmtSpan(s.active_ms, t) })}</span>
+                </td>
                 <td className="text">
                   {/* The first flag keeps the column narrow; all of them are in the tooltip. */}
                   {flags.length > 0 && (
@@ -205,4 +211,10 @@ function SessionTable({ rows, colorOf, onOpen }: { rows: SessionRow[]; colorOf: 
       </table>
     </div>
   );
+}
+
+/** The agent's own session ID, without the agent prefix, cut to its first characters. */
+function shortID(id: string): string {
+  const raw = id.slice(id.indexOf(':') + 1);
+  return raw.length > 13 ? raw.slice(0, 13) + '…' : raw;
 }

@@ -61,12 +61,21 @@ function TodayView({ d }: { d: Today }) {
     key: m.key,
     name: m.name,
     cost: m.cost_usd,
+    tokens: tokensOf(m.tokens),
     noPrice: m.unpriced_requests > 0 && m.cost_usd === 0,
     color: slotColor(slots.get(m.key)),
     title: undefined as string | undefined,
   }));
   if (rest.length)
-    rows.push({ key: OTHER_KEY, name: t('group.other'), cost: rest.reduce((a, m) => a + m.cost_usd, 0), noPrice: false, color: slotColor(OTHER), title: rest.map(m => m.name).join(', ') });
+    rows.push({
+      key: OTHER_KEY,
+      name: t('group.other'),
+      cost: rest.reduce((a, m) => a + m.cost_usd, 0),
+      tokens: rest.reduce((a, m) => a + tokensOf(m.tokens), 0),
+      noPrice: false,
+      color: slotColor(OTHER),
+      title: rest.map(m => m.name).join(', '),
+    });
   // The baseline needs all 7 previous days on record; otherwise it compares with gaps.
   const baselineOk = d.baseline_cost_usd != null && comparable(daysBefore(d.day_start, 7), earliestData(status?.overview.agents));
   const codex = d.rate_limits.filter(r => r.agent === 'codex').sort((a, b) => a.window_minutes - b.window_minutes);
@@ -107,6 +116,7 @@ function TodayView({ d }: { d: Today }) {
               <span className="bar" aria-hidden="true">
                 <i style={{ width: Math.min(100, Math.max(2, top ? (m.cost / top) * 100 : 0)) + '%', background: m.color }} />
               </span>
+              <span className="tok">{fmtTok(m.tokens)}</span>
               <span className="r">{m.noPrice ? t('popover.noPrice') : fmtUSD(m.cost)}</span>
             </div>
           ))

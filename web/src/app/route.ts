@@ -22,13 +22,35 @@ export function useHashState(): [HashState, Update] {
   }, []);
 
   const update = useCallback<Update>((patch, opts) => {
-    const next = { ...decodeHash(location.hash), ...patch };
+    const next = { ...decodeHash(location.hash), ...cascade(patch) };
     const h = encodeHash(next);
     const url = h || location.pathname + location.search;
-    if (opts?.push) history.pushState(null, '', url);
-    else history.replaceState(null, '', url);
+    // A pushed entry is marked so that a back link knows it can go back
+    // within the app rather than out of it.
+    if (opts?.push) history.pushState({ [PUSHED]: true }, '', url);
+    else history.replaceState(history.state, '', url);
     setState(decodeHash(h));
   }, []);
 
   return [state, update];
+}
+
+const PUSHED = 'tokendot.pushed';
+
+/** A turn belongs to a session and a span to a turn: changing one drops what is under it. */
+function cascade(patch: Partial<HashState>): Partial<HashState> {
+  const out = { ...patch };
+  if ('session' in patch && !('turn' in patch)) out.turn = '';
+  if (('session' in patch || 'turn' in patch) && !('span' in patch)) out.span = '';
+  return out;
+}
+
+/**
+ * Goes up one level, as the browser's Back would when the level was opened
+ * in this app; otherwise (a link opened directly, a reload) replaces the
+ * entry with the level above.
+ */
+export function goUp(update: Update, patch: Partial<HashState>): void {
+  if ((history.state as Record<string, unknown> | null)?.[PUSHED]) history.back();
+  else update(patch);
 }

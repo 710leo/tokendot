@@ -2,11 +2,11 @@ import { useCallback, useEffect, useRef } from 'react';
 import type { Update } from '../../app/route';
 
 /**
- * Opens the session drawer through the hash and, once it closes, puts focus
+ * Opens the session page through the hash and, once it closes, puts focus
  * back where it was. The opener is remembered at open time; if a refetch has
  * replaced it meanwhile, `fallback` finds an equivalent element by session id.
  */
-export function useDrawerReturn(session: string, update: Update, fallback: (id: string) => HTMLElement | null): (id: string) => void {
+export function useSessionReturn(session: string, update: Update, fallback: (id: string) => HTMLElement | null): (id: string) => void {
   const opener = useRef<HTMLElement | null>(null);
   const prev = useRef(session);
   const find = useRef(fallback);

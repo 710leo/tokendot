@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { useI18n } from '../../app/i18n';
 import { Dot, SortIcon } from '../../components/controls';
 import type { TableRow, TokenType, Totals } from '../../lib/api-types';
-import { fmtDuration, fmtInt, fmtTok, fmtUSD } from '../../lib/format';
+import { fmtDuration, fmtInt, fmtLatency, fmtTok, fmtUSD } from '../../lib/format';
 import type { UsageGroup, UsageMeasure } from '../../lib/hash';
 import { errorsOf, isAdditive, measureOf, tokensOf } from '../../lib/metrics';
 import { groupName } from './measures';
@@ -66,7 +66,7 @@ export function UsageTable({ rows, total, group, measure, ttype, colorOf }: {
               {th('tokens', tokLabel)}
               {th(null, t('usage.col.requests'))}
               {th('errors', t('usage.col.errors'))}
-              {th('turn_p50', t('measure.turn_p50'))}
+              {th(null, t('measure.latency'))}
               {th(null, t('usage.col.ttft'))}
             </tr>
           </thead>
@@ -85,8 +85,8 @@ export function UsageTable({ rows, total, group, measure, ttype, colorOf }: {
                   {cell('tokens', r, fmtTok(tokensOf(r.tokens, ttype)), color)}
                   <td>{fmtInt(r.requests)}</td>
                   {measure === 'errors' ? cell('errors', r, fmtInt(errorsOf(r)), color) : <td {...errCell(r)}>{fmtInt(errorsOf(r))}</td>}
-                  <td className={r.turn_p50_ms == null ? 'muted' : undefined} title={r.turn_p50_ms == null ? t('usage.noTurns') : undefined}>
-                    {fmtDuration(r.turn_p50_ms, t)}
+                  <td className={r.request_p50_ms == null ? 'muted' : undefined} title={r.request_p50_ms == null ? t('usage.noRequestTime') : undefined}>
+                    {fmtLatency(r.request_p50_ms, t)}
                   </td>
                   <td className={r.ttft_p50_ms == null ? 'muted' : undefined} title={r.ttft_p50_ms == null ? t('usage.noTtft') : undefined}>
                     {fmtDuration(r.ttft_p50_ms, t)}
@@ -103,7 +103,7 @@ export function UsageTable({ rows, total, group, measure, ttype, colorOf }: {
                 <td>{fmtTok(tokensOf(total.tokens, ttype))}</td>
                 <td>{fmtInt(total.requests)}</td>
                 <td>{fmtInt(errorsOf(total))}</td>
-                <td className={total.turn_p50_ms == null ? 'muted' : undefined}>{fmtDuration(total.turn_p50_ms, t)}</td>
+                <td className={total.request_p50_ms == null ? 'muted' : undefined}>{fmtLatency(total.request_p50_ms, t)}</td>
                 <td className={total.ttft_p50_ms == null ? 'muted' : undefined}>{fmtDuration(total.ttft_p50_ms, t)}</td>
               </tr>
             </tfoot>

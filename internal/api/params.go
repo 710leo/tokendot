@@ -27,7 +27,9 @@ var (
 		store.MeasureAPIErrors, store.MeasureToolFailures, store.MeasureTurnP50, store.MeasureTTFTP50,
 	}
 	groups     = []string{store.GroupModel, store.GroupAgent, store.GroupProject, store.GroupOrigin, store.GroupKind}
-	buckets    = []string{store.BucketHour, store.BucketDay, store.BucketWeek}
+	buckets    = []string{store.Bucket5Min, store.Bucket15Min, store.BucketHour, store.BucketDay, store.BucketWeek}
+	spanLevels = []string{store.SpanByType, store.SpanByName}
+	spanStats  = []string{store.StatP50, store.StatP90, store.StatP99}
 	tokenTypes = []string{store.TokenInput, store.TokenOutput, store.TokenCacheRead, store.TokenCacheWrite}
 )
 
@@ -113,6 +115,39 @@ func parseTableQuery(q url.Values) (store.TableQuery, error) {
 		return tq, err
 	}
 	return tq, nil
+}
+
+func parseSpanQuery(q url.Values) (store.SpanQuery, error) {
+	var sq store.SpanQuery
+	var err error
+	if sq.Filter, err = parseFilter(q, true); err != nil {
+		return sq, err
+	}
+	if sq.By, err = enumParam(q, "by", spanLevels, true); err != nil {
+		return sq, err
+	}
+	return sq, nil
+}
+
+func parseSpanSeriesQuery(q url.Values) (store.SpanSeriesQuery, error) {
+	var sq store.SpanSeriesQuery
+	var err error
+	if sq.Filter, err = parseFilter(q, true); err != nil {
+		return sq, err
+	}
+	if sq.By, err = enumParam(q, "by", spanLevels, true); err != nil {
+		return sq, err
+	}
+	if sq.Stat, err = enumParam(q, "stat", spanStats, true); err != nil {
+		return sq, err
+	}
+	if sq.Bucket, err = enumParam(q, "bucket", buckets, true); err != nil {
+		return sq, err
+	}
+	if sq.TZ, err = tzParam(q); err != nil {
+		return sq, err
+	}
+	return sq, nil
 }
 
 func parseSessionQuery(q url.Values) (store.SessionQuery, error) {

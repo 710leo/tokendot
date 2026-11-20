@@ -278,6 +278,24 @@ func (s *Store) turnSamples(ctx context.Context, sc scope, g groupExpr) ([]turnS
 	return out, rows.Err()
 }
 
+// requestDurations returns the known durations of the model requests in
+// scope, by group.
+func (s *Store) requestDurations(ctx context.Context, sc scope, g groupExpr) (map[string][]int64, error) {
+	w, args := where(sc, requestFilter, "r.kind = 'message'", "r.duration_ms IS NOT NULL")
+	out := map[string][]int64{}
+	err := s.each(ctx, `SELECT `+g.req+`, r.duration_ms FROM requests r`+sessionJoin(sc, g.req, "r")+w, args,
+		func(scan func(...any) error) error {
+			var k string
+			var d int64
+			if err := scan(&k, &d); err != nil {
+				return err
+			}
+			out[k] = append(out[k], d)
+			return nil
+		})
+	return out, err
+}
+
 // median of xs, which it sorts. An even count averages the middle two,
 // rounded down.
 func median(xs []int64) *int64 {
@@ -311,6 +329,10 @@ func (s *Store) totals(ctx context.Context, sc scope, group string, rollup bool)
 		return nil, err
 	}
 	turns, err := s.turnSamples(ctx, sc, g)
+	if err != nil {
+		return nil, err
+	}
+	reqDurs, err := s.requestDurations(ctx, sc, g)
 	if err != nil {
 		return nil, err
 	}
@@ -355,6 +377,7 @@ func (s *Store) totals(ctx context.Context, sc scope, group string, rollup bool)
 	for k, t := range out {
 		t.TurnP50MS = median(durs[k])
 		t.TTFTP50MS = median(ttfts[k])
+		t.RequestP50MS = median(reqDurs[k])
 		if !noAPIErrors(sc.Agent) && !(group == GroupAgent && noAPIErrors(k)) {
 			n := apiErrs[k]
 			t.APIErrors = &n
@@ -492,9 +515,17 @@ func buckets(from, to int64, bucket string, loc *time.Location) ([]int64, error)
 	var next func(t time.Time) time.Time
 	var t time.Time
 	switch bucket {
-	case BucketHour:
-		t = time.UnixMilli(hourOf(from)).UTC()
-		next = func(t time.Time) time.Time { return t.Add(time.Hour) }
+	case Bucket5Min, Bucket15Min, BucketHour:
+		step := time.Hour
+		switch bucket {
+		case Bucket5Min:
+			step = 5 * time.Minute
+		case Bucket15Min:
+			step = 15 * time.Minute
+		}
+		ms := step.Milliseconds()
+		t = time.UnixMilli(from - from%ms).UTC()
+		next = func(t time.Time) time.Time { return t.Add(step) }
 	case BucketDay, BucketWeek:
 		l := time.UnixMilli(from).In(loc)
 		back := 0
@@ -590,8 +621,14 @@ func (s *Store) series(ctx context.Context, q SeriesQuery, rollup bool) (Series,
 }
 
 func (s *Store) additiveSeries(ctx context.Context, out *Series, sc scope, q SeriesQuery, g groupExpr, rollup bool) error {
-	rollup = rollup && useRollup(q.Filter)
-	slot := int64(slotMS)
+	// Rollups are hourly, so a bucket finer than an hour needs the detail
+	// rows, and a 5-minute bucket needs slots no coarser than itself.
+	fine := q.Bucket == Bucket5Min || q.Bucket == Bucket15Min
+	rollup = rollup && useRollup(q.Filter) && !fine
+	slot, toolSlot := int64(slotMS), int64(slotMS)
+	if q.Bucket == Bucket5Min {
+		slot, toolSlot = 5*60*1000, 5*60*1000
+	}
 	if rollup {
 		slot = hourMS
 	}
@@ -625,7 +662,7 @@ func (s *Store) additiveSeries(ctx context.Context, out *Series, sc scope, q Ser
 		}
 	}
 	if q.Measure == MeasureErrors || q.Measure == MeasureToolFailures {
-		rows, err := s.toolFailureRows(ctx, sc, g, slotMS)
+		rows, err := s.toolFailureRows(ctx, sc, g, toolSlot)
 		if err != nil {
 			return err
 		}

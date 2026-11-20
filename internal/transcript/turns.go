@@ -1,4 +1,9 @@
-package insight
+// Package transcript reads text out of raw session files on demand.
+//
+// The database keeps no prompt or response text. What the interface and the
+// model analysis show of a conversation is read here from the agent's own
+// session file each time, and is never stored.
+package transcript
 
 import (
 	"bufio"
@@ -12,11 +17,10 @@ import (
 	"github.com/710leo/tokendot/internal/model"
 )
 
-// turnText is the text of one turn that the digest shows. The database keeps
-// no text, so it comes from the raw session file.
-type turnText struct {
-	prompt string // the prompt that started the turn
-	last   string // the agent's last text in the turn
+// TurnText is the text at the two ends of one turn.
+type TurnText struct {
+	Prompt string // the prompt that started the turn
+	Last   string // the agent's last text in the turn
 }
 
 // eachLine calls f for every complete line of a file. Lines can be many
@@ -24,6 +28,14 @@ type turnText struct {
 // default limit. A last line without a newline may still be being written and
 // is skipped, as the adapters do.
 func eachLine(path string, f func(line []byte)) error {
+	return eachLineUntil(path, func(line []byte) bool {
+		f(line)
+		return true
+	})
+}
+
+// eachLineUntil is eachLine that stops reading once f returns false.
+func eachLineUntil(path string, f func(line []byte) bool) error {
 	fh, err := os.Open(path)
 	if err != nil {
 		return err
@@ -38,13 +50,15 @@ func eachLine(path string, f func(line []byte)) error {
 		if err != nil {
 			return err
 		}
-		f(line)
+		if !f(line) {
+			return nil
+		}
 	}
 }
 
 // ---- Claude Code
 
-// ccLine is the part of a Claude Code record the digest needs.
+// ccLine is the part of a Claude Code record the turn texts need.
 type ccLine struct {
 	Type        string `json:"type"`
 	UUID        string `json:"uuid"`
@@ -85,8 +99,8 @@ func lineUUIDs(line []byte) []string {
 // starts maps the uuid of every turn's start record, human or not, to the
 // turn ID: a turn runs from its start record to the next one, and its last
 // text is the last "text" block of the main thread in that stretch.
-func readClaudeText(path string, starts map[string]string) (map[string]turnText, error) {
-	out := map[string]turnText{}
+func readClaudeText(path string, starts map[string]string) (map[string]TurnText, error) {
+	out := map[string]TurnText{}
 	cur := ""
 	err := eachLine(path, func(line []byte) {
 		isUser := bytes.Contains(line, []byte(`"type":"user"`))
@@ -119,7 +133,7 @@ func readClaudeText(path string, starts map[string]string) (map[string]turnText,
 			}
 			cur = id
 			t := out[cur]
-			t.prompt = ccContentText(rec.Message.Content, false)
+			t.Prompt = ccContentText(rec.Message.Content, false)
 			out[cur] = t
 		case "assistant":
 			if cur == "" {
@@ -127,7 +141,7 @@ func readClaudeText(path string, starts map[string]string) (map[string]turnText,
 			}
 			if text := ccContentText(rec.Message.Content, true); text != "" {
 				t := out[cur]
-				t.last = text
+				t.Last = text
 				out[cur] = t
 			}
 		}
@@ -195,11 +209,11 @@ var (
 // keyed by turn ID ("cx:<turn_id>"). The prompt is found with the adapter's
 // rule: the first user message after the turn's turn_context that is not
 // injected context. The last message is task_complete.last_agent_message.
-func readCodexText(path string) (map[string]turnText, error) {
+func readCodexText(path string) (map[string]TurnText, error) {
 	type state struct {
 		ctxSeen, prompted, ended bool
 	}
-	out := map[string]turnText{}
+	out := map[string]TurnText{}
 	turns := map[string]*state{}
 	cur := ""
 	markers := [][]byte{[]byte(`"task_started"`), []byte(`"turn_context"`), []byte(`"task_complete"`), []byte(`"turn_aborted"`), []byte(`"role":"user"`)}
@@ -238,7 +252,7 @@ func readCodexText(path string) (map[string]turnText, error) {
 			}
 			if p.Type == "task_complete" && p.LastAgentMessage != "" {
 				tt := out["cx:"+p.TurnID]
-				tt.last = p.LastAgentMessage
+				tt.Last = p.LastAgentMessage
 				out["cx:"+p.TurnID] = tt
 			}
 		case rec.Type == "response_item" && p.Type == "message" && p.Role == "user":
@@ -260,16 +274,18 @@ func readCodexText(path string) (map[string]turnText, error) {
 			}
 			t.prompted = true
 			tt := out["cx:"+cur]
-			tt.prompt = text
+			tt.Prompt = text
 			out["cx:"+cur] = tt
 		}
 	})
 	return out, err
 }
 
-// readTurnTexts reads the text of a session's turns from its file. Whatever
-// was read before an error is still returned.
-func readTurnTexts(agent, path string, turnIDs []string) (map[string]turnText, error) {
+// TurnTexts reads the text of a session's turns from its file, keyed by turn
+// ID. Claude Code turns are found by the IDs given; Codex files name their
+// own turns, so turnIDs is not needed there. Whatever was read before an
+// error is still returned.
+func TurnTexts(agent, path string, turnIDs []string) (map[string]TurnText, error) {
 	switch agent {
 	case model.AgentClaudeCode:
 		starts := make(map[string]string, len(turnIDs))

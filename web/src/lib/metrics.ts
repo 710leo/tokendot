@@ -35,14 +35,14 @@ export function measureOf(t: Totals, m: UsageMeasure, type: TokenType): number |
       return tokensOf(t.tokens, type);
     case 'errors':
       return errorsOf(t);
-    case 'turn_p50':
-      return t.turn_p50_ms;
+    case 'latency':
+      return t.request_p50_ms;
   }
 }
 
-/** Medians cannot be stacked or summed; they are drawn as lines. */
+/** Percentiles cannot be stacked or summed; they are drawn as lines. */
 export function isAdditive(m: UsageMeasure): boolean {
-  return m !== 'turn_p50';
+  return m !== 'latency';
 }
 
 /** Whether a scope holds any usage at all; with none, values are "–", not 0. */

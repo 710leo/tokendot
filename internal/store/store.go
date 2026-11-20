@@ -22,11 +22,13 @@ var (
 	migrate002SQL string
 	//go:embed migrate_003.sql
 	migrate003SQL string
+	//go:embed migrate_004.sql
+	migrate004SQL string
 )
 
 // migrations[i] takes a database from version i to version i+1; version 0 is
 // an empty file.
-var migrations = []string{schemaSQL, migrate002SQL, migrate003SQL}
+var migrations = []string{schemaSQL, migrate002SQL, migrate003SQL, migrate004SQL}
 
 // schemaVersion is the PRAGMA user_version this build reads and writes.
 var schemaVersion = len(migrations)

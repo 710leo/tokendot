@@ -36,7 +36,7 @@ func (*Adapter) Name() string { return model.AgentCodex }
 
 // Version 2 added session titles from session_index.jsonl, version 3 the
 // prompt flags and ToolCall.Verify.
-func (*Adapter) Version() int { return 3 }
+func (*Adapter) Version() int { return 4 }
 
 // Roots returns $CODEX_HOME/sessions, or ~/.codex/sessions.
 func (*Adapter) Roots() []string {
@@ -159,6 +159,8 @@ type reqState struct {
 	ts   int64
 	off  int64
 	u    usage
+	// start is when the request is taken to have been sent, 0 when unknown.
+	start int64
 }
 
 type turnState struct {
@@ -187,6 +189,7 @@ type toolState struct {
 	hash        string
 	off, outOff int64
 	ok          *bool
+	dur         *int64
 	chars       int
 	verify      bool
 }
@@ -220,6 +223,13 @@ type parser struct {
 	firstTS, lastTS int64
 	haveTS          bool
 	lastLineOff     int64 // offset of the last complete line, -1 when none
+
+	// stepEnd is when the latest step of the turn ended: the turn starting,
+	// its context or prompt being written, a tool returning, a compaction or
+	// the previous response completing. Codex sends the next request right
+	// after, and records no start time for it, so this stands in. 0 when no
+	// such record with a timestamp has been seen.
+	stepEnd int64
 
 	meta    *metaInfo
 	metaOff int64
@@ -286,6 +296,7 @@ func (p *parser) line(off int64, b []byte) {
 			p.meta, p.metaOff = &m, off
 		}
 	case "turn_context":
+		p.step(&h)
 		var c struct {
 			TurnID string `json:"turn_id"`
 			Model  string `json:"model"`
@@ -303,6 +314,7 @@ func (p *parser) line(off int64, b []byte) {
 			}
 		}
 	case "compacted":
+		p.step(&h)
 		p.events = append(p.events, eventState{key: h.eventKey(off), ts: h.ts, kind: model.EventCompaction, data: "{}", off: off})
 	case "token_usage_record":
 		p.hasRecords = true
@@ -318,7 +330,12 @@ func (p *parser) line(off int64, b []byte) {
 		if _, dup := p.reqs[rec.ResponseID]; dup {
 			return
 		}
-		p.reqs[rec.ResponseID] = &reqState{id: "cx:" + rec.ResponseID, turn: rec.TurnID, ts: h.ts, off: off, u: rec.Usage}
+		r := &reqState{id: "cx:" + rec.ResponseID, turn: rec.TurnID, ts: h.ts, off: off, u: rec.Usage}
+		if h.hasTS && p.stepEnd > 0 && p.stepEnd <= h.ts {
+			r.start = p.stepEnd
+		}
+		p.step(&h)
+		p.reqs[rec.ResponseID] = r
 		p.reqOrder = append(p.reqOrder, rec.ResponseID)
 	case "event_msg":
 		p.eventMsg(off, &h)
@@ -331,9 +348,17 @@ func (p *parser) line(off int64, b []byte) {
 	}
 }
 
+// step records that a step of the turn ended at this line.
+func (p *parser) step(h *header) {
+	if h.hasTS {
+		p.stepEnd = h.ts
+	}
+}
+
 func (p *parser) eventMsg(off int64, h *header) {
 	switch h.ptype {
 	case "task_started":
+		p.step(h)
 		var e struct {
 			TurnID    string   `json:"turn_id"`
 			StartedAt *float64 `json:"started_at"`
@@ -466,6 +491,7 @@ func (p *parser) responseItem(off int64, h *header) {
 		p.toolOrder = append(p.toolOrder, callID)
 	case "message":
 		if h.role == "user" {
+			p.step(h)
 			p.userMessage(off, h)
 		}
 	case "custom_tool_call_output", "function_call_output":
@@ -479,9 +505,13 @@ func (p *parser) responseItem(off int64, h *header) {
 				output = val
 			}
 		})
+		p.step(h)
 		t := p.tools[callID]
 		if t == nil {
 			return
+		}
+		if h.hasTS && t.ts > 0 && t.dur == nil {
+			t.dur = ptr(max(h.ts-t.ts, 0))
 		}
 		text := outputText(output)
 		t.chars = utf8.RuneCountInString(text)
@@ -678,9 +708,14 @@ func (p *parser) finish(since int64, emit func(model.Record)) {
 			return
 		}
 		cached := r.u.Cached
+		var dur *int64
+		if r.start > 0 {
+			dur = ptr(r.ts - r.start)
+		}
 		emit(model.Request{
 			ID: id, SessionID: sid, TurnID: turnID(r.turn), Agent: model.AgentCodex,
 			TS: r.ts, Model: m, Effort: effort, Origin: origin, Kind: model.KindMessage,
+			StartedAt: r.start, DurationMS: dur,
 			InputTokens:      max(0, r.u.Input-cached),
 			OutputTokens:     r.u.Output,
 			CacheReadTokens:  cached,
@@ -723,7 +758,7 @@ func (p *parser) finish(since int64, emit func(model.Record)) {
 		}
 		emit(model.ToolCall{
 			ID: "cx:tool:" + t.callID, SessionID: sid, TurnID: turnID(t.turn), TS: t.ts,
-			Name: t.name, Kind: t.kind, Model: m, Origin: origin, OK: t.ok,
+			Name: t.name, Kind: t.kind, Model: m, Origin: origin, OK: t.ok, DurationMS: t.dur,
 			ResultChars: t.chars, InputHash: t.hash, Verify: t.verify, SrcOff: src,
 		})
 	}
@@ -812,3 +847,5 @@ func isObject(raw []byte) bool {
 	raw = trimSpace(raw)
 	return len(raw) > 0 && raw[0] == '{'
 }
+
+func ptr[T any](v T) *T { return &v }

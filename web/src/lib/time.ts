@@ -1,8 +1,41 @@
-// Ranges aligned to local midnight in the browser's time zone.
+// Ranges aligned to local midnight in the browser's time zone, and rolling
+// windows of hours aligned to the chart's buckets.
+import type { Bucket } from './api-types';
+import type { Range } from './hash';
 
 export interface Span {
   from: number;
   to: number;
+}
+
+export const MINUTE_MS = 60_000;
+export const HOUR_MS = 3_600_000;
+
+/** Length of a bucket in ms; a day is nominal, since calendar days vary. */
+export const BUCKET_MS: Record<Bucket, number> = { '5m': 5 * MINUTE_MS, '15m': 15 * MINUTE_MS, hour: HOUR_MS, day: 24 * HOUR_MS, week: 7 * 24 * HOUR_MS };
+
+const HOUR_RANGES: Record<string, { hours: number; bucket: Bucket }> = {
+  '1h': { hours: 1, bucket: '5m' },
+  '6h': { hours: 6, bucket: '15m' },
+  '24h': { hours: 24, bucket: 'hour' },
+};
+
+/** Hours of a rolling range, or 0 for a range of calendar days. */
+export function rangeHours(range: Range): number {
+  return HOUR_RANGES[range]?.hours ?? 0;
+}
+
+/**
+ * The period a range covers and the bucket its chart uses. A range of days is
+ * `lastDays`. A range of hours ends at the end of the bucket that holds `now`,
+ * so it always shows whole buckets and the newest one is the one filling up.
+ */
+export function rangeSpan(range: Range, now: number = Date.now()): Span & { bucket: Bucket } {
+  const h = HOUR_RANGES[range];
+  if (!h) return { ...lastDays(range as number, now), bucket: 'day' };
+  const step = BUCKET_MS[h.bucket];
+  const to = Math.floor(now / step) * step + step;
+  return { from: to - h.hours * HOUR_MS, to, bucket: h.bucket };
 }
 
 function midnight(d: Date): Date {

@@ -17,7 +17,8 @@ export function Tiles({ summary, loading, stale, comparable, range, measure, onP
   stale: boolean;
   /** Show placeholders where the numbers go. */
   loading: boolean;
-  range: number;
+  /** The selected range as words, "7 天", for the comparison line. */
+  range: string;
   measure: UsageMeasure;
   onPick: (m: UsageMeasure) => void;
 }) {
@@ -55,7 +56,7 @@ export function Tiles({ summary, loading, stale, comparable, range, measure, onP
               </span>
             ) : d ? (
               <span className="tile-delta">
-                {t('usage.vsPrevious', { n: range })} <b className={d.tone || undefined}>{d.text}</b>
+                {t('usage.vsPrevious', { range })} <b className={d.tone || undefined}>{d.text}</b>
               </span>
             ) : (
               <span className={loading ? 'tile-delta sk sk-text' : 'tile-delta'}>{loading ? '' : ' '}</span>

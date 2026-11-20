@@ -81,8 +81,10 @@ type summary struct {
 	Requests   struct {
 		Message int `json:"message"`
 	} `json:"requests"`
-	Tokens map[string]tokens `json:"tokens"`
-	Turns  struct {
+	RequestDurationMSSum int64             `json:"request_duration_ms_sum"`
+	RequestsWithDuration int               `json:"requests_with_duration"`
+	Tokens               map[string]tokens `json:"tokens"`
+	Turns                struct {
 		Count         int   `json:"count"`
 		Completed     int   `json:"completed"`
 		Interrupted   int   `json:"interrupted"`
@@ -97,6 +99,8 @@ type summary struct {
 		Failed         int            `json:"failed"`
 		Unknown        int            `json:"unknown"`
 		ResultCharsSum int            `json:"result_chars_sum"`
+		DurationMSSum  int64          `json:"duration_ms_sum"`
+		WithDuration   int            `json:"with_duration"`
 		ByKind         map[string]int `json:"by_kind"`
 		Names          map[string]int `json:"names"`
 	} `json:"tool_calls"`
@@ -136,6 +140,13 @@ func summarize(t *testing.T, recs []model.Record) summary {
 		case model.Request:
 			s.Requests.Message++
 			s.Origin = string(r.Origin)
+			if r.DurationMS != nil {
+				s.RequestDurationMSSum += *r.DurationMS
+				s.RequestsWithDuration++
+				if r.StartedAt+*r.DurationMS != r.TS {
+					t.Errorf("request %s: started %d + duration %d != ts %d", r.ID, r.StartedAt, *r.DurationMS, r.TS)
+				}
+			}
 			tk := s.Tokens[r.Model]
 			tk.Input += r.InputTokens
 			tk.Output += r.OutputTokens
@@ -172,6 +183,10 @@ func summarize(t *testing.T, recs []model.Record) summary {
 				s.ToolCalls.Failed++
 			}
 			s.ToolCalls.ResultCharsSum += r.ResultChars
+			if r.DurationMS != nil {
+				s.ToolCalls.DurationMSSum += *r.DurationMS
+				s.ToolCalls.WithDuration++
+			}
 			s.ToolCalls.ByKind[r.Kind]++
 			s.ToolCalls.Names[r.Name]++
 		case model.SessionEvent:
@@ -422,6 +437,9 @@ func TestRobustness(t *testing.T) {
 		ID: "cx:r1", SessionID: "codex:sess-1", TurnID: "cx:t1", Agent: model.AgentCodex,
 		TS: 1793527203000, Model: "m-1", Effort: "high", Origin: model.OriginAutomation, Kind: model.KindMessage,
 		InputTokens: 40, OutputTokens: 20, CacheReadTokens: 60, CacheWriteTokens: 5, ReasoningTokens: 7,
+		// The request is taken to start when the step before it ended: here
+		// the turn_context at 10:00:01.500.
+		StartedAt: 1793527201500, DurationMS: ptr(int64(1500)),
 		SrcOff: r.SrcOff,
 	}
 	if !reflect.DeepEqual(r, want) {
@@ -440,7 +458,8 @@ func TestRobustness(t *testing.T) {
 	}
 	tc := tools[0]
 	if tc.ID != "cx:tool:c1" || tc.Name != "mcp__fs.read" || tc.Kind != model.ToolMCP || tc.OK == nil || !*tc.OK ||
-		tc.ResultChars != len([]rune("hé\nExit code: 0")) || tc.Model != "m-1" || tc.TurnID != "cx:t1" || tc.InputHash == "" {
+		tc.ResultChars != len([]rune("hé\nExit code: 0")) || tc.Model != "m-1" || tc.TurnID != "cx:t1" || tc.InputHash == "" ||
+		tc.DurationMS == nil || *tc.DurationMS != 1000 {
 		t.Errorf("tool call = %+v", tc)
 	}
 
@@ -555,7 +574,7 @@ func TestMatchAndRoots(t *testing.T) {
 			t.Errorf("Match(%s) = %v, want %v", path, got, want)
 		}
 	}
-	if a.Name() != model.AgentCodex || a.Version() != 3 {
+	if a.Name() != model.AgentCodex || a.Version() != 4 {
 		t.Errorf("Name/Version = %s/%d", a.Name(), a.Version())
 	}
 }

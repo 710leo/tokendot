@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DASH, fmtDay, fmtDayWeek, fmtDuration, fmtInt, fmtPct, fmtSpan, fmtTok, fmtTokTick, fmtUSD, fmtUSDTick, fmtTime, fmtSecTick } from './format';
+import { DASH, fmtDay, fmtDayWeek, fmtDuration, fmtInt, fmtLatency, fmtPct, fmtSlot, fmtSpan, fmtTok, fmtTokTick, fmtUSD, fmtUSDTick, fmtTime } from './format';
 import { makeT } from './i18n';
 
 const zh = makeT('zh');
@@ -33,7 +33,6 @@ describe('numbers', () => {
     expect(fmtTokTick(2_500_000)).toBe('2.5M');
     expect(fmtUSDTick(150)).toBe('$150');
     expect(fmtUSDTick(2500)).toBe('$2.5K');
-    expect(fmtSecTick(45_000)).toBe('45');
   });
 
   it('writes shares', () => {
@@ -57,6 +56,15 @@ describe('durations', () => {
     expect(fmtDuration(3600_000, en)).toBe('1 h');
     expect(fmtDuration(null, zh)).toBe(DASH);
   });
+  it('writes a span below one second in milliseconds', () => {
+    expect(fmtLatency(32, zh)).toBe('32 毫秒');
+    expect(fmtLatency(0, en)).toBe('0 ms');
+    expect(fmtLatency(999.4, en)).toBe('999 ms');
+    expect(fmtLatency(999.6, zh)).toBe('1.0 秒');
+    expect(fmtLatency(1_240, zh)).toBe('1.2 秒');
+    expect(fmtLatency(150_000, zh)).toBe('2 分 30 秒');
+    expect(fmtLatency(null, zh)).toBe(DASH);
+  });
   it('writes session spans in minutes', () => {
     expect(fmtSpan(18 * 60_000, zh)).toBe('18 分');
     expect(fmtSpan(95 * 60_000, en)).toBe('1 h 35 min');
@@ -66,6 +74,10 @@ describe('durations', () => {
 
 describe('dates', () => {
   const ts = new Date(2026, 10, 18, 9, 5).getTime();
+  it('writes a slot with both of its ends', () => {
+    expect(fmtSlot(new Date(2026, 10, 18, 14, 0).getTime(), 3600_000, 'zh')).toBe('11月18日 14:00–15:00');
+    expect(fmtSlot(new Date(2026, 10, 18, 23, 45).getTime(), 900_000, 'en')).toBe('Nov 18 23:45–00:00');
+  });
   it('formats days per language', () => {
     expect(fmtDay(ts, 'zh')).toBe('11月18日');
     expect(fmtDay(ts, 'en')).toBe('Nov 18');

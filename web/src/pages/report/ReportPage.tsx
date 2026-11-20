@@ -10,8 +10,8 @@ import type { InsightRun, InsightStatus, Report, ReportMeta } from '../../lib/ap
 import { fmtDay } from '../../lib/format';
 import type { HashState } from '../../lib/hash';
 import { timeZone } from '../../lib/time';
-import { SessionDrawer } from '../sessions/SessionDrawer';
-import { useDrawerReturn } from '../sessions/useDrawerReturn';
+import { SessionHost } from '../sessions/SessionView';
+import { useSessionReturn } from '../sessions/useSessionReturn';
 import { Generate } from './Generate';
 import { ReportView } from './ReportView';
 
@@ -93,11 +93,11 @@ export function ReportPage({ state, update }: { state: HashState; update: Update
   };
 
   const runError = run?.state === 'failed' ? t('report.runFailed', { reason: run.error || '–' }) : run?.state === 'cancelled' ? t('report.runCancelled') : null;
-  const openSession = useDrawerReturn(state.session, update, sid => document.querySelector<HTMLElement>(`[data-mark-session="${CSS.escape(sid)}"]`));
+  const openSession = useSessionReturn(state.session, update, sid => document.querySelector<HTMLElement>(`[data-mark-session="${CSS.escape(sid)}"]`));
   const reports = list.data ?? [];
 
   return (
-    <>
+    <SessionHost state={state} update={update}>
       <div className="head">
         <h1 tabIndex={-1}>{t('report.title')}</h1>
         <div className="tools">
@@ -153,7 +153,6 @@ export function ReportPage({ state, update }: { state: HashState; update: Update
           )
         }
       </Block>
-      {state.session && <SessionDrawer id={state.session} onClose={() => update({ session: '' })} />}
-    </>
+    </SessionHost>
   );
 }

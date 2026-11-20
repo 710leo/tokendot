@@ -156,6 +156,8 @@ def claude(path, root):
                             tc = tools[b["tool_use_id"]]
                             tc["ok"] = not b.get("is_error")
                             tc["result_chars"] = len(text_of(b.get("content")))
+                            if ts is not None and tc["ts"]:
+                                tc["duration_ms"] = max(ts - tc["ts"], 0)
                 if is_interrupt(c):
                     events["interrupt"] += 1
                     if cur is not None:
@@ -195,7 +197,8 @@ def claude(path, root):
                 last_stop = m.get("stop_reason") or last_stop
                 for b in m.get("content") or []:
                     if isinstance(b, dict) and b.get("type") == "tool_use" and b.get("id") not in tools:
-                        tools[b["id"]] = {"name": b.get("name", ""), "kind": cc_tool_kind(b.get("name", "")), "ok": None, "result_chars": 0}
+                        tools[b["id"]] = {"name": b.get("name", ""), "kind": cc_tool_kind(b.get("name", "")), "ok": None, "result_chars": 0,
+                                          "ts": ts, "duration_ms": None}
                 u = m.get("usage")
                 if not u or m.get("model") == "<synthetic>":
                     continue
@@ -264,6 +267,8 @@ def claude(path, root):
                        "failed": sum(1 for t in tools.values() if t["ok"] is False),
                        "unknown": sum(1 for t in tools.values() if t["ok"] is None),
                        "result_chars_sum": sum(t["result_chars"] for t in tools.values()),
+                       "duration_ms_sum": sum(t["duration_ms"] or 0 for t in tools.values()),
+                       "with_duration": sum(1 for t in tools.values() if t["duration_ms"] is not None),
                        "by_kind": dict(sorted(Counter(t["kind"] for t in tools.values()).items()))},
         "events": dict(sorted(events.items())),
         "reported": reported,
@@ -316,6 +321,9 @@ def codex(path, root):
     events = Counter()
     rate = {}
     first_ts = last_ts = None
+    # When the latest step of the turn ended. Codex records no start time for a
+    # request, so the end of the step before it stands in (§5.4).
+    step_end = None
     for r in rows:
         t = r.get("type")
         p = r.get("payload") if isinstance(r.get("payload"), dict) else {}
@@ -323,6 +331,12 @@ def codex(path, root):
         if ts is not None:
             first_ts = ts if first_ts is None else first_ts
             last_ts = ts
+        is_step = (t in ("turn_context", "compacted")
+                   or (t == "event_msg" and p.get("type") == "task_started")
+                   or (t == "response_item" and p.get("type") == "message" and p.get("role") == "user")
+                   or (t == "response_item" and p.get("type") in ("custom_tool_call_output", "function_call_output")))
+        if is_step and ts is not None:
+            step_end = ts
         if t == "session_meta":
             # A forked thread copies its parent's history, including the parent's
             # session_meta, after its own. The first one is this file's session.
@@ -337,7 +351,10 @@ def codex(path, root):
             rid = p.get("response_id")
             if rid and rid not in reqs:
                 model = turn_model.get(p.get("turn_id"), last_ctx)[0]
-                reqs[rid] = dict(cx_norm(p.get("usage") or {}), model=model, turn=p.get("turn_id"))
+                dur = ts - step_end if ts is not None and step_end is not None and step_end <= ts else None
+                reqs[rid] = dict(cx_norm(p.get("usage") or {}), model=model, turn=p.get("turn_id"), duration_ms=dur)
+                if ts is not None:
+                    step_end = ts
         elif t == "event_msg":
             pt = p.get("type")
             if pt == "task_started":
@@ -355,7 +372,7 @@ def codex(path, root):
                 info = p.get("info")
                 if not has_records and isinstance(info, dict) and isinstance(info.get("last_token_usage"), dict):
                     key = f'ord:{r.get("ordinal")}'
-                    reqs[key] = dict(cx_norm(info["last_token_usage"]), model=turn_model.get(cur_turn, last_ctx)[0], turn=cur_turn)
+                    reqs[key] = dict(cx_norm(info["last_token_usage"]), model=turn_model.get(cur_turn, last_ctx)[0], turn=cur_turn, duration_ms=None)
                 rl = p.get("rate_limits")
                 if isinstance(rl, dict):
                     for name in ("primary", "secondary"):
@@ -367,13 +384,15 @@ def codex(path, root):
             pt = p.get("type")
             if pt in ("custom_tool_call", "function_call") and p.get("call_id") and p["call_id"] not in tools:
                 name, kind = cx_tool(p.get("name") or "", p.get("namespace"))
-                tools[p["call_id"]] = {"name": name, "kind": kind, "ok": None, "result_chars": 0}
+                tools[p["call_id"]] = {"name": name, "kind": kind, "ok": None, "result_chars": 0, "ts": ts, "duration_ms": None}
             elif pt in ("custom_tool_call_output", "function_call_output") and p.get("call_id") in tools:
                 out = p.get("output")
                 text = out if isinstance(out, str) else "\n".join(str(x.get("text", "")) for x in (out or []) if isinstance(x, dict))
                 m = EXIT_RE.search(text)
                 tc = tools[p["call_id"]]
                 tc["result_chars"] = len(text)
+                if ts is not None and tc["ts"] and tc["duration_ms"] is None:
+                    tc["duration_ms"] = max(ts - tc["ts"], 0)
                 if m:
                     tc["ok"] = (m.group(1) or m.group(2)) == "0"
 
@@ -397,6 +416,8 @@ def codex(path, root):
         "cwd": meta.get("cwd"), "client": meta.get("originator"), "cli_version": meta.get("cli_version"),
         "origin": origin, "started_at": first_ts, "last_at": last_ts,
         "requests": {"message": len(reqs), "advisor": 0, "error": 0},
+        "request_duration_ms_sum": sum(r["duration_ms"] or 0 for r in reqs.values()),
+        "requests_with_duration": sum(1 for r in reqs.values() if r["duration_ms"] is not None),
         "tokens": dict(sorted(by.items())),
         "turns": {"count": len(tl), **{k: sum(1 for t in tl if t["ended"] == k) for k in ("completed", "interrupted", "open")},
                   "duration_ms_sum": sum(t["duration_ms"] or 0 for t in tl),
@@ -405,6 +426,8 @@ def codex(path, root):
                        "failed": sum(1 for t in tools.values() if t["ok"] is False),
                        "unknown": sum(1 for t in tools.values() if t["ok"] is None),
                        "result_chars_sum": sum(t["result_chars"] for t in tools.values()),
+                       "duration_ms_sum": sum(t["duration_ms"] or 0 for t in tools.values()),
+                       "with_duration": sum(1 for t in tools.values() if t["duration_ms"] is not None),
                        "by_kind": dict(sorted(Counter(t["kind"] for t in tools.values()).items())),
                        "names": dict(sorted(Counter(t["name"] for t in tools.values()).items()))},
         "events": dict(sorted(events.items())),

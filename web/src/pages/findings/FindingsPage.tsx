@@ -8,18 +8,18 @@ import { groupFindings } from '../../lib/findings';
 import { fmtDay } from '../../lib/format';
 import type { HashState } from '../../lib/hash';
 import { EmptyState, scopeEmptyText } from '../EmptyState';
-import { SessionDrawer } from '../sessions/SessionDrawer';
-import { useDrawerReturn } from '../sessions/useDrawerReturn';
+import { SessionHost } from '../sessions/SessionView';
+import { useSessionReturn } from '../sessions/useSessionReturn';
 import { FindingCard, GoodCard } from './FindingCard';
 
 export function FindingsPage({ state, update }: { state: HashState; update: Update }) {
   const { t, lang } = useI18n();
   const { status } = useLive();
   const res = useFindings();
-  const openSession = useDrawerReturn(state.session, update, id => document.querySelector<HTMLElement>(`[data-evidence-session="${CSS.escape(id)}"]`));
+  const openSession = useSessionReturn(state.session, update, id => document.querySelector<HTMLElement>(`[data-evidence-session="${CSS.escape(id)}"]`));
 
   return (
-    <>
+    <SessionHost state={state} update={update}>
       <div className="head">
         <h1 tabIndex={-1}>{t('nav.findings')}</h1>
       </div>
@@ -46,8 +46,7 @@ export function FindingsPage({ state, update }: { state: HashState; update: Upda
           });
         }}
       </Block>
-      {state.session && <SessionDrawer id={state.session} onClose={() => update({ session: '' })} />}
-    </>
+    </SessionHost>
   );
 }
 

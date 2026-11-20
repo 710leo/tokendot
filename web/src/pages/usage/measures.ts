@@ -1,8 +1,10 @@
 // Per-measure presentation: how values, ticks and deltas are written.
 import type { DeltaRule } from '../../lib/delta';
-import { fmtCountTick, fmtDuration, fmtInt, fmtSecTick, fmtTok, fmtTokTick, fmtUSD, fmtUSDTick, type Translate } from '../../lib/format';
-import type { UsageGroup, UsageMeasure } from '../../lib/hash';
+import type { SpanRow } from '../../lib/api-types';
+import { fmtCountTick, fmtInt, fmtLatency, fmtTok, fmtTokTick, fmtUSD, fmtUSDTick, type Translate } from '../../lib/format';
+import type { Range, SpanBy, UsageGroup, UsageMeasure } from '../../lib/hash';
 import { OTHER_KEY } from '../../lib/colors';
+import { rangeHours } from '../../lib/time';
 
 export interface MeasureView {
   fmt: (v: number) => string;
@@ -19,9 +21,39 @@ export function measureView(m: UsageMeasure, t: Translate): MeasureView {
       return { fmt: fmtTok, tick: fmtTokTick, integer: true, rule: { polarity: false, kind: 'ratio' } };
     case 'errors':
       return { fmt: fmtInt, tick: fmtCountTick, integer: true, rule: { polarity: true, kind: 'ratio' } };
-    case 'turn_p50':
-      return { fmt: v => fmtDuration(v, t), tick: fmtSecTick, integer: false, rule: { polarity: true, kind: 'duration' } };
+    case 'latency':
+      // Ticks are powers of ten on a log axis: "100 毫秒", "10 秒".
+      return {
+        fmt: v => fmtLatency(v, t),
+        tick: v => (v < 1000 ? t('fmt.ms', { n: v }) : t('fmt.sec', { n: v / 1000 })),
+        integer: false,
+        rule: { polarity: true, kind: 'duration' },
+      };
   }
+}
+
+/** "24 小时", "7 天": a range as its button and the comparison line name it. */
+export function rangeLabel(range: Range, t: Translate): string {
+  const h = rangeHours(range);
+  return h ? t('usage.hours', { n: h }) : t('usage.days', { n: range });
+}
+
+/**
+ * What a chart or table is split by: a usage group, or a level of spans. It
+ * decides how keys are named and which keys share a set of colors.
+ */
+export type Dim = UsageGroup | `span:${SpanBy}`;
+
+/** Display name of a span group: a word for a type, the model or tool name otherwise. */
+export function spanName(row: Pick<SpanRow, 'key' | 'name'>, t: Translate): string {
+  if (row.name) return row.name;
+  if (row.key === 'llm' || row.key === 'turn') return t('span.' + row.key);
+  return t('toolKind.' + row.key.slice('tool:'.length));
+}
+
+/** Display name of a key in a dimension. */
+export function dimName(dim: Dim, key: string, name: string, t: Translate): string {
+  return dim.startsWith('span:') ? spanName({ key, name }, t) : groupName(dim as UsageGroup, key, name, t);
 }
 
 /** Display name of a group key. Origins are words we translate; models, agents and projects are names. */

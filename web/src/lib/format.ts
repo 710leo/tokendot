@@ -54,11 +54,6 @@ function trim(v: number): string {
   return String(+v.toPrecision(6));
 }
 
-/** Seconds on the axis of the duration chart. */
-export function fmtSecTick(ms: number): string {
-  return trim(ms / 1000);
-}
-
 /**
  * A duration such as a turn median: "8.4 秒", "60 秒", "2 分 30 秒", "2 时 5 分".
  * Below ten seconds one decimal matters; above it, it is noise. Seconds go
@@ -77,6 +72,16 @@ export function fmtDuration(ms: number | null | undefined, t: Translate): string
   const totalM = Math.round(totalS / 60);
   const h = Math.floor(totalM / 60), m = totalM % 60;
   return m ? t('fmt.hourMin', { h, m }) : t('fmt.hour', { n: h });
+}
+
+/**
+ * The duration of one span: "32 毫秒", "1.2 秒", then as fmtDuration. Tool
+ * calls often take milliseconds, where "0.0 秒" would say nothing.
+ */
+export function fmtLatency(ms: number | null | undefined, t: Translate): string {
+  if (ms == null) return DASH;
+  if (ms < 999.5) return t('fmt.ms', { n: Math.round(ms) });
+  return fmtDuration(ms, t);
 }
 
 /** A long span such as a session's active time, in whole minutes. */
@@ -124,6 +129,11 @@ export function fmtDayWeek(ts: number, lang: Lang): string {
 export function fmtTime(ts: number): string {
   const d = new Date(ts);
   return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+}
+
+/** A bucket shorter than a day: "11月18日 14:00–15:00". */
+export function fmtSlot(ts: number, ms: number, lang: Lang): string {
+  return fmtDay(ts, lang) + ' ' + fmtTime(ts) + '–' + fmtTime(ts + ms);
 }
 
 /** "11月18日 14:32" / "Nov 18 14:32". */

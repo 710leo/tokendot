@@ -51,8 +51,19 @@ type API interface {
 	Summary(ctx context.Context, f Filter) (Summary, error)
 	Series(ctx context.Context, q SeriesQuery) (Series, error)
 	Table(ctx context.Context, q TableQuery) ([]TableRow, error)
+	Spans(ctx context.Context, q SpanQuery) (SpanStats, error)
+	SpanSeries(ctx context.Context, q SpanSeriesQuery) (Series, error)
 	Sessions(ctx context.Context, q SessionQuery) (SessionPage, error)
 	Session(ctx context.Context, id string) (SessionDetail, error)
+	// TurnSpans lists the model requests and tool calls of one turn in the
+	// order they started.
+	TurnSpans(ctx context.Context, turnID string) ([]Span, error)
+	// SessionFiles returns the session file of a top-level session and of
+	// each of its subagents, with the turns each file holds.
+	SessionFiles(ctx context.Context, id string) ([]SessionFile, error)
+	// SpanSource says which session file holds a span. ok is false for an
+	// unknown span.
+	SpanSource(ctx context.Context, spanID string) (src SpanSource, ok bool, err error)
 	Today(ctx context.Context, q TodayQuery) (Today, error)
 	Projects(ctx context.Context) ([]Project, error)
 	Models(ctx context.Context) ([]string, error)
@@ -173,6 +184,9 @@ type Totals struct {
 	Turns        int64  `json:"turns"`
 	// TurnP50MS is the median turn duration. Nil when there are no finished turns.
 	TurnP50MS *int64 `json:"turn_p50_ms"`
+	// RequestP50MS is the median duration of a model request. Nil when no
+	// request in scope has a known duration.
+	RequestP50MS *int64 `json:"request_p50_ms"`
 	// TTFTP50MS is the median time to first token. Nil when no agent in scope reports it.
 	TTFTP50MS *int64 `json:"ttft_p50_ms"`
 }
@@ -206,11 +220,14 @@ const (
 	GroupKind    = "kind"
 )
 
-// Buckets for SeriesQuery.Bucket.
+// Buckets for SeriesQuery.Bucket. The minute buckets always read the detail
+// tables, so they suit ranges of hours, not months.
 const (
-	BucketHour = "hour"
-	BucketDay  = "day"
-	BucketWeek = "week" // weeks start on Monday
+	Bucket5Min  = "5m"
+	Bucket15Min = "15m"
+	BucketHour  = "hour"
+	BucketDay   = "day"
+	BucketWeek  = "week" // weeks start on Monday
 )
 
 // Token types for SeriesQuery.TokenType. Empty means all four.
@@ -256,6 +273,122 @@ type SeriesItem struct {
 	Values []*float64 `json:"values"`
 }
 
+// ----------------------------------------------------------------- spans
+
+// A span is one unit of work inside a turn: a model request or a tool call.
+// A request runs from being sent to the end of its response; a tool call from
+// being issued to its result, which includes waiting for the user's approval.
+
+// Span types.
+const (
+	SpanLLM  = "llm"  // one model request
+	SpanTool = "tool" // one tool call
+	SpanTurn = "turn" // one turn, the parent of the spans inside it
+)
+
+// Levels for SpanQuery.By.
+const (
+	SpanByType = "type" // model requests as one group, tool calls by kind
+	SpanByName = "name" // model requests by model, tool calls by tool name
+)
+
+// Statistics for SpanSeriesQuery.Stat.
+const (
+	StatP50 = "p50"
+	StatP90 = "p90"
+	StatP99 = "p99"
+)
+
+// SpanQuery asks for the latency of the spans that started in a period.
+type SpanQuery struct {
+	Filter
+	By string `json:"by"`
+}
+
+// SpanRow is the latency of one group of spans.
+type SpanRow struct {
+	// Key is "llm" or "tool:<kind>" by type, "llm:<model>" or "tool:<name>"
+	// by name, and "turn" for the turn row.
+	Key  string `json:"key"`
+	Type string `json:"type"` // llm | tool | turn
+	Kind string `json:"kind"` // the tool kind; "" for requests and turns
+	Name string `json:"name"` // the model or tool name when grouped by name
+	// Count is every span of the group; Timed is how many have a known
+	// duration, which the percentiles, the maximum and the total cover.
+	Count int64 `json:"count"`
+	Timed int64 `json:"timed"`
+	// Failures counts API errors for requests and failed calls for tools.
+	Failures int64 `json:"failures"`
+	// The percentiles and the maximum are nil when Timed is 0. P50 is the
+	// median as in Totals; P90 and P99 are nearest-rank.
+	P50MS   *int64 `json:"p50_ms"`
+	P90MS   *int64 `json:"p90_ms"`
+	P99MS   *int64 `json:"p99_ms"`
+	MaxMS   *int64 `json:"max_ms"`
+	TotalMS int64  `json:"total_ms"`
+}
+
+// SpanStats is the latency of a period by span group.
+type SpanStats struct {
+	// Turn covers the finished turns in scope, for comparison: a turn is the
+	// whole round trip that the spans are parts of.
+	Turn SpanRow `json:"turn"`
+	// Spans is ordered by total time, largest first.
+	Spans []SpanRow `json:"spans"`
+}
+
+// SpanSeriesQuery asks for one latency statistic over time, one line per
+// span group. Unlike SeriesQuery it does not fold the smaller groups into
+// "other": a percentile over unrelated spans says nothing. It keeps the
+// MaxSeries groups with the most total time and names the rest in Other.
+type SpanSeriesQuery struct {
+	Filter
+	By     string `json:"by"`
+	Stat   string `json:"stat"`
+	Bucket string `json:"bucket"`
+	TZ     string `json:"tz,omitempty"`
+}
+
+// Span is one model request or tool call of a turn.
+type Span struct {
+	ID   string `json:"id"`
+	Type string `json:"type"` // llm | tool
+	Kind string `json:"kind"` // the tool kind; "" for requests
+	Name string `json:"name"` // the model, or the tool name
+	// StartedAt is when the request was sent or the tool call was issued. A
+	// request whose start is unknown gets the time of its first record.
+	StartedAt  int64  `json:"started_at"`
+	DurationMS *int64 `json:"duration_ms"`
+	// OK is false for an API error or a failed tool call, and nil when a tool
+	// call's outcome is unknown.
+	OK *bool `json:"ok"`
+	// ErrorType is set for an API error.
+	ErrorType string `json:"error_type,omitempty"`
+	// Tokens and CostUSD are set for requests.
+	Tokens  *Tokens  `json:"tokens,omitempty"`
+	CostUSD *float64 `json:"cost_usd,omitempty"`
+	// ResultChars is the length of a tool call's result.
+	ResultChars int64 `json:"result_chars,omitempty"`
+}
+
+// SessionFile is one session file and the turns it holds.
+type SessionFile struct {
+	SessionID string
+	Agent     string
+	Path      string
+	// Missing is true once the agent has deleted the file.
+	Missing bool
+	TurnIDs []string
+}
+
+// SpanSource is where the raw record of a span is.
+type SpanSource struct {
+	Type    string // SpanLLM or SpanTool
+	Agent   string
+	Path    string
+	Missing bool
+}
+
 // TableQuery asks for per-group totals over a period.
 type TableQuery struct {
 	Filter
@@ -279,16 +412,19 @@ type SessionQuery struct {
 
 // SessionRow is one top-level session with its subagents included in the numbers.
 type SessionRow struct {
-	ID         string  `json:"id"`
-	Agent      string  `json:"agent"`
-	Title      string  `json:"title"`
-	ProjectID  int64   `json:"project_id"`
-	Project    string  `json:"project"`
-	Model      string  `json:"model"` // the model with the highest cost in the session
-	Origin     string  `json:"origin"`
-	StartedAt  int64   `json:"started_at"`
-	LastAt     int64   `json:"last_at"`
+	ID        string `json:"id"`
+	Agent     string `json:"agent"`
+	Title     string `json:"title"`
+	ProjectID int64  `json:"project_id"`
+	Project   string `json:"project"`
+	Model     string `json:"model"` // the model with the highest cost in the session
+	Origin    string `json:"origin"`
+	StartedAt int64  `json:"started_at"`
+	LastAt    int64  `json:"last_at"`
+	// Turns counts the session's own turns; a subagent's turns are under
+	// Subagents. ErrorTurns is how many of them had an API error.
 	Turns      int64   `json:"turn_count"`
+	ErrorTurns int64   `json:"error_turns"`
 	Tokens     int64   `json:"tokens"` // all four classes
 	CostUSD    float64 `json:"cost_usd"`
 	ActiveMS   int64   `json:"active_ms"` // sum of turn durations
@@ -323,7 +459,9 @@ type SessionDetail struct {
 
 // TurnRow is one turn with the requests that ran inside it.
 type TurnRow struct {
-	ID         string  `json:"id"`
+	ID string `json:"id"`
+	// SessionID is the session or subagent run the turn belongs to.
+	SessionID  string  `json:"session_id"`
 	StartedAt  int64   `json:"started_at"`
 	DurationMS *int64  `json:"duration_ms"`
 	TTFTMS     *int64  `json:"ttft_ms"`
@@ -338,6 +476,9 @@ type TurnRow struct {
 	ContextTokens int64 `json:"context_tokens"`
 	ToolCalls     int64 `json:"tool_calls"`
 	ToolFailures  int64 `json:"tool_failures"`
+	// APIErrors counts the error responses in the turn. A turn with one is
+	// shown as failed; a failed tool call alone is routine and does not.
+	APIErrors int64 `json:"api_errors"`
 }
 
 // ToolSummary is one tool's use within a session.

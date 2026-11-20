@@ -72,7 +72,7 @@ func TestMigrateFromV1(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if v := userVersion(t, s.r); v != 3 {
+		if v := userVersion(t, s.r); v != 4 {
 			t.Fatalf("user_version = %d", v)
 		}
 		if countRows(t, s, "SELECT prompt_chars FROM turns WHERE id = 't1'") != 42 ||
@@ -231,7 +231,7 @@ func TestMigrateFromV2(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if v := userVersion(t, s.r); v != 3 {
+		if v := userVersion(t, s.r); v != 4 {
 			t.Fatalf("user_version = %d", v)
 		}
 		fs, err := s.FindingStates(ctx)

@@ -126,6 +126,8 @@ type summary struct {
 		Failed         int            `json:"failed"`
 		Unknown        int            `json:"unknown"`
 		ResultCharsSum int            `json:"result_chars_sum"`
+		DurationMSSum  int64          `json:"duration_ms_sum"`
+		WithDuration   int            `json:"with_duration"`
 		ByKind         map[string]int `json:"by_kind"`
 	} `json:"tool_calls"`
 	Events   map[string]int `json:"events"`
@@ -205,6 +207,10 @@ func summarize(recs []model.Record) summary {
 				s.ToolCalls.Failed++
 			}
 			s.ToolCalls.ResultCharsSum += r.ResultChars
+			if r.DurationMS != nil {
+				s.ToolCalls.DurationMSSum += *r.DurationMS
+				s.ToolCalls.WithDuration++
+			}
 			s.ToolCalls.ByKind[r.Kind]++
 		case model.SessionEvent:
 			s.Events[r.Kind]++
@@ -521,7 +527,7 @@ func TestMatchAndRoots(t *testing.T) {
 	if a.Match(filepath.Join(t.TempDir(), "p", "s.jsonl")) {
 		t.Error("Match accepted a file outside the root")
 	}
-	if a.Name() != model.AgentClaudeCode || a.Version() != 2 {
+	if a.Name() != model.AgentClaudeCode || a.Version() != 3 {
 		t.Errorf("Name/Version = %s/%d", a.Name(), a.Version())
 	}
 }

@@ -120,6 +120,11 @@ type Request struct {
 	// fills it from the price table before the request is stored.
 	CostUSD *float64
 
+	// StartedAt is when the request was sent, 0 when the agent's records do
+	// not say. DurationMS runs from there to the end of the response. Codex
+	// does not record the start, so its adapter takes the end of the previous
+	// step in the turn; see docs/implementation-plan.md §5.4.
+	StartedAt   int64
 	DurationMS  *int64
 	ErrorType   string
 	ErrorStatus int
@@ -146,15 +151,19 @@ type Turn struct {
 
 // ToolCall is one tool invocation and, once seen, its result.
 type ToolCall struct {
-	ID          string
-	SessionID   string
-	TurnID      string
-	TS          int64
-	Name        string
-	Kind        string
-	Model       string // model that issued the call
-	Origin      Origin
-	OK          *bool // nil when the outcome cannot be determined
+	ID        string
+	SessionID string
+	TurnID    string
+	TS        int64
+	Name      string
+	Kind      string
+	Model     string // model that issued the call
+	Origin    Origin
+	OK        *bool // nil when the outcome cannot be determined
+	// DurationMS runs from the call being issued (TS) to its result being
+	// recorded, so it includes time spent waiting for the user's approval.
+	// Nil until the result is seen.
+	DurationMS  *int64
 	ResultChars int
 	InputHash   string // hash of the tool input, to spot the same call failing repeatedly
 	// Verify is true for a command that checks the work: tests, a build, a

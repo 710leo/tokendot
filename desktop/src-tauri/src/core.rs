@@ -325,10 +325,16 @@ pub fn get(port: u16, path: &str, token: &str) -> Option<(u16, String)> {
     Some((status, body.to_string()))
 }
 
-/// Today's estimated cost from /api/v1/today; None on any failure.
+/// Today's estimated cost from /api/v1/today; None on any failure. "Today"
+/// is the local day, as in the tray panel: without a zone the core counts
+/// from midnight UTC, and the two amounts would differ.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub fn today_cost(port: u16, token: &str) -> Option<f64> {
-    let (status, body) = get(port, "/api/v1/today", token)?;
+    let path = match iana_time_zone::get_timezone() {
+        Ok(tz) => format!("/api/v1/today?tz={}", query_escape(&tz)),
+        Err(_) => "/api/v1/today".to_string(),
+    };
+    let (status, body) = get(port, &path, token)?;
     if status != 200 {
         return None;
     }
@@ -336,9 +342,31 @@ pub fn today_cost(port: u16, token: &str) -> Option<f64> {
     v["totals"]["cost_usd"].as_f64()
 }
 
+/// Percent-encodes a query value. Zone names are ASCII, but "Etc/GMT+8" has
+/// a '+', which a query would read as a space.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn query_escape(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || b"/_-.~".contains(&b) {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn zone_in_query() {
+        assert_eq!(query_escape("Asia/Singapore"), "Asia/Singapore");
+        assert_eq!(query_escape("America/Argentina/Buenos_Aires"), "America/Argentina/Buenos_Aires");
+        assert_eq!(query_escape("Etc/GMT+8"), "Etc/GMT%2B8");
+    }
 
     #[test]
     fn listening_line() {

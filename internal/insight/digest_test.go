@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/710leo/tokendot/internal/model"
+	"github.com/710leo/tokendot/internal/transcript"
 )
 
 func buildFor(t *testing.T, f *fixture, id string) digest {
@@ -115,11 +116,11 @@ func TestReadCodexRestartedTurn(t *testing.T) {
 	// A repeated task_started restarts the turn: the copied history of a
 	// forked thread is not the prompt.
 	path := f.writeCodex("fork", []cxTurn{{id: "t1", prompt: "parent prompt", last: "parent last"}, {id: "t1", prompt: "fork prompt", last: "fork last"}})
-	got, err := readCodexText(path)
+	got, err := transcript.TurnTexts(model.AgentCodex, path, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got["cx:t1"].prompt != "fork prompt" || got["cx:t1"].last != "fork last" {
+	if got["cx:t1"].Prompt != "fork prompt" || got["cx:t1"].Last != "fork last" {
 		t.Fatalf("got %+v", got)
 	}
 }
@@ -134,11 +135,11 @@ func TestReadClaudeTolerant(t *testing.T) {
 		`{"type":"assistant","uuid":"x","message":{"content":[{"type":"text","text":"first"},{"type":"text","text":"second"}]}}` + "\n" +
 		`{"type":"assistant","uuid":"y","message":{"content":[{"type":"text","text":"partial`
 	os.WriteFile(path, append(b, extra...), 0o600)
-	got, err := readClaudeText(path, map[string]string{"u1": "cc:t:u1", "u2": "cc:t:u2"})
+	got, err := transcript.TurnTexts(model.AgentClaudeCode, path, []string{"cc:t:u1", "cc:t:u2"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got["cc:t:u1"] != (turnText{prompt: "hello", last: "bye"}) || got["cc:t:u2"] != (turnText{prompt: "block one\nblock two", last: "second"}) {
+	if got["cc:t:u1"] != (transcript.TurnText{Prompt: "hello", Last: "bye"}) || got["cc:t:u2"] != (transcript.TurnText{Prompt: "block one\nblock two", Last: "second"}) {
 		t.Fatalf("got %+v", got)
 	}
 }
@@ -159,7 +160,7 @@ func TestDigestTruncation(t *testing.T) {
 	s := &sessionRow{id: "s", agent: model.AgentClaudeCode, started: day(18, 10, 0)}
 
 	t.Run("prompt and last text", func(t *testing.T) {
-		texts := map[string]turnText{"t1": {prompt: strings.Repeat("p", 700), last: strings.Repeat("界", 400)}}
+		texts := map[string]transcript.TurnText{"t1": {Prompt: strings.Repeat("p", 700), Last: strings.Repeat("界", 400)}}
 		d := assembleDigest(s, humanTurns(1), nil, texts, time.UTC, 0, noEvents)
 		wantPrompt := strings.Repeat("p", 599) + "…"
 		if !strings.Contains(d.text, ": "+wantPrompt+"\n") || d.prompts[0] != wantPrompt {
@@ -168,16 +169,16 @@ func TestDigestTruncation(t *testing.T) {
 		if !strings.Contains(d.text, "agent said last: "+strings.Repeat("界", 299)+"…") {
 			t.Fatalf("last text not cut to 300:\n%s", d.text)
 		}
-		short := map[string]turnText{"t1": {prompt: strings.Repeat("p", 600)}}
+		short := map[string]transcript.TurnText{"t1": {Prompt: strings.Repeat("p", 600)}}
 		if d := assembleDigest(s, humanTurns(1), nil, short, time.UTC, 0, noEvents); !strings.Contains(d.text, strings.Repeat("p", 600)+"\n") {
 			t.Fatal("600 characters cut")
 		}
 	})
 
 	t.Run("24 turns", func(t *testing.T) {
-		texts := map[string]turnText{}
+		texts := map[string]transcript.TurnText{}
 		for i := range 30 {
-			texts[fmt.Sprintf("t%d", i+1)] = turnText{prompt: fmt.Sprintf("prompt %d", i+1)}
+			texts[fmt.Sprintf("t%d", i+1)] = transcript.TurnText{Prompt: fmt.Sprintf("prompt %d", i+1)}
 		}
 		d := assembleDigest(s, humanTurns(30), nil, texts, time.UTC, 0, noEvents)
 		if !strings.Contains(d.text, "[12] user") || strings.Contains(d.text, "[13] user") || strings.Contains(d.text, "[18] user") ||
@@ -194,9 +195,9 @@ func TestDigestTruncation(t *testing.T) {
 	})
 
 	t.Run("8000 characters", func(t *testing.T) {
-		texts := map[string]turnText{}
+		texts := map[string]transcript.TurnText{}
 		for i := range 20 {
-			texts[fmt.Sprintf("t%d", i+1)] = turnText{prompt: fmt.Sprintf("%d %s", i+1, strings.Repeat("x", 700)), last: strings.Repeat("y", 400)}
+			texts[fmt.Sprintf("t%d", i+1)] = transcript.TurnText{Prompt: fmt.Sprintf("%d %s", i+1, strings.Repeat("x", 700)), Last: strings.Repeat("y", 400)}
 		}
 		d := assembleDigest(s, humanTurns(20), nil, texts, time.UTC, 0, func(add func(int64, string)) { add(day(18, 10, 0), "compaction") })
 		n := utf8.RuneCountInString(d.text)

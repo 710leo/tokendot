@@ -353,9 +353,9 @@ func TestSessionsPaging(t *testing.T) {
 	s, d := loadedDataset(t)
 
 	type agg struct {
-		tokens, turns, subagents, errors, interrupts, compacts, active int64
-		cost                                                           float64
-		models                                                         map[string]float64
+		tokens, turns, errorTurns, subagents, errors, interrupts, compacts, active int64
+		cost                                                                       float64
+		models                                                                     map[string]float64
 	}
 	owner := func(sid string) string {
 		if p := d.sessions[sid].ParentID; p != "" {
@@ -388,9 +388,26 @@ func TestSessionsPaging(t *testing.T) {
 			a.errors++
 		}
 	}
+	errTurns := map[string]map[string]bool{}
+	for _, r := range d.reqs {
+		if r.ErrorType != "" && r.TurnID != "" && d.sessions[r.SessionID].ParentID == "" {
+			if errTurns[r.SessionID] == nil {
+				errTurns[r.SessionID] = map[string]bool{}
+			}
+			errTurns[r.SessionID][r.TurnID] = true
+		}
+	}
+	if len(errTurns) == 0 {
+		t.Fatal("generated data has no top-level turn with an API error")
+	}
+	for sid, m := range errTurns {
+		get(sid).errorTurns = int64(len(m))
+	}
 	for _, tn := range d.turns {
 		a := get(owner(tn.SessionID))
-		a.turns++
+		if owner(tn.SessionID) == tn.SessionID {
+			a.turns++
+		}
 		if tn.DurationMS != nil {
 			a.active += *tn.DurationMS
 		}
@@ -482,7 +499,7 @@ func TestSessionsPaging(t *testing.T) {
 				best, bestCost = m, c
 			}
 		}
-		if r.Tokens != a.tokens || !near(r.CostUSD, a.cost) || r.Turns != a.turns || r.Subagents != a.subagents ||
+		if r.Tokens != a.tokens || !near(r.CostUSD, a.cost) || r.Turns != a.turns || r.ErrorTurns != a.errorTurns || r.Subagents != a.subagents ||
 			r.Errors != a.errors || r.Interrupts != a.interrupts || r.Compacts != a.compacts || r.ActiveMS != a.active ||
 			(len(a.models) > 0 && r.Model != best) {
 			t.Fatalf("session %s = %+v\nwant %+v model %s", r.ID, r, *a, best)

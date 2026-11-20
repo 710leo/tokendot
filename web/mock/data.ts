@@ -15,13 +15,19 @@ import type {
   SessionDetail,
   SessionPage,
   SessionRow,
+  Span,
+  SpanText,
+  SpanRow,
+  SpanStats,
   Status,
   TableRow,
   Today,
   Tokens,
+  ToolKind,
   ToolSummary,
   Totals,
   TurnRow,
+  TurnTexts,
 } from '../src/lib/api-types';
 import { addDays, startOfDay, startOfWeek } from './tz';
 
@@ -229,6 +235,8 @@ function generateSessions(now: number, tz: string): SessionSeed[] {
         active_ms: activeMs,
         subagents: m.agent === 'claude-code' && r() < 0.3 ? 1 + Math.floor(r() * 4) : 0,
         errors,
+        // Only Claude Code records API errors; a third of the errors are those.
+        error_turns: m.agent === 'claude-code' ? Math.min(turns, Math.ceil(errors / 3)) : 0,
         interrupts,
         compactions,
         seed,
@@ -236,6 +244,91 @@ function generateSessions(now: number, tz: string): SessionSeed[] {
     }
   }
   return out.sort((a, b) => b.started_at - a.started_at || (a.id < b.id ? 1 : -1));
+}
+
+const FOLLOW_UPS = ['继续', '测试失败了，看一下报错', '把改动的地方再精简一下', 'Run the tests again', '这个方案可以，开始改吧', 'Why did the second case fail?', '提交前再检查一遍边界条件'];
+const LONG_PROMPT = Array.from({ length: 9 }, (_, i) => `第 ${i + 1} 条：这里是一段很长的需求说明，用来展示长消息默认折叠、点开后看到全文的效果。`).join('\n');
+const REPLIES = [
+  '请求被限流，这一轮没有完成。',
+  '改好了。测试全部通过，改动在 internal/store/query.go 和对应的测试里。',
+  'I found the cause: the cursor was compared as a string. Fixed it and added a test for the tie.',
+  '已经按方案拆成三个函数，行为不变，原有测试都通过。',
+  'The migration ran on a copy of the database first; it took 4 seconds and the row counts match.',
+];
+const TOOL_INPUTS: Record<string, string> = {
+  Read: JSON.stringify({ file_path: '/Users/dev/src/api-server/internal/store/query.go' }, null, 2),
+  Grep: JSON.stringify({ pattern: 'func .*Cursor', path: 'internal' }, null, 2),
+  Glob: JSON.stringify({ pattern: '**/*_test.go' }, null, 2),
+  Edit: JSON.stringify({ file_path: 'internal/store/query.go', old_string: 'a.ID > b.ID', new_string: 'cmp.Compare(a.ID, b.ID) > 0' }, null, 2),
+  Bash: JSON.stringify({ command: 'go test ./internal/store/', timeout: 120000 }, null, 2),
+  shell: JSON.stringify({ command: ['bash', '-lc', 'go test ./...'] }, null, 2),
+  apply_patch: '*** Begin Patch\n*** Update File: internal/store/query.go\n@@\n-\treturn a.ID > b.ID\n+\treturn cmp.Compare(a.ID, b.ID) > 0\n*** End Patch',
+};
+const TOOL_OUTPUTS = ['ok  \tgithub.com/acme/api-server/internal/store\t2.104s', '     1\tpackage store\n     2\t\n     3\timport (\n     4\t\t"context"', 'Done. 1 file changed, 2 insertions(+), 2 deletions(-)', 'internal/store/query.go:214:func (s *Store) Sessions(ctx context.Context, q SessionQuery) (SessionPage, error) {'];
+
+/** Which turns had an API error: the session's count, spread without drawing from its random sequence. */
+function errorTurn(s: SessionSeed, i: number): boolean {
+  for (let k = 0; k < s.error_turns; k++) if ((k * 7 + 2) % s.turn_count === i) return true;
+  return false;
+}
+
+/** A stable seed from a string. */
+function hash(s: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return h >>> 0;
+}
+
+/** Tool span groups: calls per model request, median duration, share that fail, and the tools behind the kind. */
+const SPAN_TOOLS: { kind: ToolKind; per: number; p50: number; fail: number; names: string[] }[] = [
+  { kind: 'exec', per: 0.62, p50: 420, fail: 0.06, names: ['Bash', 'shell'] },
+  { kind: 'read', per: 0.38, p50: 34, fail: 0.01, names: ['Read'] },
+  { kind: 'edit', per: 0.21, p50: 41, fail: 0.02, names: ['Edit', 'apply_patch'] },
+  { kind: 'search', per: 0.17, p50: 95, fail: 0.01, names: ['Grep', 'Glob'] },
+  { kind: 'web', per: 0.03, p50: 6200, fail: 0.05, names: ['WebFetch', 'web_search'] },
+  { kind: 'agent', per: 0.02, p50: 48_000, fail: 0.02, names: ['Task'] },
+  { kind: 'mcp', per: 0.04, p50: 880, fail: 0.04, names: ['mcp__github__get_issue'] },
+];
+
+interface SpanGroup {
+  key: string;
+  type: 'llm' | 'tool';
+  kind: ToolKind | '';
+  name: string;
+  count: number;
+  p50: number;
+  fail: number;
+}
+
+function spanGroups(by: string, byModel: Map<string, number>, requests: number): SpanGroup[] {
+  const out: SpanGroup[] = [];
+  if (by === 'name') {
+    for (const [m, n] of byModel) out.push({ key: 'llm:' + m, type: 'llm', kind: '', name: m, count: n, p50: 5000 + (hash(m) % 9000), fail: 0.004 });
+  } else {
+    out.push({ key: 'llm', type: 'llm', kind: '', name: '', count: requests, p50: 9800, fail: 0.004 });
+  }
+  for (const d of SPAN_TOOLS) {
+    const count = Math.round(requests * d.per);
+    if (by !== 'name') {
+      out.push({ key: 'tool:' + d.kind, type: 'tool', kind: d.kind, name: '', count, p50: d.p50, fail: d.fail });
+      continue;
+    }
+    // The first tool of a kind takes most of its calls.
+    d.names.forEach((name, i) => {
+      const share = d.names.length === 1 ? 1 : i === 0 ? 0.7 : 0.3 / (d.names.length - 1);
+      out.push({ key: 'tool:' + name, type: 'tool', kind: d.kind, name, count: Math.round(count * share), p50: Math.round(d.p50 * (1 + 0.3 * i)), fail: d.fail });
+    });
+  }
+  return out;
+}
+
+function spanNumbers(count: number, p50: number, fail: number, timedShare: number): Omit<SpanRow, 'key' | 'type' | 'kind' | 'name'> {
+  const timed = Math.round(count * timedShare);
+  if (!timed) return { count, timed: 0, failures: Math.round(count * fail), p50_ms: null, p90_ms: null, p99_ms: null, max_ms: null, total_ms: 0 };
+  return {
+    count, timed, failures: Math.round(count * fail),
+    p50_ms: p50, p90_ms: Math.round(p50 * 2.7), p99_ms: Math.round(p50 * 7), max_ms: Math.round(p50 * 15), total_ms: Math.round(timed * p50 * 1.6),
+  };
 }
 
 const TOOLS: [string, ToolSummary['kind']][] = [
@@ -270,6 +363,7 @@ function detail(s: SessionSeed, now: number): SessionDetail {
     weights.push(ctx * requests);
     turns.push({
       id: `${s.id}:t${i + 1}`,
+      session_id: s.id,
       started_at: t,
       duration_ms: open ? null : dur,
       ttft_ms: s.agent === 'codex' ? Math.round(3000 + r() * 4000) : null,
@@ -280,6 +374,7 @@ function detail(s: SessionSeed, now: number): SessionDetail {
       tokens: { input: 0, output: 0, cache_read: 0, cache_write: 0 },
       cost_usd: 0,
       context_tokens: ctx,
+      api_errors: errorTurn(s, i) ? 1 : 0,
       tool_calls: calls,
       tool_failures: calls && r() < 0.15 ? 1 : 0,
     });
@@ -308,6 +403,7 @@ function detail(s: SessionSeed, now: number): SessionDetail {
     m.api_errors = s.agent === 'codex' ? null : 0;
     const durs = turns.filter(x => x.model === m.key && x.duration_ms != null).map(x => x.duration_ms!).sort((a, b) => a - b);
     m.turn_p50_ms = durs.length ? durs[Math.floor(durs.length / 2)]! : null;
+    m.request_p50_ms = m.turn_p50_ms == null ? null : Math.round(m.turn_p50_ms * REQUEST_SHARE);
     m.ttft_p50_ms = s.agent === 'codex' ? 4200 : null;
   }
   const toolDefs = s.agent === 'codex' ? CODEX_TOOLS : TOOLS;
@@ -367,9 +463,12 @@ export function emptyTotals(): Totals {
   return {
     cost_usd: 0, unpriced_requests: 0, advisor_cost_usd: 0, unrecorded_cost_usd: 0,
     tokens: { input: 0, output: 0, cache_read: 0, cache_write: 0 }, requests: 0,
-    api_errors: null, tool_failures: 0, turns: 0, turn_p50_ms: null, ttft_p50_ms: null,
+    api_errors: null, tool_failures: 0, turns: 0, turn_p50_ms: null, request_p50_ms: null, ttft_p50_ms: null,
   };
 }
+
+/** A model request's median as a share of its turn's: a turn holds several requests and tool calls. */
+const REQUEST_SHARE = 0.22;
 
 function inScope(r: { ts: number; agent: string; origin: string; model: string; project: number }, q: Query): boolean {
   return r.ts >= q.from && r.ts < q.to && (!q.agent || r.agent === q.agent) && (!q.origin || r.origin === q.origin) && (!q.model || r.model === q.model) && (q.project_id == null || r.project === q.project_id);
@@ -402,6 +501,7 @@ export function totals(rows: Row[]): Totals {
   }
   if (!cc) t.api_errors = null;
   t.turn_p50_ms = t.turns ? Math.round(turnW / t.turns) : null;
+  t.request_p50_ms = t.turn_p50_ms == null ? null : Math.round(t.turn_p50_ms * REQUEST_SHARE);
   t.ttft_p50_ms = ttftN ? Math.round(ttftW / ttftN) : null;
   return t;
 }
@@ -425,10 +525,15 @@ const UNITS: Record<string, Series['unit']> = {
 };
 export const MEASURES = Object.keys(UNITS);
 
+/** Buckets of a fixed length; day and week buckets follow the calendar instead. */
+const SLOT_MS: Record<string, number> = { '5m': 300_000, '15m': 900_000, hour: 3600_000 };
+export const BUCKETS = ['5m', '15m', 'hour', 'day', 'week'];
+
 function bucketStarts(from: number, to: number, bucket: string, tz: string): number[] {
   const out: number[] = [];
-  if (bucket === 'hour') {
-    for (let t = Math.floor(from / 3600_000) * 3600_000; t < to; t += 3600_000) out.push(t);
+  const step = SLOT_MS[bucket];
+  if (step) {
+    for (let t = Math.floor(from / step) * step; t < to; t += step) out.push(t);
     return out;
   }
   let t = bucket === 'week' ? startOfWeek(from, tz) : startOfDay(from, tz);
@@ -530,6 +635,129 @@ export class MockStore {
       return { key: g.key, name: g.name, values: per.map(b => (isMedian ? (b.length ? median(b, measure) : null) : additive(b, measure, tokenType))) };
     });
     return other ? { buckets, unit: UNITS[measure]!, series, other } : { buckets, unit: UNITS[measure]!, series };
+  }
+
+  /** Latency by span group, derived from the request counts in scope. */
+  spans(q: Query, by: string, tz: string): SpanStats {
+    const rows = this.scoped(q, tz);
+    const t = totals(rows);
+    const turn: SpanRow = { key: 'turn', type: 'turn', kind: '', name: '', ...spanNumbers(t.turns, t.turn_p50_ms ?? 0, 0, 1) };
+    if (!t.requests) return { turn, spans: [] };
+    const byModel = new Map<string, number>();
+    for (const r of rows) if (r.kind === 'message') byModel.set(r.model, (byModel.get(r.model) ?? 0) + r.requests);
+    const out: SpanRow[] = [];
+    for (const d of spanGroups(by, byModel, t.requests)) out.push({ key: d.key, type: d.type, kind: d.kind, name: d.name, ...spanNumbers(d.count, d.p50, d.fail, 0.97) });
+    return { turn, spans: out.filter(r => r.count > 0).sort((a, b) => b.total_ms - a.total_ms) };
+  }
+
+  /** One latency statistic over time for the eight groups with the most total time. */
+  spanSeries(q: Query, by: string, stat: string, bucket: string, tz: string): Series {
+    const rows = this.scoped(q, tz);
+    const buckets = bucketStarts(q.from, q.to, bucket, tz);
+    const busy = buckets.map(() => false);
+    for (const r of rows) {
+      let i = buckets.length - 1;
+      while (i > 0 && buckets[i]! > r.ts) i--;
+      busy[i] = true;
+    }
+    const all = this.spans(q, by, tz).spans.filter(r => r.timed > 0);
+    const mult = stat === 'p90' ? 2.7 : stat === 'p99' ? 7 : 1;
+    const series: SeriesItem[] = all.slice(0, 8).map(row => ({
+      key: row.key,
+      name: row.name,
+      values: buckets.map((b, i) => (busy[i] ? Math.round(row.p50_ms! * mult * (0.75 + 0.5 * rng(hash(row.key) ^ (b / 1000))())) : null)),
+    }));
+    const other = all.slice(8).map(r => r.key);
+    return other.length ? { buckets, unit: 'ms', series, other } : { buckets, unit: 'ms', series };
+  }
+
+  /** The spans of one turn: its requests in order, each followed by a share of its tool calls. */
+  turnSpans(turnId: string, tz: string): Span[] {
+    this.ensure(Date.now(), tz);
+    const s = this.sessions.find(x => turnId.startsWith(x.id + ':t'));
+    const turn = s && detail(s, Date.now()).turns.find(x => x.id === turnId);
+    if (!s || !turn) return [];
+    const r = rng(hash(turnId));
+    const tools = s.agent === 'codex' ? CODEX_TOOLS : TOOLS;
+    const out: Span[] = [];
+    const total = turn.duration_ms ?? 60_000;
+    const slice = total / Math.max(1, turn.requests);
+    let left = turn.tool_calls, failures = turn.tool_failures;
+    for (let i = 0; i < turn.requests; i++) {
+      const start = turn.started_at + i * slice;
+      const dur = Math.round(slice * (0.45 + 0.3 * r()));
+      const input = Math.round(turn.context_tokens * (0.6 + 0.4 * r()));
+      // In a turn with an API error, the first request is the one that failed.
+      const apiError = turn.api_errors > 0 && i === 0;
+      out.push({
+        id: `${turnId}:r${i + 1}`, type: 'llm', kind: '', name: turn.model, started_at: Math.round(start), duration_ms: apiError ? null : dur, ok: !apiError,
+        ...(apiError ? { error_type: 'rate_limit' } : {}),
+        tokens: { input: Math.round(input * 0.02), output: Math.round(200 + 900 * r()), cache_read: Math.round(input * 0.92), cache_write: Math.round(input * 0.06) },
+        cost_usd: turn.cost_usd / Math.max(1, turn.requests),
+      });
+      const calls = i === turn.requests - 1 ? left : Math.min(left, Math.floor(r() * 3));
+      left -= calls;
+      let at = start + dur + 20;
+      for (let k = 0; k < calls; k++) {
+        const [name, kind] = tools[Math.floor(r() * tools.length)]!;
+        const d = Math.round(((slice - dur) / Math.max(1, calls)) * (0.2 + 0.7 * r()));
+        const failed = failures > 0 && r() < 0.5;
+        if (failed) failures--;
+        out.push({ id: `${turnId}:c${out.length}`, type: 'tool', kind, name, started_at: Math.round(at), duration_ms: d, ok: !failed, result_chars: 200 + Math.floor(r() * 4000) });
+        at += d + 10;
+      }
+    }
+    return out;
+  }
+
+  /** Conversation text of a session's turns. Old Claude Code files are gone, as in `detail`. */
+  turnTexts(id: string, tz: string): TurnTexts | null {
+    this.ensure(Date.now(), tz);
+    const s = this.sessions.find(x => x.id === id);
+    if (!s) return null;
+    const d = detail(s, Date.now());
+    if (!d.raw_available) return { available: false, turns: {}, redacted: 0 };
+    const task = s.title || TASKS[s.seed % TASKS.length]!;
+    const turns: TurnTexts['turns'] = {};
+    let redacted = 0;
+    d.turns.forEach((x, i) => {
+      const k = (s.seed + i) % FOLLOW_UPS.length;
+      let prompt = i === 0 ? task : FOLLOW_UPS[k]!;
+      // One long prompt per session shows clamping; every tenth session also one cut at the limit.
+      if (i === 1) prompt = LONG_PROMPT;
+      // A pasted secret, masked before it reaches the page.
+      if (i === 2 && s.seed % 3 === 0) {
+        prompt = '用这个连接串跑一下迁移：postgres://[redacted]@db:5432/app';
+        redacted++;
+      }
+      const reply = x.ended === 'open' ? '' : x.api_errors > 0 ? REPLIES[0]! : REPLIES[1 + ((s.seed + i) % (REPLIES.length - 1))]!;
+      turns[x.id] = { prompt, reply, ...(i === 1 && s.seed % 10 === 0 ? { prompt_truncated: true } : {}) };
+    });
+    return { available: true, turns, redacted };
+  }
+
+  /** Text of one span: a tool call's arguments and result, or what a request wrote. */
+  spanText(spanId: string, tz: string): SpanText {
+    this.ensure(Date.now(), tz);
+    const none: SpanText = { available: false, input: '', output: '', calls: [], redacted: 0 };
+    const turnId = spanId.replace(/:[rc]\d+$/, '');
+    const s = this.sessions.find(x => turnId.startsWith(x.id + ':t'));
+    if (!s || !detail(s, Date.now()).raw_available) return none;
+    const sp = this.turnSpans(turnId, tz).find(x => x.id === spanId);
+    if (!sp) return none;
+    if (sp.type === 'llm') {
+      if (sp.ok === false) return { available: true, input: '', output: '', calls: [], redacted: 0 };
+      const next = this.turnSpans(turnId, tz);
+      const i = next.indexOf(sp);
+      const calls: string[] = [];
+      for (let j = i + 1; j < next.length && next[j]!.type === 'tool'; j++) calls.push(next[j]!.name);
+      return { available: true, input: '', output: calls.length ? '先看一下相关的代码，再决定怎么改。' : REPLIES[1 + (hash(spanId) % (REPLIES.length - 1))]!, calls, redacted: 0 };
+    }
+    const r = rng(hash(spanId));
+    const input = TOOL_INPUTS[sp.name] ?? JSON.stringify({ query: 'retry policy' }, null, 2);
+    const long = hash(spanId) % 9 === 0;
+    const output = sp.ok === false ? 'Exit code: 1\nFAIL internal/store/query_test.go:214: expected 3 rows, got 2' : long ? 'line\n'.repeat(4000) : TOOL_OUTPUTS[Math.floor(r() * TOOL_OUTPUTS.length)]!;
+    return { available: true, input, output, calls: [], redacted: 0, ...(long ? { output_truncated: true } : {}) };
   }
 
   table(q: Query, group: string, tz: string): TableRow[] {

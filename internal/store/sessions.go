@@ -258,8 +258,9 @@ func (s *Store) sessionRows(ctx context.Context, ids []string) ([]SessionRow, er
 		byID[sid].Origin = v.origin
 	}
 
-	// Every turn counts here, open ones included, so the number matches the
-	// turn list of the detail view.
+	// Every turn of the session itself counts, open ones included, so the
+	// number matches the turn timeline of the detail view. Subagent turns add
+	// to the active time only.
 	err = s.each(ctx, `SELECT session_id, COUNT(*), COALESCE(SUM(duration_ms), 0) FROM turns
 		WHERE session_id IN (`+inM+`) GROUP BY 1`, margs, func(sc func(...any) error) error {
 		var sid string
@@ -268,10 +269,26 @@ func (s *Store) sessionRows(ctx context.Context, ids []string) ([]SessionRow, er
 			return err
 		}
 		row := byID[owner[sid]]
-		row.Turns += n
+		if owner[sid] == sid {
+			row.Turns += n
+		}
 		row.ActiveMS += ms
 		return nil
 	})
+	if err != nil {
+		return nil, err
+	}
+	err = s.each(ctx, `SELECT session_id, COUNT(DISTINCT turn_id) FROM requests
+		WHERE session_id IN (`+in+`) AND error_type IS NOT NULL AND turn_id IS NOT NULL GROUP BY 1`, anys(ids),
+		func(sc func(...any) error) error {
+			var sid string
+			var n int64
+			if err := sc(&sid, &n); err != nil {
+				return err
+			}
+			byID[sid].ErrorTurns = n
+			return nil
+		})
 	if err != nil {
 		return nil, err
 	}
@@ -424,11 +441,11 @@ func (s *Store) Session(ctx context.Context, id string) (SessionDetail, error) {
 func (s *Store) turnRows(ctx context.Context, in string, margs []any) ([]TurnRow, error) {
 	out := []TurnRow{}
 	idx := map[string]int{}
-	err := s.each(ctx, `SELECT id, started_at, duration_ms, ttft_ms, COALESCE(model, ''), origin, ended
+	err := s.each(ctx, `SELECT id, session_id, started_at, duration_ms, ttft_ms, COALESCE(model, ''), origin, ended
 		FROM turns WHERE session_id IN (`+in+`) ORDER BY started_at, id`, margs, func(sc func(...any) error) error {
 		var t TurnRow
 		var dur, ttft sql.NullInt64
-		if err := sc(&t.ID, &t.StartedAt, &dur, &ttft, &t.Model, &t.Origin, &t.Ended); err != nil {
+		if err := sc(&t.ID, &t.SessionID, &t.StartedAt, &dur, &ttft, &t.Model, &t.Origin, &t.Ended); err != nil {
 			return err
 		}
 		if dur.Valid {
@@ -449,18 +466,20 @@ func (s *Store) turnRows(ctx context.Context, in string, margs []any) ([]TurnRow
 	err = s.each(ctx, `SELECT turn_id, SUM(kind IN ('message', 'advisor') AND error_type IS NULL),
 			SUM(input_tokens), SUM(output_tokens), SUM(cache_read_tokens), SUM(cache_write_tokens),
 			SUM(COALESCE(cost_usd, 0)),
-			MAX(CASE WHEN kind = 'message' THEN input_tokens + cache_read_tokens + cache_write_tokens ELSE 0 END)
+			MAX(CASE WHEN kind = 'message' THEN input_tokens + cache_read_tokens + cache_write_tokens ELSE 0 END),
+			SUM(error_type IS NOT NULL)
 		FROM requests WHERE session_id IN (`+in+`) AND turn_id IS NOT NULL GROUP BY turn_id`, margs,
 		func(sc func(...any) error) error {
 			var id string
 			var t TurnRow
 			if err := sc(&id, &t.Requests, &t.Tokens.Input, &t.Tokens.Output, &t.Tokens.CacheRead,
-				&t.Tokens.CacheWrite, &t.CostUSD, &t.ContextTokens); err != nil {
+				&t.Tokens.CacheWrite, &t.CostUSD, &t.ContextTokens, &t.APIErrors); err != nil {
 				return err
 			}
 			if i, ok := idx[id]; ok {
 				row := &out[i]
 				row.Requests, row.Tokens, row.CostUSD, row.ContextTokens = t.Requests, t.Tokens, t.CostUSD, t.ContextTokens
+				row.APIErrors = t.APIErrors
 			}
 			return nil
 		})

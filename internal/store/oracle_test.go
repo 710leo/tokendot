@@ -33,6 +33,14 @@ type dataset struct {
 
 var genModels = []string{"m0", "m1", "m2", "m3", "m4", "m5", "m6", "m7", "unpriced", "m9"}
 
+// genTools are the tools of the generated calls, as name and kind. There are
+// more of them than MaxSeries, so a series by name has groups to leave out.
+var genTools = [][2]string{
+	{"Bash", model.ToolExec}, {"Read", model.ToolRead}, {"Grep", model.ToolSearch}, {"Glob", model.ToolSearch},
+	{"Edit", model.ToolEdit}, {"Write", model.ToolEdit}, {"WebFetch", model.ToolWeb}, {"Agent", model.ToolAgent},
+	{"mcp__a__x", model.ToolMCP}, {"mcp__a__y", model.ToolMCP}, {"Skill", model.ToolOther},
+}
+
 func genDataset(seed uint64) *dataset {
 	rng := rand.New(rand.NewPCG(seed, 1))
 	d := &dataset{sessions: map[string]model.Session{}}
@@ -101,8 +109,15 @@ func genDataset(seed uint64) *dataset {
 				r.Kind = model.KindAdvisor
 			}
 			r.CostUSD = testPricer(r)
+			// Durations come from the counter, not from rng, so adding them
+			// left the rest of the generated data as it was. One request in
+			// seven has none.
+			if n%7 != 0 {
+				d := int64(300 + n*7919%60000)
+				r.StartedAt, r.DurationMS = ts-d, &d
+			}
 			if !codex && rng.IntN(20) == 0 {
-				r = model.Request{ID: r.ID, SessionID: s.ID, Agent: s.Agent, TS: ts, Model: m, Origin: r.Origin,
+				r = model.Request{ID: r.ID, SessionID: s.ID, TurnID: r.TurnID, Agent: s.Agent, TS: ts, Model: m, Origin: r.Origin,
 					Kind: model.KindMessage, ErrorType: model.ErrServerError, ErrorStatus: 529}
 			}
 			b.Requests = append(b.Requests, r)
@@ -117,6 +132,12 @@ func genDataset(seed uint64) *dataset {
 				c.OK = bptr(false)
 			case 1:
 				c.OK = bptr(true)
+			}
+			// As with requests: the tool and its duration follow the counter.
+			tool := genTools[n%len(genTools)]
+			c.Name, c.Kind = tool[0], tool[1]
+			if c.OK != nil {
+				c.DurationMS = i64(int64(n * 104729 % 20000))
 			}
 			b.ToolCalls = append(b.ToolCalls, c)
 		}
@@ -281,6 +302,14 @@ func (d *dataset) totals(f Filter, group string) map[string]*Totals {
 			get(d.groupKey(group, c.SessionID, c.Model, c.Origin, "")).ToolFailures++
 		}
 	}
+	reqDurs := map[string][]int64{}
+	for _, r := range d.reqs {
+		if r.Kind == model.KindMessage && r.DurationMS != nil && d.keep(f, r.SessionID, r.TS, r.Model, r.Origin) {
+			k := d.groupKey(group, r.SessionID, r.Model, r.Origin, string(r.Kind))
+			get(k)
+			reqDurs[k] = append(reqDurs[k], *r.DurationMS)
+		}
+	}
 	durs, ttfts := map[string][]int64{}, map[string][]int64{}
 	for _, tn := range d.turns {
 		if tn.Ended == model.TurnOpen || tn.DurationMS == nil || !d.keep(f, tn.SessionID, tn.StartedAt, tn.Model, tn.Origin) {
@@ -298,6 +327,7 @@ func (d *dataset) totals(f Filter, group string) map[string]*Totals {
 	}
 	for k, t := range out {
 		t.TurnP50MS, t.TTFTP50MS = oracleMedian(durs[k]), oracleMedian(ttfts[k])
+		t.RequestP50MS = oracleMedian(reqDurs[k])
 		if f.Agent != "codex" && !(group == GroupAgent && k == "codex") {
 			n := apiErr[k]
 			t.APIErrors = &n
@@ -313,7 +343,7 @@ func sameTotals(a, b Totals) bool {
 		near(a.UnrecordedCostUSD, b.UnrecordedCostUSD) && a.UnpricedRequests == b.UnpricedRequests &&
 		a.Tokens == b.Tokens && a.Requests == b.Requests && eqPtr(a.APIErrors, b.APIErrors) &&
 		a.ToolFailures == b.ToolFailures && a.Turns == b.Turns && eqPtr(a.TurnP50MS, b.TurnP50MS) &&
-		eqPtr(a.TTFTP50MS, b.TTFTP50MS)
+		eqPtr(a.TTFTP50MS, b.TTFTP50MS) && eqPtr(a.RequestP50MS, b.RequestP50MS)
 }
 
 func fmtTotals(t Totals) string {
@@ -323,14 +353,19 @@ func fmtTotals(t Totals) string {
 		}
 		return strconv.FormatInt(*x, 10)
 	}
-	return fmt.Sprintf("{cost %.9f adv %.9f unrec %.9f unpriced %d tok %+v req %d api %s tool %d turns %d p50 %s ttft %s}",
+	return fmt.Sprintf("{cost %.9f adv %.9f unrec %.9f unpriced %d tok %+v req %d api %s tool %d turns %d p50 %s ttft %s req p50 %s}",
 		t.CostUSD, t.AdvisorCostUSD, t.UnrecordedCostUSD, t.UnpricedRequests, t.Tokens, t.Requests, p(t.APIErrors),
-		t.ToolFailures, t.Turns, p(t.TurnP50MS), p(t.TTFTP50MS))
+		t.ToolFailures, t.Turns, p(t.TurnP50MS), p(t.TTFTP50MS), p(t.RequestP50MS))
 }
 
 // oracleBucket is the start of the bucket holding ts, computed per value.
 func oracleBucket(ts int64, bucket string, loc *time.Location) int64 {
-	if bucket == BucketHour {
+	switch bucket {
+	case Bucket5Min:
+		return ts - ts%(5*minute)
+	case Bucket15Min:
+		return ts - ts%(15*minute)
+	case BucketHour:
 		return ts - ts%hourMS
 	}
 	t := time.UnixMilli(ts).In(loc)

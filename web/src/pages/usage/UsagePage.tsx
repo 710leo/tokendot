@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { useI18n } from '../../app/i18n';
 import { useLive } from '../../app/live';
 import type { Update } from '../../app/route';
@@ -7,44 +8,75 @@ import { Block, ErrorBlock } from '../../components/Block';
 import { Dot, Field, Segmented, Select } from '../../components/controls';
 import { ChartSkeleton, TableSkeleton } from '../../components/Skeleton';
 import { apiGet, type Params } from '../../lib/api';
-import type { Series, Summary, TableRow, TokenType, Totals } from '../../lib/api-types';
+import type { Bucket, Series, SpanStats, Summary, TableRow, TokenType, Totals } from '../../lib/api-types';
 import { OTHER_KEY, slotColor, slotsFor } from '../../lib/colors';
-import { fmtDay, fmtPct, fmtUSD } from '../../lib/format';
-import { AGENTS, GROUPS, ORIGINS, RANGES, TOKEN_TYPES, type HashState, type UsageGroup } from '../../lib/hash';
+import { fmtDay, fmtDayTime, fmtPct, fmtUSD } from '../../lib/format';
+import { AGENTS, GROUPS, ORIGINS, RANGES, SPAN_BYS, SPAN_STATS, TOKEN_TYPES, type HashState, type UsageGroup } from '../../lib/hash';
 import { hasUsage, isAdditive } from '../../lib/metrics';
 import { comparable, earliestData, previousFrom } from '../../lib/compare';
-import { dayKey, lastDays, timeZone } from '../../lib/time';
+import { BUCKET_MS, dayKey, rangeHours, rangeSpan, timeZone } from '../../lib/time';
 import { EmptyState, scopeEmptyText } from '../EmptyState';
-import { groupName, measureView } from './measures';
+import { dimName, measureView, rangeLabel, type Dim } from './measures';
+import { SpanTable } from './SpanTable';
 import { Tiles } from './Tiles';
 import { UsageTable } from './UsageTable';
 
-interface Grouped<T> {
-  group: UsageGroup;
+/** A result with the dimension it was fetched for. */
+interface Split<T> {
+  dim: Dim;
   data: T;
 }
 
-function colorsFor(group: UsageGroup, keys: string[]): (key: string) => string {
-  const slots = slotsFor(group, keys);
+/**
+ * Renders again each time the clock passes a multiple of `step`, so a range
+ * of hours keeps rolling while no new data arrives. 0 turns it off.
+ */
+function useClock(step: number): void {
+  const [, setTurn] = useState(0);
+  useEffect(() => {
+    if (!step) return;
+    const id = setTimeout(() => setTurn(n => n + 1), step - (Date.now() % step) + 50);
+    return () => clearTimeout(id);
+  });
+}
+
+function colorsFor(dim: Dim, keys: string[]): (key: string) => string {
+  const slots = slotsFor(dim, keys);
   return key => slotColor(slots.has(key) ? slots.get(key) : -1);
 }
 
 export function UsagePage({ state, update }: { state: HashState; update: Update }) {
   const { t, lang } = useI18n();
   const { status } = useLive();
-  const { from, to } = lastDays(state.range);
+  const { from, to, bucket } = rangeSpan(state.range);
+  const hours = rangeHours(state.range);
+  useClock(hours ? BUCKET_MS[bucket] : 0);
   const scope: Params = { from, to, agent: state.agent, origin: state.origin };
   const scopeKey = JSON.stringify(scope);
   const ttype: TokenType = state.measure === 'tokens' ? state.ttype : '';
-  const seriesParams: Params = { ...scope, measure: state.measure, group: state.group, bucket: 'day', token_type: ttype, tz: timeZone() };
+  // The latency view is about spans: its chart and table come from the span
+  // endpoints and are split by span type or name, not by a usage group.
+  const latency = state.measure === 'latency';
+  const dim: Dim = latency ? `span:${state.by}` : state.group;
+  const seriesPath = latency ? '/usage/spans/series' : '/usage/series';
+  const seriesParams: Params = latency
+    ? { ...scope, by: state.by, stat: state.stat, bucket, tz: timeZone() }
+    : { ...scope, measure: state.measure, group: state.group, bucket, token_type: ttype, tz: timeZone() };
 
   const summary = useResource<Summary>('summary' + scopeKey, s => apiGet('/usage/summary', scope, s));
-  // Each result carries the group it was fetched for. While a new group loads,
-  // the previous result stays on screen, and its keys must be named and
-  // colored as what they are, not as keys of the newly selected group.
+  // Each result carries the dimension it was fetched for. While a new one
+  // loads, the previous result stays on screen, and its keys must be named and
+  // colored as what they are, not as keys of the newly selected dimension.
+  const series = useResource<Split<Series> & { bucket: Bucket }>('series' + seriesPath + JSON.stringify(seriesParams), s =>
+    apiGet<Series>(seriesPath, seriesParams, s).then(data => ({ dim, bucket, data })),
+  );
   const group = state.group;
-  const series = useResource<Grouped<Series>>('series' + JSON.stringify(seriesParams), s => apiGet<Series>('/usage/series', seriesParams, s).then(data => ({ group, data })));
-  const table = useResource<Grouped<TableRow[]>>('table' + scopeKey + group, s => apiGet<TableRow[]>('/usage/table', { ...scope, group }, s).then(data => ({ group, data })));
+  const table = useResource<Split<TableRow[]>>(latency ? null : 'table' + scopeKey + group, s =>
+    apiGet<TableRow[]>('/usage/table', { ...scope, group }, s).then(data => ({ dim: group, data })),
+  );
+  const spans = useResource<Split<SpanStats>>(latency ? 'spans' + scopeKey + state.by : null, s =>
+    apiGet<SpanStats>('/usage/spans', { ...scope, by: state.by }, s).then(data => ({ dim, data })),
+  );
 
   // Comparing with a period the agents' files no longer cover would only show a huge, meaningless ratio.
   const canCompare = comparable(previousFrom(from, to), earliestData(status?.overview.agents, state.agent));
@@ -52,21 +84,25 @@ export function UsagePage({ state, update }: { state: HashState; update: Update 
   const view = measureView(state.measure, t);
   const filtered = !!(state.agent || state.origin);
 
-  // Colors follow the chart's groups. Table rows folded into "other" in the
-  // chart get its gray, so a color never means two different things.
-  const chartColor = series.data && colorsFor(series.data.group, series.data.data.series.map(x => x.key));
-  const tableColor =
-    table.data && (series.data?.group === table.data.group ? chartColor! : colorsFor(table.data.group, table.data.data.slice(0, 8).map(r => r.key)));
+  // Colors follow the chart's groups. Table rows the chart does not draw (its
+  // "other", or the spans beyond its eight lines) get gray, so a color never
+  // means two different things.
+  const chartColor = series.data && colorsFor(series.data.dim, series.data.data.series.map(x => x.key));
+  const colorLike = (res: Split<unknown>, keys: string[]) => (series.data?.dim === res.dim ? chartColor! : colorsFor(res.dim, keys.slice(0, 8)));
+  const tableColor = table.data && colorLike(table.data, table.data.data.map(r => r.key));
+  const spanColor = spans.data && colorLike(spans.data, spans.data.data.spans.map(r => r.key));
 
   const chartSeries: ChartSeries[] = series.data
     ? series.data.data.series.map(x => ({
         key: x.key,
-        name: groupName(series.data!.group, x.key, x.name, t),
+        name: dimName(series.data!.dim, x.key, x.name, t),
         color: chartColor!(x.key),
         values: x.values,
       }))
     : [];
-  const scopeEmpty = (series.data && series.data.data.series.length === 0) || (summary.data && !hasUsage(summary.data.current));
+  // A scope with usage can still have no span with a known duration, so the
+  // latency chart is empty by its measure, not by its scope.
+  const scopeEmpty = (!latency && series.data && series.data.data.series.length === 0) || (summary.data && !hasUsage(summary.data.current));
   const measureEmpty = chartSeries.every(x => x.values.every(v => v == null || v === 0));
 
   const pickDay = (i: number) => {
@@ -74,7 +110,9 @@ export function UsagePage({ state, update }: { state: HashState; update: Update 
     if (ts != null) update({ page: 'sessions', day: dayKey(ts), session: '' }, { push: true });
   };
 
-  const chartTitle = t('usage.chartTitle', { measure: t('axis.' + state.measure), by: t('groupBy.' + state.group) });
+  const chartTitle = latency
+    ? t('usage.chartTitle', { measure: t('axis.latency', { stat: t('stat.' + state.stat) }), by: t('spanBy.' + state.by) })
+    : t('usage.chartTitle', { measure: t('axis.' + state.measure), by: t('groupBy.' + state.group) });
 
   return (
     <>
@@ -101,23 +139,29 @@ export function UsagePage({ state, update }: { state: HashState; update: Update 
           </div>
           <div className="tool-group">
             <Field label={t('filter.group')}>
-              <Select testId="group" value={state.group} onChange={v => update({ group: v })} options={GROUPS.map(g => ({ value: g, label: t('group.' + g) }))} />
+              {latency ? (
+                <Select testId="span-by" value={state.by} onChange={v => update({ by: v })} options={SPAN_BYS.map(b => ({ value: b, label: t('spanLevel.' + b) }))} />
+              ) : (
+                <Select testId="group" value={state.group} onChange={v => update({ group: v })} options={GROUPS.map(g => ({ value: g, label: t('group.' + g) }))} />
+              )}
             </Field>
             <Segmented
               label={t('usage.range')}
               value={state.range}
               onChange={v => update({ range: v })}
-              options={RANGES.map(r => ({ value: r, label: t('usage.days', { n: r }) }))}
+              options={RANGES.map(r => ({ value: r, label: rangeLabel(r, t) }))}
             />
           </div>
         </div>
       </div>
       <p className="sub" data-testid="range-sub">
-        {t('usage.rangeSub', { from: fmtDay(from, lang), to: fmtDay(to - 1, lang) })}
+        {hours
+          ? t('usage.rangeSub', { from: fmtDayTime(from, lang), to: fmtDayTime(to, lang) })
+          : t('usage.rangeSub', { from: fmtDay(from, lang), to: fmtDay(to - 1, lang) })}
       </p>
       {summary.data && <ScopeNote total={summary.data.current} stale={summary.stale} />}
 
-      <Tiles comparable={canCompare} stale={summary.stale} summary={summary.data} loading={summary.skeleton} range={state.range} measure={state.measure} onPick={m => update({ measure: m })} />
+      <Tiles comparable={canCompare} stale={summary.stale} summary={summary.data} loading={summary.skeleton} range={rangeLabel(state.range, t)} measure={state.measure} onPick={m => update({ measure: m })} />
       {summary.error && <ErrorBlock what={t('block.summary')} error={summary.error} onRetry={summary.retry} />}
 
       <div className="chart-head">
@@ -132,11 +176,20 @@ export function UsagePage({ state, update }: { state: HashState; update: Update 
               options={TOKEN_TYPES.map(tt => ({ value: tt, label: tt ? t('ttype.' + tt) : t('ttype.all') }))}
             />
           )}
+          {latency && (
+            <Select
+              label={t('usage.stat')}
+              testId="span-stat"
+              value={state.stat}
+              onChange={v => update({ stat: v })}
+              options={SPAN_STATS.map(x => ({ value: x, label: t('stat.' + x) }))}
+            />
+          )}
         </div>
         {chartSeries.length > 1 && !scopeEmpty && (
           <div className={series.stale ? 'legend stale' : 'legend'}>
             {chartSeries.map(x => (
-              <span key={x.key} title={x.key === OTHER_KEY ? series.data?.data.other?.map(n => groupName(series.data!.group, '', n, t)).join(', ') : undefined}>
+              <span key={x.key} title={x.key === OTHER_KEY ? series.data?.data.other?.map(n => dimName(series.data!.dim, '', n, t)).join(', ') : undefined}>
                 <Dot color={x.color} />
                 {x.name}
               </span>
@@ -146,7 +199,7 @@ export function UsagePage({ state, update }: { state: HashState; update: Update 
       </div>
 
       <Block res={series} what={t('block.chart')} skeleton={<ChartSkeleton />} minHeight={254}>
-        {({ data }) =>
+        {({ data, bucket: drawn }) =>
           scopeEmpty ? (
             <EmptyState>{scopeEmptyText(t, status, filtered)}</EmptyState>
           ) : measureEmpty ? (
@@ -154,12 +207,14 @@ export function UsagePage({ state, update }: { state: HashState; update: Update 
           ) : (
             <Chart
               buckets={data.buckets}
+              bucket={drawn}
               series={chartSeries}
               line={!isAdditive(state.measure)}
+              log={latency}
               integer={view.integer}
               fmt={view.fmt}
               tick={view.tick}
-              ariaLabel={t('chart.aria', { title: chartTitle, n: data.buckets.length })}
+              ariaLabel={t(drawn === 'day' ? 'chart.aria' : 'chart.ariaSlots', { title: chartTitle, n: data.buckets.length })}
               onPick={pickDay}
               lang={lang}
               t={t}
@@ -168,11 +223,17 @@ export function UsagePage({ state, update }: { state: HashState; update: Update 
         }
       </Block>
 
-      <Block res={table} what={t('block.table')} skeleton={<TableSkeleton />}>
-        {({ group: g, data: rows }) =>
-          rows.length === 0 ? null : <UsageTable rows={rows} total={summary.data?.current} group={g} measure={state.measure} ttype={ttype} colorOf={tableColor!} />
-        }
-      </Block>
+      {latency ? (
+        <Block res={spans} what={t('block.table')} skeleton={<TableSkeleton />}>
+          {({ dim: d, data }) => (data.spans.length === 0 ? null : <SpanTable stats={data} byName={d === 'span:name'} colorOf={spanColor!} />)}
+        </Block>
+      ) : (
+        <Block res={table} what={t('block.table')} skeleton={<TableSkeleton />}>
+          {({ dim: g, data: rows }) =>
+            rows.length === 0 ? null : <UsageTable rows={rows} total={summary.data?.current} group={g as UsageGroup} measure={state.measure} ttype={ttype} colorOf={tableColor!} />
+          }
+        </Block>
+      )}
     </>
   );
 }

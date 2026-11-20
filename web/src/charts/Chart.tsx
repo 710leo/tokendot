@@ -1,9 +1,12 @@
-// Stacked daily columns for additive measures, one line per group for
-// medians. Geometry, hover, keyboard and click-through follow the mockup's
-// drawChart (ui-design.md §2.4).
+// Stacked columns for additive measures, one line per group for medians and
+// percentiles. Geometry, hover, keyboard and click-through follow the
+// mockup's drawChart (ui-design.md §2.4). A bucket is a day, or a shorter
+// slot when the range is hours.
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react';
-import { fmtDay, fmtDayWeek, type Lang, type Translate } from '../lib/format';
-import { niceScale, xTickIndexes } from '../lib/scale';
+import type { Bucket } from '../lib/api-types';
+import { fmtDay, fmtDayWeek, fmtSlot, fmtTime, type Lang, type Translate } from '../lib/format';
+import { logScale, niceScale, xTickIndexes } from '../lib/scale';
+import { BUCKET_MS } from '../lib/time';
 
 export interface ChartSeries {
   key: string;
@@ -14,8 +17,11 @@ export interface ChartSeries {
 
 interface Props {
   buckets: number[];
+  bucket: Bucket;
   series: ChartSeries[];
   line: boolean;
+  /** A logarithmic y axis, for lines only. Its tick labels carry units, so they need more room. */
+  log?: boolean;
   /** Counts get whole-number ticks. */
   integer: boolean;
   fmt: (v: number) => string;
@@ -26,7 +32,7 @@ interface Props {
   t: Translate;
 }
 
-const H = 248, MT = 8, MB = 22, ML = 42;
+const H = 248, MT = 8, MB = 22;
 
 function useWidth() {
   const ref = useRef<HTMLDivElement>(null);
@@ -42,8 +48,17 @@ function useWidth() {
   return [ref, w] as const;
 }
 
-export function Chart({ buckets, series, line, integer, fmt, tick, ariaLabel, onPick, lang, t }: Props) {
+export function Chart({ buckets, bucket, series, line, log = false, integer, fmt, tick, ariaLabel, onPick, lang, t }: Props) {
   const [box, width] = useWidth();
+  const ML = log ? 64 : 42;
+  // 0 for day buckets, which are labelled by date, not by time of day.
+  const slotMs = bucket === 'day' || bucket === 'week' ? 0 : BUCKET_MS[bucket];
+  // Under a slot: the time, or the date where a new day starts.
+  const xLabel = (ts: number) => {
+    if (!slotMs) return fmtDay(ts, lang);
+    const d = new Date(ts);
+    return d.getHours() === 0 && d.getMinutes() === 0 ? fmtDay(ts, lang) : fmtTime(ts);
+  };
   const tipRef = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(-1);
   const [tipLeft, setTipLeft] = useState(0);
@@ -52,9 +67,13 @@ export function Chart({ buckets, series, line, integer, fmt, tick, ariaLabel, on
 
   const stackMax = Math.max(0, ...buckets.map((_, i) => series.reduce((a, x) => a + (x.values[i] ?? 0), 0)));
   const lineMax = Math.max(0, ...series.flatMap(x => x.values.filter((v): v is number => v != null)));
-  const scale = niceScale(line ? lineMax : stackMax, integer);
   const ih = H - MT - MB;
-  const Y = (v: number) => MT + ih - (v / scale.top) * ih;
+  const lg = logScale(log ? series.flatMap(x => x.values.filter((v): v is number => v != null)) : []);
+  const scale = log ? { ticks: lg.ticks, top: lg.hi } : niceScale(line ? lineMax : stackMax, integer);
+  // On the log axis a value below the lowest tick, such as 0 ms, sits on it.
+  const Y = log
+    ? (v: number) => MT + ih - (Math.log10(Math.max(v, lg.lo) / lg.lo) / Math.log10(lg.hi / lg.lo)) * ih
+    : (v: number) => MT + ih - (v / scale.top) * ih;
 
   // End labels on lines only when they do not crowd each other; otherwise the legend carries identity.
   const ends = line
@@ -123,15 +142,15 @@ export function Chart({ buckets, series, line, integer, fmt, tick, ariaLabel, on
         >
           {scale.ticks.map(v => (
             <g key={v}>
-              <line x1={ML} x2={ML + iw} y1={Y(v)} y2={Y(v)} stroke={v === 0 ? 'var(--axis)' : 'var(--grid)'} strokeWidth={1} />
+              <line x1={ML} x2={ML + iw} y1={Y(v)} y2={Y(v)} stroke={v === scale.ticks[0] ? 'var(--axis)' : 'var(--grid)'} strokeWidth={1} />
               <text x={ML - 8} y={Y(v) + 4} textAnchor="end" className="axis-text">
                 {tick(v)}
               </text>
             </g>
           ))}
-          {xTickIndexes(buckets).map(i => (
+          {xTickIndexes(buckets, slotMs).map(i => (
             <text key={i} x={X(i)} y={H - 6} textAnchor="middle" className="axis-text">
-              {fmtDay(buckets[i]!, lang)}
+              {xLabel(buckets[i]!)}
             </text>
           ))}
           {line ? (
@@ -146,7 +165,17 @@ export function Chart({ buckets, series, line, integer, fmt, tick, ariaLabel, on
                   d += (pen ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(v).toFixed(1);
                   pen = true;
                 });
-                return <path key={x.key} d={d} fill="none" stroke={x.color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />;
+                // A value with no neighbour on either side has no segment to
+                // show it, so it gets a dot of its own.
+                const alone = x.values.flatMap((v, i) => (v != null && x.values[i - 1] == null && x.values[i + 1] == null ? [i] : []));
+                return (
+                  <g key={x.key}>
+                    <path d={d} fill="none" stroke={x.color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+                    {alone.map(i => (
+                      <circle key={i} cx={X(i)} cy={Y(x.values[i]!)} r={2.5} fill={x.color} />
+                    ))}
+                  </g>
+                );
               })}
               {ends.map(e => {
                 const y = Y(e.x.values[e.i]!);
@@ -181,7 +210,7 @@ export function Chart({ buckets, series, line, integer, fmt, tick, ariaLabel, on
       )}
       {active >= 0 && (
         <div className="tip" role="status" ref={tipRef} style={{ left: tipLeft, top: 12 }}>
-          <div className="tip-date">{fmtDayWeek(buckets[active]!, lang)}</div>
+          <div className="tip-date">{slotMs ? fmtSlot(buckets[active]!, slotMs, lang) : fmtDayWeek(buckets[active]!, lang)}</div>
           {tipList.map(x => (
             <div className="tip-row" key={x.key}>
               <i className="tip-key" style={{ background: x.color }} />
@@ -190,7 +219,7 @@ export function Chart({ buckets, series, line, integer, fmt, tick, ariaLabel, on
             </div>
           ))}
           {tipList.length === 0 ? (
-            <div className="tip-name">{t('chart.noUsageDay')}</div>
+            <div className="tip-name">{t(slotMs ? 'chart.noUsageSlot' : 'chart.noUsageDay')}</div>
           ) : (
             !line &&
             tipList.length > 1 && (

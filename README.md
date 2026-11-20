@@ -9,7 +9,7 @@ TokenDot is a desktop app in development for tracking token usage, estimated cos
 | Token usage | Input, output, and cache tokens, with breakdowns by agent, model, and session where available. |
 | Estimated cost | API-equivalent estimates based on agent-reported costs or published model pricing. |
 | Errors | Counts of API failures and tool failures, with links back to the affected session. |
-| Latency | Turn duration and time to first token when the agent reports them. |
+| Latency | How long each model request and tool call takes, by type and by name, as P50, P90 and P99 over time. Also turn duration, and time to first token when the agent reports it. |
 
 Each metric will have a historical trend chart and can be broken down by model, agent, project, or source (interactive use, automation, and subagents). TokenDot keeps its own history, so the charts can reach further back than the session records an agent keeps on disk.
 
@@ -32,7 +32,7 @@ Each finding will name the sessions it is based on and the point in the session 
 
 ## Your data
 
-TokenDot stores numbers, not conversations: token counts, costs, durations, and error types. Collection does not copy prompts or responses into its database. To make sessions findable it does keep each session's title as the agent wrote it, its working directory, and the path of the session file. Collection, trend charts, and rule-based findings run entirely on your machine. TokenDot has no server and no account.
+TokenDot stores numbers, not conversations: token counts, costs, durations, and error types. Collection does not copy prompts or responses into its database. To make sessions findable it does keep each session's title as the agent wrote it, its working directory, and the path of the session file. When you open a session, TokenDot reads its prompts, replies and tool calls from the agent's own session file to show them, masks strings that look like secrets, and keeps none of it. Collection, trend charts, and rule-based findings run entirely on your machine. TokenDot has no server and no account.
 
 Model analysis is optional and off by default. If you turn it on, TokenDot runs your own `claude` or `codex` command line on summaries of a small sample of your sessions, to judge things rules cannot, such as why a task needed rework. Those summaries include the prompts you typed. They go to the provider you already use for that agent, through your existing login, and they count against your plan. The results are stored on your machine and may quote short excerpts of your prompts as evidence. TokenDot shows what would be sent before you turn this on.
 

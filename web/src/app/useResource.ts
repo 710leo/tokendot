@@ -22,8 +22,11 @@ export interface Resource<T> {
  * when the live tick bumps, the data is fetched again while the previous
  * render stays on screen. A null key means "nothing to load".
  */
-export function useResource<T>(key: string | null, load: (signal: AbortSignal) => Promise<T>): Resource<T> {
-  const { tick } = useLive();
+export function useResource<T>(key: string | null, load: (signal: AbortSignal) => Promise<T>, opts?: { live?: boolean }): Resource<T> {
+  const live = useLive().tick;
+  // A resource that changes only with its key (text read from a session
+  // file, which is slow to read) ignores the live tick.
+  const tick = opts?.live === false ? 0 : live;
   const [data, setData] = useState<T | undefined>(undefined);
   const [error, setError] = useState<ApiFailure | null>(null);
   const [loading, setLoading] = useState(key != null);

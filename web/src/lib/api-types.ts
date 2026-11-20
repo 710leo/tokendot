@@ -9,7 +9,7 @@ export type RequestKind = 'message' | 'advisor' | 'unrecorded';
 export type Measure =
   | 'cost' | 'tokens' | 'requests' | 'errors' | 'api_errors' | 'tool_failures' | 'turn_p50' | 'ttft_p50';
 export type Group = 'model' | 'agent' | 'project' | 'origin' | 'kind';
-export type Bucket = 'hour' | 'day' | 'week';
+export type Bucket = '5m' | '15m' | 'hour' | 'day' | 'week';
 export type TokenType = '' | 'input' | 'output' | 'cache_read' | 'cache_write';
 
 /** Query parameters shared by the usage and session endpoints. All optional. */
@@ -44,6 +44,8 @@ export interface Totals {
   turns: number;
   /** null when there are no finished turns. */
   turn_p50_ms: number | null;
+  /** Median duration of a model request; null when none has a known duration. */
+  request_p50_ms: number | null;
   /** null when no agent in scope reports time to first token. */
   ttft_p50_ms: number | null;
 }
@@ -78,6 +80,84 @@ export interface TableRow extends Totals {
   name: string;
 }
 
+export type ToolKind = 'read' | 'search' | 'edit' | 'exec' | 'web' | 'agent' | 'mcp' | 'other';
+/** A span is one model request or one tool call; a turn is their parent. */
+export type SpanType = 'llm' | 'tool' | 'turn';
+
+/** The latency of one group of spans. */
+export interface SpanRow {
+  /** "llm" or "tool:<kind>" by type, "llm:<model>" or "tool:<name>" by name, "turn" for the turn row. */
+  key: string;
+  type: SpanType;
+  /** The tool kind; "" for requests and turns. */
+  kind: ToolKind | '';
+  /** The model or tool name when grouped by name. */
+  name: string;
+  count: number;
+  /** Spans with a known duration; the percentiles, the maximum and the total cover these. */
+  timed: number;
+  /** API errors for requests, failed calls for tools. */
+  failures: number;
+  /** null when timed is 0. */
+  p50_ms: number | null;
+  p90_ms: number | null;
+  p99_ms: number | null;
+  max_ms: number | null;
+  total_ms: number;
+}
+
+export interface SpanStats {
+  /** The finished turns in scope, for comparison. */
+  turn: SpanRow;
+  /** Ordered by total time, largest first. */
+  spans: SpanRow[];
+}
+
+/** One model request or tool call of a turn. */
+export interface Span {
+  id: string;
+  type: 'llm' | 'tool';
+  kind: ToolKind | '';
+  /** The model, or the tool name. */
+  name: string;
+  started_at: number;
+  duration_ms: number | null;
+  /** false for an API error or a failed call; null when a call's outcome is unknown. */
+  ok: boolean | null;
+  error_type?: string;
+  /** Requests only. */
+  tokens?: Tokens;
+  cost_usd?: number;
+  /** Tool calls only: the length of the result. */
+  result_chars?: number;
+}
+
+/**
+ * Conversation text, read from the agent's session file on request and never
+ * stored. Secret-looking strings are masked and long texts are cut.
+ */
+export interface TurnTexts {
+  /** false when none of the session's files could be read. */
+  available: boolean;
+  /** By turn ID. `reply` is the agent's last text in the turn, not all of it. */
+  turns: Record<string, { prompt: string; reply: string; prompt_truncated?: boolean; reply_truncated?: boolean }>;
+  redacted: number;
+}
+
+export interface SpanText {
+  /** false when the file is gone or no longer holds the span. */
+  available: boolean;
+  /** A tool call's arguments; empty for a model request. */
+  input: string;
+  /** A tool call's result, or the text a model request wrote. */
+  output: string;
+  input_truncated?: boolean;
+  output_truncated?: boolean;
+  /** The tools a model request asked for. */
+  calls: string[];
+  redacted: number;
+}
+
 export interface SessionRow {
   id: string;
   agent: Agent;
@@ -89,7 +169,10 @@ export interface SessionRow {
   origin: Origin;
   started_at: number;
   last_at: number;
+  /** The session's own turns; subagent turns are not counted. */
   turn_count: number;
+  /** Own turns with an API error. */
+  error_turns: number;
   tokens: number;
   cost_usd: number;
   /** Sum of turn durations. */
@@ -107,6 +190,8 @@ export interface SessionPage {
 
 export interface TurnRow {
   id: string;
+  /** The session or subagent run the turn belongs to. */
+  session_id: string;
   started_at: number;
   duration_ms: number | null;
   ttft_ms: number | null;
@@ -120,11 +205,13 @@ export interface TurnRow {
   context_tokens: number;
   tool_calls: number;
   tool_failures: number;
+  /** Error responses in the turn; a turn with one is shown as failed. */
+  api_errors: number;
 }
 
 export interface ToolSummary {
   name: string;
-  kind: 'read' | 'search' | 'edit' | 'exec' | 'web' | 'agent' | 'mcp' | 'other';
+  kind: ToolKind;
   calls: number;
   failures: number;
   unknown: number;

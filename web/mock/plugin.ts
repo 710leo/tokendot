@@ -18,7 +18,7 @@
 import { appendFileSync } from 'node:fs';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import type { Connect, Plugin } from 'vite';
-import { MockStore, MEASURES, GROUP_FNS, status, emptyTotals, type Query } from './data';
+import { BUCKETS, MockStore, MEASURES, GROUP_FNS, status, emptyTotals, type Query } from './data';
 import { addDays, startOfDay, validZone } from './tz';
 import { findingsResult, resetFindings, setFindingState } from './findings';
 import { cancelRun, insightPreview, insightStatus, reportById, reportList, resetInsight, startRun, type InsightMode } from './insight';
@@ -223,9 +223,28 @@ function handle(req: IncomingMessage, res: ServerResponse, next: Connect.NextFun
       const tokenType = url.searchParams.get('token_type') ?? '';
       if (!MEASURES.includes(measure)) return fail(res, 400, 'bad_request', 'unknown measure: ' + measure);
       if (!(group in GROUP_FNS)) return fail(res, 400, 'bad_request', 'unknown group: ' + group);
-      if (!['hour', 'day', 'week'].includes(bucket)) return fail(res, 400, 'bad_request', 'unknown bucket: ' + bucket);
+      if (!BUCKETS.includes(bucket)) return fail(res, 400, 'bad_request', 'unknown bucket: ' + bucket);
       if (group === 'kind' && (measure === 'turn_p50' || measure === 'ttft_p50')) return fail(res, 400, 'bad_request', 'medians cannot be grouped by kind');
       return send(res, 200, store.series(q, measure, group, bucket, tokenType, tz));
+    }
+    case '/usage/spans': {
+      const by = url.searchParams.get('by') ?? '';
+      if (by !== 'type' && by !== 'name') return fail(res, 400, 'bad_request', 'by must be one of type, name');
+      return send(res, 200, store.spans(q, by, tz));
+    }
+    case '/usage/spans/series': {
+      const by = url.searchParams.get('by') ?? '';
+      const stat = url.searchParams.get('stat') ?? '';
+      const bucket = url.searchParams.get('bucket') ?? '';
+      if (by !== 'type' && by !== 'name') return fail(res, 400, 'bad_request', 'by must be one of type, name');
+      if (!['p50', 'p90', 'p99'].includes(stat)) return fail(res, 400, 'bad_request', 'stat must be one of p50, p90, p99');
+      if (!BUCKETS.includes(bucket)) return fail(res, 400, 'bad_request', 'unknown bucket: ' + bucket);
+      return send(res, 200, store.spanSeries(q, by, stat, bucket, tz));
+    }
+    case '/spans': {
+      const turn = url.searchParams.get('turn');
+      if (!turn) return fail(res, 400, 'bad_request', 'turn is required');
+      return send(res, 200, noData ? [] : store.turnSpans(turn, tz));
     }
     case '/usage/table': {
       const group = url.searchParams.get('group') ?? 'model';
@@ -307,6 +326,17 @@ function handle(req: IncomingMessage, res: ServerResponse, next: Connect.NextFun
       send(res, 200, findingsResult(store, Date.now(), tz, false));
     });
     return;
+  }
+  if (path === '/content/turns') {
+    const id = url.searchParams.get('session');
+    if (!id) return fail(res, 400, 'bad_request', 'session is required');
+    const d = noData ? null : store.turnTexts(id, tz);
+    return d ? send(res, 200, d) : fail(res, 404, 'not_found', 'no such session');
+  }
+  if (path === '/content/span') {
+    const id = url.searchParams.get('id');
+    if (!id) return fail(res, 400, 'bad_request', 'id is required');
+    return send(res, 200, store.spanText(id, tz));
   }
   if (path.startsWith('/sessions/')) {
     const d = noData ? null : store.session(decodeURIComponent(path.slice('/sessions/'.length)), tz);
