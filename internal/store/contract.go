@@ -64,6 +64,11 @@ type API interface {
 	// SpanSource says which session file holds a span. ok is false for an
 	// unknown span.
 	SpanSource(ctx context.Context, spanID string) (src SpanSource, ok bool, err error)
+	// ErrorGroups counts the failed spans in scope by group. The counts add
+	// up to Totals.APIErrors + Totals.ToolFailures for the same filter.
+	ErrorGroups(ctx context.Context, f Filter) ([]ErrorGroup, error)
+	// ErrorSpans lists the failed spans in scope, newest first.
+	ErrorSpans(ctx context.Context, q ErrorQuery) (ErrorList, error)
 	Today(ctx context.Context, q TodayQuery) (Today, error)
 	Projects(ctx context.Context) ([]Project, error)
 	Models(ctx context.Context) ([]string, error)
@@ -369,6 +374,57 @@ type Span struct {
 	CostUSD *float64 `json:"cost_usd,omitempty"`
 	// ResultChars is the length of a tool call's result.
 	ResultChars int64 `json:"result_chars,omitempty"`
+}
+
+// ErrorGroup is one kind of failed span: API errors by error type, failed
+// tool calls by tool name.
+type ErrorGroup struct {
+	// Key is "llm:<error type>" or "tool:<tool name>".
+	Key   string `json:"key"`
+	Type  string `json:"type"` // llm | tool
+	Kind  string `json:"kind"` // the tool kind; "" for requests
+	Name  string `json:"name"` // the error type, or the tool name
+	Count int64  `json:"count"`
+}
+
+// ErrorQuery asks for the failed spans of a period.
+type ErrorQuery struct {
+	Filter
+	// Key limits the list to one ErrorGroup; "" lists every failed span.
+	Key string `json:"key"`
+	// Limit caps the number of spans returned; Total still counts them all.
+	Limit int `json:"limit"`
+}
+
+// ErrorSpan is one API error or failed tool call.
+type ErrorSpan struct {
+	ID   string `json:"id"`
+	Type string `json:"type"` // llm | tool
+	Kind string `json:"kind"` // the tool kind; "" for requests
+	Name string `json:"name"` // the model, or the tool name
+	// ErrorType and ErrorStatus are set for API errors.
+	ErrorType   string `json:"error_type,omitempty"`
+	ErrorStatus int    `json:"error_status,omitempty"`
+	TS          int64  `json:"ts"`
+	Agent       string `json:"agent"`
+	SessionID   string `json:"session_id"`
+	TurnID      string `json:"turn_id"`
+	// SessionTitle is the title of the top-level session: a subagent's
+	// failure is shown under the session that started it.
+	SessionTitle string `json:"session_title"`
+	ProjectName  string `json:"project_name"`
+
+	// Where the span's record is, for reading its text.
+	Path    string `json:"-"`
+	SrcOff  int64  `json:"-"`
+	Missing bool   `json:"-"`
+}
+
+// ErrorList is a page of failed spans.
+type ErrorList struct {
+	// Total counts every failed span the query matches, beyond Limit.
+	Total int64       `json:"total"`
+	Spans []ErrorSpan `json:"spans"`
 }
 
 // SessionFile is one session file and the turns it holds.

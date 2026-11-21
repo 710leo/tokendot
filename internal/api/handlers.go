@@ -3,16 +3,18 @@ package api
 import (
 	"net/http"
 
+	"github.com/710leo/tokendot/internal/adapter/claudecode"
 	"github.com/710leo/tokendot/internal/ingest"
 	"github.com/710leo/tokendot/internal/store"
 )
 
 // status is the body of GET /status; web/src/lib/api-types.ts calls it Status.
 type status struct {
-	Version  string          `json:"version"`
-	DBPath   string          `json:"db_path"`
-	Ingest   ingest.Progress `json:"ingest"`
-	Overview store.Overview  `json:"overview"`
+	Version    string                      `json:"version"`
+	DBPath     string                      `json:"db_path"`
+	Ingest     ingest.Progress             `json:"ingest"`
+	Overview   store.Overview              `json:"overview"`
+	Statusline *claudecode.StatuslineState `json:"claude_statusline,omitempty"`
 }
 
 func (s *server) progress() ingest.Progress {
@@ -29,12 +31,17 @@ func (s *server) status(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ov.Agents = nonNil(ov.Agents)
-	writeJSON(w, http.StatusOK, status{
+	out := status{
 		Version:  s.Version,
 		DBPath:   s.DBPath,
 		Ingest:   s.progress(),
 		Overview: ov,
-	})
+	}
+	if s.Statusline != nil {
+		sl := s.Statusline(r.Context())
+		out.Statusline = &sl
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 func (s *server) today(w http.ResponseWriter, r *http.Request) {

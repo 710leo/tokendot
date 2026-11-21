@@ -198,11 +198,13 @@ type ReportedCost struct {
 	SrcOff           int64
 }
 
-// RateLimit is the latest plan-limit snapshot an agent wrote. Only Codex
-// records these. The store keeps the newest one per (Agent, Name).
+// RateLimit is the latest plan-limit snapshot of an agent. Codex writes these
+// in its session files; for Claude Code they come from rate-limit rejections
+// and from the status line snapshot. The store keeps the newest one per
+// (Agent, Name).
 type RateLimit struct {
 	Agent         string
-	Name          string // "primary" or "secondary"
+	Name          string // Codex: "primary" or "secondary"; Claude Code: "five_hour" or "seven_day"
 	TS            int64
 	UsedPercent   float64
 	WindowMinutes int64

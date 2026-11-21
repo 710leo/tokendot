@@ -432,6 +432,7 @@ table.sessions td { height: 48px; padding-top: 4px; padding-bottom: 4px; }
 }
 .settings-section input[type="number"] { width: 90px; }
 .settings-section input[type="text"] { width: 220px; }
+.settings-section input.path-input { width: 100%; max-width: 420px; }
 .settings-section input[aria-invalid="true"] { border-color: var(--bad-text); }
 .settings-section input[type="checkbox"] { margin: 6px 0 0; }
 .help { margin-top: 4px; font-size: 12px; color: var(--ink-3); max-width: 620px; }
@@ -490,3 +491,35 @@ body.popover-route { background: transparent; }
   border: 0; background: none; text-align: left; border-radius: 6px;
 }
 .pop-item:hover { background: var(--hover); }
+
+/* Tray panel: today's errors drilled down. Error text wraps anywhere, so a long path or token never widens the panel. */
+.pop-link {
+  display: flex; align-items: center; gap: 8px; width: calc(100% + 12px); margin: 0 -6px; padding: 0 6px;
+  border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; text-align: left;
+}
+.pop-link:hover { background: var(--hover); }
+.pop-link.pop-row { align-items: baseline; justify-content: space-between; }
+.chev { display: inline-block; margin-left: 6px; color: var(--ink-3); }
+.chev.down { transform: rotate(90deg); }
+.pop-back { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 24px; }
+.pop-back .pop-link { flex: 1; width: auto; min-width: 0; margin-right: 0; font-weight: 600; }
+.pop-back .r { font-variant-numeric: tabular-nums; }
+.pop-group { display: grid; grid-template-columns: minmax(0, 1fr) 60px 40px 10px; min-height: 24px; }
+.pop-group .bar i { display: block; height: 4px; border-radius: 2px; background: var(--ink-3); }
+.pop-group .r { text-align: right; font-variant-numeric: tabular-nums; }
+.pop-group .chev { margin-left: 0; }
+.pop-errs { list-style: none; margin: 0; padding: 0; }
+.pop-err { padding: 6px 0 8px; border-bottom: 1px solid var(--line); }
+.pop-err:last-child { border-bottom: 0; }
+.pop-err-head { display: grid; grid-template-columns: minmax(0, 1fr) auto 10px; min-height: 22px; }
+.pop-err-head .chev { margin-left: 0; }
+.pop-err-what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pop-err-where { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--ink-3); }
+.pop-err-text {
+  margin: 4px 0 0; padding: 6px 8px; border-radius: 6px; background: var(--page); color: var(--ink-2);
+  font: 11.5px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.pop-err-text.clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; cursor: pointer; }
+pre.pop-err-text { max-height: 220px; overflow-y: auto; }
+.pop-err-detail .pop-h { margin: 6px 0 0; }
+.pop-err-none, .pop-note { margin-top: 4px; font-size: 12px; color: var(--ink-3); }

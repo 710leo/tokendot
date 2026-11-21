@@ -37,6 +37,9 @@ func (s *Service) watch(ctx context.Context, w *fsnotify.Watcher) {
 
 	rescan := time.NewTicker(s.o.RescanEvery)
 	defer rescan.Stop()
+	limits := time.NewTicker(s.o.LimitPoll)
+	defer limits.Stop()
+	s.pollLimits(ctx)
 	debounce := time.NewTimer(time.Hour)
 	debounce.Stop()
 	defer debounce.Stop()
@@ -99,6 +102,8 @@ func (s *Service) watch(ctx context.Context, w *fsnotify.Watcher) {
 				}
 			}
 			rearm()
+		case <-limits.C:
+			s.pollLimits(ctx)
 		case <-rescan.C:
 			if w != nil {
 				s.watchRoots(w)

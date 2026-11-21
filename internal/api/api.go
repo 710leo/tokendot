@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/710leo/tokendot/internal/adapter/claudecode"
 	"github.com/710leo/tokendot/internal/ingest"
 	"github.com/710leo/tokendot/internal/pricing"
 	"github.com/710leo/tokendot/internal/store"
@@ -47,8 +48,11 @@ type Deps struct {
 	// Insight is the model analysis engine. Nil makes the insight and report
 	// endpoints return 501 and leaves /events with ingest events only.
 	Insight Insight
-	Now     func() time.Time // default time.Now
-	Logger  *slog.Logger     // default slog.Default()
+	// Statusline reports on the Claude Code status line snapshot. Nil leaves
+	// it out of GET /status.
+	Statusline func(ctx context.Context) claudecode.StatuslineState
+	Now        func() time.Time // default time.Now
+	Logger     *slog.Logger     // default slog.Default()
 
 	// keepAlive is the interval of SSE comment lines; tests shorten it.
 	keepAlive time.Duration
@@ -131,6 +135,8 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("GET /api/v1/spans", s.turnSpans)
 	mux.HandleFunc("GET /api/v1/content/turns", s.turnTexts)
 	mux.HandleFunc("GET /api/v1/content/span", s.spanText)
+	mux.HandleFunc("GET /api/v1/errors", s.errorGroups)
+	mux.HandleFunc("GET /api/v1/errors/spans", s.errorSpans)
 	mux.HandleFunc("GET /api/v1/sessions", s.sessions)
 	// Session IDs contain ':' and '/', so the wildcard takes the whole rest.
 	mux.HandleFunc("GET /api/v1/sessions/{id...}", s.session)

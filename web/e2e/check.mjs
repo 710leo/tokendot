@@ -114,7 +114,7 @@ try {
   await go('#/popover');
   const popOk = await waitFor(`!!document.querySelector('[data-testid="limits"]')`);
   const pop = await ev(`(()=>{const p=document.querySelector('[data-testid="popover"]');return {w:p.getBoundingClientRect().width, nav:!!document.querySelector('.side'), items:document.querySelectorAll('.pop-item').length, limits:document.querySelector('[data-testid="limits"]').innerText}})()`);
-  check('托盘面板路由：340 宽、无导航、额度行', popOk && pop.w === 340 && !pop.nav && pop.limits.includes('Codex 周额度') && pop.limits.includes('本地记录未提供'), JSON.stringify(pop));
+  check('托盘面板路由：340 宽、无导航、额度行', popOk && pop.w === 340 && !pop.nav && pop.limits.includes('Codex 周额度') && pop.limits.includes('Claude Code 5 小时额度') && pop.limits.includes('Claude Code 周额度'), JSON.stringify(pop));
   check('浏览器里没有壳时不显示菜单行', pop.items === 0, JSON.stringify(pop));
   // The mock's earlier days may hold nothing before this time of day (just after midnight), and then the line is rightly absent.
   const todayApi = await (await fetch(base + '/api/v1/today?tz=' + encodeURIComponent(await ev('Intl.DateTimeFormat().resolvedOptions().timeZone')))).json();
@@ -127,6 +127,29 @@ try {
     models.length === 6 && last.key === 'other' && last.text.startsWith('其他') && models.every(m => !m.text.includes('$0.00') && m.key !== 'unknown' && /\d(\.\d)?[KMB]? \$/.test(m.text)) && last.dot === 'rgb(179, 177, 168)' && otherDot === '#b3b1a8',
     JSON.stringify(models),
   );
+  // Errors drill-down: count -> groups -> one group's failures -> one failure in full.
+  const num = sel => `Number((${sel})?.textContent.replace(/[^0-9]/g, '') || NaN)`;
+  const errRow = await ev(`({tag: document.querySelector('[data-testid="errors-row"]')?.tagName, n: ${num(`document.querySelector('[data-testid="errors-row"] .r')`)}})`);
+  await ev(`document.querySelector('[data-testid="errors-row"]').click()`);
+  const groupsOk = await waitFor(`!!document.querySelector('.pop-group')`);
+  const grp = await ev(`({total: ${num(`document.querySelector('.pop-back .r')`)}, sum: [...document.querySelectorAll('.pop-group .r')].reduce((a, e) => a + Number(e.textContent.replace(/[^0-9]/g, '')), 0), title: document.querySelector('.pop-back').textContent, types: [...document.querySelectorAll('[data-testid^="error-groups-"]')].map(e => e.dataset.testid)})`);
+  check('点错误数进入分类，分类合计等于点的那个数', errRow.tag === 'BUTTON' && groupsOk && grp.title.includes('今天的错误') && grp.total === errRow.n && grp.sum === errRow.n && grp.types.join() === 'error-groups-llm,error-groups-tool', JSON.stringify({ errRow, grp }));
+  const firstGroup = `document.querySelector('[data-testid="error-groups-tool"] .pop-group')`;
+  const groupCount = await ev(num(`${firstGroup}.querySelector('.r')`));
+  await ev(`${firstGroup}.click()`);
+  const spansOk = await waitFor(`document.querySelectorAll('[data-testid="error-spans"] .pop-err').length > 0`);
+  const sp = await ev(`(() => { const items = [...document.querySelectorAll('[data-testid="error-spans"] .pop-err')]; const first = items.find(i => i.querySelector('.pop-err-text')); return {n: items.length, total: ${num(`document.querySelector('.pop-back .r')`)}, head: first?.querySelector('.pop-err-what')?.textContent, where: first?.querySelector('.pop-err-where')?.textContent, clamped: !!first?.querySelector('.pop-err-text.clamp'), text: first?.querySelector('.pop-err-text')?.textContent.length}; })()`);
+  check('点分类列出具体错误：时间、会话、三行摘录', spansOk && sp.total === groupCount && sp.n === Math.min(groupCount, 50) && /^\d\d:\d\d · /.test(sp.head || '') && !!sp.where && sp.clamped && sp.text > 0, JSON.stringify(sp));
+  await ev(`[...document.querySelectorAll('[data-testid="error-spans"] .pop-err')].find(i => i.querySelector('.pop-err-text')).querySelector('.pop-err-head').click()`);
+  const detailOk = await waitFor(`document.querySelectorAll('[data-testid="error-detail"] pre').length === 2 && document.querySelector('[data-testid="error-detail"]').textContent.includes('输入')`);
+  check('展开一条错误显示完整内容，工具还显示输入', detailOk, await ev(`document.querySelector('[data-testid="error-detail"]')?.innerText.slice(0, 200)`));
+  const overflowX = await ev(`[document.documentElement.scrollWidth, document.querySelector('[data-testid="popover"]').scrollWidth, ...[...document.querySelectorAll('.pop-err-text')].map(e => e.scrollWidth - e.clientWidth)]`);
+  check('错误列表在 340 宽里不横向溢出', overflowX[0] <= (await ev('window.innerWidth')) && overflowX[1] <= 340 && overflowX.slice(2).every(x => x <= 0), JSON.stringify(overflowX));
+  await ev(`document.querySelector('[data-testid="errors-back"]').click()`);
+  const backToGroups = await waitFor(`!!document.querySelector('.pop-group')`);
+  await ev(`window.dispatchEvent(new Event('blur'))`);
+  check('返回到分类；面板失焦后回到今天', backToGroups && (await waitFor(`!!document.querySelector('[data-testid="errors-row"]') && !document.querySelector('.pop-back')`)));
+
   const { identifier } = await c.send('Page.addScriptToEvaluateOnNewDocument', {
     source: `window.__calls=[];window.__TOKENDOT_SHELL__={open(){__calls.push('open')},settings(){__calls.push('settings')},quit(){__calls.push('quit')}};`,
   });
@@ -349,6 +372,11 @@ try {
   await navigate(base + '/?mock=recent#/?range=30');
   await waitFor(`!!document.querySelector('.tile-value') && !document.querySelector('.sk')`);
 
+  await navigate(base + '/?mock=empty#/popover');
+  await waitFor(`!!document.querySelector('[data-testid="limits"]')`);
+  check('没有错误时“错误数”是普通的一行，不能点', (await ev(`document.querySelector('[data-testid="errors-row"]')?.tagName`)) === 'DIV');
+  check('没有 Claude Code 额度时托盘面板写“未读到”', await waitFor(`document.querySelector('[data-testid="limits"]').innerText.includes('Claude Code 额度') && document.querySelector('[data-testid="limits"]').innerText.includes('未读到')`), await ev(`document.querySelector('[data-testid="limits"]')?.innerText`));
+
   await navigate(base + '/?mock=empty#/');
   check('没有用量时的空状态与回填时不同', await waitFor(`document.querySelector('[data-testid="empty"]')?.textContent === '这段时间没有用量。'`), await ev(`document.querySelector('[data-testid="empty"]')?.textContent`));
 
@@ -545,6 +573,16 @@ try {
   await ev(`document.querySelector('[data-testid="save-insight"]').click()`);
   check('抽样数超出 4 到 30 时说明', await waitFor(`(document.querySelector('[data-section="insight"] .save-error')?.textContent || '').includes('4 到 30')`));
 
+  const slState = `document.querySelector('[data-testid="statusline-state"]')?.textContent || ''`;
+  check('Claude Code 额度一节显示快照文件的状态和脚本片段', await waitFor(`(${slState}).includes('读到 2 个额度窗口') && document.querySelector('[data-section="limits"] .snippet pre').textContent.includes('> /tmp/claude-statusline-last.json')`), await ev(slState));
+  await typeInto('[data-testid="statusline-path"]', 'relative.json');
+  await ev(`document.querySelector('[data-testid="save-limits"]').click()`);
+  check('快照路径不是绝对路径时说明', await waitFor(`(document.querySelector('[data-section="limits"] .save-error')?.textContent || '').includes('绝对路径')`));
+  await typeInto('[data-testid="statusline-path"]', '~/my sl.json');
+  await ev(`document.querySelector('[data-testid="save-limits"]').click()`);
+  check('快照路径保存后脚本片段跟着变', await waitFor(`!!document.querySelector('[data-section="limits"] .save-ok') && document.querySelector('[data-section="limits"] .snippet pre').textContent.includes('> ~/"my sl.json"')`), await ev(`document.querySelector('[data-section="limits"]')?.innerText.slice(0, 600)`));
+  await fetch(base + '/api/v1/settings', { method: 'PUT', body: JSON.stringify({ claude_statusline_file: '' }) });
+
   const priceRows = `[...document.querySelectorAll('[data-testid="prices-table"] tbody tr')].map(r=>r.dataset.model)`;
   const scopeBtns = `[...document.querySelectorAll('[data-section="prices"] .seg button')]`;
   await waitFor(`${scopeBtns}.length === 2`);
@@ -596,7 +634,7 @@ try {
   await ev(`localStorage.setItem('tokendot.prefs', JSON.stringify({ theme: 'light', lang: 'zh' }))`);
   await navigate(base + '/#/settings?range=7');
   await waitFor(`!!document.querySelector('[data-testid="lang"]')`);
-  check('设置页的顺序：通用、模型分析、价格表、数据', JSON.stringify(await ev(`[...document.querySelectorAll('[data-section]')].map(s=>s.dataset.section)`)) === '["general","insight","prices","data"]');
+  check('设置页的顺序：通用、模型分析、Claude Code 额度、价格表、数据', JSON.stringify(await ev(`[...document.querySelectorAll('[data-section]')].map(s=>s.dataset.section)`)) === '["general","insight","limits","prices","data"]');
   check('设置页显示服务端保存的语言，而不是本地旧值', await waitFor(`document.querySelector('[data-testid="lang"]').value === 'en' && document.querySelector('main h1').textContent === 'Settings'`), await ev(`document.querySelector('[data-testid="lang"]').value`));
   await control('reset=1');
 

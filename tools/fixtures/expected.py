@@ -35,6 +35,10 @@ CC_KIND = {"Read": "read", "Grep": "search", "Glob": "search", "Edit": "edit", "
            "Agent": "agent", "Task": "agent"}
 
 
+# Plan-limit windows and their length in minutes.
+CC_WINDOWS = {"five_hour": 300, "seven_day": 10080}
+
+
 def cc_tool_kind(name):
     if name.startswith("mcp__"):
         return "mcp"
@@ -101,6 +105,7 @@ def claude(path, root):
     tools = {}
     events = Counter()
     reported = []
+    rate = {}         # window -> latest rejection
     mode = None
     first_ts = last_ts = None
     title = cwd = client = version = None
@@ -193,6 +198,11 @@ def claude(path, root):
                 if d.get("isApiErrorMessage"):
                     errors.append({"type": cc_error_type(d.get("error")), "status": d.get("apiErrorStatus") or 0,
                                    "model": d.get("requestedModel") or "unknown"})
+                    q = d.get("quotaLimits")
+                    if (isinstance(q, dict) and q.get("status") == "rejected" and q.get("rateLimitType") in CC_WINDOWS
+                            and isinstance(q.get("resetsAt"), (int, float)) and ts is not None):
+                        rate[q["rateLimitType"]] = {"ts": ts, "used_percent": 100, "window_minutes": CC_WINDOWS[q["rateLimitType"]],
+                                                    "resets_at": int(q["resetsAt"] * 1000)}
                     continue
                 last_stop = m.get("stop_reason") or last_stop
                 for b in m.get("content") or []:
@@ -272,6 +282,7 @@ def claude(path, root):
                        "by_kind": dict(sorted(Counter(t["kind"] for t in tools.values()).items()))},
         "events": dict(sorted(events.items())),
         "reported": reported,
+        "rate_limits": dict(sorted(rate.items())),
     }
 
 

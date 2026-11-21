@@ -11,6 +11,7 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"github.com/710leo/tokendot/internal/adapter/claudecode"
 	"github.com/710leo/tokendot/internal/store"
 )
 
@@ -53,8 +54,9 @@ func runDoctor(args []string) error {
 	if err != nil {
 		return err
 	}
+	sl := c.statusline(ctx)
 	if *asJSON {
-		printJSON(map[string]any{"db_path": c.dbPath, "sync_ms": syncTook.Milliseconds(), "overview": ov, "reconcile": rec})
+		printJSON(map[string]any{"db_path": c.dbPath, "sync_ms": syncTook.Milliseconds(), "overview": ov, "reconcile": rec, "claude_statusline": sl})
 		return nil
 	}
 
@@ -62,6 +64,7 @@ func runDoctor(args []string) error {
 	if !*noSync {
 		fmt.Printf("sync       %s\n", syncTook.Round(time.Millisecond))
 	}
+	fmt.Printf("statusline %s (%s)\n", sl.Path, statuslineNote(sl))
 	fmt.Println()
 	w := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
 	fmt.Fprintln(w, "AGENT\tFILES\tMISSING\tERRORS\tSESSIONS\tREQUESTS\tFIRST\tLAST")
@@ -133,6 +136,19 @@ func printReconcile(out io.Writer, rows []store.ReconcileRow) {
 		}
 	}
 	w.Flush()
+}
+
+// statuslineNote says what the Claude Code status line snapshot gave.
+func statuslineNote(s claudecode.StatuslineState) string {
+	switch {
+	case !s.Found:
+		return "not found; Claude Code limits come only from rate-limit errors"
+	case s.Error != "":
+		return "unusable: " + s.Error
+	case s.Limits == 0:
+		return "no rate_limits in it, updated " + time.UnixMilli(s.UpdatedAt).Format(time.DateTime)
+	}
+	return fmt.Sprintf("%d limit windows, updated %s", s.Limits, time.UnixMilli(s.UpdatedAt).Format(time.DateTime))
 }
 
 func day(ms int64) string {

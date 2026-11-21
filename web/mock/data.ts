@@ -4,6 +4,10 @@
 import type {
   Agent,
   AgentOverview,
+  ErrorGroup,
+  ErrorGroups,
+  ErrorSpan,
+  ErrorSpans,
   EventRow,
   Origin,
   RateLimitRow,
@@ -172,6 +176,10 @@ function generateRows(now: number, tz: string): Row[] {
     });
     // API errors that arrive before a model is known: zero tokens, zero cost, model "unknown".
     rows.push({ ...derived(at(), MODELS[0]!, 'message', 1, { input: 0, output: 0, cache_read: 0, cache_write: 0 }, 0), model: 'unknown', apiErrors: 1 + Math.floor(R() * 2) });
+    // One failed tool call at a fixed time, so every day, early today included, has one to open.
+    // It draws nothing from R, which would shift all the data generated after it.
+    const fixed = ago === 0 ? dayStart + Math.floor(span / 2) : dayStart + 14 * 3600_000;
+    rows.push({ ...derived(fixed, MODELS[0]!, 'message', 2, { input: 0, output: 0, cache_read: 0, cache_write: 0 }, 0), toolFailures: 1 });
   }
   return rows;
 }
@@ -264,6 +272,39 @@ const TOOL_INPUTS: Record<string, string> = {
   shell: JSON.stringify({ command: ['bash', '-lc', 'go test ./...'] }, null, 2),
   apply_patch: '*** Begin Patch\n*** Update File: internal/store/query.go\n@@\n-\treturn a.ID > b.ID\n+\treturn cmp.Compare(a.ID, b.ID) > 0\n*** End Patch',
 };
+interface Failure {
+  name: string;
+  kind: string;
+  status?: number;
+  w: number;
+  text: (seq: number) => string;
+}
+/** API errors by type and failed tools, weighted. All text is made up. */
+const API_FAILURES: Failure[] = [
+  { name: 'rate_limit', kind: '', status: 429, w: 0.6, text: () => "You've hit your limit · resets 3am" },
+  { name: 'server_error', kind: '', status: 529, w: 0.25, text: () => 'API Error: 529 {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}' },
+  { name: 'other', kind: '', status: 0, w: 0.1, text: () => 'API Error: Request timed out.' },
+  { name: 'auth', kind: '', status: 401, w: 0.05, text: () => 'OAuth token has expired. Please run /login.' },
+];
+const TOOL_FAILURES: Failure[] = [
+  {
+    name: 'Bash', kind: 'exec', w: 0.45,
+    text: seq => seq % 4 === 0
+      ? 'Exit code 128\nfatal: could not read from remote: token eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9' + 'eyJzdWIiOiJtb2NrLXVzZXIiLCJleHAiOjE3OTUxOTAwMDB9'.repeat(6) + ' rejected'
+      : 'Exit code 1\n--- FAIL: TestSessions (0.02s)\n    query_test.go:214: expected 3 rows, got 2\nFAIL\tgithub.com/acme/api-server/internal/store\t0.412s',
+  },
+  { name: 'Edit', kind: 'edit', w: 0.2, text: () => '<tool_use_error>String to replace not found in file.\nString: return a.ID > b.ID</tool_use_error>' },
+  { name: 'Read', kind: 'read', w: 0.15, text: () => 'File does not exist. Current working directory: /Users/dev/src/api-server' },
+  { name: 'mcp__github__create_pull_request', kind: 'mcp', w: 0.1, text: () => 'MCP error -32603: Validation Failed: a pull request already exists for acme:feature/retry' },
+  { name: 'WebFetch', kind: 'web', w: 0.1, text: () => 'Request failed with status code 403' },
+];
+function pick(list: Failure[], seq: number): Failure {
+  let x = (seq % 1000) / 1000;
+  for (const f of list) {
+    if ((x -= f.w) < 0) return f;
+  }
+  return list[0]!;
+}
 const TOOL_OUTPUTS = ['ok  \tgithub.com/acme/api-server/internal/store\t2.104s', '     1\tpackage store\n     2\t\n     3\timport (\n     4\t\t"context"', 'Done. 1 file changed, 2 insertions(+), 2 deletions(-)', 'internal/store/query.go:214:func (s *Store) Sessions(ctx context.Context, q SessionQuery) (SessionPage, error) {'];
 
 /** Which turns had an API error: the session's count, spread without drawing from its random sequence. */
@@ -740,6 +781,12 @@ export class MockStore {
   spanText(spanId: string, tz: string): SpanText {
     this.ensure(Date.now(), tz);
     const none: SpanText = { available: false, input: '', output: '', calls: [], redacted: 0 };
+    if (spanId.startsWith('mockerr:')) {
+      const [, type, name, seq] = spanId.split(':');
+      const f = (type === 'llm' ? API_FAILURES : TOOL_FAILURES).find(x => x.name === name);
+      if (!f) return none;
+      return { available: true, input: type === 'tool' ? (TOOL_INPUTS[name!] ?? JSON.stringify({ url: 'https://example.com/docs' }, null, 2)) : '', output: f.text(Number(seq)), calls: [], redacted: 0 };
+    }
     const turnId = spanId.replace(/:[rc]\d+$/, '');
     const s = this.sessions.find(x => turnId.startsWith(x.id + ':t'));
     if (!s || !detail(s, Date.now()).raw_available) return none;
@@ -758,6 +805,58 @@ export class MockStore {
     const long = hash(spanId) % 9 === 0;
     const output = sp.ok === false ? 'Exit code: 1\nFAIL internal/store/query_test.go:214: expected 3 rows, got 2' : long ? 'line\n'.repeat(4000) : TOOL_OUTPUTS[Math.floor(r() * TOOL_OUTPUTS.length)]!;
     return { available: true, input, output, calls: [], redacted: 0, ...(long ? { output_truncated: true } : {}) };
+  }
+
+  /** GET /errors: the rows' error counts split into groups, so they add up to the totals. */
+  errorGroups(q: Query, tz: string): ErrorGroups {
+    const byKey = new Map<string, ErrorGroup>();
+    for (const f of this.failures(q, tz)) {
+      const name = f.type === 'llm' ? f.error_type! : f.name;
+      const key = `${f.type}:${name}`;
+      const g = byKey.get(key) ?? { key, type: f.type, kind: f.kind, name, count: 0 };
+      g.count++;
+      byKey.set(key, g);
+    }
+    const order = (a: ErrorGroup, b: ErrorGroup) => (a.type === b.type ? b.count - a.count || (a.name < b.name ? -1 : 1) : a.type === 'llm' ? -1 : 1);
+    const groups = [...byKey.values()].sort(order);
+    return { total: groups.reduce((a, g) => a + g.count, 0), groups };
+  }
+
+  /** GET /errors/spans. */
+  errorSpans(q: Query, key: string, limit: number, tz: string): ErrorSpans {
+    const all = this.failures(q, tz).filter(f => !key || `${f.type}:${f.type === 'llm' ? f.error_type : f.name}` === key);
+    return { total: all.length, spans: all.slice(0, limit), redacted: 0 };
+  }
+
+  /** One failure per error the rows count, newest first. Only Claude Code records API errors. */
+  private failures(q: Query, tz: string): ErrorSpan[] {
+    const out: ErrorSpan[] = [];
+    for (const r of this.scoped(q, tz)) {
+      const n = (r.agent === 'claude-code' ? r.apiErrors : 0) + r.toolFailures;
+      for (let i = 0; i < n; i++) {
+        const seq = hash(`${r.ts}:${r.model}:${r.origin}:${r.project}:${r.kind}:${i}`);
+        const api = i < (r.agent === 'claude-code' ? r.apiErrors : 0);
+        const what = api ? pick(API_FAILURES, seq) : pick(TOOL_FAILURES, seq);
+        const p = ALL_PROJECTS.find(x => x.id === r.project);
+        out.push({
+          id: `mockerr:${api ? 'llm' : 'tool'}:${what.name}:${seq}`,
+          type: api ? 'llm' : 'tool',
+          kind: api ? '' : what.kind,
+          name: api ? r.model : what.name,
+          ...(api ? { error_type: what.name, error_status: what.status } : {}),
+          ts: r.ts + (seq % 3000) * 1000 > q.to - 1 ? r.ts : r.ts + (seq % 3000) * 1000,
+          agent: r.agent,
+          session_id: 'cc-mock-' + (seq % 97),
+          turn_id: '',
+          session_title: TASKS[seq % TASKS.length]!,
+          project_name: p?.name ?? '',
+          // Now and then the session file is gone; never for a row's first failure, so each day has some to open.
+          available: i === 0 || seq % 23 !== 0,
+          text: i === 0 || seq % 23 !== 0 ? what.text(seq) : '',
+        });
+      }
+    }
+    return out.sort((a, b) => b.ts - a.ts || (a.id < b.id ? -1 : 1));
   }
 
   table(q: Query, group: string, tz: string): TableRow[] {
@@ -884,6 +983,8 @@ function rateLimits(now: number): RateLimitRow[] {
   return [
     { agent: 'codex', name: 'primary', ts: now - 300_000, used_percent: 23, window_minutes: 300, resets_at: now + (2 * 60 + 13) * 60_000, plan_type: 'pro' },
     { agent: 'codex', name: 'secondary', ts: now - 300_000, used_percent: 59, window_minutes: 10080, resets_at: now + (3 * 24 + 20) * 3600_000, plan_type: 'pro' },
+    { agent: 'claude-code', name: 'five_hour', ts: now - 60_000, used_percent: 41, window_minutes: 300, resets_at: now + (3 * 60 + 5) * 60_000, plan_type: '' },
+    { agent: 'claude-code', name: 'seven_day', ts: now - 60_000, used_percent: 18, window_minutes: 10080, resets_at: now + (5 * 24 + 2) * 3600_000, plan_type: '' },
   ];
 }
 
@@ -895,5 +996,8 @@ export function status(store: MockStore, now: number, tz: string, backfill: { do
       ? { state: 'backfill', files_total: backfill.total, files_done: backfill.done, last_sync_at: now - 1000, file_errors: 0 }
       : { state: 'idle', files_total: 412, files_done: 412, last_sync_at: now - 2 * 60_000, file_errors: 1 },
     overview: { agents: backfill || empty ? [] : store.overview(now, tz), retention_cutoff: 0 },
+    claude_statusline: empty
+      ? { path: '/tmp/claude-statusline-last.json', found: false, updated_at: 0, limits: 0 }
+      : { path: '/tmp/claude-statusline-last.json', found: true, updated_at: now - 60_000, limits: 2 },
   };
 }

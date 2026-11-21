@@ -155,7 +155,9 @@ func (s *fakeStore) Apply(_ context.Context, b store.Batch) error {
 			return err
 		}
 	}
-	s.files[b.File.Path] = b.File
+	if b.File.Path != "" { // as in the store: a batch of limits has no file
+		s.files[b.File.Path] = b.File
+	}
 	s.batches = append(s.batches, b)
 	return nil
 }

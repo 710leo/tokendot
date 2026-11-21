@@ -44,6 +44,8 @@ func key(r model.Record) string {
 		return "event/" + r.ID
 	case model.ReportedCost:
 		return fmt.Sprintf("cost/%s/%d/%s", r.SessionID, r.Seq, r.Model)
+	case model.RateLimit:
+		return "rate/" + r.Agent + "/" + r.Name
 	}
 	panic(fmt.Sprintf("unexpected record %T", r))
 }
@@ -130,8 +132,16 @@ type summary struct {
 		WithDuration   int            `json:"with_duration"`
 		ByKind         map[string]int `json:"by_kind"`
 	} `json:"tool_calls"`
-	Events   map[string]int `json:"events"`
-	Reported []reported     `json:"reported"`
+	Events     map[string]int       `json:"events"`
+	Reported   []reported           `json:"reported"`
+	RateLimits map[string]rateLimit `json:"rate_limits"`
+}
+
+type rateLimit struct {
+	TS            int64   `json:"ts"`
+	UsedPercent   float64 `json:"used_percent"`
+	WindowMinutes int64   `json:"window_minutes"`
+	ResetsAt      int64   `json:"resets_at"`
 }
 
 func strp(s string) *string {
@@ -155,7 +165,7 @@ func addTokens(m map[string]tokens, r model.Request) {
 func summarize(recs []model.Record) summary {
 	s := summary{
 		Tokens: map[string]tokens{}, AdvisorTokens: map[string]tokens{}, MessageOrigins: map[string]int{},
-		Errors: map[string]int{}, Events: map[string]int{}, Reported: []reported{},
+		Errors: map[string]int{}, Events: map[string]int{}, Reported: []reported{}, RateLimits: map[string]rateLimit{},
 	}
 	s.Turns.Origins = map[string]int{}
 	s.ToolCalls.ByKind = map[string]int{}
@@ -216,6 +226,8 @@ func summarize(recs []model.Record) summary {
 			s.Events[r.Kind]++
 		case model.ReportedCost:
 			s.Reported = append(s.Reported, reported{r.Seq, r.Model, r.InputTokens, r.OutputTokens, r.CacheReadTokens, r.CacheWriteTokens})
+		case model.RateLimit:
+			s.RateLimits[r.Name] = rateLimit{r.TS, r.UsedPercent, r.WindowMinutes, r.ResetsAt}
 		}
 	}
 	sortReported(s.Reported)
@@ -527,7 +539,7 @@ func TestMatchAndRoots(t *testing.T) {
 	if a.Match(filepath.Join(t.TempDir(), "p", "s.jsonl")) {
 		t.Error("Match accepted a file outside the root")
 	}
-	if a.Name() != model.AgentClaudeCode || a.Version() != 3 {
+	if a.Name() != model.AgentClaudeCode || a.Version() != 4 {
 		t.Errorf("Name/Version = %s/%d", a.Name(), a.Version())
 	}
 }

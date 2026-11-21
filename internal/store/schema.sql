@@ -130,10 +130,10 @@ CREATE TABLE IF NOT EXISTS reported_costs (
   PRIMARY KEY (session_id, seq, model)
 ) WITHOUT ROWID;
 
--- Latest plan-limit snapshot per agent and window. Only Codex records these.
+-- Latest plan-limit snapshot per agent and window.
 CREATE TABLE IF NOT EXISTS rate_limits (
   agent          TEXT NOT NULL,
-  name           TEXT NOT NULL,               -- primary | secondary
+  name           TEXT NOT NULL,               -- codex: primary | secondary; claude-code: five_hour | seven_day
   ts             INTEGER NOT NULL,
   used_percent   REAL NOT NULL,
   window_minutes INTEGER NOT NULL,

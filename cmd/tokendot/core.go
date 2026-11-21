@@ -108,11 +108,12 @@ func openCore(ctx context.Context, dataDir string, log *slog.Logger) (*core, err
 	}
 
 	c.ingest = ingest.New(ingest.Options{
-		Adapters: []model.Adapter{claudecode.New(), codex.New()},
-		Store:    st,
-		Prices:   prices,
-		Resolve:  project.Resolve,
-		Logger:   log,
+		Adapters:  []model.Adapter{claudecode.New(), codex.New()},
+		Store:     st,
+		Prices:    prices,
+		Resolve:   project.Resolve,
+		LimitFile: &ingest.LimitFile{Path: c.statuslinePath, Read: claudecode.ReadStatusline},
+		Logger:    log,
 	})
 	c.detect = detect.New(st.Reader(), findingStates{st}, prices)
 	// The model analysis stays idle unless the user switched it on in settings.
@@ -121,6 +122,20 @@ func openCore(ctx context.Context, dataDir string, log *slog.Logger) (*core, err
 }
 
 func (c *core) close() { c.store.Close() }
+
+// statuslinePath is the Claude Code status line snapshot the settings point at.
+func (c *core) statuslinePath(ctx context.Context) string {
+	v, _, err := c.store.Setting(ctx, claudecode.StatuslineSetting)
+	if err != nil {
+		c.log.Warn("read the status line setting", "err", err)
+	}
+	return claudecode.StatuslinePath(v)
+}
+
+// statusline reports on that snapshot for GET /status and doctor.
+func (c *core) statusline(ctx context.Context) claudecode.StatuslineState {
+	return claudecode.ProbeStatusline(c.statuslinePath(ctx))
+}
 
 // findingStates lets the detectors keep the user's decisions in the store
 // without the two packages importing each other.

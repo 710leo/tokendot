@@ -14,6 +14,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/710leo/tokendot/internal/adapter/claudecode"
 	"github.com/710leo/tokendot/internal/ingest"
 	"github.com/710leo/tokendot/internal/pricing"
 	"github.com/710leo/tokendot/internal/store"
@@ -247,6 +248,16 @@ func TestStatus(t *testing.T) {
 	want := status{Version: "1.2.3", DBPath: "/tmp/tokendot.db", Ingest: ing.progress, Overview: st.overview}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v, want %+v", got, want)
+	}
+	if strings.Contains(w.Body.String(), "claude_statusline") {
+		t.Errorf("claude_statusline present without Deps.Statusline: %s", w.Body)
+	}
+
+	sl := claudecode.StatuslineState{Path: "/tmp/sl.json", Found: true, UpdatedAt: 5, Limits: 2}
+	d.Statusline = func(context.Context) claudecode.StatuslineState { return sl }
+	got = decode[status](t, get(New(d), "/api/v1/status"))
+	if got.Statusline == nil || *got.Statusline != sl {
+		t.Errorf("claude_statusline = %+v, want %+v", got.Statusline, sl)
 	}
 }
 
@@ -626,6 +637,7 @@ func TestSettings(t *testing.T) {
 		`["theme"]`:                               {"JSON"},
 		``:                                        {"empty"},
 		`{"theme":"a"} {}`:                        {"trailing"},
+		`{"claude_statusline_file":"sl.json"}`:    {"claude_statusline_file", "absolute"},
 	} {
 		w := serve(h, request(http.MethodPut, "/api/v1/settings", strings.NewReader(body)))
 		wantError(t, w, http.StatusBadRequest, codeBadRequest, words...)
@@ -633,6 +645,13 @@ func TestSettings(t *testing.T) {
 	// A rejected request writes nothing, not even its valid keys.
 	if st.settings["theme"] != "light" {
 		t.Errorf("theme changed by a rejected request: %q", st.settings["theme"])
+	}
+
+	for _, v := range []string{"", "/var/tmp/sl.json", "~/sl.json"} {
+		w := serve(h, request(http.MethodPut, "/api/v1/settings", strings.NewReader(`{"claude_statusline_file":"`+v+`"}`)))
+		if w.Code != http.StatusOK || st.settings["claude_statusline_file"] != v {
+			t.Errorf("claude_statusline_file %q: status %d, stored %q", v, w.Code, st.settings["claude_statusline_file"])
+		}
 	}
 }
 

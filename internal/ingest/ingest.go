@@ -21,6 +21,8 @@ type Options struct {
 	Store       store.API
 	Prices      *pricing.Table                // nil means leave costs nil
 	Resolve     func(cwd string) project.Info // nil means no projects; must be safe for concurrent use
+	LimitFile   *LimitFile                    // nil means no limit file to poll
+	LimitPoll   time.Duration                 // how often LimitFile is checked; default 5s
 	Debounce    time.Duration                 // default 2s
 	RescanEvery time.Duration                 // default 60s
 	Workers     int                           // parallel parsers during backfill; default min(4, NumCPU)
@@ -59,6 +61,12 @@ type Service struct {
 	timers       sync.WaitGroup  // running changedTimer callbacks
 	subs         map[int]chan Event
 	nextSub      int
+
+	// limitMu guards the limit file state: the version last stored and the
+	// version whose failure was last logged.
+	limitMu     sync.Mutex
+	limitSeen   limitStamp
+	limitFailed limitStamp
 }
 
 // New returns a Service. It does nothing until SyncOnce or Run is called.
@@ -68,6 +76,9 @@ func New(o Options) *Service {
 	}
 	if o.RescanEvery <= 0 {
 		o.RescanEvery = 60 * time.Second
+	}
+	if o.LimitPoll <= 0 {
+		o.LimitPoll = 5 * time.Second
 	}
 	if o.Workers <= 0 {
 		o.Workers = min(4, runtime.NumCPU())

@@ -93,7 +93,12 @@ type assistantLine struct {
 	Error             string `json:"error"`
 	APIErrorStatus    int    `json:"apiErrorStatus"`
 	RequestedModel    string `json:"requestedModel"`
-	Message           struct {
+	QuotaLimits       *struct {
+		Status        string   `json:"status"`
+		ResetsAt      *float64 `json:"resetsAt"`
+		RateLimitType string   `json:"rateLimitType"`
+	} `json:"quotaLimits"`
+	Message struct {
 		ID         string `json:"id"`
 		Model      string `json:"model"`
 		StopReason string `json:"stop_reason"`
@@ -283,6 +288,11 @@ type apiRequest struct {
 	off         int64
 }
 
+type rateState struct {
+	rl  model.RateLimit
+	off int64
+}
+
 // parser holds the state rebuilt from the start of the file on every Parse.
 // Every record remembers in SrcOff the last line that changed it, which is how
 // Parse decides what to emit for a given since.
@@ -310,6 +320,9 @@ type parser struct {
 	tools    map[string]*model.ToolCall
 	toolList []*model.ToolCall
 
+	// rate holds the latest limit rejection per window.
+	rate map[string]*rateState
+
 	events  []*model.SessionEvent
 	mode    string
 	costs   []*model.ReportedCost
@@ -334,6 +347,7 @@ func (a *Adapter) Parse(ctx context.Context, f model.SourceFile, r io.Reader, si
 		errs:    map[string]bool{},
 		apiReqs: map[string]apiRequest{},
 		tools:   map[string]*model.ToolCall{},
+		rate:    map[string]*rateState{},
 	}
 	if sub {
 		p.metaTitle = subagentTitle(f.Path)
@@ -593,6 +607,16 @@ func (p *parser) assistant(a *assistantLine, entrypoint string, ts int64, hasTS 
 	p.touchTurn(ts, hasTS, off)
 	m := &a.Message
 	if a.IsAPIErrorMessage {
+		// Taken before the duplicate check, so the last copy of a line wins
+		// as in the reference.
+		if q := a.QuotaLimits; q != nil && q.Status == "rejected" && q.ResetsAt != nil && hasTS {
+			if w, ok := limitWindows[q.RateLimitType]; ok {
+				p.rate[q.RateLimitType] = &rateState{off: off, rl: model.RateLimit{
+					Agent: model.AgentClaudeCode, Name: q.RateLimitType, TS: ts, UsedPercent: 100,
+					WindowMinutes: w, ResetsAt: int64(*q.ResetsAt * 1000),
+				}}
+			}
+		}
 		id := "cc:err:" + a.UUID
 		if a.UUID == "" {
 			id = "cc:err:@" + strconv.FormatInt(off, 10)
@@ -822,6 +846,11 @@ func (p *parser) finish(emit func(model.Record)) {
 	for _, c := range p.costs {
 		if c.SrcOff >= p.since {
 			emit(*c)
+		}
+	}
+	for _, name := range limitNames {
+		if r := p.rate[name]; r != nil && r.off >= p.since {
+			emit(r.rl)
 		}
 	}
 }

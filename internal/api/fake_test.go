@@ -38,6 +38,7 @@ type fakeStore struct {
 	gotSessionID  string
 	gotToday      store.TodayQuery
 	gotReconcile  store.Filter
+	gotErrors     store.ErrorQuery
 
 	summary   store.Summary
 	series    store.Series
@@ -53,6 +54,8 @@ type fakeStore struct {
 	models    []string
 	overview  store.Overview
 	reconcile []store.ReconcileRow
+	errGroups []store.ErrorGroup
+	errList   store.ErrorList
 
 	panicOnProjects bool
 
@@ -151,6 +154,18 @@ func (f *fakeStore) SpanSource(_ context.Context, id string) (store.SpanSource, 
 	defer f.lock()()
 	src, ok := f.sources[id]
 	return src, ok, f.err
+}
+
+func (f *fakeStore) ErrorGroups(_ context.Context, fl store.Filter) ([]store.ErrorGroup, error) {
+	defer f.lock()()
+	f.gotFilter = fl
+	return f.errGroups, f.err
+}
+
+func (f *fakeStore) ErrorSpans(_ context.Context, q store.ErrorQuery) (store.ErrorList, error) {
+	defer f.lock()()
+	f.gotErrors = q
+	return f.errList, f.err
 }
 
 func (f *fakeStore) Sessions(_ context.Context, q store.SessionQuery) (store.SessionPage, error) {

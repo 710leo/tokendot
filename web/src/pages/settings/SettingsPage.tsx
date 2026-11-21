@@ -7,6 +7,7 @@ import { LinesSkeleton } from '../../components/Skeleton';
 import { apiGet, apiSend } from '../../lib/api';
 import type { LangPref, ThemePref } from '../../lib/prefs';
 import { InsightSection } from './InsightSection';
+import { LimitsSection } from './LimitsSection';
 import { PricesSection } from './PricesSection';
 import { SaveStatus, useSave } from './Saving';
 
@@ -34,6 +35,7 @@ export function SettingsPage({ update }: { update: Update }) {
             {/* Prices last of the long sections: the real list runs to 150+ models. */}
             <GeneralSection s={s} save={save} />
             <InsightSection s={s} save={save} />
+            <LimitsSection s={s} save={save} />
             <PricesSection />
             <section className="settings-section" data-section="data">
               <h2>{t('settings.data.title')}</h2>

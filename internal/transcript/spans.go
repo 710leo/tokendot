@@ -39,11 +39,16 @@ func ToolContent(agent, path, id string) (c Content, found bool, err error) {
 }
 
 // RequestContent reads what the model wrote in one request: its text and the
-// tools it asked for. id is the request's ID in the store ("cc:..." or
+// tools it asked for, or the message of an API error. id is the request's ID in the store ("cc:..." or
 // "cx:..."). found is false when the file does not hold the request.
 func RequestContent(agent, path, id string) (c Content, found bool, err error) {
 	switch agent {
 	case model.AgentClaudeCode:
+		// An API error has no response; what it says is its message.
+		if uuid, ok := strings.CutPrefix(id, "cc:err:"); ok && uuid != "" {
+			text, found, err := claudeError(path, uuid)
+			return Content{Output: text}, found, err
+		}
 		if raw, ok := strings.CutPrefix(id, "cc:"); ok && raw != "" {
 			msg, req, _ := strings.Cut(raw, ":")
 			return claudeRequest(path, msg, req)

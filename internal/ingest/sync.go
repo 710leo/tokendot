@@ -51,9 +51,14 @@ func (j job) resetReason() string {
 }
 
 // SyncOnce does one full pass over every root: parse what changed, store it,
-// mark vanished files missing. It returns when the pass is complete.
+// mark vanished files missing, read the limit file. It returns when the pass
+// is complete.
 func (s *Service) SyncOnce(ctx context.Context) error {
-	return s.pass(ctx, false)
+	if err := s.pass(ctx, false); err != nil {
+		return err
+	}
+	s.pollLimits(ctx)
+	return nil
 }
 
 // pass is one full discovery and sync. With backfill set it drives the

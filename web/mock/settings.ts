@@ -6,6 +6,7 @@ type Rule = ((v: string) => string | null) | null;
 
 const oneOf = (...allowed: string[]): Rule => v => (allowed.includes(v) ? null : 'must be one of ' + allowed.map(a => JSON.stringify(a)).join(', '));
 const intRange = (lo: number, hi: number): Rule => v => (/^-?\d+$/.test(v) && +v >= lo && +v <= hi ? null : `must be an integer from ${lo} to ${hi}`);
+const filePath: Rule = v => (v === '' || v.startsWith('/') || v.startsWith('~/') ? null : 'must be empty, an absolute path or a path starting with "~/"');
 
 const RULES: Record<string, Rule> = {
   language: oneOf('', 'zh', 'en'),
@@ -17,6 +18,7 @@ const RULES: Record<string, Rule> = {
   insight_review_model_claude: null,
   insight_review_model_codex: null,
   insight_cross_vendor: oneOf('true', 'false'),
+  claude_statusline_file: filePath,
 };
 const KEYS = Object.keys(RULES).sort();
 

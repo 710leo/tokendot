@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -22,6 +23,7 @@ var settingRules = map[string]func(string) error{
 	"insight_review_model_claude": nil,
 	"insight_review_model_codex":  nil,
 	"insight_cross_vendor":        oneOfValue("true", "false"),
+	"claude_statusline_file":      filePath,
 }
 
 // settingKeys is settingRules' keys in a stable order, for reads and messages.
@@ -45,6 +47,14 @@ func oneOfValue(allowed ...string) func(string) error {
 		}
 		return errors.New("must be one of " + strings.Join(quoted, ", "))
 	}
+}
+
+// filePath accepts "" (the default) or an absolute path, which may start with "~/".
+func filePath(v string) error {
+	if v == "" || filepath.IsAbs(v) || strings.HasPrefix(v, "~/") {
+		return nil
+	}
+	return errors.New(`must be empty, an absolute path or a path starting with "~/"`)
 }
 
 func intRange(lo, hi int) func(string) error {

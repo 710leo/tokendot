@@ -89,6 +89,7 @@ func runServe(args []string) error {
 		Token:         *token,
 		Static:        ui,
 		RefreshPrices: c.refreshPrices,
+		Statusline:    c.statusline,
 		Logger:        log,
 	})
 

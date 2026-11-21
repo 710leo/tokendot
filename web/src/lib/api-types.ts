@@ -144,6 +144,57 @@ export interface TurnTexts {
   redacted: number;
 }
 
+/** One kind of failure: API errors by error type, failed tool calls by tool name. */
+export interface ErrorGroup {
+  /** "llm:<error type>" or "tool:<tool name>". */
+  key: string;
+  type: 'llm' | 'tool';
+  /** The tool kind; "" for requests. */
+  kind: string;
+  /** The error type, or the tool name. */
+  name: string;
+  count: number;
+}
+
+/** GET /errors: the failures behind the error count, by group. */
+export interface ErrorGroups {
+  /** Sum of the groups' counts: API errors + failed tool calls. */
+  total: number;
+  /** Requests first, then tools; each by count, largest first. */
+  groups: ErrorGroup[];
+}
+
+/** One API error or failed tool call and what it said. */
+export interface ErrorSpan {
+  id: string;
+  type: 'llm' | 'tool';
+  kind: string;
+  /** The model, or the tool name. */
+  name: string;
+  error_type?: string;
+  error_status?: number;
+  ts: number;
+  agent: Agent;
+  session_id: string;
+  turn_id: string;
+  /** The top-level session's title. */
+  session_title: string;
+  project_name: string;
+  /** false when the session file is gone or no longer holds the span. */
+  available: boolean;
+  /** The tool's result or the API error's message, masked and cut. */
+  text: string;
+  truncated?: boolean;
+}
+
+/** GET /errors/spans: newest first. */
+export interface ErrorSpans {
+  /** Every failure the query matches; spans holds at most the limit. */
+  total: number;
+  spans: ErrorSpan[];
+  redacted: number;
+}
+
 export interface SpanText {
   /** false when the file is gone or no longer holds the span. */
   available: boolean;
@@ -246,7 +297,8 @@ export interface SessionDetail extends SessionRow {
 
 export interface RateLimitRow {
   agent: Agent;
-  name: 'primary' | 'secondary';
+  /** Codex: primary | secondary. Claude Code: five_hour | seven_day. */
+  name: 'primary' | 'secondary' | 'five_hour' | 'seven_day';
   ts: number;
   used_percent: number;
   window_minutes: number;
@@ -307,6 +359,19 @@ export interface Status {
   db_path: string;
   ingest: IngestProgress;
   overview: Overview;
+  claude_statusline?: ClaudeStatusline;
+}
+
+/** The Claude Code status line snapshot TokenDot reads limits from. */
+export interface ClaudeStatusline {
+  path: string;
+  found: boolean;
+  /** File modification time, unix ms; 0 when not found. */
+  updated_at: number;
+  /** Windows the file has a value for. */
+  limits: number;
+  /** Why an existing file could not be used. */
+  error?: string;
 }
 
 export interface ReconcileRow {

@@ -117,7 +117,9 @@ function sse(res: ServerResponse, event: string, data: unknown): void {
 }
 
 function progress(mode: Mode) {
-  const st = status(store, Date.now(), 'UTC', mode === 'backfill' ? { done: backfillDone(), total: BACKFILL_TOTAL } : null, mode === 'empty');
+  // The store's own zone: another zone would regenerate the data, and a later
+  // request without `tz` (such as /spans) would then look in the wrong day.
+  const st = status(store, Date.now(), store.zone, mode === 'backfill' ? { done: backfillDone(), total: BACKFILL_TOTAL } : null, mode === 'empty');
   return st.ingest;
 }
 
@@ -245,6 +247,18 @@ function handle(req: IncomingMessage, res: ServerResponse, next: Connect.NextFun
       const turn = url.searchParams.get('turn');
       if (!turn) return fail(res, 400, 'bad_request', 'turn is required');
       return send(res, 200, noData ? [] : store.turnSpans(turn, tz));
+    }
+    case '/errors': {
+      if (num(url, 'from') == null || num(url, 'to') == null) return fail(res, 400, 'bad_request', 'from and to are required');
+      return send(res, 200, store.errorGroups(q, tz));
+    }
+    case '/errors/spans': {
+      if (num(url, 'from') == null || num(url, 'to') == null) return fail(res, 400, 'bad_request', 'from and to are required');
+      const limit = num(url, 'limit') ?? 50;
+      if (limit < 1 || limit > 200) return fail(res, 400, 'bad_request', 'limit must be from 1 to 200');
+      const key = url.searchParams.get('key') ?? '';
+      if (key && !/^(llm|tool):.+/.test(key)) return fail(res, 400, 'bad_request', `unknown error group "${key}"`);
+      return send(res, 200, store.errorSpans(q, key, limit, tz));
     }
     case '/usage/table': {
       const group = url.searchParams.get('group') ?? 'model';
