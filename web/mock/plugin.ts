@@ -18,7 +18,8 @@
 import { appendFileSync } from 'node:fs';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import type { Connect, Plugin } from 'vite';
-import { BUCKETS, MockStore, MEASURES, GROUP_FNS, status, emptyTotals, type Query } from './data';
+import { BUCKETS, MockStore, MEASURES, GROUP_FNS, GROUP_MEASURES, PROJECTS, status, emptyTotals, type Query } from './data';
+import { cacheStats, contextStats, errorStats, habitStats, headSummary, modelStats, outputStats, toolRows, turnStats } from './stats';
 import { addDays, startOfDay, validZone } from './tz';
 import { findingsResult, resetFindings, setFindingState } from './findings';
 import { cancelRun, insightPreview, insightStatus, reportById, reportList, resetInsight, startRun, type InsightMode } from './insight';
@@ -224,8 +225,11 @@ function handle(req: IncomingMessage, res: ServerResponse, next: Connect.NextFun
       const bucket = url.searchParams.get('bucket') ?? 'day';
       const tokenType = url.searchParams.get('token_type') ?? '';
       if (!MEASURES.includes(measure)) return fail(res, 400, 'bad_request', 'unknown measure: ' + measure);
-      if (!(group in GROUP_FNS)) return fail(res, 400, 'bad_request', 'unknown group: ' + group);
+      if (!(group in GROUP_FNS) && !(group in GROUP_MEASURES)) return fail(res, 400, 'bad_request', 'unknown group: ' + group);
       if (!BUCKETS.includes(bucket)) return fail(res, 400, 'bad_request', 'unknown bucket: ' + bucket);
+      // The detail-only groups take a few measures each, and token_type cannot be narrowed to one class.
+      if (GROUP_MEASURES[group] && !GROUP_MEASURES[group].includes(measure)) return fail(res, 400, 'bad_request', `measure ${measure} cannot be grouped by ${group}`);
+      if (group === 'token_type' && tokenType) return fail(res, 400, 'bad_request', 'token_type cannot be combined with group=token_type');
       if (group === 'kind' && (measure === 'turn_p50' || measure === 'ttft_p50')) return fail(res, 400, 'bad_request', 'medians cannot be grouped by kind');
       return send(res, 200, store.series(q, measure, group, bucket, tokenType, tz));
     }
@@ -262,15 +266,37 @@ function handle(req: IncomingMessage, res: ServerResponse, next: Connect.NextFun
     }
     case '/usage/table': {
       const group = url.searchParams.get('group') ?? 'model';
-      if (!(group in GROUP_FNS)) return fail(res, 400, 'bad_request', 'unknown group: ' + group);
+      if (!(group in GROUP_FNS) && !(group in GROUP_MEASURES)) return fail(res, 400, 'bad_request', 'unknown group: ' + group);
       return send(res, 200, store.table(q, group, tz));
     }
+    case '/stats/heads':
+      return send(res, 200, headSummary(store, q, tz));
+    case '/stats/cache':
+    case '/stats/context': {
+      const bucket = url.searchParams.get('bucket') ?? 'day';
+      if (!BUCKETS.includes(bucket)) return fail(res, 400, 'bad_request', 'unknown bucket: ' + bucket);
+      return send(res, 200, path === '/stats/cache' ? cacheStats(store, q, bucket, tz) : contextStats(store, q, bucket, tz));
+    }
+    case '/stats/models':
+      return send(res, 200, modelStats(store, q, tz));
+    case '/stats/tools':
+      return send(res, 200, toolRows(store, q, tz));
+    case '/stats/turns':
+    case '/stats/errors':
+    case '/stats/output': {
+      const bucket = url.searchParams.get('bucket') ?? 'day';
+      if (!BUCKETS.includes(bucket)) return fail(res, 400, 'bad_request', 'unknown bucket: ' + bucket);
+      const fn = path === '/stats/turns' ? turnStats : path === '/stats/errors' ? errorStats : outputStats;
+      return send(res, 200, fn(store, q, bucket, tz));
+    }
+    case '/stats/habits':
+      return send(res, 200, habitStats(store, q, tz));
     case '/sessions': {
       const limit = Math.min(200, Math.max(1, num(url, 'limit') ?? 50));
       return send(res, 200, store.sessionList(q, limit, url.searchParams.get('cursor') ?? '', tz));
     }
     case '/projects':
-      return send(res, 200, []);
+      return send(res, 200, noData ? [] : PROJECTS.map(p => ({ id: p.id, root: p.root, name: p.name, kind: 'repo' })));
     case '/models':
       return send(res, 200, noData ? [] : store.models());
     case '/reconcile':
@@ -335,7 +361,9 @@ function handle(req: IncomingMessage, res: ServerResponse, next: Connect.NextFun
         return fail(res, 400, 'bad_request', 'body is not JSON');
       }
       const id = decodeURIComponent(stateMatch[1]!);
-      const err = setFindingState(id, body, Date.now());
+      // Adopting records the current window's value as the baseline.
+      const latest = findingsResult(store, Date.now(), tz, false).findings.find(f => f.id === id)?.metric.values.at(-1);
+      const err = setFindingState(id, body, Date.now(), latest);
       if (err) return fail(res, err.startsWith('unknown') ? 404 : 400, err.startsWith('unknown') ? 'not_found' : 'bad_request', err);
       send(res, 200, findingsResult(store, Date.now(), tz, false));
     });

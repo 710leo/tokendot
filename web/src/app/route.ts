@@ -37,11 +37,17 @@ export function useHashState(): [HashState, Update] {
 
 const PUSHED = 'tokendot.pushed';
 
-/** A turn belongs to a session and a span to a turn: changing one drops what is under it. */
+/**
+ * A turn belongs to a session and a span to a turn: changing one drops what
+ * is under it. A block and a finding are where a link landed, so moving to
+ * another section or page drops them too.
+ */
 function cascade(patch: Partial<HashState>): Partial<HashState> {
   const out = { ...patch };
   if ('session' in patch && !('turn' in patch)) out.turn = '';
   if (('session' in patch || 'turn' in patch) && !('span' in patch)) out.span = '';
+  if (('section' in patch || 'page' in patch) && !('block' in patch)) out.block = '';
+  if ('page' in patch && !('finding' in patch)) out.finding = '';
   return out;
 }
 

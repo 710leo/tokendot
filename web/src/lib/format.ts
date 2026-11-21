@@ -94,11 +94,46 @@ export function fmtSpan(ms: number | null | undefined, t: Translate): string {
   return m ? t('fmt.hourMin', { h, m }) : t('fmt.hour', { n: h });
 }
 
+/** A tick on a duration axis, whose ticks are whole seconds, minutes or hours: "30 秒", "5 分", "2 时". */
+export function fmtDurationTick(ms: number, t: Translate): string {
+  const s = Math.round(ms / 1000);
+  if (s < 60) return t('fmt.sec', { n: s });
+  if (s < 3600) return s % 60 ? t('fmt.minSec', { m: Math.floor(s / 60), s: s % 60 }) : t('fmt.min', { n: s / 60 });
+  const m = Math.round(s / 60);
+  return m % 60 ? t('fmt.hourMin', { h: Math.floor(m / 60), m: m % 60 }) : t('fmt.hour', { n: m / 60 });
+}
+
 /** Share of a whole, "9%" or "0.4%". */
 export function fmtPct(part: number, whole: number): string {
   if (!whole) return DASH;
   const p = (part / whole) * 100;
   return (p < 1 && p > 0 ? p.toFixed(1) : Math.round(p).toString()) + '%';
+}
+
+/** A value that is a percentage already, such as a hit rate: "6.5%". */
+export function fmtRate(v: number | null | undefined): string {
+  return v == null ? DASH : v.toFixed(1) + '%';
+}
+
+/**
+ * Shares of a whole in percent, rounded to `decimals` places so that they add
+ * up to exactly 100: the largest remainders get the leftover units. A list of
+ * zeros gives zeros.
+ */
+export function roundShares(values: readonly number[], decimals = 1): number[] {
+  const total = values.reduce((a, v) => a + Math.max(0, v), 0);
+  if (!total) return values.map(() => 0);
+  const unit = Math.pow(10, decimals);
+  const exact = values.map(v => (Math.max(0, v) / total) * 100 * unit);
+  const floors = exact.map(Math.floor);
+  let left = 100 * unit - floors.reduce((a, v) => a + v, 0);
+  const order = exact.map((v, i) => ({ i, r: v - floors[i]! })).sort((a, b) => b.r - a.r || a.i - b.i);
+  for (const { i } of order) {
+    if (left <= 0) break;
+    floors[i]!++;
+    left--;
+  }
+  return floors.map(v => v / unit);
 }
 
 const LOCALE: Record<Lang, string> = { zh: 'zh-CN', en: 'en-US' };

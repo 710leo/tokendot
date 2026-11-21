@@ -1,32 +1,47 @@
 // Page state lives in the location hash so reloads and links keep it.
-// Shape: "#/<page>?range=7&measure=tokens". Defaults are left out, so the
+// Shape: "#/<page>?range=7&section=speed". Defaults are left out, so the
 // home page with default settings has an empty hash.
-import type { Agent, Origin, TokenType } from './api-types';
+import type { Agent, Origin } from './api-types';
+import { daySpan } from './time';
 
 export type Page = 'usage' | 'sessions' | 'findings' | 'report' | 'settings' | 'status' | 'popover';
 /** A rolling window of hours, or a number of calendar days ending today. */
-export type Range = '1h' | '6h' | '24h' | 7 | 30 | 90;
-/**
- * The four measures the usage page can select. The first three are the API's
- * `measure`; latency is the span view, served by the span endpoints.
- */
-export type UsageMeasure = 'cost' | 'tokens' | 'errors' | 'latency';
-export type UsageGroup = 'model' | 'agent' | 'project' | 'origin';
+export type Preset = '1h' | '6h' | '24h' | 7 | 30 | 90;
+/** A preset, or the calendar days from `from` to `to`. */
+export type Range = Preset | 'custom';
+/** The statistics page's three sections, each picked by its head. */
+export type Section = 'cost' | 'speed' | 'quality';
+/** What the cost block draws: dollars or tokens. */
+export type Unit = 'cost' | 'tokens';
+/** The dimensions the page can filter by, and narrow to from a table row. */
+export type FilterGroup = 'model' | 'agent' | 'project' | 'origin';
+/** What the cost block splits by: a filter dimension, the token class or the reasoning effort. */
+export type UsageGroup = FilterGroup | 'token_type' | 'effort';
 /** How the latency view groups spans, and which statistic its chart draws. */
 export type SpanBy = 'type' | 'name';
 export type SpanStat = 'p50' | 'p90' | 'p99';
+/** The table under the chart: one row per group, or one row per bucket of the chart. */
+export type TableView = 'total' | 'time';
 
 export interface HashState {
   page: Page;
   range: Range;
-  measure: UsageMeasure;
+  /** First and last local day of a custom range, "YYYY-MM-DD"; "" for a preset. */
+  from: string;
+  to: string;
+  section: Section;
+  unit: Unit;
   group: UsageGroup;
   /** How the latency view splits spans. */
   by: SpanBy;
   stat: SpanStat;
   agent: Agent | '';
   origin: Origin | '';
-  ttype: TokenType;
+  /** Model name filter, or "". */
+  model: string;
+  /** Project ID filter, or "". */
+  project: string;
+  view: TableView;
   /** Local calendar day, "YYYY-MM-DD", or "". */
   day: string;
   /** Open session id, or "". */
@@ -37,36 +52,64 @@ export interface HashState {
   span: string;
   /** Report shown on the report page; "" is the latest. */
   report: string;
+  /** The statistics block to scroll to on arrival, such as "tool-health"; "" for none. */
+  block: string;
+  /** The finding whose card to scroll to on the findings page; "" for none. */
+  finding: string;
 }
 
 export const DEFAULTS: HashState = {
   page: 'usage',
   range: 30,
-  measure: 'cost',
+  from: '',
+  to: '',
+  section: 'cost',
+  unit: 'cost',
   group: 'model',
   by: 'type',
   stat: 'p50',
   agent: '',
   origin: '',
-  ttype: '',
+  model: '',
+  project: '',
+  view: 'total',
   day: '',
   session: '',
   turn: '',
   span: '',
   report: '',
+  block: '',
+  finding: '',
 };
 
 export const PAGES: readonly Page[] = ['usage', 'sessions', 'findings', 'report', 'settings', 'status', 'popover'];
-export const RANGES: readonly Range[] = ['1h', '6h', '24h', 7, 30, 90];
-export const MEASURES: readonly UsageMeasure[] = ['cost', 'tokens', 'errors', 'latency'];
-export const GROUPS: readonly UsageGroup[] = ['model', 'agent', 'project', 'origin'];
+export const RANGES: readonly Range[] = ['1h', '6h', '24h', 7, 30, 90, 'custom'];
+export const SECTIONS: readonly Section[] = ['cost', 'speed', 'quality'];
+export const UNITS: readonly Unit[] = ['cost', 'tokens'];
+export const FILTER_GROUPS: readonly FilterGroup[] = ['model', 'agent', 'project', 'origin'];
+export const GROUPS: readonly UsageGroup[] = [...FILTER_GROUPS, 'token_type', 'effort'];
 export const SPAN_BYS: readonly SpanBy[] = ['type', 'name'];
 export const SPAN_STATS: readonly SpanStat[] = ['p50', 'p90', 'p99'];
 export const AGENTS: readonly Agent[] = ['claude-code', 'codex'];
 export const ORIGINS: readonly Origin[] = ['human', 'automation', 'subagent', 'tokendot'];
-export const TOKEN_TYPES: readonly TokenType[] = ['', 'input', 'output', 'cache_read', 'cache_write'];
+export const TABLE_VIEWS: readonly TableView[] = ['total', 'time'];
 
-const PARAM_KEYS = ['range', 'measure', 'group', 'by', 'stat', 'agent', 'origin', 'ttype', 'day', 'session', 'turn', 'span', 'report'] as const;
+const PARAM_KEYS = [
+  'range', 'from', 'to', 'section', 'unit', 'group', 'by', 'stat', 'agent', 'origin', 'model', 'project', 'view', 'day', 'session', 'turn', 'span', 'report',
+  'block', 'finding',
+] as const;
+
+/**
+ * Links saved before the page had sections picked a measure; each lands in
+ * the section that now holds it. `turn_p50` predates the latency view.
+ */
+const OLD_MEASURES: Record<string, { section: Section; unit?: Unit }> = {
+  cost: { section: 'cost' },
+  tokens: { section: 'cost', unit: 'tokens' },
+  errors: { section: 'quality' },
+  latency: { section: 'speed' },
+  turn_p50: { section: 'speed' },
+};
 
 function pick<T>(list: readonly T[], raw: string | null, fallback: T): T {
   if (raw == null) return fallback;
@@ -85,29 +128,45 @@ export function decodeHash(hash: string): HashState {
   }
   const p = new URLSearchParams(h);
   const day = p.get('day') ?? '';
-  // Links saved before the latency view replaced the turn median still open it.
-  const measure = p.get('measure') === 'turn_p50' ? 'latency' : p.get('measure');
+  const m = p.get('measure');
+  const old = m && Object.hasOwn(OLD_MEASURES, m) ? OLD_MEASURES[m] : undefined;
+  // A custom range with a missing or backwards day falls back to the default range.
+  const from = p.get('from') ?? '';
+  const to = p.get('to') ?? '';
+  let range = pick(RANGES, p.get('range'), DEFAULTS.range);
+  const custom = range === 'custom' && !!daySpan(from) && !!daySpan(to) && from <= to;
+  if (range === 'custom' && !custom) range = DEFAULTS.range;
+  const project = p.get('project') ?? '';
   return {
     page: pick(PAGES, path || null, DEFAULTS.page),
-    range: pick(RANGES, p.get('range'), DEFAULTS.range),
-    measure: pick(MEASURES, measure, DEFAULTS.measure),
+    range,
+    from: custom ? from : '',
+    to: custom ? to : '',
+    section: pick(SECTIONS, p.get('section'), old?.section ?? DEFAULTS.section),
+    unit: pick(UNITS, p.get('unit'), old?.unit ?? DEFAULTS.unit),
     group: pick(GROUPS, p.get('group'), DEFAULTS.group),
     by: pick(SPAN_BYS, p.get('by'), DEFAULTS.by),
     stat: pick(SPAN_STATS, p.get('stat'), DEFAULTS.stat),
     agent: pick<Agent | ''>(AGENTS, p.get('agent'), ''),
     origin: pick<Origin | ''>(ORIGINS, p.get('origin'), ''),
-    ttype: pick(TOKEN_TYPES, p.get('ttype'), DEFAULTS.ttype),
+    model: p.get('model') ?? '',
+    // Project IDs start at 1: the API reads 0 as no filter.
+    project: /^[1-9]\d*$/.test(project) ? project : '',
+    view: pick(TABLE_VIEWS, p.get('view'), DEFAULTS.view),
     day: /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : '',
     session: p.get('session') ?? '',
     turn: p.get('turn') ?? '',
     span: p.get('span') ?? '',
     report: p.get('report') ?? '',
+    block: /^[a-z][a-z-]*$/.test(p.get('block') ?? '') ? p.get('block')! : '',
+    finding: /^[a-z_]+$/.test(p.get('finding') ?? '') ? p.get('finding')! : '',
   };
 }
 
 export function encodeHash(s: HashState): string {
   const p = new URLSearchParams();
   for (const k of PARAM_KEYS) {
+    if ((k === 'from' || k === 'to') && s.range !== 'custom') continue;
     if (s[k] !== DEFAULTS[k]) p.set(k, String(s[k]));
   }
   const q = p.toString();

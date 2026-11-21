@@ -28,8 +28,10 @@ type State struct {
 	UpdatedAt int64
 }
 
-// States is where the user's decisions live. The store satisfies it; this
-// package does not import the store so that it can be built and tested alone.
+// States is where the user's decisions live. The store satisfies it through
+// an adapter, so the engine can be tested with decisions kept in memory. From
+// the store itself this package takes only the shared rules (MissCause); it
+// reads the data through its own queries on Reader.
 type States interface {
 	List(ctx context.Context) ([]State, error)
 	Set(ctx context.Context, s State) error // a State with an empty State field deletes
@@ -100,12 +102,12 @@ func (e *Engine) SetState(ctx context.Context, id, state, reason string, q Query
 	var s State
 	switch state {
 	case StateAdopted:
-		from := time.UnixMilli(q.Now).In(loc).AddDate(0, 0, -7).UnixMilli()
-		sessions, err := e.loadSessions(ctx, lookbackStart(q.Now, loc))
+		ws := []window{{from: time.UnixMilli(q.Now).In(loc).AddDate(0, 0, -7).UnixMilli(), to: q.Now}}
+		p, err := e.newPass(ctx, ws, loc, sessionFilter{})
 		if err != nil {
 			return Result{}, err
 		}
-		w, err := e.computeWindow(ctx, sessions, window{from: from, to: q.Now}, loc, false)
+		w, err := e.computeWindow(ctx, p, ws[0], loc, allSteps, false)
 		if err != nil {
 			return Result{}, err
 		}
@@ -146,7 +148,7 @@ func (e *Engine) gridResults(ctx context.Context, now int64, loc *time.Location)
 		return ent.windows, nil
 	}
 
-	sessions, err := e.loadSessions(ctx, lookbackStart(ws[0].to, loc))
+	p, err := e.newPass(ctx, ws, loc, sessionFilter{})
 	if err != nil {
 		return nil, err
 	}
@@ -154,7 +156,7 @@ func (e *Engine) gridResults(ctx context.Context, now int64, loc *time.Location)
 	for i, w := range ws {
 		// Evidence is shown for the current window only, so the turn-index
 		// lookups are skipped for the older ones.
-		out[i], err = e.computeWindow(ctx, sessions, w, loc, i == len(ws)-1)
+		out[i], err = e.computeWindow(ctx, p, w, loc, allSteps, i == len(ws)-1)
 		if err != nil {
 			return nil, err
 		}

@@ -357,13 +357,20 @@ func TestSpans(t *testing.T) {
 	if want := (store.SpanQuery{Filter: store.Filter{From: 1, To: 2, Agent: "codex"}, By: "type"}); st.gotSpans != want {
 		t.Errorf("query = %+v, want %+v", st.gotSpans, want)
 	}
-	p50 := int64(1200)
+	p50, tps := int64(1200), 85.5
 	st.spanStats = store.SpanStats{
-		Turn:  store.SpanRow{Key: "turn", Type: "turn", Count: 2, Timed: 2, P50MS: &p50, TotalMS: 2400},
-		Spans: []store.SpanRow{{Key: "tool:exec", Type: "tool", Kind: "exec", Count: 3, Timed: 1, Failures: 1, P50MS: &p50, TotalMS: 1200}},
+		Turn: store.SpanRow{Key: "turn", Type: "turn", Count: 2, Timed: 2, P50MS: &p50, TotalMS: 2400},
+		Spans: []store.SpanRow{
+			{Key: "llm", Type: "llm", Count: 4, Timed: 4, P50MS: &p50, TotalMS: 4800, TTFTTimed: 3, TTFTP50MS: &p50, GenTimed: 2, GenTPS: &tps},
+			{Key: "tool:exec", Type: "tool", Kind: "exec", Count: 3, Timed: 1, Failures: 1, P50MS: &p50, TotalMS: 1200},
+		},
 	}
-	if got := decode[store.SpanStats](t, get(h, "/api/v1/usage/spans?from=1&to=2&by=name")); !reflect.DeepEqual(got, st.spanStats) {
+	w = get(h, "/api/v1/usage/spans?from=1&to=2&by=name")
+	if got := decode[store.SpanStats](t, w); !reflect.DeepEqual(got, st.spanStats) {
 		t.Errorf("body = %+v", got)
+	}
+	if body := w.Body.String(); !strings.Contains(body, `"ttft_timed":0,"ttft_p50_ms":null,"gen_timed":0,"gen_tps":null`) {
+		t.Errorf("tool row ttft and speed not 0 and null: %s", body)
 	}
 
 	w = get(h, "/api/v1/usage/spans/series?from=1&to=2&by=name&stat=p90&bucket=5m&tz=Asia/Singapore&origin=human")
@@ -384,10 +391,15 @@ func TestSpans(t *testing.T) {
 	if st.gotTurn != "cc:t:a/b" {
 		t.Errorf("turn = %q", st.gotTurn)
 	}
-	ok := false
-	st.turnSpans = []store.Span{{ID: "c1", Type: "tool", Kind: "exec", Name: "Bash", StartedAt: 5, DurationMS: &p50, OK: &ok}}
-	if got := decode[[]store.Span](t, get(h, "/api/v1/spans?turn=t1")); !reflect.DeepEqual(got, st.turnSpans) {
+	ok, ttft := false, int64(300)
+	st.turnSpans = []store.Span{{ID: "c1", Type: "tool", Kind: "exec", Name: "Bash", StartedAt: 5, DurationMS: &p50, OK: &ok},
+		{ID: "r1", Type: "llm", Name: "m", StartedAt: 6, DurationMS: &p50, OK: &ok, TTFTMS: &ttft}}
+	w = get(h, "/api/v1/spans?turn=t1")
+	if got := decode[[]store.Span](t, w); !reflect.DeepEqual(got, st.turnSpans) {
 		t.Errorf("body = %+v", got)
+	}
+	if body := w.Body.String(); strings.Count(body, `"ttft_ms"`) != 1 {
+		t.Errorf("ttft_ms not omitted for the tool span: %s", body)
 	}
 }
 
@@ -406,6 +418,244 @@ func TestTable(t *testing.T) {
 	if got := decode[[]store.TableRow](t, get(h, "/api/v1/usage/table?from=1&to=2&group=project")); !reflect.DeepEqual(got, st.table) {
 		t.Errorf("body = %+v", got)
 	}
+}
+
+func TestNewGroups(t *testing.T) {
+	st := newFakeStore()
+	h := New(testDeps(st))
+	if w := get(h, "/api/v1/usage/series?from=1&to=2&measure=cost&group=token_type&bucket=day"); w.Code != http.StatusOK {
+		t.Fatalf("token_type series: %d %s", w.Code, w.Body)
+	}
+	if st.gotSeries.Group != store.GroupTokenType {
+		t.Errorf("group = %q", st.gotSeries.Group)
+	}
+	if w := get(h, "/api/v1/usage/table?from=1&to=2&group=effort"); w.Code != http.StatusOK {
+		t.Fatalf("effort table: %d %s", w.Code, w.Body)
+	}
+	if st.gotTable.Group != store.GroupEffort {
+		t.Errorf("group = %q", st.gotTable.Group)
+	}
+	// Which measures a group supports is the store's call.
+	useStoreErrors(t)
+	st.err = errors.Join(errors.New("measure errors cannot be grouped by token_type"), errBadQuery)
+	wantError(t, get(h, "/api/v1/usage/series?from=1&to=2&measure=errors&group=token_type&bucket=day"),
+		http.StatusBadRequest, codeBadRequest, "token_type")
+}
+
+func TestStats(t *testing.T) {
+	st := newFakeStore()
+	h := New(testDeps(st))
+
+	w := get(h, "/api/v1/stats/heads?from=100&to=200&agent=codex&origin=automation&model=gpt-5&project_id=3")
+	if w.Code != http.StatusOK {
+		t.Fatalf("heads: %d %s", w.Code, w.Body)
+	}
+	if want := (store.Filter{From: 100, To: 200, Agent: "codex", Origin: "automation", Model: "gpt-5", ProjectID: 3}); st.gotFilter != want {
+		t.Errorf("heads filter = %+v, want %+v", st.gotFilter, want)
+	}
+	if body := w.Body.String(); !strings.Contains(body, `"cost_per_turn_usd":null`) || !strings.Contains(body, `"tool_failure_rate":null`) {
+		t.Errorf("heads nil rates not encoded as null: %s", body)
+	}
+	p50, rate := int64(1200), 12.5
+	st.headsRes = store.HeadSummary{From: 100, To: 200, Current: store.Heads{CostUSD: 3, Turns: 2, TurnP50MS: &p50, InterruptRate: &rate}}
+	if got := decode[store.HeadSummary](t, get(h, "/api/v1/stats/heads?from=100&to=200")); !reflect.DeepEqual(got, st.headsRes) {
+		t.Errorf("heads body = %+v", got)
+	}
+
+	w = get(h, "/api/v1/stats/cache?from=1&to=2&bucket=hour&tz=Asia/Tokyo&model=m")
+	if w.Code != http.StatusOK {
+		t.Fatalf("cache: %d %s", w.Code, w.Body)
+	}
+	want := store.StatsQuery{Filter: store.Filter{From: 1, To: 2, Model: "m"}, Bucket: "hour", TZ: "Asia/Tokyo"}
+	if st.gotStats != want {
+		t.Errorf("cache query = %+v, want %+v", st.gotStats, want)
+	}
+	body := w.Body.String()
+	for _, f := range []string{"buckets", "hit_rate", "miss", "sessions"} {
+		if !strings.Contains(body, `"`+f+`":[]`) {
+			t.Errorf("cache %s is not []: %s", f, body)
+		}
+	}
+	st.cacheRes = store.CacheStats{Miss: []store.MissSeries{{Cause: store.MissAppend}}}
+	if body := get(h, "/api/v1/stats/cache?from=1&to=2&bucket=day").Body.String(); !strings.Contains(body, `"values":[]`) {
+		t.Errorf("miss values not []: %s", body)
+	}
+	st.cacheRes = store.CacheStats{
+		Buckets: []int64{1}, HitRate: []*float64{&rate},
+		Miss:     []store.MissSeries{{Cause: store.MissStart, Values: []float64{0.5}, CostUSD: 0.5, Tokens: 9, Requests: 1}},
+		Current:  store.CacheTotals{Requests: 4, HitRate: &rate},
+		Sessions: []store.RebuildSession{{SessionID: "cc:x", Title: "x", Rebuilds: 2, ExtraUSD: 1}},
+	}
+	if got := decode[store.CacheStats](t, get(h, "/api/v1/stats/cache?from=1&to=2&bucket=day")); !reflect.DeepEqual(got, st.cacheRes) {
+		t.Errorf("cache body = %+v", got)
+	}
+
+	w = get(h, "/api/v1/stats/context?from=5&to=9&bucket=week&origin=human")
+	if w.Code != http.StatusOK {
+		t.Fatalf("context: %d %s", w.Code, w.Body)
+	}
+	want = store.StatsQuery{Filter: store.Filter{From: 5, To: 9, Origin: "human"}, Bucket: "week"}
+	if st.gotStats != want {
+		t.Errorf("context query = %+v, want %+v", st.gotStats, want)
+	}
+	body = w.Body.String()
+	for _, f := range []string{"buckets", "p50", "p90", "bands", "start"} {
+		if !strings.Contains(body, `"`+f+`":[]`) {
+			t.Errorf("context %s is not []: %s", f, body)
+		}
+	}
+	st.contextRes = store.ContextStats{
+		Buckets: []int64{5}, P50: []*int64{&p50}, P90: []*int64{nil},
+		Bands: []store.ContextBand{{Min: 0, Max: 50_000, Requests: 3, CostUSD: 1}},
+		Start: []store.StartContext{{Agent: "codex", Sessions: 2, P50: 7}},
+	}
+	if got := decode[store.ContextStats](t, get(h, "/api/v1/stats/context?from=5&to=9&bucket=day")); !reflect.DeepEqual(got, st.contextRes) {
+		t.Errorf("context body = %+v", got)
+	}
+
+	useStoreErrors(t)
+	st.err = errBadQuery
+	wantError(t, get(h, "/api/v1/stats/context?from=5&to=9&bucket=day"), http.StatusBadRequest, codeBadRequest)
+}
+
+func TestStatsPhase2(t *testing.T) {
+	st := newFakeStore()
+	h := New(testDeps(st))
+
+	for _, path := range []string{"/api/v1/stats/models", "/api/v1/stats/tools"} {
+		w := get(h, path+"?from=100&to=200&agent=codex&origin=human&model=gpt-5&project_id=3")
+		if w.Code != http.StatusOK {
+			t.Fatalf("%s: %d %s", path, w.Code, w.Body)
+		}
+		if want := (store.Filter{From: 100, To: 200, Agent: "codex", Origin: "human", Model: "gpt-5", ProjectID: 3}); st.gotFilter != want {
+			t.Errorf("%s filter = %+v, want %+v", path, st.gotFilter, want)
+		}
+		if body := strings.TrimSpace(w.Body.String()); body != "[]" {
+			t.Errorf("%s empty body = %s", path, body)
+		}
+	}
+	p50, rate := int64(40), 25.0
+	st.modelRows = []store.ModelEffortRow{{Agent: "codex", Model: "gpt-5", Effort: "high", Requests: 3, CostUSD: 1.5, InputSideTokens: 9, OutputTokens: 4}}
+	if got := decode[[]store.ModelEffortRow](t, get(h, "/api/v1/stats/models?from=1&to=2")); !reflect.DeepEqual(got, st.modelRows) {
+		t.Errorf("models body = %+v", got)
+	}
+	st.toolRows = []store.ToolRow{{Agent: "claude-code", Name: "Bash", Kind: "exec", Calls: 30, Outcomes: 25, Failures: 5,
+		FailureRate: &rate, LoopFailures: 3, Timed: 20, P50MS: &p50, ResultChars: 900, LargeResults: 1}}
+	w := get(h, "/api/v1/stats/tools?from=1&to=2")
+	if got := decode[[]store.ToolRow](t, w); !reflect.DeepEqual(got, st.toolRows) {
+		t.Errorf("tools body = %+v", got)
+	}
+	st.toolRows = []store.ToolRow{{Name: "Read"}}
+	if body := get(h, "/api/v1/stats/tools?from=1&to=2").Body.String(); !strings.Contains(body, `"failure_rate":null`) || !strings.Contains(body, `"p50_ms":null`) {
+		t.Errorf("tool nil values not null: %s", body)
+	}
+
+	w = get(h, "/api/v1/stats/turns?from=1&to=2&bucket=hour&tz=Asia/Tokyo&origin=automation")
+	if w.Code != http.StatusOK {
+		t.Fatalf("turns: %d %s", w.Code, w.Body)
+	}
+	want := store.StatsQuery{Filter: store.Filter{From: 1, To: 2, Origin: "automation"}, Bucket: "hour", TZ: "Asia/Tokyo"}
+	if st.gotStats != want {
+		t.Errorf("turns query = %+v, want %+v", st.gotStats, want)
+	}
+	body := w.Body.String()
+	for _, f := range []string{"buckets", "turns", "timed", "p50", "p90", "interrupted", "interrupt_rate", "time"} {
+		if !strings.Contains(body, `"`+f+`":[]`) {
+			t.Errorf("turns %s is not []: %s", f, body)
+		}
+	}
+	st.turnsRes = store.TurnStats{Time: []store.TimeSeries{{Part: store.TimeModel}}}
+	if body := get(h, "/api/v1/stats/turns?from=1&to=2&bucket=day").Body.String(); !strings.Contains(body, `"values":[]`) {
+		t.Errorf("time values not []: %s", body)
+	}
+	st.turnsRes = store.TurnStats{
+		Buckets: []int64{1}, Turns: []int64{4}, Timed: []int64{3}, P50: []*int64{&p50}, P90: []*int64{nil},
+		Interrupted: []int64{1}, InterruptRate: []*float64{nil},
+		Time: []store.TimeSeries{{Part: store.TimeWait, Values: []int64{3}, TotalMS: 3},
+			{Part: store.TimeModel, Values: []int64{7}, TotalMS: 7}, {Part: store.TimeOther, Values: []int64{2}, TotalMS: 2}},
+		Current: store.TurnTotals{Turns: 4, Timed: 3, P50MS: &p50, Interrupted: 1, WaitMS: 3, ModelMS: 7, OtherMS: 2},
+	}
+	if got := decode[store.TurnStats](t, get(h, "/api/v1/stats/turns?from=1&to=2&bucket=day")); !reflect.DeepEqual(got, st.turnsRes) {
+		t.Errorf("turns body = %+v", got)
+	}
+
+	w = get(h, "/api/v1/stats/errors?from=5&to=9&bucket=week&agent=claude-code")
+	if w.Code != http.StatusOK {
+		t.Fatalf("errors: %d %s", w.Code, w.Body)
+	}
+	want = store.StatsQuery{Filter: store.Filter{From: 5, To: 9, Agent: "claude-code"}, Bucket: "week"}
+	if st.gotStats != want {
+		t.Errorf("errors query = %+v, want %+v", st.gotStats, want)
+	}
+	body = w.Body.String()
+	for _, f := range []string{"buckets", "series", "api_error_rate", "tool_failure_rate"} {
+		if !strings.Contains(body, `"`+f+`":[]`) {
+			t.Errorf("errors %s is not []: %s", f, body)
+		}
+	}
+	if strings.Contains(body, `"other"`) || !strings.Contains(body, `"api_errors":null`) {
+		t.Errorf("errors other or null api_errors: %s", body)
+	}
+	st.errorsRes = store.ErrorStats{Series: []store.ErrorSeries{{Key: "llm:rate_limit"}}}
+	if body := get(h, "/api/v1/stats/errors?from=1&to=2&bucket=day").Body.String(); !strings.Contains(body, `"values":[]`) {
+		t.Errorf("series values not []: %s", body)
+	}
+	n := int64(2)
+	st.errorsRes = store.ErrorStats{
+		Buckets: []int64{5}, APIErrorRate: []*float64{&rate}, ToolFailureRate: []*float64{nil},
+		Series: []store.ErrorSeries{
+			{Key: "tool:Bash", Type: "tool", Kind: "exec", Name: "Bash", Values: []int64{3}, Total: 3},
+			{Key: "other", Name: "other", Values: []int64{1}, Total: 1},
+		},
+		Other:   []string{"rate_limit"},
+		Current: store.ErrorTotals{APIRequests: 8, APIErrors: &n, APIErrorRate: &rate, ToolCalls: 10, ToolFailures: 4},
+	}
+	if got := decode[store.ErrorStats](t, get(h, "/api/v1/stats/errors?from=1&to=2&bucket=day")); !reflect.DeepEqual(got, st.errorsRes) {
+		t.Errorf("errors body = %+v", got)
+	}
+
+	useStoreErrors(t)
+	st.err = errBadQuery
+	for _, path := range []string{"/api/v1/stats/models?from=1&to=2", "/api/v1/stats/tools?from=1&to=2",
+		"/api/v1/stats/turns?from=1&to=2&bucket=day", "/api/v1/stats/errors?from=1&to=2&bucket=day"} {
+		wantError(t, get(h, path), http.StatusBadRequest, codeBadRequest)
+	}
+}
+
+func TestStatsOutput(t *testing.T) {
+	st := newFakeStore()
+	h := New(testDeps(st))
+
+	w := get(h, "/api/v1/stats/output?from=5&to=9&bucket=week&tz=Asia/Tokyo&agent=codex&origin=human&model=gpt-5&project_id=3")
+	if w.Code != http.StatusOK {
+		t.Fatalf("output: %d %s", w.Code, w.Body)
+	}
+	want := store.StatsQuery{Filter: store.Filter{From: 5, To: 9, Agent: "codex", Origin: "human", Model: "gpt-5", ProjectID: 3},
+		Bucket: "week", TZ: "Asia/Tokyo"}
+	if st.gotStats != want {
+		t.Errorf("output query = %+v, want %+v", st.gotStats, want)
+	}
+	body := w.Body.String()
+	for _, f := range []string{"buckets", "lines_added", "lines_removed", "commits", "prs"} {
+		if !strings.Contains(body, `"`+f+`":[]`) {
+			t.Errorf("output %s is not []: %s", f, body)
+		}
+	}
+	if !strings.Contains(body, `"current":{"edit_calls":0,"lines_added":0,"lines_removed":0,"commits":0,"prs":0}`) {
+		t.Errorf("output zero totals: %s", body)
+	}
+	st.outputRes = store.OutputStats{
+		Buckets: []int64{5, 7}, LinesAdded: []int64{120, 0}, LinesRemoved: []int64{30, 4}, Commits: []int64{2, 0}, PRs: []int64{0, 1},
+		Current:  store.OutputTotals{EditCalls: 6, LinesAdded: 120, LinesRemoved: 34, Commits: 2, PRs: 1},
+		Previous: store.OutputTotals{EditCalls: 1, LinesAdded: 9},
+	}
+	if got := decode[store.OutputStats](t, get(h, "/api/v1/stats/output?from=5&to=9&bucket=day")); !reflect.DeepEqual(got, st.outputRes) {
+		t.Errorf("output body = %+v", got)
+	}
+
+	useStoreErrors(t)
+	st.err = errBadQuery
+	wantError(t, get(h, "/api/v1/stats/output?from=5&to=9&bucket=day"), http.StatusBadRequest, codeBadRequest)
 }
 
 func TestSessions(t *testing.T) {
@@ -537,14 +787,43 @@ func TestValidation(t *testing.T) {
 		"/api/v1/usage/spans/series?" + r + "&by=type&stat=avg&bucket=hour":                    "stat",
 		"/api/v1/usage/spans/series?" + r + "&by=type&stat=p50":                                "bucket",
 		"/api/v1/usage/spans/series?" + r + "&by=type&stat=p50&bucket=1m":                      "bucket",
-		"/api/v1/spans":                         "turn",
-		"/api/v1/usage/table?" + r + "&group=x": "group",
-		"/api/v1/usage/table?to=2&group=model":  "from",
-		"/api/v1/sessions?from=1":               "to",
-		"/api/v1/sessions?" + r + "&limit=0":    "limit",
-		"/api/v1/sessions?" + r + "&limit=201":  "limit",
-		"/api/v1/sessions?" + r + "&limit=ten":  "limit",
-		"/api/v1/reconcile?from=abc":            "from",
+		"/api/v1/spans":                                                             "turn",
+		"/api/v1/usage/table?" + r + "&group=x":                                     "group",
+		"/api/v1/usage/table?to=2&group=model":                                      "from",
+		"/api/v1/sessions?from=1":                                                   "to",
+		"/api/v1/sessions?" + r + "&limit=0":                                        "limit",
+		"/api/v1/sessions?" + r + "&limit=201":                                      "limit",
+		"/api/v1/sessions?" + r + "&limit=ten":                                      "limit",
+		"/api/v1/reconcile?from=abc":                                                "from",
+		"/api/v1/stats/heads":                                                       "from",
+		"/api/v1/stats/heads?from=1":                                                "to",
+		"/api/v1/stats/heads?from=2&to=1":                                           "from",
+		"/api/v1/stats/heads?" + r + "&agent=x":                                     "agent",
+		"/api/v1/stats/cache?" + r:                                                  "bucket",
+		"/api/v1/stats/cache?" + r + "&bucket=month":                                "bucket",
+		"/api/v1/stats/cache?" + r + "&bucket=day&tz=Nowhere/City":                  "tz",
+		"/api/v1/stats/cache?to=2&bucket=day":                                       "from",
+		"/api/v1/stats/context?" + r:                                                "bucket",
+		"/api/v1/stats/context?from=1&bucket=day":                                   "to",
+		"/api/v1/stats/context?" + r + "&bucket=day&origin=robot":                   "origin",
+		"/api/v1/stats/context?" + r + "&bucket=day&tz=Nowhere/City":                "tz",
+		"/api/v1/usage/series?" + r + "&measure=cost&group=effort_level&bucket=day": "group",
+		"/api/v1/stats/models":                                                      "from",
+		"/api/v1/stats/models?from=1":                                               "to",
+		"/api/v1/stats/models?" + r + "&project_id=x":                               "project_id",
+		"/api/v1/stats/tools?to=2":                                                  "from",
+		"/api/v1/stats/tools?" + r + "&origin=robot":                                "origin",
+		"/api/v1/stats/turns?" + r:                                                  "bucket",
+		"/api/v1/stats/turns?from=2&to=1&bucket=day":                                "from",
+		"/api/v1/stats/turns?" + r + "&bucket=day&tz=Nowhere/City":                  "tz",
+		"/api/v1/stats/errors?" + r + "&bucket=year":                                "bucket",
+		"/api/v1/stats/errors?from=1&bucket=day":                                    "to",
+		"/api/v1/stats/errors?" + r + "&bucket=day&agent=gemini":                    "agent",
+		"/api/v1/stats/output?" + r:                                                 "bucket",
+		"/api/v1/stats/output?to=2&bucket=day":                                      "from",
+		"/api/v1/stats/output?from=1&bucket=day":                                    "to",
+		"/api/v1/stats/output?" + r + "&bucket=day&tz=Nowhere/City":                 "tz",
+		"/api/v1/stats/output?" + r + "&bucket=day&origin=robot":                    "origin",
 	} {
 		t.Run(path, func(t *testing.T) {
 			wantError(t, get(h, path), http.StatusBadRequest, codeBadRequest, param)

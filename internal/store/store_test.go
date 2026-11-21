@@ -53,7 +53,7 @@ func TestOpenPragmasAndSchema(t *testing.T) {
 	if err := s.r.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_master WHERE type = 'table'").Scan(&tables); err != nil {
 		t.Fatal(err)
 	}
-	if mode != "wal" || fk != 1 || ver != 4 || tables != 16 {
+	if mode != "wal" || fk != 1 || ver != 6 || tables != 16 {
 		t.Fatalf("journal_mode=%s foreign_keys=%d user_version=%d tables=%d", mode, fk, ver, tables)
 	}
 	// The reader pool must refuse writes.

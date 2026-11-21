@@ -50,6 +50,17 @@ try {
   const shot = name => c.shot(join(OUT, name + '.png'));
   const chartReady = `!!document.querySelector('.chart svg') && !document.querySelector('.stale')`;
   const tableKeys = `[...document.querySelectorAll('[data-testid="usage-table"] tbody tr')].map(r=>r.dataset.key)`;
+  // Everything the cost section asked for has arrived before the timings are cleared.
+  const costSettled = `!document.querySelector('.tile-value.sk') && !!document.querySelector('[data-testid="composition"] li') && !!document.querySelector('[data-block="cache"] .chart svg') && !!document.querySelector('[data-block="context"] .chart svg') && !!document.querySelector('[data-testid="usage-table"]') && !!document.querySelector('[data-testid="models-table"] tbody tr') && !!document.querySelector('[data-testid="result-bars"] li') && !!document.querySelector('[data-block="output"] .chart svg') && !document.querySelector('.stale') && !document.querySelector('[aria-busy="true"]')`;
+  const speedSettled = `!document.querySelector('.tile-value.sk') && !!document.querySelector('[data-block="turns"] .chart svg') && !!document.querySelector('[data-block="time-parts"] .chart svg') && !!document.querySelector('[data-testid="speed-table"] tbody tr') && !!document.querySelector('[data-testid="span-table"] tbody tr') && !document.querySelector('.stale') && !document.querySelector('[aria-busy="true"]')`;
+  const qualitySettled = `!document.querySelector('.tile-value.sk') && !!document.querySelector('[data-block="interrupts"] .chart svg') && !!document.querySelector('[data-testid="error-groups"] li') && !!document.querySelector('[data-testid="tool-health"] tbody tr') && !!document.querySelector('[data-testid="habit-unverified"]') && !!document.querySelector('[data-testid="pressure-compacted"]') && !document.querySelector('.stale') && !document.querySelector('[aria-busy="true"]')`;
+  // The page's own request to an endpoint, made again from the page: the API's numbers for what is on screen.
+  const apiOf = path => ev(`(async()=>{const u=performance.getEntriesByType('resource').map(e=>e.name).filter(n=>n.includes('/api/v1${path}?')).pop();return u?fetch(u).then(r=>r.json()):null})()`);
+  // The page's formats, for comparing what it shows with the API's numbers.
+  const fmtN = v => Math.round(v).toLocaleString('en-US');
+  const usd = v => '$' + (Math.abs(v) >= 1000 ? fmtN(v) : v.toFixed(2));
+  const secZh = ms => (ms < 9950 ? (Math.round(ms / 100) / 10).toFixed(1) : String(Math.round(ms / 1000))) + ' 秒';
+  const latZh = ms => (ms < 999.5 ? Math.round(ms) + ' 毫秒' : secZh(ms));
 
   await control('reset=1');
   await viewport(1320, 820);
@@ -64,12 +75,18 @@ try {
   check('悬停出现提示', await waitFor(`!!document.querySelector('.tip .tip-row')`), await ev(`document.querySelector('.tip')?.innerText`));
   await mouse('mouseMoved', 5, 5);
 
-  await ev(`document.querySelector('.tile[data-measure="tokens"]').click()`);
-  await waitFor(`location.hash.includes('measure=tokens')`);
-  check('点 Token 指标后地址和选中态更新', (await ev(`location.hash`)).includes('measure=tokens') && (await ev(`document.querySelector('.tile[data-measure="tokens"]').getAttribute('aria-pressed')`)) === 'true');
-  check('Token 指标下出现类型选择', await ev(`!!document.querySelector('[data-testid="token-type"]')`));
-  await select('token-type', 'output');
-  check('选“输出”后表头变化', await waitFor(`document.querySelector('thead')?.innerText.includes('Token（输出）')`), await ev(`document.querySelector('thead')?.innerText`));
+  // The cost block's unit and grouping sit in its own head, not in the filter row.
+  const spendSeg = `[...document.querySelectorAll('[data-block="spend"] .block-head .seg button')]`;
+  await ev(`${spendSeg}.find(b=>b.textContent==='Token').click()`);
+  const toTokens = await waitFor(`location.hash.includes('unit=tokens') && document.querySelector('[data-block="spend"] h2')?.textContent === 'Token' && (document.querySelector('[data-testid="usage-table"] th[aria-sort]')?.textContent || '').startsWith('Token') && !document.querySelector('.stale')`);
+  check('费用图块切到 Token 后地址、标题和排序列跟着变', toTokens, `${await ev('location.hash')} ${await ev(`document.querySelector('[data-testid="usage-table"] th[aria-sort]')?.textContent`)}`);
+  check('分组在费用图块的标题行里，不在筛选行', await ev(`!!document.querySelector('[data-block="spend"] .block-head [data-testid="group"]') && !document.querySelector('.filters [data-testid="group"]') && document.querySelectorAll('[data-block="spend"] [data-testid="group"] option').length === 6`));
+  await select('group', 'token_type');
+  const byTokenType = `(()=>{const th=[...document.querySelectorAll('[data-testid="usage-table"] thead th')];const rows=[...document.querySelectorAll('[data-testid="usage-table"] tbody tr')];return {th:th.length, rows:rows.map(r=>r.querySelector('td').textContent.trim()), click:rows.some(r=>r.classList.contains('clickable')), legend:[...document.querySelectorAll('[data-block="spend"] .legend span')].length}})()`;
+  const typeOk = await waitFor(`(()=>{const x=${byTokenType};return location.hash.includes('group=token_type') && x.th===3 && x.rows.length===4 && x.rows.includes('输入（未缓存）') && x.rows.includes('缓存读') && !x.click && x.legend===4 && !document.querySelector('.stale')})()`);
+  check('按 Token 类型分组：表里只有名称、费用和 Token，四类翻译过的名字，行不能点', typeOk, JSON.stringify(await ev(byTokenType)));
+  await select('group', 'model');
+  await waitFor(`!location.hash.includes('group=') && !document.querySelector('.stale')`);
 
   await ev(`[...document.querySelectorAll('.seg button')].find(b=>b.textContent==='90 天').click()`);
   const want90 = await ev(zhDay(-89));
@@ -164,20 +181,50 @@ try {
   await viaSettings({ lang: 'en' });
   await go('');
   await waitFor(chartReady);
-  const enOk = await waitFor(`document.querySelector('main h1')?.textContent === 'Usage' && document.documentElement.lang === 'en'`);
+  const enOk = await waitFor(`document.querySelector('main h1')?.textContent === 'Stats' && document.documentElement.lang === 'en'`);
   check('语言切换到英文', enOk && (await ev(`document.querySelector('.tile-label').textContent`)) === 'Cost', await ev(`document.querySelector('main h1')?.textContent`));
 
   await viewport(880, 820);
+  await waitFor(`!!document.querySelector('[data-block="context"] [data-testid="bands"]') && !!document.querySelector('[data-block="cache"] .chart svg') && !!document.querySelector('[data-block="output"] .chart svg') && !document.querySelector('[aria-busy="true"]')`);
   await sleep(300);
-  const overflow = `(()=>{const bad=[];for(const el of document.querySelectorAll('.tile-label,.tile-value,.tile-delta,.seg button,.btn,.nav button,.chip,.field,th,.legend span,.side-foot label')){if(el.scrollWidth>el.clientWidth+1)bad.push((el.className||el.tagName)+': '+el.textContent.trim().slice(0,40))}if(document.documentElement.scrollWidth>innerWidth+1)bad.push('page scrolls sideways');return bad})()`;
+  const overflow = `(()=>{const bad=[];for(const el of document.querySelectorAll('.tile-label,.tile-value,.tile-delta,.tile-sub,.seg button,.btn,.nav button,.chip,.field,th,.legend span,.side-foot label,.block-head h2,.num-item,.comp-rows li > span,.band-label,.rebuild-nums,.block-note,.hbar-val,.hbar-sub,.share-line span,.err-kind,.err-count,.err-share,.finding-links a,.block-flag,.block-sentence,.band-sentence,.band-table td,.err-panel-head h3')){if(el.scrollWidth>el.clientWidth+1)bad.push((el.className||el.tagName)+': '+el.textContent.trim().slice(0,40))}for(const b of document.querySelectorAll('.stat-block')){if(b.scrollWidth>b.clientWidth+1)bad.push('block '+b.dataset.block+' is wider than its column')}if(document.documentElement.scrollWidth>innerWidth+1)bad.push('page scrolls sideways');return bad})()`;
   const ov1 = await ev(overflow);
+  await c.shot(join(OUT, 'check-stats-880-en.png'));
   await go('#/sessions?day=' + (await ev(dayKey(-1))) + '&agent=claude-code');
   await waitFor(`!!document.querySelector('[data-testid="sessions-table"]')`);
   const ov2 = await ev(overflow);
   await go('#/status');
   await waitFor(`!!document.querySelector('[data-testid="reconcile-table"]')`);
   const ov3 = await ev(overflow);
-  check('英文在 880 宽时按钮、表头、指标不溢出', ov1.length + ov2.length + ov3.length === 0, JSON.stringify([...ov1, ...ov2, ...ov3]));
+  // The filter row with a custom range, and the table by day.
+  await go(`#/?range=custom&from=${await ev(dayKey(-13))}&to=${await ev(dayKey(0))}&project=1&model=claude-opus-5-5&view=time`);
+  await waitFor(`!!document.querySelector('[data-testid="bucket-table"]') && !document.querySelector('.stale')`);
+  const ov4 = await ev(overflow);
+  check('英文在 880 宽时按钮、表头、指标不溢出', ov1.length + ov2.length + ov3.length + ov4.length === 0, JSON.stringify([...ov1, ...ov2, ...ov3, ...ov4]));
+  // The speed and quality sections, with an error group open and the habits' filter note showing.
+  await go('#/?section=speed');
+  await waitFor(speedSettled, 8000);
+  await sleep(300);
+  const ovSpeed = await ev(overflow);
+  // The model speed table is the reason the speeds left the span table: all its columns show without scrolling.
+  const speedWrap = await ev(`(()=>{const b=document.querySelector('[data-block="model-speed"]');const w=b.querySelector('.table-wrap');return {sw:w.scrollWidth, cw:w.clientWidth, head:[...w.querySelectorAll('th')].map(x=>x.textContent), rows:[...w.querySelectorAll('tbody tr')].map(r=>[r.dataset.model, r.querySelector('[data-col="ttft"]').textContent, r.querySelector('[data-col="ttft"]').title]), vals:[...w.querySelectorAll('.speed-val')].filter(e=>e.scrollWidth>e.clientWidth+1).length, cov:b.querySelector('[data-testid="speed-coverage"]').textContent, covTtft:b.querySelector('[data-testid="speed-coverage-ttft"]').textContent}})()`);
+  const enGpt = speedWrap.rows.filter(r => /^gpt-/.test(r[0]));
+  check(
+    '英文在 880 宽时模型速度的表四列都看得到，不用横向滚动；Codex 的行首 Token 是“–”，覆盖分两行',
+    speedWrap.sw <= speedWrap.cw + 1 && speedWrap.head.join() === 'Model,Generation speed,First token P50,Sample' && speedWrap.rows.length >= 6 && speedWrap.vals === 0 &&
+      enGpt.length >= 2 && enGpt.every(r => r[1] === '–' && r[2] === 'Codex’s records give no time to first token') &&
+      /^[\d,]+ of [\d,]+ model requests have a generation speed$/.test(speedWrap.cov) && /^[\d,]+ of [\d,]+ have a time to first token$/.test(speedWrap.covTtft),
+    JSON.stringify(speedWrap),
+  );
+  await c.shot(join(OUT, 'check-stats-880-en-speed.png'));
+  await go('#/?section=quality&origin=human');
+  await waitFor(`${qualitySettled} && document.querySelectorAll('[data-testid="habits-filter"]').length === 2`, 8000);
+  await ev(`document.querySelector('[data-testid="error-groups"] button').click()`);
+  await waitFor(`document.querySelectorAll('[data-testid="error-panel"] .pop-err').length > 0`);
+  await sleep(300);
+  const ovQuality = await ev(overflow);
+  await c.shot(join(OUT, 'check-stats-880-en-quality.png'));
+  check('英文在 880 宽时效率和质量分区不溢出', ovSpeed.length + ovQuality.length === 0, JSON.stringify([...ovSpeed, ...ovQuality]));
   await viewport(1320, 820);
   await viaSettings({ lang: 'zh' });
 
@@ -263,18 +310,29 @@ try {
   await go('#/sessions?range=90&agent=claude-code&session=' + encodeURIComponent(old));
   check('原始文件被删除时会话页说明，也说明看不到对话内容', await waitFor(`document.querySelector('[data-testid="raw-gone"]')?.textContent.includes('Claude Code') && document.querySelector('.session-section .sub')?.textContent.includes('已被删除') && !document.querySelector('.turn-msg')`), old);
 
+  // A Claude Code model request with a time to first token shows it in the span detail; a tool call does not.
+  const withTtft = await ev(`(async()=>{const j=u=>fetch(u).then(r=>r.json());const p=await j('/api/v1/sessions?agent=claude-code&limit=20&from='+(Date.now()-20*864e5)+'&to='+Date.now());for(const x of p.items){const d=await j('/api/v1/sessions/'+encodeURIComponent(x.id));for(const t of d.turns.slice(0,4)){const sp=await j('/api/v1/spans?turn='+encodeURIComponent(t.id));const s=sp.find(s=>s.type==='llm'&&s.ttft_ms!=null);const tool=sp.find(s=>s.type==='tool');if(s&&tool)return {session:x.id,turn:t.id,span:s.id,ttft:s.ttft_ms,tool:tool.id}}}return null})()`);
+  await go(`#/sessions?session=${encodeURIComponent(withTtft.session)}&turn=${encodeURIComponent(withTtft.turn)}&span=${encodeURIComponent(withTtft.span)}`);
+  const ttftShown = await waitFor(`document.querySelector('[data-testid="span-detail"] [data-testid="span-ttft"]')?.textContent === ${JSON.stringify('首 Token ' + latZh(withTtft.ttft))}`);
+  await ev(`[...document.querySelectorAll('[data-testid="span-detail"] [role="tab"]')][1].click()`);
+  const ttftFact = await waitFor(`[...document.querySelectorAll('[data-testid="span-detail"] .span-facts dt')].some(d=>d.textContent==='首 Token' && d.nextElementSibling.textContent===${JSON.stringify(latZh(withTtft.ttft))})`);
+  await ev(`document.querySelector('.trace-row[data-span-id="${withTtft.tool}"]').click()`);
+  const toolNone = await waitFor(`document.querySelector('[data-testid="span-detail"] h2')?.textContent !== '' && !!document.querySelector('[data-testid="span-detail"] .badge.tool') && !document.querySelector('[data-testid="span-ttft"]')`);
+  check('trace 里模型请求的详情显示首 Token 时间（输入输出和详情两处），工具调用不显示', ttftShown && ttftFact && toolNone, JSON.stringify(withTtft));
+
   await go('');
   await waitFor(chartReady);
+  await waitFor(`!!document.querySelector('[data-testid="scope-note"]')`);
   const note = await ev(`document.querySelector('[data-testid="scope-note"]')?.textContent || ''`);
-  check('页头下说明 advisor 与未逐次记录的占比、无价格请求数', /含 advisor 调用 \$[\d,.]+（\d+%）、未逐次记录的用量 \$[\d,.]+（\d+%）/.test(note) && /另有 [\d,]+ 次请求/.test(note), note);
+  check('页头下说明 advisor 与未逐次记录的占比、无价格请求数', /含 advisor 调用 \$[\d,.]+（[\d.]+%）、未逐次记录的用量 \$[\d,.]+（[\d.]+%）/.test(note) && /另有 [\d,]+ 次请求/.test(note), note);
   check('Codex 不提供的值显示“–”并说明', (await ev(`[...document.querySelectorAll('[data-testid="usage-table"] tbody tr')].some(r=>r.lastElementChild.textContent==='–')`)) && (await ev(`!!document.querySelector('.foot-note')`)));
 
   const colorBefore = await ev(`getComputedStyle(document.querySelector('tr[data-key="gpt-6.1-sol"] .dot')).backgroundColor`);
   await select('filter-agent', 'codex');
   await waitFor(`(()=>{const k=${tableKeys};return k.length>0&&k.every(x=>x.startsWith('gpt-'))&&!document.querySelector('.stale')})()`);
   const colorAfter = await ev(`getComputedStyle(document.querySelector('tr[data-key="gpt-6.1-sol"] .dot')).backgroundColor`);
-  await ev(`document.querySelector('.tile[data-measure="errors"]').click()`);
-  await waitFor(`location.hash.includes('measure=errors') && !document.querySelector('.stale')`);
+  await ev(`${spendSeg}.find(b=>b.textContent==='Token').click()`);
+  await waitFor(`location.hash.includes('unit=tokens') && !document.querySelector('.stale')`);
   const colorSorted = await ev(`getComputedStyle(document.querySelector('tr[data-key="gpt-6.1-sol"] .dot')).backgroundColor`);
   check('筛选和排序不改变分组颜色', colorBefore === colorAfter && colorAfter === colorSorted, `${colorBefore} / ${colorAfter} / ${colorSorted}`);
   await select('filter-agent', '');
@@ -283,32 +341,549 @@ try {
   await waitFor(`!document.querySelector('.stale') && !!document.querySelector('tr[data-key="claude-opus-5-5"]')`);
   const opusBefore = await ev(dotOf('claude-opus-5-5'));
   await select('group', 'project');
-  const folded = await waitFor(`[...document.querySelectorAll('.legend span')].some(s=>s.textContent==='其他') && document.querySelectorAll('[data-testid="usage-table"] tbody tr').length > 8`);
-  check('按项目分组超过 8 个时出现“其他”', folded, await ev(`document.querySelector('.legend')?.innerText`));
+  const folded = await waitFor(`[...document.querySelectorAll('[data-block="spend"] .legend span')].some(s=>s.textContent==='其他') && document.querySelectorAll('[data-testid="usage-table"] tbody tr').length > 8`);
+  check('按项目分组超过 8 个时出现“其他”', folded, await ev(`document.querySelector('[data-block="spend"] .legend')?.innerText`));
   await select('group', 'origin');
   await waitFor(`!document.querySelector('.stale') && !!document.querySelector('tr[data-key="human"]')`);
   await select('group', 'model');
   await waitFor(`!document.querySelector('.stale') && !!document.querySelector('tr[data-key="claude-opus-5-5"]')`);
   await sleep(200);
   const opusAfter = await ev(dotOf('claude-opus-5-5'));
-  const legendDots = await ev(`[...document.querySelectorAll('.legend .dot')].map(d=>getComputedStyle(d).backgroundColor)`);
+  const legendDots = await ev(`[...document.querySelectorAll('[data-block="spend"] .legend .dot')].map(d=>getComputedStyle(d).backgroundColor)`);
   check('切换分组再切回后颜色不变、图例无重复色', opusBefore && opusBefore === opusAfter && new Set(legendDots).size === legendDots.length, `${opusBefore} / ${opusAfter} / ${legendDots}`);
 
-  // Latency: spans by type and by name, with the turns below them.
-  await go('#/?measure=latency');
+  // Latency, in the speed section: spans by type and by name, with the turns below them.
+  await go('#/?section=speed');
   check('延迟用折线', await waitFor(`document.querySelectorAll('.chart svg path[fill="none"]').length >= 2`));
   const spanKeys = `[...document.querySelectorAll('[data-testid="span-table"] tbody tr')].map(r=>r.dataset.key)`;
   await waitFor(`!!document.querySelector('[data-testid="span-table"] tbody tr')`);
   const byType = await ev(spanKeys);
   check('延迟表按 span 类型列出，底部是回合', byType.includes('llm') && byType.includes('tool:exec') && (await ev(`!!document.querySelector('[data-testid="span-table"] tfoot tr[data-key="turn"]')`)) && !(await ev(`!!document.querySelector('[data-testid="usage-table"]')`)), String(byType));
-  const tileP50 = await ev(`document.querySelector('.tile[data-measure="latency"] .tile-value').textContent`);
-  const rowP50 = await ev(`document.querySelector('[data-testid="span-table"] tr[data-key="llm"]').children[2].textContent`);
-  check('延迟指标的数值是模型请求的 P50', /秒|毫秒/.test(tileP50) && /秒|毫秒/.test(rowP50), `${tileP50} / ${rowP50}`);
+  await waitFor(`!!document.querySelector('.tile[data-section="speed"] .tile-value') && !document.querySelector('.tile-value.sk')`);
+  const speedHead = await ev(`(()=>{const t=document.querySelector('.tile[data-section="speed"]');return {v:t.querySelector('.tile-value').textContent, d:t.querySelector('.tile-delta').textContent, sub:t.querySelector('.tile-sub').textContent, pressed:t.getAttribute('aria-pressed'), title:document.querySelector('[data-block="latency"] h2').textContent}})()`);
+  check('效率分区：分区头是回合耗时 P50 和 P90，图块标题是“各步骤的耗时”', /秒|分/.test(speedHead.v) && speedHead.d.startsWith('回合耗时 P50') && /^P90 .*(秒|分)/.test(speedHead.sub) && speedHead.pressed === 'true' && speedHead.title === '各步骤的耗时', JSON.stringify(speedHead));
   await select('span-by', 'name');
   check('按名称时列出具体的模型和工具', (await waitFor(`${spanKeys}.includes('llm:claude-opus-5-5') && ${spanKeys}.includes('tool:Bash')`)) && (await ev(`location.hash.includes('by=name')`)), String(await ev(spanKeys)));
   await select('span-stat', 'p99');
   check('切换分位数后图的标题跟着变', await waitFor(`document.querySelector('.chart-title').textContent.includes('P99') && !document.querySelector('.stale')`), await ev(`document.querySelector('.chart-title').textContent`));
-  check('旧的回合耗时链接打开延迟视图', (await go('#/?measure=turn_p50'), await waitFor(`document.querySelector('.tile[data-measure="latency"]')?.getAttribute('aria-pressed') === 'true'`)));
+  // Links saved with a measure land in the section that now holds it.
+  const oldLinks = [];
+  for (const [m, section, unit] of [['turn_p50', 'speed', 'cost'], ['latency', 'speed', 'cost'], ['errors', 'quality', 'cost'], ['tokens', 'cost', 'tokens'], ['cost', 'cost', 'cost']]) {
+    await go('#/?measure=' + m);
+    const block = section === 'cost' ? 'spend' : section === 'speed' ? 'latency' : 'errors';
+    const unitOk = section !== 'cost' || `document.querySelector('[data-block="spend"] .block-head .seg button[aria-pressed="true"]')?.textContent === '${unit === 'tokens' ? 'Token' : '费用'}'`;
+    oldLinks.push([m, await waitFor(`document.querySelector('.tile[data-section="${section}"]')?.getAttribute('aria-pressed') === 'true' && !!document.querySelector('[data-block="${block}"]') && ${unitOk}`)]);
+  }
+  check('旧的 measure= 链接打开对应的分区（tokens 打开成本分区的 Token）', oldLinks.every(x => x[1]), JSON.stringify(oldLinks));
+
+  // ---- statistics page: sections, heads and the cost section's blocks ----
+  await go('');
+  await waitFor(costSettled, 8000);
+  await sleep(200);
+  await ev('performance.clearResourceTimings()');
+  await ev(`document.querySelector('.tile[data-section="quality"]').click()`);
+  const toQuality = await waitFor(`location.hash === '#/?section=quality' && document.querySelector('.tile[data-section="quality"]').getAttribute('aria-pressed') === 'true' && ${qualitySettled} && !document.querySelector('[data-block="cache"]')`, 8000);
+  const qualityNames = await ev(`performance.getEntriesByType('resource').map(e=>e.name)`);
+  await c.send('Page.reload');
+  const keptQuality = await waitFor(`document.querySelector('.tile[data-section="quality"]')?.getAttribute('aria-pressed') === 'true' && !!document.querySelector('[data-testid="error-groups"] li')`, 6000);
+  check('点分区头切换分区，地址更新，刷新后仍在这个分区', toQuality && keptQuality, await ev('location.hash'));
+  check(
+    '只取当前分区的数据',
+    // The tool rows the cost section loaded are the same request, so they are not fetched again.
+    ['/stats/turns?', '/stats/errors?', '/stats/habits?'].every(p => qualityNames.some(n => n.includes(p))) && !qualityNames.some(n => /\/stats\/(cache|context|models|output)|group=token_type|\/usage\/spans|\/usage\/series/.test(n)),
+    JSON.stringify(qualityNames.map(n => n.replace(/^.*\/api\/v1/, '').slice(0, 60))),
+  );
+
+  // Each section's blocks, in order; the quality section has no group select any more.
+  const blockOrder = `[...document.querySelectorAll('[data-section-blocks] > .stat-block')].map(b=>b.dataset.block).join()`;
+  const orders = [];
+  for (const [section, want] of [['cost', 'spend,composition,cache,context,models,output,tool-results'], ['speed', 'turns,time-parts,model-speed,latency'], ['quality', 'interrupts,errors,tool-health,habits,pressure']]) {
+    await go('#/?section=' + section + '&group=token_type');
+    orders.push([section, await waitFor(`${blockOrder} === '${want}'`), await ev(blockOrder)]);
+  }
+  check('三个分区的图块和顺序；质量分区没有分组下拉', orders.every(o => o[1]) && !(await ev(`!!document.querySelector('[data-section-blocks="quality"] [data-testid="group"]')`)), JSON.stringify(orders));
+
+  await go('');
+  await waitFor(`[...document.querySelectorAll('.tile .tile-value')].every(e=>e.textContent && !e.classList.contains('sk')) && !!document.querySelector('[data-testid="composition"] li') && !!document.querySelector('[data-block="cache"] .chart svg') && !!document.querySelector('[data-block="context"] [data-testid="bands"]') && !document.querySelector('.stale')`, 8000);
+  const heads = await ev(`[...document.querySelectorAll('.tile')].map(t=>({s:t.dataset.section, v:t.querySelector('.tile-value').textContent, d:t.querySelector('.tile-delta').textContent, tone:t.querySelector('.tile-delta b')?.className ?? null, sub:t.querySelector('.tile-sub').textContent}))`);
+  check(
+    '三个分区头：主数字带对比，副数字；费用的对比不上色，打断率按百分点',
+    heads.length === 3 && heads.map(h => h.s).join() === 'cost,speed,quality' &&
+      /^\$[\d,]+$/.test(heads[0].v) && heads[0].d.startsWith('费用，对比前 30 天') && heads[0].tone === '' && /^每回合 \$[\d.]+/.test(heads[0].sub) &&
+      /秒|分/.test(heads[1].v) && heads[1].sub.startsWith('P90 ') &&
+      /^\d+\.\d%$/.test(heads[2].v) && /个百分点|持平/.test(heads[2].d) && /^工具失败 \d+\.\d%$/.test(heads[2].sub),
+    JSON.stringify(heads),
+  );
+
+  const comp = await ev(`(()=>{const li=[...document.querySelectorAll('[data-testid="composition"] li')];const n=s=>Number(s.replace(/[^0-9.]/g,''));return {keys:li.map(l=>l.dataset.key), pct:li.map(l=>parseFloat(l.querySelector('.comp-pct').textContent)), amt:li.map(l=>n(l.querySelector('.comp-val').textContent)), look:li.map(l=>l.querySelector('.comp-look')?.textContent||''), segs:document.querySelectorAll('[data-testid="composition-bar"] i').length, head:n(document.querySelector('.tile[data-section="cost"] .tile-value').textContent)}})()`);
+  const sumOf = xs => xs.reduce((a, x) => a + x, 0);
+  // The API's own numbers: the four classes add up to the cost of the same query.
+  const apiSum = await ev(`(async()=>{const u=new URL(performance.getEntriesByType('resource').map(e=>e.name).filter(n=>n.includes('/api/v1/usage/summary')).pop());const s=await fetch(u).then(r=>r.json());u.pathname=u.pathname.replace('summary','table');u.searchParams.set('group','token_type');const rows=await fetch(u).then(r=>r.json());return [s.current.cost_usd, rows.reduce((a,r)=>a+r.cost_usd,0)]})()`);
+  check(
+    '费用构成：四段占比条，占比相加 100%，金额相加等于费用分区头，各行指向该看的图块',
+    comp.keys.length === 4 && comp.segs === 4 && Math.round(sumOf(comp.pct) * 10) === 1000 && Math.abs(sumOf(comp.amt) - comp.head) <= 2 &&
+      Math.abs(apiSum[0] - apiSum[1]) < 1e-6 && comp.look[comp.keys.indexOf('output')] === '看模型和思考强度' && comp.look[comp.keys.indexOf('cache_read')] === '看上下文' && comp.look[comp.keys.indexOf('cache_write')] === '看缓存',
+    JSON.stringify({ comp, apiSum }),
+  );
+
+  const cache = await ev(`(()=>{const b=document.querySelector('[data-block="cache"]');return {hit:b.querySelector('[data-testid="hit-rate"] .num-value')?.textContent, extra:b.querySelector('[data-testid="rebuild-extra"]')?.textContent, line:b.querySelectorAll('.chart svg path[fill="none"]').length, ticks:[...b.querySelectorAll('.chart svg .axis-text')].map(t=>t.textContent).filter(x=>x.endsWith('%')), bottom:b.querySelector('.chart svg g[opacity] path')?.getAttribute('fill'), causes:[...b.querySelectorAll('[data-testid="cause-legend"] [data-cause]')].map(x=>x.dataset.cause+':'+x.textContent), sessions:[...b.querySelectorAll('[data-testid="rebuild-sessions"] li')].map(l=>l.innerText.replace(/\s+/g,' '))}})()`);
+  check(
+    '缓存：命中率和对比、重建多花的钱和占比；命中率轴不从 0 开始；没命中的费用按原因堆叠，正常追加在最下面；列出重建最多的会话',
+    /^\d+\.\d%$/.test(cache.hit) && /^重建多花 \$[\d,.]+，占费用 \d+(\.\d)?%$/.test(cache.extra) && cache.line === 1 && cache.ticks.length >= 3 && parseFloat(cache.ticks[cache.ticks.length - 1]) > 0 && parseFloat(cache.ticks[0]) >= 50 &&
+      cache.bottom === 'var(--miss-append)' && cache.causes.map(x => x.split(':')[0]).join() === 'append,start,rebuild_idle_long,rebuild_idle_short,rebuild_other' &&
+      cache.causes[2].includes('空闲 1 小时以上后重建') && cache.sessions.length === 3 && cache.sessions.every(x => /\d+ 次重建 · 多花 \$[\d.]+/.test(x)),
+    JSON.stringify(cache),
+  );
+  await waitFor(`document.querySelectorAll('[data-block="context"] .chart svg path[fill="none"]').length === 2`);
+  const ctx = await ev(`(()=>{const b=document.querySelector('[data-block="context"]');return {p50:b.querySelector('[data-testid="context-p50"] .num-value')?.textContent, lines:b.querySelectorAll('.chart svg path[fill="none"]').length, dashed:b.querySelectorAll('.chart svg path[stroke-dasharray]').length, req:b.querySelectorAll('[data-testid="bands-requests"] i').length, cost:b.querySelectorAll('[data-testid="bands-cost"] i').length, bands:[...b.querySelectorAll('.band-table thead th')].slice(1).map(x=>x.textContent), sentence:b.querySelector('[data-testid="band-sentence"]')?.textContent, start:b.querySelector('[data-testid="start-context"]')?.textContent || ''}})()`);
+  check(
+    '上下文：P50 和虚线的 P90 两条线，请求数和费用两条五档占比条，一句结论，会话起步的输入',
+    /^\d+(\.\d)?K$/.test(ctx.p50) && ctx.lines === 2 && ctx.dashed === 1 && ctx.req === 5 && ctx.cost === 5 && ctx.bands.join() === '<50K,50K–100K,100K–200K,200K–400K,≥400K' &&
+      /^输入 200K 以上的请求占 \d+%，占费用的 \d+%。$/.test(ctx.sentence) && /^会话起步的输入：Claude Code [\d.]+K · Codex [\d.]+K。/.test(ctx.start),
+    JSON.stringify(ctx),
+  );
+  // Time to first token per band: the API's medians, "–" where a band has none, and one sentence comparing the largest band with the smallest.
+  const ctxApi = await apiOf('/stats/context');
+  const ttftRow = `(()=>{const b=document.querySelector('[data-block="context"]');const r=b.querySelector('[data-testid="bands-ttft"]');return {label:r?.children[0].textContent, cells:r?[...r.children].slice(1).map(td=>td.textContent):[], sentence:b.querySelector('[data-testid="ttft-sentence"]')?.textContent ?? null, note:b.querySelector('.block-note').textContent}})()`;
+  const ttft = await ev(ttftRow);
+  const timedBands = (ctxApi?.bands ?? []).filter(b => b.ttft_timed >= 20);
+  check(
+    '上下文：分档表第三行是首 Token 中位数，等于接口；一句话比较最大和最小的一档',
+    ttft.label === '首 Token P50' && ttft.cells.join() === ctxApi.bands.map(b => (b.ttft_timed > 0 ? secZh(b.ttft_p50_ms) : '–')).join() && timedBands.length >= 2 &&
+      ttft.sentence === `输入 400K 以上的请求，首 Token 中位数 ${secZh(timedBands.at(-1).ttft_p50_ms)}；50K 以下 ${secZh(timedBands[0].ttft_p50_ms)}。` &&
+      timedBands.at(-1).ttft_p50_ms > timedBands[0].ttft_p50_ms && ttft.note.includes('先思考'),
+    JSON.stringify({ ttft, bands: ctxApi?.bands }),
+  );
+
+  const rebuild = await ev(`(()=>{const a=document.querySelector('[data-rebuild-session]');a.scrollIntoView({block:'center'});const r=a.getBoundingClientRect();return {id:a.dataset.rebuildSession,x:r.left+r.width/2,y:r.top+r.height/2}})()`);
+  await click(rebuild.x, rebuild.y);
+  const rebuildOpen = await waitFor(`!!document.querySelector('[data-testid="session-page"] .stat-strip') && location.hash.includes('session=') && !location.hash.startsWith('#/sessions')`);
+  await key('Escape');
+  const rebuildBack = await waitFor(`!document.querySelector('[data-testid="session-page"]') && document.activeElement?.dataset?.rebuildSession === ${JSON.stringify(rebuild.id)}`);
+  // The charts were hidden behind the session page; they draw again once it closes.
+  const chartsBack = await waitFor(`document.querySelectorAll('[data-block="context"] .chart svg path[fill="none"]').length === 2 && !!document.querySelector('[data-block="cache"] .chart svg')`);
+  check('重建最多的会话：点标题打开会话页，返回后焦点回到链接，图还在', rebuildOpen && rebuildBack && chartsBack, `${rebuildOpen} ${rebuildBack} ${chartsBack} ${await ev('location.hash')}`);
+
+  await go('#/?group=effort');
+  const byEffort = `(()=>{const rows=[...document.querySelectorAll('[data-testid="usage-table"] tbody tr')];const th=[...document.querySelectorAll('[data-testid="usage-table"] thead th')].map(x=>x.textContent);return {th, rows:rows.map(r=>r.dataset.key+'='+r.querySelector('td').textContent.trim()), click:rows.some(r=>r.classList.contains('clickable'))}})()`;
+  const effortOk = await waitFor(`(()=>{const x=${byEffort};return x.rows.includes('=未记录') && x.rows.includes('xhigh=xhigh') && !x.click && x.th[0]==='思考强度' && !x.th.some(h=>h.includes('错误数')||h.includes('首 Token')) && !document.querySelector('.stale') && !document.querySelector('.error-block')})()`);
+  check('按思考强度分组：没有记录的叫“未记录”，行不能点，没有错误数和首 Token 列', effortOk, JSON.stringify(await ev(byEffort)));
+
+  await ev('performance.clearResourceTimings()');
+  await select('filter-project', '1');
+  await waitFor(`location.hash.includes('project=1') && !document.querySelector('.stale') && !document.querySelector('[aria-busy="true"]')`);
+  const statsReq = await ev(`['/stats/heads?','/stats/cache?','/stats/context?','/stats/models?','/stats/output?','/stats/tools?','group=token_type'].map(p=>[p, performance.getEntriesByType('resource').some(e=>e.name.includes(p)&&e.name.includes('project_id=1'))])`);
+  check('筛选（项目）带到统计接口的请求里', statsReq.every(x => x[1]), JSON.stringify(statsReq));
+
+  // ---- statistics page, phase 2: the cost section's models and tool results ----
+  // apiOf reads the page's latest request from the resource timings, which hold a limited number of entries.
+  await ev('performance.clearResourceTimings()');
+  await go('');
+  await waitFor(costSettled, 8000);
+  const modelsApi = await apiOf('/stats/models');
+  const mdl = await ev(`(()=>{const b=document.querySelector('[data-block="models"]');const rows=[...b.querySelectorAll('[data-testid="models-table"] tbody tr')];return {rows:rows.map(r=>r.dataset.model+'|'+r.dataset.effort), sentence:b.querySelector('[data-testid="effort-sentence"]')?.textContent||'', all:b.querySelector('[data-testid="models-all"]')?.textContent||'', links:[...b.querySelectorAll('[data-finding-link]')].map(a=>a.dataset.findingLink), dot:getComputedStyle(b.querySelector('tr[data-model="claude-opus-5-5"] .dot')).backgroundColor, spendDot:getComputedStyle(document.querySelector('[data-testid="usage-table"] tr[data-key="claude-opus-5-5"] .dot')).backgroundColor}})()`);
+  // The sentence from the API's rows: within the costliest model that has two efforts with 20 priced requests or more,
+  // its highest effort and that effort's share of the model's cost.
+  const effortOrder = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
+  const byModel = {};
+  for (const r of modelsApi) {
+    const m = (byModel[r.model] ??= { cost: 0, tiers: {} });
+    m.cost += r.cost_usd;
+    if (effortOrder.includes(r.effort)) (m.tiers[r.effort] ??= { cost: 0, priced: 0 }), (m.tiers[r.effort].cost += r.cost_usd), (m.tiers[r.effort].priced += r.requests - r.unpriced);
+  }
+  const [sentModel, sentM] = Object.entries(byModel).filter(([, m]) => m.cost > 0 && effortOrder.filter(e => (m.tiers[e]?.priced ?? 0) >= 20).length >= 2).sort((a, b) => b[1].cost - a[1].cost)[0];
+  const topEffort = effortOrder.filter(e => (sentM.tiers[e]?.priced ?? 0) >= 20).at(-1);
+  const topShare = Math.round((sentM.tiers[topEffort].cost / sentM.cost) * 100) + '%';
+  check(
+    '模型和思考强度：按费用排的前 10 行，颜色和费用图一致，一句算出来的结论，“显示全部”，相关发现两条',
+    mdl.rows.join() === modelsApi.slice(0, 10).map(r => r.model + '|' + r.effort).join() && mdl.dot === mdl.spendDot &&
+      mdl.sentence.startsWith(`${sentModel} 在思考强度 ${topEffort} 时每次请求平均 $`) && mdl.sentence.endsWith(`${topEffort} 占这个模型费用的 ${topShare}。`) &&
+      mdl.all === `显示全部 ${modelsApi.length} 个` && mdl.links.join() === 'premium_readonly,advisor_cost',
+    JSON.stringify({ mdl, sentModel, topEffort, topShare }),
+  );
+  await ev(`document.querySelector('[data-testid="models-all"]').click()`);
+  check('点“显示全部”列出全部组合，没有记录思考强度的写“未记录”', await waitFor(`document.querySelectorAll('[data-testid="models-table"] tbody tr').length === ${modelsApi.length} && [...document.querySelectorAll('[data-testid="models-table"] tbody tr')].some(r=>r.dataset.effort==='' && r.children[1].textContent==='未记录')`));
+  const toolsApi = await apiOf('/stats/tools');
+  const toolResults = await ev(`(()=>{const b=document.querySelector('[data-block="tool-results"]');return {bars:[...b.querySelectorAll('[data-testid="result-bars"] li')].map(l=>l.dataset.agent+':'+l.dataset.tool), large:Number(b.querySelector('[data-testid="large-results"] .num-value').textContent.replace(/,/g,'')), note:b.querySelector('.block-note').textContent, link:!!b.querySelector('[data-testid="finding-links"]'), vals:[...b.querySelectorAll('.hbar-val')].map(e=>e.textContent)}})()`);
+  const topTools = [...toolsApi].sort((a, b) => b.result_chars - a.result_chars).slice(0, 8).map(r => r.agent + ':' + r.name);
+  check(
+    '工具返回：返回字符最多的 8 个工具，过大的返回次数等于接口合计，说明 Codex 的 exec；发现已改善时不显示链接',
+    toolResults.bars.join() === topTools.join() && toolResults.large === toolsApi.reduce((a, r) => a + r.large_results, 0) && toolResults.note.includes('exec') && !toolResults.link && toolResults.vals.every(v => /^[\d.]+[KMB]? 字符$/.test(v)),
+    JSON.stringify({ toolResults, topTools }),
+  );
+  check('缓存图块显示相关发现', await ev(`[...document.querySelectorAll('[data-block="cache"] [data-finding-link]')].map(a=>a.dataset.findingLink).join() === 'cache_rebuild' && !document.querySelector('[data-block="context"] [data-finding-link]')`));
+
+  // The output block: the API's totals, the two ratios from the cost head, neutral changes, and the tooltip's commits and PRs.
+  const outApi = await apiOf('/stats/output');
+  const headsApi = await apiOf('/stats/heads');
+  const out = await ev(`(()=>{const b=document.querySelector('[data-block="output"]');const v=id=>b.querySelector('[data-testid="'+id+'"] .num-value')?.textContent;return {lines:v('output-lines'), commits:v('output-commits'), prs:v('output-prs'), perCommit:v('cost-per-commit'), perK:v('cost-per-klines'), delta:b.querySelector('[data-testid="output-lines"] .num-delta')?.textContent||'', tones:[...b.querySelectorAll('.num-delta b')].map(x=>x.className), legend:[...b.querySelectorAll('.legend span')].map(x=>x.textContent), fills:[...new Set([...b.querySelectorAll('.chart svg g[opacity] path')].map(p=>p.getAttribute('fill')))].sort(), note:b.querySelector('.block-note').textContent, head:document.querySelector('.tile[data-section="cost"] .tile-value').textContent}})()`);
+  const oc = outApi.current;
+  const cost = headsApi.current.cost_usd;
+  check(
+    '产出：增删行数、提交、PR 等于接口，带对比且不上色；每次提交的费用 = 费用 ÷ 提交数，每千行改动的费用 = 费用 ÷ 千行（增加加删除）',
+    out.lines === `+${fmtN(oc.lines_added)} / −${fmtN(oc.lines_removed)}` && out.commits === fmtN(oc.commits) && out.prs === fmtN(oc.prs) &&
+      out.perCommit === usd(cost / oc.commits) && out.perK === usd(cost / ((oc.lines_added + oc.lines_removed) / 1000)) && out.head === usd(cost) &&
+      out.delta.startsWith('对比前 30 天') && out.tones.length === 5 && out.tones.every(x => x === '') &&
+      out.legend.join() === '增加的行,删除的行' && out.fills.join() === 'var(--s1),var(--s5)' && out.note.includes('exec') && out.note.includes('全部费用') &&
+      [outApi.lines_added, outApi.lines_removed, outApi.commits, outApi.prs].every((xs, k) => xs.reduce((a, x) => a + x, 0) === [oc.lines_added, oc.lines_removed, oc.commits, oc.prs][k]),
+    JSON.stringify({ out, oc, cost }),
+  );
+  // Hover the busiest of the last 14 days: its added and removed lines, their total, and the commits and PRs below.
+  const busiest = outApi.lines_added.map((v, i) => [v + outApi.lines_removed[i], i]).slice(-14).sort((a, b) => b[0] - a[0])[0][1];
+  const outBox = await ev(`(()=>{const s=document.querySelector('[data-block="output"] .chart svg');s.scrollIntoView({block:'center'});const r=s.getBoundingClientRect();return [r.left,r.top,r.width,r.height]})()`);
+  // Columns sit in a plot 42px from the left and 4px from the right edge.
+  const band = (outBox[2] - 46) / outApi.buckets.length;
+  await mouse('mouseMoved', outBox[0] + 42 + band * (busiest + 0.5), outBox[1] + outBox[3] * 0.5);
+  const outTip = `(()=>{const t=document.querySelector('[data-block="output"] .tip');return t && {rows:[...t.querySelectorAll('.tip-row')].map(r=>r.querySelector('.tip-name').textContent+'='+r.querySelector('.tip-val').textContent), note:t.querySelector('.tip-note')?.textContent}})()`;
+  const wantTip = {
+    rows: [`增加的行=${fmtN(outApi.lines_added[busiest])}`, `删除的行=${fmtN(outApi.lines_removed[busiest])}`, `合计=${fmtN(outApi.lines_added[busiest] + outApi.lines_removed[busiest])}`],
+    note: `提交 ${fmtN(outApi.commits[busiest])} · PR ${fmtN(outApi.prs[busiest])}`,
+  };
+  check('产出的悬停提示：增加、删除、合计，下面是提交和 PR', await waitFor(`JSON.stringify(${outTip}) === ${JSON.stringify(JSON.stringify(wantTip))}`), JSON.stringify({ got: await ev(outTip), wantTip }));
+  await mouse('mouseMoved', 5, 5);
+  // A hash change keeps the scroll position; the checks after this hover near the top of a page.
+  await ev('window.scrollTo(0, 0)');
+
+  // Codex records no time to first token: every band shows "–" and there is no sentence.
+  await go('#/?agent=codex');
+  await waitFor(`location.hash.includes('agent=codex') && !!document.querySelector('[data-block="context"] [data-testid="bands-ttft"]') && !document.querySelector('.stale') && !document.querySelector('[aria-busy="true"]')`, 8000);
+  const codexTtft = await ev(ttftRow);
+  check('只看 Codex 时上下文的首 Token 一行都是“–”，没有那句话', codexTtft.cells.length === 5 && codexTtft.cells.every(x => x === '–') && codexTtft.sentence === null, JSON.stringify(codexTtft));
+
+  // The cost chart's color of each model, for the model speed block's dots.
+  await go('#/?section=cost');
+  await waitFor(costSettled, 8000);
+  const costColors = await ev(`Object.fromEntries([...document.querySelectorAll('[data-block="spend"] .legend span')].map(s=>[s.textContent.trim(), getComputedStyle(s.querySelector('.dot')).backgroundColor]))`);
+  // Hash navigations keep the resource entries, and two blocks now read /usage/spans: start the speed section's list empty.
+  await ev('performance.clearResourceTimings()');
+
+  // ---- the speed section ----
+  await go('#/?section=speed');
+  await waitFor(speedSettled, 8000);
+  const turnsApi = await apiOf('/stats/turns');
+  const tb = await ev(`(()=>{const b=document.querySelector('[data-block="turns"]');const head=document.querySelector('.tile[data-section="speed"]');return {p50:b.querySelector('[data-testid="turn-p50"] .num-value').textContent, head:head.querySelector('.tile-value').textContent, delta:b.querySelector('[data-testid="turn-p50"] .num-delta')?.textContent||'', samples:b.querySelector('[data-testid="turn-samples"]').textContent, dashed:b.querySelectorAll('.chart svg path[stroke-dasharray]').length, lines:b.querySelectorAll('.chart svg path[fill="none"]').length, ticks:[...b.querySelectorAll('.chart svg .axis-text')].map(t=>t.textContent).filter(x=>/秒|分|时/.test(x))}})()`);
+  check(
+    '回合耗时：P50 和分区头一致并带对比，P90，样本数等于接口的有耗时回合数；P50 实线、P90 虚线，纵轴是整的时长',
+    tb.p50 === tb.head && tb.delta.startsWith('对比前 30 天') && tb.samples === `${turnsApi.current.timed.toLocaleString('en-US')} 个回合` && tb.lines === 2 && tb.dashed === 1 &&
+      tb.ticks.length >= 3 && tb.ticks.every(x => /^\d+ (秒|分|时)$/.test(x)),
+    JSON.stringify(tb),
+  );
+  const tp = await ev(`(()=>{const b=document.querySelector('[data-block="time-parts"]');return {parts:[...b.querySelectorAll('[data-testid="time-shares"] [data-part]')].map(s=>s.dataset.part+':'+s.querySelector('b').textContent), fills:[...new Set([...b.querySelectorAll('.chart svg g[opacity] path')].map(p=>p.getAttribute('fill')))].sort(), note:b.querySelector('.block-note').textContent}})()`);
+  const partShares = tp.parts.map(p => parseInt(p.split(':')[1], 10));
+  const partTotal = turnsApi.time.reduce((a, x) => a + x.total_ms, 0);
+  check(
+    '时间构成：五类固定颜色堆叠（等首 Token 和模型生成同一色相），占比相加 100% 并和接口一致，说明只有先思考的请求能分出等首 Token、并行不重复算、Codex 是估算',
+    tp.parts.map(p => p.split(':')[0]).join() === 'wait,model,tool,ask,other' && partShares.reduce((a, x) => a + x, 0) === 100 &&
+      turnsApi.time.map(x => x.part).join() === 'wait,model,tool,ask,other' &&
+      Math.abs(partShares[0] - (turnsApi.current.wait_ms / partTotal) * 100) <= 1 && Math.abs(partShares[1] - (turnsApi.current.model_ms / partTotal) * 100) <= 1 &&
+      partShares[0] > 0 && partShares[0] < partShares[1] && partShares[0] + partShares[1] >= 50 && partShares[2] >= 25 && partShares[3] > 0 &&
+      tp.fills.join() === ['var(--miss-append)', 'var(--part-wait)', 'var(--s1)', 'var(--s2)', 'var(--s3)'].sort().join() &&
+      turnsApi.current.wait_ms === turnsApi.time[0].total_ms && turnsApi.current.model_ms === turnsApi.time[1].total_ms &&
+      tp.note.includes('先思考') && tp.note.includes('只算一次') && tp.note.includes('Codex'),
+    JSON.stringify({ tp, partShares }),
+  );
+  const tpBox = await ev(`(()=>{const r=document.querySelector('[data-block="time-parts"] .chart svg').getBoundingClientRect();return [r.left,r.top,r.width,r.height]})()`);
+  await mouse('mouseMoved', tpBox[0] + tpBox[2] * 0.62, tpBox[1] + tpBox[3] * 0.5);
+  check('时间构成的悬停提示列出各类和合计', await waitFor(`document.querySelectorAll('[data-block="time-parts"] .tip .tip-row').length >= 4 && !!document.querySelector('[data-block="time-parts"] .tip .tip-total')`), await ev(`document.querySelector('[data-block="time-parts"] .tip')?.innerText`));
+  await mouse('mouseMoved', 5, 5);
+  // Time to first token and generation speed moved from the span table to the model speed block.
+  const spanHead = await ev(`[...document.querySelectorAll('[data-testid="span-table"] thead th')].map(x=>x.textContent)`);
+  check(
+    '各步骤的耗时：表里不再有首 Token P50 和生成速度两列，也没有那段说明；其余列和表下的耗时说明还在',
+    spanHead.join() === 'Span,次数,P50,P90,P99,最大,总耗时,失败' && (await ev(`document.querySelector('[data-testid="span-table"] tfoot tr').cells.length`)) === 8 &&
+      !(await ev(`!!document.querySelector('[data-testid="span-timing-note"],[data-testid="span-coverage"],[data-testid="span-table"] [data-col]')`)) &&
+      (await ev(`[...document.querySelectorAll('[data-block="latency"] .foot-note')].map(p=>p.textContent).join('|')`)).startsWith('模型请求的耗时从发出请求算到响应结束'),
+    JSON.stringify(spanHead),
+  );
+  // The model speed block: the page's own two requests, by type for the totals and by name for the rows.
+  const spansOf = by => ev(`(async()=>{const u=performance.getEntriesByType('resource').map(e=>e.name).filter(n=>n.includes('/api/v1/usage/spans?') && new URL(n).searchParams.get('by')==='${by}').pop();return u?fetch(u).then(r=>r.json()):null})()`);
+  const speedTypeApi = await spansOf('type');
+  const speedNameApi = await spansOf('name');
+  const speedRead = `(()=>{const b=document.querySelector('[data-block="model-speed"]');const v=id=>b.querySelector('[data-testid="'+id+'"]');const num=id=>v(id)?.querySelector('.num-value');const cov=[v('speed-coverage'),v('speed-coverage-ttft')];return {title:b.querySelector('h2').textContent, gen:num('speed-gen')?.textContent, genTitle:num('speed-gen')?.title, ttft:num('speed-ttft')?.textContent, ttftTitle:num('speed-ttft')?.title, cov:cov[0]?.textContent, covTtft:cov[1]?.textContent, covSize:cov.map(e=>e?parseFloat(getComputedStyle(e).fontSize):0), covTop:cov.map(e=>e?e.getBoundingClientRect().top:0), head:[...b.querySelectorAll('thead th')].map(x=>x.textContent), rows:[...b.querySelectorAll('[data-testid="speed-table"] tbody tr')].map(r=>({model:r.dataset.model, name:r.cells[0].textContent, gen:r.querySelector('[data-col="gen"] .speed-val').textContent, bar:parseFloat(r.querySelector('[data-col="gen"] .hbar-track i')?.style.width ?? 'NaN'), ttft:r.querySelector('[data-col="ttft"]').textContent, samples:r.querySelector('[data-col="samples"]').textContent, dot:getComputedStyle(r.querySelector('.dot')).backgroundColor, muted:[...r.cells].slice(1).map(c=>c.classList.contains('muted')), titles:[...r.cells].slice(1).map(c=>c.title)})), untimed:v('speed-untimed')?.textContent ?? null, empty:b.querySelector('[data-testid="empty"]')?.textContent ?? null, error:!!b.querySelector('.error-block'), note:b.querySelector('.block-note').textContent}})()`;
+  const spd = await ev(speedRead);
+  const tpsZh = v => (v == null ? '–' : `${fmtN(v)} Token/秒`);
+  const speedLlm = speedTypeApi?.spans.find(r => r.key === 'llm');
+  check(
+    '模型速度：在时间构成之后、各步骤的耗时之前；生成速度和首 Token P50 等于接口按类型的模型请求一行；覆盖写有生成速度的请求数，下面一行小字写有首 Token 时间的请求数',
+    !!speedLlm && spd.title === '模型速度' && speedLlm.gen_timed >= 20 && speedLlm.ttft_timed >= 20 &&
+      spd.gen === tpsZh(speedLlm.gen_tps) && spd.ttft === secZh(speedLlm.ttft_p50_ms) && !spd.genTitle && !spd.ttftTitle &&
+      spd.cov === `${fmtN(speedLlm.gen_timed)} / ${fmtN(speedLlm.count)} 个模型请求有生成速度` && spd.covTtft === `${fmtN(speedLlm.ttft_timed)} / ${fmtN(speedLlm.count)} 个有首 Token 时间` &&
+      spd.covSize[1] < spd.covSize[0] && spd.covTop[1] > spd.covTop[0] + 8,
+    JSON.stringify({ spd: { gen: spd.gen, ttft: spd.ttft, cov: spd.cov, covTtft: spd.covTtft, covSize: spd.covSize, covTop: spd.covTop, titles: [spd.genTitle, spd.ttftTitle] }, speedLlm }),
+  );
+  // One row per model with a generation speed or a time to first token, most requests with a speed first, ties by name.
+  const speedModels = (speedNameApi?.spans ?? []).filter(r => r.type === 'llm');
+  const speedRowsOf = models => models.filter(r => r.gen_timed > 0 || r.ttft_timed > 0).sort((a, b) => b.gen_timed - a.gen_timed || a.name.localeCompare(b.name));
+  const wantRows = speedRowsOf(speedModels);
+  const fastest = Math.max(...wantRows.map(r => r.gen_tps ?? 0));
+  const rowMatches = (r, w) =>
+    r.model === w.name && r.name === w.name && r.gen === tpsZh(w.gen_tps) && r.ttft === (w.ttft_timed > 0 ? secZh(w.ttft_p50_ms) : '–') && r.samples === `${fmtN(w.gen_timed)} / ${fmtN(w.count)}`;
+  const rowsOk =
+    spd.head.join() === '模型,生成速度,首 Token P50,样本' && wantRows.length >= 6 && spd.rows.length === wantRows.length &&
+    wantRows.every((w, i) => rowMatches(spd.rows[i], w) && Math.abs(spd.rows[i].bar - (w.gen_tps / fastest) * 100) < 0.5);
+  const claudeRows = spd.rows.filter(r => /^claude-/.test(r.model));
+  const gptRows = spd.rows.filter(r => /^gpt-/.test(r.model));
+  check(
+    '模型速度：每个有生成速度或首 Token 时间的模型一行，按有生成速度的请求数降序；Codex 的模型也有生成速度，首 Token 是“–”；条按最快的一行缩放，数值、首 Token P50 和样本（有生成速度的请求数）都等于接口按名称的行',
+    rowsOk && spd.rows.some(r => r.bar === 100) && claudeRows.length >= 3 && gptRows.length >= 2 && claudeRows.length + gptRows.length === spd.rows.length &&
+      claudeRows.every(r => r.ttft !== '–' && parseInt(r.gen, 10) >= 60 && parseInt(r.gen, 10) <= 200) && gptRows.every(r => r.ttft === '–' && parseInt(r.gen, 10) >= 50 && parseInt(r.gen, 10) <= 75),
+    JSON.stringify({ rows: spd.rows.map(({ dot, titles, ...r }) => r), wantRows }),
+  );
+  // The time to first token's hover: its own sample count, or why Codex has none.
+  const ttftCellOf = w =>
+    w.ttft_timed === 0
+      ? { muted: true, title: 'Codex 的记录给不出首 Token 时间' }
+      : w.ttft_timed < 20
+        ? { muted: true, title: `只有 ${fmtN(w.ttft_timed)} 个请求有首 Token 时间，不到 20 个，样本太少，仅供参考` }
+        : { muted: false, title: `${fmtN(w.ttft_timed)} 个请求有首 Token 时间` };
+  const ttftCellOk = (r, w) => r.muted[1] === ttftCellOf(w).muted && r.titles[1] === ttftCellOf(w).title;
+  check(
+    '模型速度：默认范围里样本都够，生成速度和样本不灰、没有提示；首 Token 一格悬停写出有首 Token 时间的请求数，Codex 的“–”是灰的、悬停说明 Codex 的记录给不出',
+    rowsOk && wantRows.every(w => w.gen_timed >= 20) &&
+      wantRows.every((w, i) => {
+        const r = spd.rows[i];
+        return !r.muted[0] && !r.muted[2] && !r.titles[0] && !r.titles[2] && ttftCellOk(r, w);
+      }),
+    JSON.stringify(spd.rows.map(r => [r.model, r.muted, r.titles])),
+  );
+  const shared = spd.rows.filter(r => r.model in costColors);
+  check(
+    '模型速度：模型的圆点和费用图里同一个模型的颜色相同，互不相同',
+    shared.length >= 6 && shared.length === spd.rows.length && shared.every(r => r.dot === costColors[r.model]) && new Set(spd.rows.map(r => r.dot)).size === spd.rows.length,
+    JSON.stringify({ costColors, dots: spd.rows.map(r => [r.model, r.dot]) }),
+  );
+  check(
+    '模型速度：默认范围里每个有请求的模型都有生成速度或首 Token 时间，表下没有那一行',
+    speedModels.every(r => r.gen_timed > 0 || r.ttft_timed > 0) && spd.untimed === null,
+    JSON.stringify({ untimed: spd.untimed }),
+  );
+  check(
+    '模型速度：说明分别写出 Claude Code 和 Codex 的生成速度怎么算、门槛 200 和 50 Token、Codex 不含思考也没有首 Token 时间、都是中位数、先在同一个 agent 里比、灰色的规则',
+    spd.note.includes('输出 Token（含思考）除以首 Token 之后的耗时') && spd.note.includes('输出不少于 200 Token') && spd.note.includes('回复正文的 Token 除以逐字输出它用的时间') &&
+      spd.note.includes('不少于 50 Token 的回复') && spd.note.includes('不含思考，也没有首 Token 时间') && spd.note.includes('减去发出请求的时间，再减去思考用的时间') &&
+      spd.note.includes('中位数') && spd.note.includes('先在同一个 agent 的模型之间比较') && spd.note.includes('不到 20 个'),
+    spd.note,
+  );
+  // A project whose scope holds a model with only a few requests with a generation speed: that speed and its sample are muted, with the reason on hover.
+  const speedUrl = await ev(`performance.getEntriesByType('resource').map(e=>e.name).filter(n=>n.includes('/api/v1/usage/spans?') && new URL(n).searchParams.get('by')==='name').pop()`);
+  let fewProject = null;
+  for (let p = 1; p <= 11 && !fewProject; p++) {
+    const u = new URL(speedUrl);
+    u.searchParams.set('project_id', String(p));
+    const rows = speedRowsOf((await fetch(u).then(r => r.json())).spans.filter(r => r.type === 'llm'));
+    if (rows.some(r => r.gen_timed < 20) && rows.some(r => r.gen_timed >= 20)) fewProject = { p, rows };
+  }
+  if (fewProject) {
+    await go(`#/?section=speed&project=${fewProject.p}`);
+    await waitFor(`${speedSettled} && location.hash.includes('project=${fewProject.p}')`, 8000);
+    await waitFor(`[...document.querySelectorAll('[data-testid="speed-table"] tbody tr')].length === ${fewProject.rows.length}`);
+  }
+  const fewRows = fewProject ? (await ev(speedRead)).rows : [];
+  const fewOf = m => fewProject.rows.find(r => r.name === m);
+  check(
+    '模型速度：有生成速度的请求不到 20 个的模型，生成速度和样本是灰的，悬停说明样本太少；首 Token 一格按自己的样本；其余的行照常',
+    !!fewProject && fewRows.length === fewProject.rows.length && fewRows.some(r => fewOf(r.model).gen_timed < 20) && fewRows.some(r => fewOf(r.model).gen_timed >= 20) &&
+      fewRows.every((r, i) => {
+        const w = fewProject.rows[i];
+        const few = w.gen_timed < 20;
+        const why = few ? '有生成速度的请求不到 20 个，样本太少，仅供参考' : '';
+        return rowMatches(r, w) && r.muted[0] === few && r.muted[2] === few && r.titles[0] === why && r.titles[2] === why && ttftCellOk(r, w);
+      }),
+    JSON.stringify({ project: fewProject?.p, fewRows: fewRows.map(({ dot, ...r }) => r) }),
+  );
+  // Yesterday in one project: some small models have requests but neither number, so the line under the table names them.
+  // A past day, because the mock's data for the current hour and day grows while the run goes.
+  const yesterday = await ev(dayKey(-1));
+  await go(`#/?section=speed&range=custom&from=${yesterday}&to=${yesterday}`);
+  await waitFor(`${speedSettled} && location.hash.includes('from=${yesterday}')`, 8000);
+  const dayUrl = await ev(`performance.getEntriesByType('resource').map(e=>e.name).filter(n=>n.includes('/api/v1/usage/spans?') && new URL(n).searchParams.get('by')==='name').pop()`);
+  let neitherScope = null;
+  for (let p = 1; p <= 11 && !neitherScope; p++) {
+    const u = new URL(dayUrl);
+    u.searchParams.set('project_id', String(p));
+    const models = (await fetch(u).then(r => r.json())).spans.filter(r => r.type === 'llm');
+    const neither = models.filter(r => r.count > 0 && r.gen_timed === 0 && r.ttft_timed === 0).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+    if (neither.length && speedRowsOf(models).length) neitherScope = { p, neither, rows: speedRowsOf(models) };
+  }
+  if (neitherScope) {
+    await go(`#/?section=speed&range=custom&from=${yesterday}&to=${yesterday}&project=${neitherScope.p}`);
+    await waitFor(`${speedSettled} && location.hash.includes('project=${neitherScope.p}')`, 8000);
+    await waitFor(`!!document.querySelector('[data-block="model-speed"] [data-testid="speed-untimed"]')`);
+  }
+  const ns = neitherScope ? await ev(speedRead) : null;
+  check(
+    '模型速度：有请求、既没有生成速度也没有首 Token 时间的模型只列在表下那一行（正好是这些），并说明两个 agent 各自什么时候才有',
+    !!ns && ns.untimed === `${neitherScope.neither.map(r => r.name).join('、')} 没有生成速度和首 Token 时间：Claude Code 只有先思考的响应才有；Codex 只有不少于 50 Token 的回复才有生成速度，0.167 以前的记录里没有。` &&
+      ns.rows.length === neitherScope.rows.length && neitherScope.rows.every((w, i) => rowMatches(ns.rows[i], w)) && !ns.rows.some(r => neitherScope.neither.some(x => x.name === r.model)),
+    JSON.stringify({ scope: neitherScope?.p, untimed: ns?.untimed, rows: ns?.rows.map(r => r.model), neither: neitherScope?.neither.map(r => r.name) }),
+  );
+  // The same scope narrowed to one of those models: no row at all, so the block says so, with the line under it.
+  const lone = neitherScope?.neither[0]?.name;
+  if (lone) await go(`#/?section=speed&range=custom&from=${yesterday}&to=${yesterday}&project=${neitherScope.p}&model=${encodeURIComponent(lone)}`);
+  const emptyReady =
+    !!lone &&
+    (await waitFor(`location.hash.includes('model=') && !!document.querySelector('[data-block="model-speed"] [data-testid="empty"]') && !document.querySelector('[data-block="model-speed"] [aria-busy="true"]') && !document.querySelector('.stale')`, 8000));
+  const es = emptyReady ? await ev(speedRead) : null;
+  check(
+    '模型速度：所选范围的模型请求都没有生成速度和首 Token 时间时，显示空状态和表下那一行，没有数字、没有表、没有报错',
+    !!es && es.empty === '这段时间的模型请求都没有生成速度和首 Token 时间。' && !es.error && es.rows.length === 0 && es.gen == null && es.cov == null &&
+      es.untimed === `${lone} 没有生成速度和首 Token 时间：Claude Code 只有先思考的响应才有；Codex 只有不少于 50 Token 的回复才有生成速度，0.167 以前的记录里没有。`,
+    JSON.stringify({ lone, es: es && { empty: es.empty, error: es.error, rows: es.rows.length, gen: es.gen, untimed: es.untimed } }),
+  );
+  // Codex alone: a generation speed for every model, no time to first token anywhere.
+  await go('#/?section=speed&agent=codex');
+  const codexSpeedReady = `location.hash.includes('agent=codex') && !!document.querySelector('[data-testid="speed-table"] tbody tr') && !document.querySelector('[data-block="model-speed"] [aria-busy="true"]') && !!document.querySelector('[data-testid="span-table"] tbody tr') && !document.querySelector('.stale')`;
+  const codexReady = await waitFor(codexSpeedReady, 8000);
+  const cs = await ev(speedRead);
+  const codexLlm = (await spansOf('type'))?.spans.find(r => r.key === 'llm');
+  const codexRows = speedRowsOf((await spansOf('name'))?.spans.filter(r => r.type === 'llm') ?? []);
+  check(
+    '模型速度：只看 Codex 时每个模型都有生成速度，首 Token 都是“–”并说明 Codex 的记录给不出；覆盖的第二行是 0 个，没有表下那一行、没有报错',
+    codexReady && !cs.error && cs.empty === null && cs.untimed === null && !!codexLlm && codexLlm.ttft_timed === 0 &&
+      cs.gen === tpsZh(codexLlm.gen_tps) && parseInt(cs.gen, 10) >= 50 && parseInt(cs.gen, 10) <= 75 && cs.ttft === '–' && cs.ttftTitle === 'Codex 的记录给不出首 Token 时间' &&
+      cs.cov === `${fmtN(codexLlm.gen_timed)} / ${fmtN(codexLlm.count)} 个模型请求有生成速度` && cs.covTtft === `0 / ${fmtN(codexLlm.count)} 个有首 Token 时间` &&
+      codexRows.length >= 2 && cs.rows.length === codexRows.length && codexRows.every((w, i) => rowMatches(cs.rows[i], w) && ttftCellOk(cs.rows[i], w)) && cs.rows.every(r => /^gpt-/.test(r.model) && r.ttft === '–'),
+    JSON.stringify({ cs: { gen: cs.gen, ttft: cs.ttft, ttftTitle: cs.ttftTitle, cov: cs.cov, covTtft: cs.covTtft, empty: cs.empty, error: cs.error, untimed: cs.untimed, rows: cs.rows.map(({ dot, ...r }) => r) }, codexLlm, codexRows }),
+  );
+
+  // ---- the quality section ----
+  await go('#/?section=quality');
+  await waitFor(qualitySettled, 8000);
+  const errApi = await apiOf('/stats/errors');
+  const qs = await ev(`(()=>{const head=document.querySelector('.tile[data-section="quality"]');const i=document.querySelector('[data-block="interrupts"]');const e=document.querySelector('[data-block="errors"]');return {head:head.querySelector('.tile-value').textContent, sub:head.querySelector('.tile-sub').textContent, rate:i.querySelector('[data-testid="interrupt-rate"] .num-value').textContent, delta:i.querySelector('[data-testid="interrupt-rate"] .num-delta')?.textContent||'', counts:i.querySelector('[data-testid="interrupt-counts"]').textContent, ticks:[...i.querySelectorAll('.chart svg .axis-text')].map(t=>t.textContent).filter(x=>x.endsWith('%')).map(parseFloat), ilinks:i.querySelectorAll('[data-finding-link]').length, api:e.querySelector('[data-testid="api-error-rate"] .num-value').textContent, tool:e.querySelector('[data-testid="tool-failure-rate"] .num-value').textContent, groups:[...e.querySelectorAll('[data-testid="error-groups"] li')].map(l=>({key:l.dataset.key, n:Number(l.querySelector('.err-count').textContent.replace(/,/g,'')), share:parseFloat(l.querySelector('.err-share').textContent), button:!!l.querySelector('button'), dot:getComputedStyle(l.querySelector('.dot')).backgroundColor})), elinks:e.querySelectorAll('[data-finding-link]').length}})()`);
+  check(
+    '被打断的回合：中断率和分区头一致，带百分点的对比和计数；纵轴按数据范围取，至少 10 个点',
+    qs.rate === qs.head && /个百分点|持平/.test(qs.delta) && /^被打断 [\d,]+ \/ [\d,]+ 个回合$/.test(qs.counts) && qs.ticks[0] > 0 && qs.ticks.at(-1) - qs.ticks[0] >= 10 && qs.ticks.at(-1) <= 100 && qs.ilinks === 0,
+    JSON.stringify(qs),
+  );
+  const trayTotal = await ev(`(async()=>{const u=new URL(performance.getEntriesByType('resource').map(e=>e.name).filter(n=>n.includes('/api/v1/stats/errors?')).pop());u.pathname=u.pathname.replace('/stats/errors','/errors');return (await fetch(u).then(r=>r.json())).total})()`);
+  const groupSum = qs.groups.reduce((a, g) => a + g.n, 0);
+  check(
+    '错误：两个比例，工具失败率和分区头一致；分组之和等于托盘的错误总数，占比约 100%，“其他”不能点，颜色互不相同；限流的发现已改善，不显示链接',
+    /^\d+\.\d%$/.test(qs.api) && qs.sub === '工具失败 ' + qs.tool && groupSum === trayTotal && groupSum === errApi.series.reduce((a, x) => a + x.total, 0) && qs.groups.length === errApi.series.length &&
+      Math.abs(qs.groups.reduce((a, g) => a + g.share, 0) - 100) <= 3 && qs.groups.filter(g => g.key === 'other').every(g => !g.button) && qs.groups.filter(g => g.key !== 'other').every(g => g.button) &&
+      new Set(qs.groups.map(g => g.dot)).size === qs.groups.length && qs.groups.some(g => g.key === 'llm:rate_limit') && qs.elinks === 0,
+    JSON.stringify({ qs, trayTotal }),
+  );
+  // Drill-down: a group, its latest failures, one in full, its session.
+  const firstToolGroup = qs.groups.find(g => g.key.startsWith('tool:'));
+  await ev(`document.querySelector('[data-testid="error-groups"] li[data-key="${firstToolGroup.key}"] button').click()`);
+  const panelOpen = await waitFor(`document.querySelectorAll('[data-testid="error-panel"] .pop-err').length > 0`);
+  const panel = await ev(`(()=>{const p=document.querySelector('[data-testid="error-panel"]');const items=[...p.querySelectorAll('.pop-err')];const first=items.find(i=>i.querySelector('.pop-err-text'));return {key:p.dataset.key, title:p.querySelector('h3').textContent, n:items.length, total:Number(p.querySelector('.err-panel-head .muted').textContent.replace(/,/g,'')), head:first?.querySelector('.pop-err-what')?.textContent, link:!!first?.querySelector('a[data-error-session]'), where:first?.querySelector('.pop-err-where')?.textContent, clamped:!!first?.querySelector('.pop-err-text.clamp')}})()`);
+  check(
+    '点一组错误：下面列出最近的失败，日期时间、工具、会话和项目、三行摘录',
+    panelOpen && panel.key === firstToolGroup.key && panel.total === firstToolGroup.n && panel.n === Math.min(20, firstToolGroup.n) && panel.title.endsWith('调用失败') &&
+      /^\d+月\d+日 \d\d:\d\d · /.test(panel.head || '') && panel.link && panel.where.includes(' · ') && panel.clamped,
+    JSON.stringify(panel),
+  );
+  await ev(`[...document.querySelectorAll('[data-testid="error-panel"] .pop-err')].find(i=>i.querySelector('.pop-err-text')).querySelector('.pop-err-head').click()`);
+  check('点一条错误显示全文，工具调用还显示输入', await waitFor(`document.querySelectorAll('[data-testid="error-panel"] [data-testid="error-detail"] pre').length === 2 && document.querySelector('[data-testid="error-panel"] [data-testid="error-detail"]').textContent.includes('输入')`));
+  const errLink = await ev(`(()=>{const a=document.querySelector('[data-testid="error-panel"] a[data-error-session]');a.scrollIntoView({block:'center'});const r=a.getBoundingClientRect();return {id:a.dataset.errorSession,x:r.left+r.width/2,y:r.top+r.height/2,title:a.textContent,untitled:a.classList.contains('untitled')}})()`);
+  await click(errLink.x, errLink.y);
+  const errSession = await waitFor(`!!document.querySelector('[data-testid="session-page"] .stat-strip') && location.hash.includes('session=')`);
+  const errSessionTitle = await ev(`document.querySelector('[data-testid="session-page"] h1')?.textContent || ''`);
+  await key('Escape');
+  const errBack = await waitFor(`!document.querySelector('[data-testid="session-page"]') && document.activeElement?.dataset?.errorSession === ${JSON.stringify(errLink.id)} && !!document.querySelector('[data-testid="error-panel"]')`);
+  check('错误里的会话标题打开那个会话的会话页，返回后焦点回到链接，列表还开着', errSession && errBack && (errLink.untitled || errSessionTitle === errLink.title), JSON.stringify({ errLink, errSessionTitle, errSession, errBack }));
+  await ev(`document.querySelector('[data-testid="error-panel-close"]').click()`);
+  check('收起错误列表', await waitFor(`!document.querySelector('[data-testid="error-panel"]') && !document.querySelector('[data-testid="error-groups"] button[aria-expanded="true"]')`));
+
+  const healthRows = `[...document.querySelectorAll('[data-testid="tool-health"] tbody tr')]`;
+  const health = await ev(`(()=>{const rows=${healthRows};return {n:rows.length, f:rows.map(r=>Number(r.children[3].textContent.replace(/,/g,''))), all:document.querySelector('[data-testid="tools-all"]')?.textContent||'', links:[...document.querySelectorAll('[data-block="tool-health"] [data-finding-link]')].map(a=>a.dataset.findingLink)}})()`);
+  const healthApi = await apiOf('/stats/tools');
+  check(
+    '工具健康：按失败数排的前 15 个，“显示全部 N 个”，相关发现是失败循环',
+    health.n === 15 && health.f.every((v, i) => i === 0 || health.f[i - 1] >= v) && health.all === `显示全部 ${healthApi.length} 个` && health.links.join() === 'tool_failure_loop',
+    JSON.stringify(health),
+  );
+  await ev(`document.querySelector('[data-testid="tools-all"]').click()`);
+  check('点“显示全部”列出全部工具', await waitFor(`${healthRows}.length === ${healthApi.length}`));
+
+  const tz = await ev('Intl.DateTimeFormat().resolvedOptions().timeZone');
+  const findingsApi = await (await fetch(base + '/api/v1/findings?tz=' + encodeURIComponent(tz))).json();
+  const findingOf = id => findingsApi.findings.find(f => f.id === id);
+  const share = v => (v == null ? '–' : (v > 0 && v < 1 ? v.toFixed(1) : String(Math.round(v))) + '%');
+  const habitNums = `(()=>{const n=id=>{const e=document.querySelector('[data-testid="'+id+'"]');return e&&{v:e.querySelector('.num-value').textContent, sub:e.querySelector('.num-sub')?.textContent||''}};return {unverified:n('habit-unverified'), unanchored:n('habit-unanchored'), pressure:n('pressure-compacted'), long:n('pressure-long'), charts:[document.querySelectorAll('[data-block="habits"] .chart svg').length, document.querySelectorAll('[data-block="pressure"] .chart svg').length], lines:document.querySelectorAll('[data-block="habits"] .chart svg path[fill="none"]').length, flags:document.querySelectorAll('[data-testid="habits-filter"]').length, links:[...document.querySelectorAll('[data-block="habits"] [data-finding-link], [data-block="pressure"] [data-finding-link]')].map(a=>a.dataset.findingLink)}})()`;
+  const fu = findingOf('unverified_edits'), fo = findingOf('opener_without_anchor'), fp = findingOf('context_pressure');
+  const habitsMatch = h =>
+    h.unverified.v === share(fu.metric.values.at(-1)) && h.unverified.sub === `${fu.params.count} / ${fu.params.total}` &&
+    h.unanchored.v === share(fo.metric.values.at(-1)) && h.unanchored.sub === `${fo.params.count} / ${fo.params.total}` && h.pressure.v === String(fp.params.count);
+  const h30 = await ev(habitNums);
+  check(
+    '验证和开场、上下文压力（30 天）：按 7 天窗口的两条线，最新一个窗口等于发现页的数，相关发现各一条，不筛选时没有筛选说明',
+    habitsMatch(h30) && h30.charts.join() === '1,1' && h30.lines === 2 && h30.flags === 0 && h30.links.join() === 'unverified_edits,context_pressure',
+    JSON.stringify({ h30, fu: fu.params, fo: fo.params, fp: fp.params }),
+  );
+  const hbBox = await ev(`(()=>{const s=document.querySelector('[data-block="habits"] .chart svg');s.scrollIntoView({block:'center'});const r=s.getBoundingClientRect();return [r.left,r.top,r.width,r.height]})()`);
+  await mouse('mouseMoved', hbBox[0] + hbBox[2] * 0.9, hbBox[1] + hbBox[3] * 0.5);
+  check('验证和开场的悬停提示写窗口和分母', await waitFor(`(()=>{const t=document.querySelector('[data-block="habits"] .tip');return !!t && t.querySelector('.tip-date').textContent.includes('至') && t.textContent.includes('个改码会话') && t.textContent.includes('条开场')})()`), await ev(`document.querySelector('[data-block="habits"] .tip')?.innerText`));
+  await mouse('mouseMoved', 5, 5);
+
+  await go('#/?section=quality&range=7');
+  await waitFor(`${qualitySettled} && location.hash.includes('range=7')`, 8000);
+  await ev(`document.querySelector('[data-testid="tools-all"]')?.click()`);
+  await sleep(100);
+  const loops7 = await ev(`${healthRows}.reduce((a,r)=>a+Number(r.children[4].textContent.replace(/,/g,'')),0)`);
+  const h7 = await ev(habitNums);
+  check('7 天：工具健康的重复失败合计等于发现页失败循环的失败次数', loops7 === findingOf('tool_failure_loop').params.failures && loops7 > 0, `${loops7} vs ${findingOf('tool_failure_loop').params.failures}`);
+  check('7 天只有一个窗口：两块各给两个数，不画图，数和发现页相同', habitsMatch(h7) && h7.charts.join() === '0,0' && /^\d+$/.test(h7.long.v), JSON.stringify(h7));
+
+  await go('#/?section=quality&model=claude-opus-5-5');
+  await waitFor(`${qualitySettled} && location.hash.includes('model=')`, 8000);
+  const habitsUrl = await ev(`performance.getEntriesByType('resource').map(e=>e.name).filter(n=>n.includes('/api/v1/stats/habits?')).pop()`);
+  check('设置了模型筛选时两块都说明只跟随 Agent 和项目筛选，请求里不带模型', (await ev(`[...document.querySelectorAll('[data-testid="habits-filter"]')].filter(e=>e.textContent.includes('只跟随 Agent 和项目筛选')).length`)) === 2 && !habitsUrl.includes('model='), habitsUrl);
+
+  // Hours hold fewer than 20 turns: the rate has gaps, and the block still draws or says why it cannot.
+  await go('#/?section=quality&range=24h');
+  await waitFor(`location.hash.includes('range=24h') && !!document.querySelector('[data-testid="interrupt-rate"]') && !document.querySelector('.stale') && !document.querySelector('[aria-busy="true"]')`, 8000);
+  const hourTurns = await apiOf('/stats/turns');
+  check('24 小时：回合不到 20 个的小时不给中断率，图块照样画出或说明原因', hourTurns.interrupt_rate.some(v => v == null) && hourTurns.p90.some(v => v == null) && (await ev(`!!document.querySelector('[data-block="interrupts"] .chart svg') || document.querySelector('[data-block="interrupts"] [data-testid="empty"]')?.textContent.includes('不到 20 个')`)), JSON.stringify(hourTurns.interrupt_rate));
+
+  await go('#/?section=quality&agent=codex');
+  await waitFor(`${qualitySettled} && location.hash.includes('agent=codex')`, 8000);
+  const codexApi = await ev(`(()=>{const n=document.querySelector('[data-testid="api-error-rate"]');return {v:n.querySelector('.num-value').textContent, title:n.querySelector('.num-value').title, delta:!!n.querySelector('.num-delta'), note:document.querySelector('[data-block="errors"] .block-note').textContent, groups:[...document.querySelectorAll('[data-testid="error-groups"] li')].map(l=>l.dataset.key)}})()`);
+  check('只看 Codex 时 API 错误率是“–”，悬停和说明写 Codex 不记录 API 错误，分组只有工具', codexApi.v === '–' && codexApi.title.includes('Codex') && !codexApi.delta && codexApi.note.includes('Codex 的本地记录没有 API 错误') && codexApi.groups.every(k => k.startsWith('tool:') || k === 'other'), JSON.stringify(codexApi));
+
+  // ---- links between blocks and findings, both ways ----
+  await go('#/?section=quality');
+  await waitFor(qualitySettled, 8000);
+  await ev(`document.querySelector('[data-block="tool-health"] [data-finding-link="tool_failure_loop"]').click()`);
+  const inView = sel => `(()=>{const e=document.querySelector(${JSON.stringify(sel)});if(!e)return false;const r=e.getBoundingClientRect();return r.top>=0&&r.top<innerHeight*0.5})()`;
+  const toCard = await waitFor(`location.hash.startsWith('#/findings') && location.hash.includes('finding=tool_failure_loop') && !!document.querySelector('article[data-finding="tool_failure_loop"]')`);
+  await sleep(600);
+  const cardShown = await ev(inView('article[data-finding="tool_failure_loop"]'));
+  check('图块里的相关发现打开发现页并滚到那张卡片', toCard && cardShown, `${await ev('location.hash')} ${await ev(`document.querySelector('article[data-finding="tool_failure_loop"]')?.getBoundingClientRect().top`)}`);
+  await ev(`document.querySelector('article[data-finding="tool_failure_loop"] [data-trend]').click()`);
+  const toBlock = await waitFor(`location.hash.includes('section=quality') && location.hash.includes('block=tool-health') && !location.hash.includes('finding=') && ${qualitySettled}`, 8000);
+  await sleep(800);
+  const blockShown = await ev(inView('[data-block="tool-health"]'));
+  check('发现卡片的“查看趋势”打开统计页的那个分区并滚到对应的图块', toBlock && blockShown, `${await ev('location.hash')} top=${await ev(`document.querySelector('[data-block="tool-health"]').getBoundingClientRect().top`)} scrollY=${await ev('scrollY')}`);
+  await ev(`document.querySelector('.tile[data-section="speed"]').click()`);
+  check('换分区后地址里不留图块', await waitFor(`location.hash.includes('section=speed') && !location.hash.includes('block=')`), await ev('location.hash'));
+  const trendHrefs = await (async () => {
+    await go('#/findings');
+    await waitFor(`document.querySelectorAll('article[data-finding] [data-trend]').length === 10`);
+    return ev(`Object.fromEntries([...document.querySelectorAll('article[data-finding]')].map(a=>[a.dataset.finding, a.querySelector('[data-trend]').getAttribute('href')]))`);
+  })();
+  check(
+    '每张发现卡片都有“查看趋势”，指向对应的分区和图块',
+    trendHrefs.cache_rebuild === '#/?section=cost&block=cache' && trendHrefs.premium_readonly === '#/?section=cost&block=models' && trendHrefs.large_command_output === '#/?section=cost&block=tool-results' &&
+      trendHrefs.rate_limited === '#/?section=quality&block=errors' && trendHrefs.opener_without_anchor === '#/?section=quality&block=habits' && trendHrefs.long_sessions === '#/?section=quality&block=pressure',
+    JSON.stringify(trendHrefs),
+  );
+  await ev(`document.querySelector('article[data-finding="cache_rebuild"] [data-trend]').click()`);
+  await waitFor(`location.hash.includes('block=cache') && ${costSettled}`, 8000);
+  await sleep(800);
+  check('从缓存重建的发现回到成本分区的缓存图块', await ev(inView('[data-block="cache"]')), `top=${await ev(`document.querySelector('[data-block="cache"]').getBoundingClientRect().top`)}`);
+
+  // Too few samples: a small model in one project for a week has fewer than 20 finished turns.
+  const thin = await ev(`(async()=>{const d=new Date();const to=new Date(d.getFullYear(),d.getMonth(),d.getDate()+1).getTime();const from=new Date(d.getFullYear(),d.getMonth(),d.getDate()-6).getTime();for(const m of ['claude-sonnet-5','gpt-6.1-mini']){for(let p=1;p<=11;p++){const q='from='+from+'&to='+to+'&model='+m+'&project_id='+p;const h=await fetch('/api/v1/stats/heads?'+q).then(r=>r.json());if(h.current.waited_turns>0&&h.current.interrupt_rate===null){const c=await fetch('/api/v1/stats/cache?bucket=day&'+q).then(r=>r.json());return {m,p,turns:h.current.waited_turns,noHit:c.hit_rate.every(v=>v==null)}}}}return null})()`);
+  let thinOk = false;
+  if (thin) {
+    await go(`#/?range=7&model=${thin.m}&project=${thin.p}`);
+    thinOk = await waitFor(`(()=>{const v=document.querySelector('.tile[data-section="quality"] .tile-value');return !!v && v.textContent==='–' && v.title.includes('不到 20 个') && ${thin.noHit ? `!!document.querySelector('[data-testid="no-hit-rate"]')` : 'true'}})()`);
+  }
+  check('样本不够时分区头显示“–”并说明样本太少，命中率画不出时说明原因', !!thin && thin.noHit && thinOk, JSON.stringify(thin));
 
   // Ranges of hours: finer buckets, labelled by time of day.
   await go('');
@@ -321,8 +896,100 @@ try {
   await ev(`[...document.querySelectorAll('.seg button')].find(b=>b.textContent==='1 小时').click()`);
   check('切到 1 小时后是 12 个 5 分钟的桶', await waitFor(`location.hash.includes('range=1h') && !document.querySelector('.stale')`) && (await ev(`performance.getEntriesByType('resource').some(e=>e.name.includes('/usage/series') && e.name.includes('bucket=5m'))`)));
 
+  // Custom ranges. React tracks an input's value, so a date is set through the native setter.
+  const setDate = (testId, v) =>
+    ev(`(()=>{const el=document.querySelector('[data-testid="${testId}"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,${JSON.stringify(v)});el.dispatchEvent(new Event('input',{bubbles:true}));return true})()`);
+  const sub = `document.querySelector('[data-testid="range-sub"]').textContent`;
+  // A series request for the local day `key` with bucket `b`.
+  const seriesFrom = (key, b) => `performance.getEntriesByType('resource').some(e=>e.name.includes('/usage/series') && e.name.includes('bucket=${b}') && e.name.includes('from='+new Date(${JSON.stringify(key)}.replace(/-/g,'/')).getTime()))`;
+  await go('#/?range=7');
+  await waitFor(chartReady);
+  await ev(`[...document.querySelectorAll('.seg button')].find(b=>b.textContent==='自定义').click()`);
+  const d = { m13: await ev(dayKey(-13)), m6: await ev(dayKey(-6)), m20: await ev(dayKey(-20)), today: await ev(dayKey(0)) };
+  const customStart = await waitFor(`location.hash.includes('range=custom&from=${d.m6}&to=${d.today}') && document.querySelector('[data-testid="range-from"]')?.value === '${d.m6}' && document.querySelector('[data-testid="range-to"]')?.value === '${d.today}'`);
+  check('点“自定义”后从当前范围开始，出现两个日期框', customStart, await ev('location.hash'));
+  await setDate('range-from', d.m13);
+  const want13 = await ev(zhDay(-13));
+  const custom14 = await waitFor(`location.hash.includes('from=${d.m13}') && ${sub}.startsWith(${JSON.stringify(want13)}) && !document.querySelector('.stale')`);
+  check('改开始日期后范围、说明和对比都跟着变', custom14 && (await ev(`document.querySelector('.tile-delta').textContent`)).includes('14 天'), `${await ev(sub)} / ${await ev(`document.querySelector('.tile-delta').textContent`)}`);
+  check('超过两天的自定义范围按天分桶', await waitFor(seriesFrom(d.m13, 'day')));
+  // A headless page never has focus, so focus and blur fire only with focus emulated.
+  await c.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+  await ev(`document.querySelector('[data-testid="range-from"]').focus()`);
+  await setDate('range-from', '0002-11-01');
+  await sleep(300);
+  check('年份没输完时不取数', (await ev('location.hash')).includes('from=' + d.m13), await ev('location.hash'));
+  await ev(`document.querySelector('[data-testid="range-from"]').blur()`);
+  check('离开日期框后显示回已生效的日期', await waitFor(`document.querySelector('[data-testid="range-from"]').value === '${d.m13}'`));
+  await c.send('Emulation.setFocusEmulationEnabled', { enabled: false });
+  await setDate('range-to', d.m20);
+  const want20 = await ev(zhDay(-20));
+  const oneDay = await waitFor(`location.hash.includes('from=${d.m20}&to=${d.m20}') && ${sub} === ${JSON.stringify(want20 + ' 至 ' + want20 + '，费用按 API 价格折算')}`);
+  check('结束日期早于开始日期时两端一起移；单天按小时分桶', oneDay && (await waitFor(seriesFrom(d.m20, 'hour'))), `${await ev('location.hash')} / ${await ev(sub)}`);
+  await c.send('Page.reload');
+  check('刷新后自定义范围保留', await waitFor(`document.querySelector('[data-testid="range-from"]')?.value === '${d.m20}' && document.querySelector('.seg button[aria-pressed="true"]')?.textContent === '自定义'`, 6000));
+  await ev(`[...document.querySelectorAll('.seg button')].find(b=>b.textContent==='30 天').click()`);
+  check('换回预设范围后地址里不留日期', await waitFor(`location.hash === '' && !document.querySelector('[data-testid="range-from"]')`), await ev('location.hash'));
+
+  // Filters on every dimension, and narrowing to a row of the table.
   await go('');
   await waitFor(chartReady);
+  await waitFor(`document.querySelectorAll('[data-testid="filter-model"] option').length > 3`);
+  await select('filter-model', 'claude-opus-5-5');
+  const opusOnly = await waitFor(`(()=>{const k=${tableKeys};return location.hash.includes('model=claude-opus-5-5') && k.join()==='claude-opus-5-5' && !document.querySelector('.stale')})()`);
+  const modelOpts = await ev(`document.querySelectorAll('[data-testid="filter-model"] option').length`);
+  check('按模型筛选：表里只剩这个模型，下拉仍列出其他模型', opusOnly && modelOpts > 3 && (await ev(`document.querySelector('[data-testid="filter-model"]').classList.contains('active')`)), `${JSON.stringify(await ev(tableKeys))} opts=${modelOpts}`);
+  await ev(`document.querySelector('[data-testid="clear-filters"]').click()`);
+  check('清除筛选', await waitFor(`location.hash === '' && !document.querySelector('[data-testid="clear-filters"]')`), await ev('location.hash'));
+
+  await go('#/?group=project');
+  await waitFor(`document.querySelectorAll('[data-testid="usage-table"] tbody tr').length > 5 && !document.querySelector('.stale')`);
+  check('“无项目”一行不能点，其他项目行可以', await ev(`(()=>{const r=document.querySelector('[data-testid="usage-table"] tr[data-key="0"]');const a=document.querySelector('[data-testid="usage-table"] tr[data-key="1"]');return !!r && !r.classList.contains('clickable') && a.classList.contains('clickable') && a.title==='只看 api-server，按模型拆开'})()`));
+  await ev(`document.querySelector('[data-testid="usage-table"] tr[data-key="1"]').click()`);
+  const drilled = await waitFor(`location.hash === '#/?project=1' && document.querySelector('[data-testid="filter-project"]').value === '1' && ${tableKeys}.every(k=>!/^\\d+$/.test(k)) && !document.querySelector('.stale')`);
+  check('点项目行：只看这个项目，按模型拆开', drilled, `${await ev('location.hash')} ${JSON.stringify(await ev(tableKeys))}`);
+  const drillModel = await ev(`${tableKeys}[0]`);
+  await ev(`document.querySelector('[data-testid="usage-table"] tr[data-key="${drillModel}"]').focus()`);
+  await key('Enter');
+  check('键盘再细化一层：项目 + 模型，按 Agent 拆开', await waitFor(`location.hash.includes('group=agent') && location.hash.includes('model=') && location.hash.includes('project=1') && !document.querySelector('.stale')`), await ev('location.hash'));
+  await ev('history.back()');
+  check('后退一层回到只看这个项目', await waitFor(`location.hash === '#/?project=1'`), await ev('location.hash'));
+  await ev('history.back()');
+  check('浏览器后退逐层退回', await waitFor(`location.hash === '#/?group=project' && document.querySelector('[data-testid="filter-project"]').value === ''`), await ev('location.hash'));
+
+  await go(`#/sessions?project=1&model=${drillModel}`);
+  await waitFor(`document.querySelectorAll('[data-testid="sessions-table"] tbody tr').length > 0`);
+  const sessChips = await ev(`[...document.querySelectorAll('.chip')].map(c=>c.textContent.replace('×','').trim())`);
+  const sessProjects = await ev(`[...new Set([...document.querySelectorAll('[data-testid="sessions-table"] tbody tr')].map(r=>r.children[1].textContent))]`);
+  check('会话页带上模型和项目筛选，标签写项目名', sessChips.includes('项目：api-server') && sessChips.includes('模型：' + drillModel) && sessProjects.join() === 'api-server', JSON.stringify({ sessChips, sessProjects }));
+
+  // The table by day: the chart's numbers, newest day first.
+  await go('#/?range=7');
+  await waitFor(chartReady);
+  await ev(`[...document.querySelectorAll('.table-head .seg button')].find(b=>b.textContent==='按天').click()`);
+  const byDay = await waitFor(`location.hash.includes('view=time') && document.querySelectorAll('[data-testid="bucket-table"] tbody tr').length === 7`);
+  const firstDay = await ev(`document.querySelector('[data-testid="bucket-table"] tbody tr td').textContent`);
+  const money = sel => `Number(${sel}.replace(/[^0-9.]/g,''))`;
+  // The heads load on their own; the chart can be drawn while they are still placeholders.
+  await waitFor(`/\\d/.test(document.querySelector('.tile[data-section="cost"] .tile-value')?.textContent || '')`);
+  const tile = await ev(money(`document.querySelector('.tile[data-section="cost"] .tile-value').textContent`));
+  const total = await ev(money(`document.querySelector('[data-testid="bucket-total"]').textContent`));
+  check('按天表：7 行、最新的一天在最上面、合计等于费用指标', byDay && firstDay.startsWith(await ev(zhDay(0))) && Math.abs(tile - total) <= Math.max(0.011, tile * 0.001), `${firstDay} tile=${tile} total=${total}`);
+  const cols = await ev(`[...document.querySelectorAll('[data-testid="bucket-table"] thead th')].map(t=>t.dataset.key||t.textContent)`);
+  const legend = await ev(`[...document.querySelectorAll('[data-block="spend"] .legend span')].map(s=>s.textContent)`);
+  check('按天表的列和图例一一对应，合计紧跟日期', cols.length === legend.length + 2 && cols[1] === '合计', JSON.stringify({ cols, legend }));
+  const yKey2 = await ev(dayKey(-1));
+  await ev(`document.querySelectorAll('[data-testid="bucket-table"] tbody tr')[1].click()`);
+  check('点按天表的一行打开那天的会话', await waitFor(`location.hash.startsWith('#/sessions') && location.hash.includes('day=${yKey2}')`), await ev('location.hash'));
+  await go('#/?range=24h&view=time');
+  check('24 小时范围下切换按钮写“按小时”', await waitFor(`[...document.querySelectorAll('.table-head .seg button')].map(b=>b.textContent).join()==='汇总,按小时' && document.querySelectorAll('[data-testid="bucket-table"] tbody tr').length === 24`));
+  await go('#/?section=speed&view=time');
+  check('延迟按天表没有合计', await waitFor(`!!document.querySelector('[data-testid="bucket-table"]') && ![...document.querySelectorAll('[data-testid="bucket-table"] th')].some(t=>t.textContent==='合计')`));
+
+  await go('');
+  // The section's first load has to be over, or its own requests would count as refetches.
+  await waitFor(costSettled, 8000);
+  await sleep(300);
   const count = `performance.getEntriesByType('resource').filter(e=>e.name.includes('/api/v1/usage/summary')).length`;
   const statusCount = `performance.getEntriesByType('resource').filter(e=>e.name.includes('/api/v1/status')).length`;
   const before = await ev(count);
@@ -361,9 +1028,11 @@ try {
   await c.shot(join(OUT, 'check-backfill.png'));
 
   await navigate(base + '/?mock=recent#/?range=7');
-  const recent = await waitFor(`document.querySelectorAll('[data-testid="no-earlier"]').length === 4`);
+  const recent = await waitFor(`document.querySelectorAll('.tile [data-testid="no-earlier"]').length === 3 && !document.querySelector('.tile-value.sk')`);
   const recentText = await ev(`[...document.querySelectorAll('.tile-delta')].map(e=>e.textContent).join(' | ')`);
-  check('数据刚开始时不显示环比，改为说明', recent && !(await ev(`!!document.querySelector('.tile-delta b')`)) && recentText.includes('更早的数据不全，无法对比'), recentText);
+  await waitFor(`!!document.querySelector('[data-block="cache"] [data-testid="hit-rate"]') && !!document.querySelector('[data-block="context"] [data-testid="context-p50"]')`);
+  const blockDeltas = await ev(`document.querySelectorAll('.stat-block .num-delta').length`);
+  check('数据刚开始时不显示环比，改为说明；图块里的数字也不带对比', recent && !(await ev(`!!document.querySelector('.tile-delta b')`)) && recentText.includes('更早的数据不全，无法对比') && blockDeltas === 0, `${recentText} / block deltas ${blockDeltas}`);
   await c.shot(join(OUT, 'check-recent.png'));
   await navigate(base + '/?mock=recent#/popover');
   await waitFor(`!!document.querySelector('[data-testid="limits"]')`);
@@ -543,10 +1212,13 @@ try {
   const typeInto = (sel, text) =>
     ev(`(()=>{const e=document.querySelector(${JSON.stringify(sel)});const set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;e.focus();set.call(e,${JSON.stringify(text)});e.dispatchEvent(new Event('input',{bubbles:true}));return e.value})()`);
   await typeInto('[data-testid="retention"]', '0');
-  const putsBefore = await ev(`performance.getEntriesByType('resource').filter(e=>e.name.endsWith('/api/v1/settings')).length`);
+  // Count the writes themselves: resource timing has no method, and the page may still be reading
+  // the settings it just loaded, which would look like a request caused by the click.
+  await ev(`(()=>{window.__settingsPuts=0;const f=window.fetch;window.fetch=(u,o)=>{if(String(o?.method||'GET').toUpperCase()==='PUT'&&String(u).includes('/api/v1/settings'))window.__settingsPuts++;return f(u,o)};return true})()`);
   await ev(`document.querySelector('[data-testid="save-general"]').click()`);
   const clientErr = await waitFor(`(document.querySelector('[data-section="general"] .save-error')?.textContent || '').includes('1 到 120')`);
-  check('保留月数超出范围时就地说明，不发请求', clientErr && (await ev(`performance.getEntriesByType('resource').filter(e=>e.name.endsWith('/api/v1/settings')).length`)) === putsBefore);
+  await sleep(300);
+  check('保留月数超出范围时就地说明，不发请求', clientErr && (await ev(`window.__settingsPuts`)) === 0, await ev(`document.querySelector('[data-section="general"] .save-error')?.textContent + ' puts=' + window.__settingsPuts`));
   await typeInto('[data-testid="retention"]', '24');
   await control('fail=' + encodeURIComponent('PUT /settings') + '&count=1');
   await ev(`document.querySelector('[data-testid="save-general"]').click()`);
@@ -642,7 +1314,9 @@ try {
 
   // ---- screenshots ----
   const pages = [
-    ['usage', ''],
+    ['stats-cost', ''],
+    ['stats-speed', '#/?section=speed'],
+    ['stats-quality', '#/?section=quality'],
     ['sessions', '#/sessions'],
     ['session', '#/sessions'],
     ['trace', '#/sessions'],
@@ -656,15 +1330,25 @@ try {
       await viewport(1320, 820);
       await setPrefs(theme, lang);
       for (const [name, hash] of pages) {
+        await viewport(1320, 820);
         await go(hash);
         await waitFor(`!!document.querySelector('main h1') && !document.querySelector('[aria-busy="true"]') && !document.querySelector('.sk')`, 6000);
-        if (name === 'session' || name === 'trace') {
+        // A statistics section is long: the window grows to show all its blocks.
+        const settled = { 'stats-cost': costSettled, 'stats-speed': speedSettled, 'stats-quality': qualitySettled }[name];
+        if (settled) {
+          await waitFor(settled, 8000);
+          await sleep(300);
+          await viewport(1320, await ev('document.documentElement.scrollHeight'));
+          await waitFor(settled, 4000);
+        }
+        if (name === 'session') {
           await ev(`document.querySelector('tr[data-session-id]').click()`);
           await waitFor(`!!document.querySelector('.turn-msg')`);
         }
+        // A Claude Code request with a time to first token, so the shot shows it.
         if (name === 'trace') {
-          await ev(`document.querySelector('.turn-open').click()`);
-          await waitFor(`!!document.querySelector('[data-testid="span-detail"] .span-io')`);
+          await go(`#/sessions?session=${encodeURIComponent(withTtft.session)}&turn=${encodeURIComponent(withTtft.turn)}&span=${encodeURIComponent(withTtft.span)}`);
+          await waitFor(`!!document.querySelector('[data-testid="span-detail"] .span-io') && !!document.querySelector('[data-testid="span-ttft"]')`);
         }
         await sleep(250);
         await c.shot(join(OUT, `${name}-${theme}-${lang}.png`));

@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """Reference summary of the fixtures, written independently of the Go adapters.
 
-It follows docs/implementation-plan.md §5.3 and §5.4 and prints one summary per
-fixture file. The adapter tests compare their own output with it, so the two
-implementations check each other.
+It follows docs/implementation-plan.md §5.3, §5.4, §16.14 and §16.17 and prints
+one summary per fixture file. The adapter tests compare their own output with it,
+so the two implementations check each other.
 
 Usage: expected.py testdata > testdata/expected.json
 """
 import glob
 import json
+import math
 import os
 import re
 import sys
@@ -26,6 +27,40 @@ def ms(ts):
 
 def tok():
     return {"input": 0, "output": 0, "cache_read": 0, "cache_write": 0, "cache_write_1h": 0, "reasoning": 0}
+
+
+def rnd(x):
+    """Round half away from zero, as Go's math.Round does."""
+    return int(math.copysign(math.floor(abs(x) + 0.5), x))
+
+
+def num(v):
+    """A JSON number, or None for anything else (bools included)."""
+    return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+
+
+def whole(v):
+    """A JSON integer, or None for anything else (fractions and bools included)."""
+    return v if isinstance(v, int) and not isinstance(v, bool) else None
+
+
+def gen_summary(gens):
+    """Sums of the timed generation stretches (tokens, ms) of a file (§16.17)."""
+    return {"request_gen_tokens_sum": sum(t for t, _ in gens), "request_gen_ms_sum": sum(m for _, m in gens),
+            "requests_with_gen": len(gens)}
+
+
+# §16.14: a command that commits or opens a pull request. re.ASCII matches
+# Go's ASCII-only \b and \s.
+GIT_COMMIT_RE = re.compile(r"(?i)\bgit\s+(?:-[cC]\s+\S+\s+)*commit\b", re.ASCII)
+PR_CREATE_RE = re.compile(r"(?i)\bgh\s+pr\s+create\b", re.ASCII)
+
+
+def lines_summary(tools):
+    with_lines = [t["lines"] for t in tools.values() if t["lines"] is not None]
+    return {"lines_added_sum": sum(a for a, _ in with_lines), "lines_removed_sum": sum(r for _, r in with_lines),
+            "with_lines": len(with_lines), "git_commit": sum(1 for t in tools.values() if t["commit"]),
+            "pr_create": sum(1 for t in tools.values() if t["pr"])}
 
 
 # ---------------------------------------------------------------- Claude Code
@@ -69,6 +104,48 @@ def is_interrupt(content):
     if isinstance(content, list):
         return any(isinstance(b, dict) and b.get("type") == "text" and str(b.get("text", "")).startswith(INTERRUPT) for b in content)
     return False
+
+
+def cc_line_count(s):
+    """Lines of a file body; a final newline does not start another line."""
+    if not s:
+        return 0
+    return len(s.split("\n")) - (1 if s.endswith("\n") else 0)
+
+
+def cc_result(r):
+    """Read a toolUseResult: the (added, removed) lines of the change it
+    describes, None when it describes none, and whether git reported a commit
+    and a created pull request. Failed calls have a string here."""
+    if not isinstance(r, dict):
+        return None, False, False
+    g = r.get("gitOperation") if isinstance(r.get("gitOperation"), dict) else {}
+    pr = g.get("pr") if isinstance(g.get("pr"), dict) else {}
+    hunks, counted = [], False
+    patch = r.get("structuredPatch")
+    if isinstance(patch, list):
+        hunks += patch
+        counted = True
+    diff = r.get("bashEditDiff")
+    if isinstance(diff, dict):
+        files = diff.get("files")
+        for f in files if isinstance(files, list) else []:
+            if isinstance(f, dict) and isinstance(f.get("hunks"), list):
+                hunks += f["hunks"]
+        counted = True
+    added = removed = 0
+    for hk in hunks:
+        lines = hk.get("lines") if isinstance(hk, dict) else None
+        for line in lines if isinstance(lines, list) else []:
+            if isinstance(line, str) and line.startswith("+"):
+                added += 1
+            elif isinstance(line, str) and line.startswith("-"):
+                removed += 1
+    if r.get("type") == "create" and not (isinstance(patch, list) and patch):
+        content = r.get("content")
+        added += cc_line_count(content if isinstance(content, str) else "")
+        counted = True
+    return ((added, removed) if counted else None), "commit" in g, pr.get("action") == "created"
 
 
 def is_prompt(d):
@@ -156,6 +233,9 @@ def claude(path, root):
             elif t == "user":
                 c = (d.get("message") or {}).get("content")
                 if isinstance(c, list):
+                    # toolUseResult belongs to the record's only tool result;
+                    # with several it is not known whose it is.
+                    n_results = sum(1 for b in c if isinstance(b, dict) and b.get("type") == "tool_result")
                     for b in c:
                         if isinstance(b, dict) and b.get("type") == "tool_result" and b.get("tool_use_id") in tools:
                             tc = tools[b["tool_use_id"]]
@@ -163,6 +243,11 @@ def claude(path, root):
                             tc["result_chars"] = len(text_of(b.get("content")))
                             if ts is not None and tc["ts"]:
                                 tc["duration_ms"] = max(ts - tc["ts"], 0)
+                            if n_results == 1:
+                                tc["lines"], commit, pr = cc_result(d.get("toolUseResult"))
+                                if tc["kind"] == "exec":
+                                    tc["commit"] = tc["commit"] or commit
+                                    tc["pr"] = tc["pr"] or pr
                 if is_interrupt(c):
                     events["interrupt"] += 1
                     if cur is not None:
@@ -207,15 +292,25 @@ def claude(path, root):
                 last_stop = m.get("stop_reason") or last_stop
                 for b in m.get("content") or []:
                     if isinstance(b, dict) and b.get("type") == "tool_use" and b.get("id") not in tools:
-                        tools[b["id"]] = {"name": b.get("name", ""), "kind": cc_tool_kind(b.get("name", "")), "ok": None, "result_chars": 0,
-                                          "ts": ts, "duration_ms": None}
+                        kind = cc_tool_kind(b.get("name", ""))
+                        inp = b.get("input") if isinstance(b.get("input"), dict) else {}
+                        cmd = inp.get("command") if kind == "exec" and isinstance(inp.get("command"), str) else ""
+                        tools[b["id"]] = {"name": b.get("name", ""), "kind": kind, "ok": None, "result_chars": 0,
+                                          "ts": ts, "duration_ms": None, "lines": None,
+                                          "commit": bool(GIT_COMMIT_RE.search(cmd)), "pr": bool(PR_CREATE_RE.search(cmd))}
                 u = m.get("usage")
                 if not u or m.get("model") == "<synthetic>":
                     continue
                 key = (m.get("id"), d.get("requestId"))
+                thinking_ms = num(d.get("thinkingDurationMs"))
                 if key in req:
                     req[key]["last_ts"] = ts
+                    if thinking_ms is not None:
+                        req[key]["thinking"] = (req[key]["thinking"] or 0) + thinking_ms
                     continue
+                # §16.14: the first record of a response that opens with
+                # thinking is written when the thinking ends.
+                opens_thinking = any(isinstance(b, dict) and b.get("type") == "thinking" for b in m.get("content") or [])
                 if is_sub:
                     origin = "subagent"
                 elif api_req.get(d.get("requestRef"), (None, None))[1] == "sdk" or d.get("entrypoint") == "sdk-cli":
@@ -230,7 +325,9 @@ def claude(path, root):
                      "cache_read": u.get("cache_read_input_tokens") or 0,
                      "cache_write": u.get("cache_creation_input_tokens") or 0,
                      "cache_write_1h": cc.get("ephemeral_1h_input_tokens") or 0,
-                     "reasoning": (u.get("output_tokens_details") or {}).get("thinking_tokens") or 0}
+                     "reasoning": (u.get("output_tokens_details") or {}).get("thinking_tokens") or 0,
+                     "thinking": thinking_ms,
+                     "first_token": ts - rnd(thinking_ms) if ts is not None and thinking_ms is not None and opens_thinking else None}
                 req[key] = r
                 req_order.append(key)
                 if cur is not None:
@@ -259,6 +356,18 @@ def claude(path, root):
         return dict(sorted(out.items()))
 
     durations = [r["last_ts"] - api_req[r["ref"]][0] for r in req.values() if r["ref"] in api_req and api_req[r["ref"]][0] is not None]
+    ttfts = []
+    gens = []
+    for r in req.values():
+        start = api_req[r["ref"]][0] if r["ref"] in api_req else None
+        if r["first_token"] is not None and start is not None and r["first_token"] >= start:
+            ttft = r["first_token"] - start
+            ttfts.append(ttft)
+            # §16.17: the output after the first token, when there is enough of it.
+            after = r["last_ts"] - start - ttft
+            if r["output"] >= 200 and after > 0:
+                gens.append((r["output"], after))
+    thinking = [rnd(r["thinking"]) for r in req.values() if r["thinking"] is not None]
     origins = Counter(r["origin"] for r in req.values())
     return rel, {
         "agent": "claude-code", "session_id": sid, "parent_id": parent_id,
@@ -269,6 +378,9 @@ def claude(path, root):
         "message_origins": dict(sorted(origins.items())),
         "errors": dict(sorted(Counter(e["type"] for e in errors).items())),
         "request_duration_ms_sum": sum(durations), "requests_with_duration": len(durations),
+        "request_ttft_ms_sum": sum(ttfts), "requests_with_ttft": len(ttfts),
+        "request_thinking_ms_sum": sum(thinking), "requests_with_thinking": len(thinking),
+        **gen_summary(gens),
         "turns": {"count": len(turns), **{k: sum(1 for t in turns if t["ended"] == k) for k in ("completed", "interrupted", "open")},
                   "duration_ms_sum": sum(t["duration_ms"] or 0 for t in turns),
                   "prompt_chars_sum": sum(t["prompt_chars"] for t in turns),
@@ -279,7 +391,8 @@ def claude(path, root):
                        "result_chars_sum": sum(t["result_chars"] for t in tools.values()),
                        "duration_ms_sum": sum(t["duration_ms"] or 0 for t in tools.values()),
                        "with_duration": sum(1 for t in tools.values() if t["duration_ms"] is not None),
-                       "by_kind": dict(sorted(Counter(t["kind"] for t in tools.values()).items()))},
+                       "by_kind": dict(sorted(Counter(t["kind"] for t in tools.values()).items())),
+                       **lines_summary(tools)},
         "events": dict(sorted(events.items())),
         "reported": reported,
         "rate_limits": dict(sorted(rate.items())),
@@ -301,6 +414,47 @@ def cx_tool(name, ns):
     if name == "apply_patch":
         return full, "edit"
     return full, "other"
+
+
+def cx_input_text(v):
+    """A tool call's input as text: the string itself, or the JSON otherwise.
+    The adapter keeps the raw JSON, whose spacing this cannot reproduce; the
+    fixtures only have strings."""
+    if v is None:
+        return ""
+    return v if isinstance(v, str) else json.dumps(v, separators=(",", ":"), ensure_ascii=False)
+
+
+def cx_patch_lines(text):
+    """(added, removed) lines of an apply_patch input, or None when it holds no
+    patch. Function calls wrap the patch in JSON arguments."""
+    try:
+        args = json.loads(text)
+    except ValueError:
+        args = None
+    if isinstance(args, dict):
+        text = next((v for v in args.values() if isinstance(v, str) and "*** Begin Patch" in v), None)
+        if text is None:
+            return None
+    elif "*** Begin Patch" not in text:
+        return None
+    added = removed = 0
+    deleting = False
+    for line in text.split("\n"):
+        if line.startswith("*** End Patch"):
+            break
+        if line.startswith("***"):
+            deleting = line.startswith("*** Delete File:")
+        elif not deleting and line.startswith("+"):
+            added += 1
+        elif not deleting and line.startswith("-"):
+            removed += 1
+    return added, removed
+
+
+def cx_unescape_space(s):
+    """Escaped whitespace inside string literals becomes a space (§13.2)."""
+    return s.replace("\\n", " ").replace("\\t", " ").replace("\\r", " ")
 
 
 def cx_norm(u):
@@ -335,6 +489,9 @@ def codex(path, root):
     # When the latest step of the turn ended. Codex records no start time for a
     # request, so the end of the step before it stands in (§5.4).
     step_end = None
+    # §16.17: the timed replies since the turn started or the last response
+    # ended, as (tokens, ms). The next token_usage_record owns them.
+    replies = []
     for r in rows:
         t = r.get("type")
         p = r.get("payload") if isinstance(r.get("payload"), dict) else {}
@@ -360,16 +517,19 @@ def codex(path, root):
             events["compaction"] += 1
         elif t == "token_usage_record":
             rid = p.get("response_id")
+            mine, replies = replies, []
             if rid and rid not in reqs:
                 model = turn_model.get(p.get("turn_id"), last_ctx)[0]
                 dur = ts - step_end if ts is not None and step_end is not None and step_end <= ts else None
-                reqs[rid] = dict(cx_norm(p.get("usage") or {}), model=model, turn=p.get("turn_id"), duration_ms=dur)
+                reqs[rid] = dict(cx_norm(p.get("usage") or {}), model=model, turn=p.get("turn_id"), duration_ms=dur,
+                                 gen=(sum(n for n, _ in mine), sum(d for _, d in mine)) if mine else None)
                 if ts is not None:
                     step_end = ts
         elif t == "event_msg":
             pt = p.get("type")
             if pt == "task_started":
                 cur_turn = p.get("turn_id")
+                replies = []
                 started = p.get("started_at")
                 turns[cur_turn] = {"started_at": started * 1000 if isinstance(started, (int, float)) else ts,
                                    "ended": "open", "duration_ms": None, "ttft_ms": None}
@@ -379,11 +539,17 @@ def codex(path, root):
                 events["interrupt"] += 1
                 if p.get("turn_id") in turns:
                     turns[p["turn_id"]].update(ended="interrupted", duration_ms=p.get("duration_ms"))
+            elif pt == "item_completed":
+                item = p.get("item") if isinstance(p.get("item"), dict) else {}
+                n, t0, t1 = whole(p.get("content_token_count")), whole(p.get("started_at_ms")), whole(p.get("completed_at_ms"))
+                if item.get("type") == "AgentMessage" and n is not None and n >= 50 and t0 is not None and t1 is not None and t1 > t0:
+                    replies.append((n, t1 - t0))
             elif pt == "token_count":
                 info = p.get("info")
                 if not has_records and isinstance(info, dict) and isinstance(info.get("last_token_usage"), dict):
                     key = f'ord:{r.get("ordinal")}'
-                    reqs[key] = dict(cx_norm(info["last_token_usage"]), model=turn_model.get(cur_turn, last_ctx)[0], turn=cur_turn, duration_ms=None)
+                    reqs[key] = dict(cx_norm(info["last_token_usage"]), model=turn_model.get(cur_turn, last_ctx)[0], turn=cur_turn,
+                                     duration_ms=None, gen=None)
                 rl = p.get("rate_limits")
                 if isinstance(rl, dict):
                     for name in ("primary", "secondary"):
@@ -395,7 +561,11 @@ def codex(path, root):
             pt = p.get("type")
             if pt in ("custom_tool_call", "function_call") and p.get("call_id") and p["call_id"] not in tools:
                 name, kind = cx_tool(p.get("name") or "", p.get("namespace"))
-                tools[p["call_id"]] = {"name": name, "kind": kind, "ok": None, "result_chars": 0, "ts": ts, "duration_ms": None}
+                text = cx_input_text(p.get("input" if pt == "custom_tool_call" else "arguments"))
+                cmd = cx_unescape_space(text) if kind == "exec" else ""
+                tools[p["call_id"]] = {"name": name, "kind": kind, "ok": None, "result_chars": 0, "ts": ts, "duration_ms": None,
+                                       "lines": cx_patch_lines(text) if kind == "edit" else None,
+                                       "commit": bool(GIT_COMMIT_RE.search(cmd)), "pr": bool(PR_CREATE_RE.search(cmd))}
             elif pt in ("custom_tool_call_output", "function_call_output") and p.get("call_id") in tools:
                 out = p.get("output")
                 text = out if isinstance(out, str) else "\n".join(str(x.get("text", "")) for x in (out or []) if isinstance(x, dict))
@@ -429,6 +599,10 @@ def codex(path, root):
         "requests": {"message": len(reqs), "advisor": 0, "error": 0},
         "request_duration_ms_sum": sum(r["duration_ms"] or 0 for r in reqs.values()),
         "requests_with_duration": sum(1 for r in reqs.values() if r["duration_ms"] is not None),
+        # Codex writes a request only once the response is complete, so neither
+        # is known (§16.14).
+        "requests_with_ttft": 0, "requests_with_thinking": 0,
+        **gen_summary([r["gen"] for r in reqs.values() if r["gen"] is not None]),
         "tokens": dict(sorted(by.items())),
         "turns": {"count": len(tl), **{k: sum(1 for t in tl if t["ended"] == k) for k in ("completed", "interrupted", "open")},
                   "duration_ms_sum": sum(t["duration_ms"] or 0 for t in tl),
@@ -440,7 +614,8 @@ def codex(path, root):
                        "duration_ms_sum": sum(t["duration_ms"] or 0 for t in tools.values()),
                        "with_duration": sum(1 for t in tools.values() if t["duration_ms"] is not None),
                        "by_kind": dict(sorted(Counter(t["kind"] for t in tools.values()).items())),
-                       "names": dict(sorted(Counter(t["name"] for t in tools.values()).items()))},
+                       "names": dict(sorted(Counter(t["name"] for t in tools.values()).items())),
+                       **lines_summary(tools)},
         "events": dict(sorted(events.items())),
         "rate_limits": dict(sorted(rate.items())),
     }

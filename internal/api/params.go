@@ -26,7 +26,10 @@ var (
 		store.MeasureCost, store.MeasureTokens, store.MeasureRequests, store.MeasureErrors,
 		store.MeasureAPIErrors, store.MeasureToolFailures, store.MeasureTurnP50, store.MeasureTTFTP50,
 	}
-	groups     = []string{store.GroupModel, store.GroupAgent, store.GroupProject, store.GroupOrigin, store.GroupKind}
+	groups = []string{
+		store.GroupModel, store.GroupAgent, store.GroupProject, store.GroupOrigin, store.GroupKind,
+		store.GroupTokenType, store.GroupEffort,
+	}
 	buckets    = []string{store.Bucket5Min, store.Bucket15Min, store.BucketHour, store.BucketDay, store.BucketWeek}
 	spanLevels = []string{store.SpanByType, store.SpanByName}
 	spanStats  = []string{store.StatP50, store.StatP90, store.StatP99}
@@ -115,6 +118,23 @@ func parseTableQuery(q url.Values) (store.TableQuery, error) {
 		return tq, err
 	}
 	return tq, nil
+}
+
+// parseStatsQuery reads the parameters of the statistics blocks with a chart:
+// the filter with its range, the bucket and the time zone.
+func parseStatsQuery(q url.Values) (store.StatsQuery, error) {
+	var sq store.StatsQuery
+	var err error
+	if sq.Filter, err = parseFilter(q, true); err != nil {
+		return sq, err
+	}
+	if sq.Bucket, err = enumParam(q, "bucket", buckets, true); err != nil {
+		return sq, err
+	}
+	if sq.TZ, err = tzParam(q); err != nil {
+		return sq, err
+	}
+	return sq, nil
 }
 
 func parseSpanQuery(q url.Values) (store.SpanQuery, error) {

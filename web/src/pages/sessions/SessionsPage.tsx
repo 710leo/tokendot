@@ -7,11 +7,11 @@ import { Block, ErrorBlock } from '../../components/Block';
 import { Chip, Dot } from '../../components/controls';
 import { TableSkeleton } from '../../components/Skeleton';
 import { ApiFailure, apiGet, type Params } from '../../lib/api';
-import type { SessionPage, SessionRow } from '../../lib/api-types';
+import type { Project, SessionPage, SessionRow } from '../../lib/api-types';
 import { slotColor, slotsFor } from '../../lib/colors';
 import { fmtDay, fmtDayTime, fmtInt, fmtLatency, fmtSpan, fmtTime, fmtTok, fmtUSD, type Translate } from '../../lib/format';
 import type { HashState } from '../../lib/hash';
-import { daySpan, rangeSpan } from '../../lib/time';
+import { daySpan, spanOf } from '../../lib/time';
 import { rangeLabel } from '../usage/measures';
 import { EmptyState, scopeEmptyText } from '../EmptyState';
 import { SessionHost } from './SessionView';
@@ -36,10 +36,12 @@ export function SessionsPage({ state, update }: { state: HashState; update: Upda
   const { t, lang } = useI18n();
   const { status } = useLive();
   const day = state.day ? daySpan(state.day) : null;
-  const span = day ?? rangeSpan(state.range);
-  const scope: Params = { from: span.from, to: span.to, agent: state.agent, origin: state.origin };
+  const span = day ?? spanOf(state);
+  const scope: Params = { from: span.from, to: span.to, agent: state.agent, origin: state.origin, model: state.model, project_id: state.project };
   const scopeKey = JSON.stringify(scope);
 
+  const projects = useResource<Project[]>(state.project ? 'projects' : null, s => apiGet('/projects', undefined, s), { live: false });
+  const projectName = projects.data?.find(p => String(p.id) === state.project)?.name || state.project;
   const first = useResource<SessionPage>('sessions' + scopeKey, s => apiGet('/sessions', { ...scope, limit: PAGE_SIZE }, s));
   const [more, setMore] = useState<{ scope: string; items: SessionRow[]; cursor?: string }>({ scope: '', items: [] });
   const [moreBusy, setMoreBusy] = useState(false);
@@ -64,14 +66,14 @@ export function SessionsPage({ state, update }: { state: HashState; update: Upda
   };
 
   const open = useSessionReturn(state.session, update, id => document.querySelector<HTMLElement>(`tr[data-session-id="${CSS.escape(id)}"]`));
-  const filtered = !!(state.agent || state.origin);
+  const filtered = !!(state.agent || state.origin || state.model || state.project);
 
   return (
     <SessionHost state={state} update={update}>
       <div className="head">
         <div className="head-title">
           <h1 tabIndex={-1}>{t('nav.sessions')}</h1>
-          {(day || state.agent || state.origin) && (
+          {(day || filtered) && (
             <div className="chips">
               {day && (
                 <Chip removeLabel={t('sessions.clearDay')} onRemove={() => update({ day: '' })}>
@@ -88,11 +90,27 @@ export function SessionsPage({ state, update }: { state: HashState; update: Upda
                   {t('sessions.chip', { name: t('filter.origin'), value: t('origin.' + state.origin) })}
                 </Chip>
               )}
+              {state.model && (
+                <Chip removeLabel={t('sessions.clearFilter', { name: t('filter.model') })} onRemove={() => update({ model: '' })}>
+                  {t('sessions.chip', { name: t('filter.model'), value: state.model })}
+                </Chip>
+              )}
+              {state.project && (
+                <Chip removeLabel={t('sessions.clearFilter', { name: t('filter.project') })} onRemove={() => update({ project: '' })}>
+                  {t('sessions.chip', { name: t('filter.project'), value: projectName })}
+                </Chip>
+              )}
             </div>
           )}
         </div>
       </div>
-      <p className="sub">{day ? t('sessions.subDay', { day: fmtDay(day.from, lang) }) : t('sessions.subRange', { range: rangeLabel(state.range, t) })}</p>
+      <p className="sub">
+        {day
+          ? t('sessions.subDay', { day: fmtDay(day.from, lang) })
+          : state.range === 'custom'
+            ? t('sessions.subCustom', { from: fmtDay(span.from, lang), to: fmtDay(span.to - 1, lang) })
+            : t('sessions.subRange', { range: rangeLabel(state.range, t) })}
+      </p>
 
       <Block res={first} what={t('block.sessions')} skeleton={<TableSkeleton rows={8} cols={9} />} minHeight={120}>
         {page => {

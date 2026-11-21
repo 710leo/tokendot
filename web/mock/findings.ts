@@ -1,8 +1,12 @@
 // Sample findings covering every detector, every state and the good patterns.
 // Decisions live in memory so the page's buttons work in dev and e2e; the
 // state of each finding is derived from them as implementation-plan.md §13.1 says.
-import type { DetectorId, Finding, FindingEvidence, FindingsResult, GoodPattern } from '../src/lib/api-types';
+// The detectors the statistics page also shows (habits, failure loops, large
+// command output) take their numbers from the same mock code as its blocks,
+// window by window, so the two pages agree.
+import type { DetectorId, Finding, FindingEvidence, FindingsResult, GoodPattern, SessionRow } from '../src/lib/api-types';
 import type { MockStore } from './data';
+import { bashLarge, habitDetails, type HabitDetail } from './stats';
 import { addDays, startOfDay } from './tz';
 
 const DAY = 86_400_000;
@@ -30,7 +34,7 @@ interface Decision {
 const none = { kind: 'none' as const, usd: 0, low: 0, high: 0 };
 
 const SEEDS: Seed[] = [
-  { id: 'cache_rebuild', category: 'cost', hit: true, metric: { unit: 'count', values: [3, 5, 4, 6] }, impact: { kind: 'confirmed', usd: 16.2, low: 0, high: 0 }, params: { count: 6, tokens: 2_140_000 }, evidence: 5, value: i => [520_000 - i * 61_000, ''] },
+  { id: 'cache_rebuild', category: 'cost', hit: true, metric: { unit: 'count', values: [3, 5, 4, 6] }, impact: { kind: 'confirmed', usd: 16.2, low: 0, high: 0 }, params: { count: 6, long: 4, short: 2, tokens: 2_140_000 }, evidence: 5, value: i => [520_000 - i * 61_000, ''] },
   { id: 'premium_readonly', category: 'cost', hit: true, metric: { unit: 'percent', values: [41, 38, 36, 34] }, impact: { kind: 'estimated', usd: 0, low: 11.24, high: 28.1 }, params: { count: 34, share: 34, cost: 112.4 }, labels: { model: 'claude-opus-5-5' }, evidence: 3, value: i => [9.8 - i * 2.1, ''] },
   { id: 'advisor_cost', category: 'cost', hit: true, metric: { unit: 'percent', values: [null, 7, 8, 9] }, impact: none, params: { share: 9, cost: 237, calls: 250, avg_input: 189_500 }, labels: { model: 'claude-opus-5-5' }, evidence: 3, value: i => [41.2 - i * 9.5, ''] },
   { id: 'unverified_edits', category: 'quality', hit: true, metric: { unit: 'percent', values: [48, 52, 55, 57] }, impact: none, params: { count: 12, total: 21, share: 57 }, evidence: 4, value: i => [14 - i * 3, ''] },
@@ -80,14 +84,17 @@ export function findingsResult(store: MockStore, now: number, tz: string, empty:
   const from = addDays(to, -7, tz);
   if (empty) return { from, to, findings: [], good: [] };
   const sessions = store.sessionsBetween(from, to, tz);
+  const live = liveSeeds(store, to, tz);
   const findings: Finding[] = [];
-  SEEDS.forEach((s, si) => {
+  SEEDS.forEach((seed, si) => {
+    const s = { ...seed, ...live.get(seed.id) };
     const d = decisions!.get(s.id);
     const state = stateOf(s, d, now);
     if (!state) return;
     const evidence: FindingEvidence[] = [];
-    for (let i = 0; i < s.evidence && sessions.length; i++) {
-      const x = sessions[(si * 7 + i * 5) % sessions.length]!;
+    const pool = s.sessions?.length ? s.sessions : sessions;
+    for (let i = 0; i < s.evidence && pool.length; i++) {
+      const x = pool[s.sessions?.length ? i % pool.length : (si * 7 + i * 5) % pool.length]!;
       const [value, label] = s.value ? s.value(i) : [0, ''];
       evidence.push({
         session_id: x.id,
@@ -117,14 +124,42 @@ export function findingsResult(store: MockStore, now: number, tz: string, empty:
   return { from, to, findings, good: GOOD };
 }
 
+/** What a detector computed over the four windows before `to`, replacing a seed's sample numbers. */
+type Live = Partial<Pick<Seed, 'metric' | 'params' | 'value'>> & { sessions?: SessionRow[] };
+
+function liveSeeds(store: MockStore, to: number, tz: string): Map<DetectorId, Live> {
+  const details = habitDetails(store, { from: addDays(to, -28, tz), to }, tz);
+  const last: HabitDetail = details[details.length - 1]!;
+  const w = last.window;
+  const percent = (f: (d: HabitDetail) => number | null) => ({ unit: 'percent' as const, values: details.map(f) });
+  const count = (f: (d: HabitDetail) => number) => ({ unit: 'count' as const, values: details.map(f) });
+  const out = new Map<DetectorId, Live>([
+    ['unverified_edits', { metric: percent(d => d.window.unverified_share), params: { count: w.unverified_edits, total: w.edit_sessions, share: w.unverified_share ?? 0 }, sessions: last.unverified }],
+    ['opener_without_anchor', { metric: percent(d => d.window.unanchored_share), params: { count: w.unanchored, total: w.openers, share: w.unanchored_share ?? 0 }, sessions: last.unanchored }],
+    ['context_pressure', { metric: count(d => d.window.pressure_sessions), params: { count: w.pressure_sessions }, sessions: last.pressure }],
+    ['long_sessions', { metric: count(d => d.window.long_sessions), params: { count: w.long_sessions, threshold: w.long_threshold }, sessions: last.long }],
+  ]);
+  // Failure loops and large Bash output, window by window, as the tools block counts them.
+  const loops = details.map(d => store.scopedRows({ from: d.window.from, to: d.window.to }, tz).filter(r => r.loop));
+  const latest = loops[loops.length - 1]!;
+  out.set('tool_failure_loop', {
+    metric: { unit: 'count', values: loops.map(l => l.length) },
+    params: { count: latest.length, failures: latest.reduce((a, r) => a + r.loop!.failures, 0) },
+    value: i => (latest.length ? [latest[i % latest.length]!.loop!.failures, latest[i % latest.length]!.loop!.tool] : [0, '']),
+  });
+  const large = details.map(d => bashLarge(store, { from: d.window.from, to: d.window.to }, tz));
+  out.set('large_command_output', { metric: { unit: 'count', values: large.map(l => l.count) }, params: { count: large[large.length - 1]!.count, chars: large[large.length - 1]!.chars } });
+  return out;
+}
+
 /** POST /findings/{id}/state. Returns an error message for a bad request. */
-export function setFindingState(id: string, body: { state?: string; reason?: string }, now: number): string | null {
+export function setFindingState(id: string, body: { state?: string; reason?: string }, now: number, latest?: number | null): string | null {
   decisions ??= initialDecisions(now);
   const seed = SEEDS.find(s => s.id === id);
   if (!seed) return 'unknown finding: ' + id;
   switch (body.state) {
     case 'adopted':
-      decisions.set(seed.id, { state: 'adopted', adoptedAt: now, baseline: seed.metric.values[seed.metric.values.length - 1] ?? 0, reason: '' });
+      decisions.set(seed.id, { state: 'adopted', adoptedAt: now, baseline: latest !== undefined ? latest : (seed.metric.values[seed.metric.values.length - 1] ?? 0), reason: '' });
       return null;
     case 'ignored':
       decisions.set(seed.id, { state: 'ignored', adoptedAt: 0, baseline: null, reason: (body.reason ?? '').slice(0, 500) });

@@ -151,15 +151,15 @@ func TestVerify(t *testing.T) {
 	}
 	for _, c := range cases {
 		input, _ := json.Marshal(map[string]string{"command": c.cmd, "description": "x"})
-		if got := verify(model.ToolExec, input); got != c.want {
+		if got := verify(execCommand(model.ToolExec, input)); got != c.want {
 			t.Errorf("verify(%q) = %v, want %v", c.cmd, got, c.want)
 		}
 	}
 	// Only shell commands count, whatever the input says.
-	if verify(model.ToolRead, json.RawMessage(`{"command":"go test ./..."}`)) {
+	if verify(execCommand(model.ToolRead, json.RawMessage(`{"command":"go test ./..."}`))) {
 		t.Error("a non-exec tool was judged a verification")
 	}
-	if verify(model.ToolExec, json.RawMessage(`{"command":42}`)) || verify(model.ToolExec, nil) {
+	if verify(execCommand(model.ToolExec, json.RawMessage(`{"command":42}`))) || verify(execCommand(model.ToolExec, nil)) {
 		t.Error("a malformed input was judged a verification")
 	}
 }

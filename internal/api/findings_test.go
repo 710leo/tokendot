@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -16,9 +17,11 @@ import (
 type fakeFindings struct {
 	err    error
 	result detect.Result
+	habits detect.Habits
 
 	calls     int
 	gotQuery  detect.Query
+	gotHabits detect.HabitQuery
 	gotID     string
 	gotState  string
 	gotReason string
@@ -34,6 +37,12 @@ func (f *fakeFindings) SetState(_ context.Context, id, state, reason string, q d
 	f.calls++
 	f.gotID, f.gotState, f.gotReason, f.gotQuery = id, state, reason, q
 	return f.result, f.err
+}
+
+func (f *fakeFindings) Habits(_ context.Context, q detect.HabitQuery) (detect.Habits, error) {
+	f.calls++
+	f.gotHabits = q
+	return f.habits, f.err
 }
 
 func newFindingsHandler(ff *fakeFindings) http.Handler {
@@ -232,4 +241,55 @@ func TestFindingsPostOriginAndHost(t *testing.T) {
 	if ff.calls != 3 {
 		t.Errorf("engine calls = %d, want 3 (only the allowed origins)", ff.calls)
 	}
+}
+
+func TestStatsHabits(t *testing.T) {
+	share := 40.0
+	ff := &fakeFindings{}
+	h := newFindingsHandler(ff)
+
+	w := get(h, "/api/v1/stats/habits?from=100&to=200&tz=Asia/Shanghai&agent=codex&project_id=3&model=gpt-5&origin=automation")
+	if w.Code != http.StatusOK {
+		t.Fatalf("status %d %s", w.Code, w.Body)
+	}
+	// Model and origin do not apply to the habits.
+	if want := (detect.HabitQuery{From: 100, To: 200, TZ: "Asia/Shanghai", Agent: "codex", ProjectID: 3}); ff.gotHabits != want {
+		t.Errorf("query = %+v, want %+v", ff.gotHabits, want)
+	}
+	if body := w.Body.String(); !strings.Contains(body, `"windows":[]`) {
+		t.Errorf("empty windows not []: %s", body)
+	}
+	ff.habits = detect.Habits{Windows: []detect.HabitWindow{
+		{From: 100, To: 200, EditSessions: 5, UnverifiedEdits: 2, UnverifiedShare: &share, Openers: 3, Sessions: 9, LongThreshold: 300},
+	}}
+	w = get(h, "/api/v1/stats/habits?from=100&to=200")
+	if got := decode[detect.Habits](t, w); !reflect.DeepEqual(got, ff.habits) {
+		t.Errorf("body = %+v, want %+v", got, ff.habits)
+	}
+	if !strings.Contains(w.Body.String(), `"unanchored_share":null`) {
+		t.Errorf("nil share not null: %s", w.Body)
+	}
+
+	calls := ff.calls
+	for path, param := range map[string]string{
+		"/api/v1/stats/habits":                             "from",
+		"/api/v1/stats/habits?from=1":                      "to",
+		"/api/v1/stats/habits?from=2&to=1":                 "from",
+		"/api/v1/stats/habits?from=1&to=2&tz=Nowhere/City": "tz",
+		"/api/v1/stats/habits?from=1&to=2&agent=gemini":    "agent",
+		"/api/v1/stats/habits?from=1&to=2&project_id=-1":   "project_id",
+	} {
+		wantError(t, get(h, path), http.StatusBadRequest, codeBadRequest, param)
+	}
+	if ff.calls != calls {
+		t.Errorf("engine called for a bad request")
+	}
+
+	old := IsBadRequest
+	IsBadRequest = func(err error) bool { return errors.Is(err, detect.ErrBadRequest) }
+	t.Cleanup(func() { IsBadRequest = old })
+	ff.err = fmt.Errorf("%w: period has more than 520 windows", detect.ErrBadRequest)
+	wantError(t, get(h, "/api/v1/stats/habits?from=1&to=2"), http.StatusBadRequest, codeBadRequest, "windows")
+
+	wantError(t, get(newFindingsHandler(nil), "/api/v1/stats/habits?from=1&to=2"), http.StatusNotImplemented, codeNotImplemented)
 }

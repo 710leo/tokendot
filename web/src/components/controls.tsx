@@ -18,16 +18,18 @@ export function Segmented<V extends string | number>({ options, value, onChange,
   );
 }
 
-export function Select<V extends string>({ options, value, onChange, label, testId }: {
+export function Select<V extends string>({ options, value, onChange, label, testId, active }: {
   options: { value: V; label: string }[];
   value: V;
   onChange: (v: V) => void;
   /** Accessible name when there is no visible label around it. */
   label?: string;
   testId?: string;
+  /** A filter that is narrowing the page, drawn darker than one left at "all". */
+  active?: boolean;
 }) {
   return (
-    <select aria-label={label} data-testid={testId} value={value} onChange={e => onChange(e.target.value as V)}>
+    <select aria-label={label} data-testid={testId} className={active ? 'active' : undefined} value={value} onChange={e => onChange(e.target.value as V)}>
       {options.map(o => (
         <option key={o.value} value={o.value}>
           {o.label}

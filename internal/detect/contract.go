@@ -120,3 +120,45 @@ type Good struct {
 	ID     string             `json:"id"`
 	Params map[string]float64 `json:"params"`
 }
+
+// HabitQuery asks for the metrics of four detectors in a period, window by
+// window, for the statistics page. See docs/implementation-plan.md §16.12.
+type HabitQuery struct {
+	From int64  `json:"from"` // inclusive, unix ms
+	To   int64  `json:"to"`   // exclusive
+	TZ   string `json:"tz"`   // IANA zone for day boundaries; empty means UTC
+	// Agent and ProjectID limit the top-level sessions counted; a subagent
+	// follows its top-level session. Empty and 0 mean all. Model and origin
+	// filters do not apply to these metrics.
+	Agent     string `json:"agent,omitempty"`
+	ProjectID int64  `json:"project_id,omitempty"`
+}
+
+// Habits are the windows of a HabitQuery, oldest first. A period of at least
+// 14 days is cut into 7-day windows stepped back from its end, as many whole
+// ones as fit; a shorter period is one window.
+type Habits struct {
+	Windows []HabitWindow `json:"windows"`
+}
+
+// HabitWindow holds the detectors' own numbers for one window, computed as
+// the findings page computes them. Shares are nil when their denominator is 0.
+type HabitWindow struct {
+	From int64 `json:"from"`
+	To   int64 `json:"to"`
+	// unverified_edits: params total, count and share.
+	EditSessions    int64    `json:"edit_sessions"`
+	UnverifiedEdits int64    `json:"unverified_edits"`
+	UnverifiedShare *float64 `json:"unverified_share"`
+	// opener_without_anchor: params total, count and share.
+	Openers         int64    `json:"openers"`
+	Unanchored      int64    `json:"unanchored"`
+	UnanchoredShare *float64 `json:"unanchored_share"`
+	// Sessions counts the top-level sessions that started in the window.
+	Sessions int64 `json:"sessions"`
+	// context_pressure: sessions compacted at least twice in the window.
+	PressureSessions int64 `json:"pressure_sessions"`
+	// long_sessions: params count and threshold.
+	LongSessions  int64 `json:"long_sessions"`
+	LongThreshold int64 `json:"long_threshold"`
+}

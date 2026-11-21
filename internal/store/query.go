@@ -124,6 +124,11 @@ var groupExprs = map[string]groupExpr{
 	GroupKind:    {"kind", "r.kind", "'message'", "'message'"},
 }
 
+// effortExpr is the effort group. Effort is known per request only: rollups
+// do not keep it and tool calls and turns have none, so the group always
+// reads requests and its rows carry request metrics alone.
+var effortExpr = groupExpr{req: "COALESCE(r.effort, '')"}
+
 // sessionJoin returns the join of sessions onto alias when the filter or the
 // group expression reads a session column, and "" otherwise; skipping it
 // saves a primary-key lookup per row on the common unfiltered queries.
@@ -134,7 +139,13 @@ func sessionJoin(sc scope, expr, alias string) string {
 	return " JOIN sessions s ON s.id = " + alias + ".session_id"
 }
 
+// groupOf returns the expressions of a group that splits requests by a
+// column. The token_type group splits each request's tokens instead and has
+// its own queries.
 func groupOf(g string) (groupExpr, error) {
+	if g == GroupEffort {
+		return effortExpr, nil
+	}
 	e, ok := groupExprs[g]
 	if !ok || g == "" {
 		return groupExpr{}, badQuery("unknown group %q", g)
@@ -320,17 +331,23 @@ func noAPIErrors(agent string) bool { return agent == model.AgentCodex }
 // with key "".
 func (s *Store) totals(ctx context.Context, sc scope, group string, rollup bool) (map[string]*Totals, error) {
 	g := groupExprs[group]
+	requestOnly := group == GroupEffort
+	if requestOnly {
+		g, rollup = effortExpr, false
+	}
 	adds, err := s.additiveRows(ctx, sc, g, 0, rollup)
 	if err != nil {
 		return nil, err
 	}
-	fails, err := s.toolFailureRows(ctx, sc, g, 0)
-	if err != nil {
-		return nil, err
-	}
-	turns, err := s.turnSamples(ctx, sc, g)
-	if err != nil {
-		return nil, err
+	var fails []countRow
+	var turns []turnSample
+	if !requestOnly {
+		if fails, err = s.toolFailureRows(ctx, sc, g, 0); err != nil {
+			return nil, err
+		}
+		if turns, err = s.turnSamples(ctx, sc, g); err != nil {
+			return nil, err
+		}
 	}
 	reqDurs, err := s.requestDurations(ctx, sc, g)
 	if err != nil {
@@ -436,6 +453,12 @@ func (s *Store) Table(ctx context.Context, q TableQuery) ([]TableRow, error) {
 }
 
 func (s *Store) table(ctx context.Context, sc scope, group string, rollup bool) ([]TableRow, error) {
+	if group == GroupTokenType {
+		if err := validRange(sc.Filter); err != nil {
+			return nil, err
+		}
+		return s.tokenTypeTable(ctx, sc)
+	}
 	if _, err := groupOf(group); err != nil {
 		return nil, err
 	}
@@ -510,6 +533,13 @@ var measureUnits = map[string]string{
 	MeasureTTFTP50:      "ms",
 }
 
+// groupMeasures lists the measures of the groups that support only some
+// (docs/implementation-plan.md §16.2).
+var groupMeasures = map[string][]string{
+	GroupTokenType: {MeasureCost, MeasureTokens},
+	GroupEffort:    {MeasureCost, MeasureTokens, MeasureRequests},
+}
+
 // buckets returns the start of every bucket that intersects [from, to).
 func buckets(from, to int64, bucket string, loc *time.Location) ([]int64, error) {
 	var next func(t time.Time) time.Time
@@ -572,13 +602,22 @@ func (s *Store) series(ctx context.Context, q SeriesQuery, rollup bool) (Series,
 	if !ok {
 		return Series{}, badQuery("unknown measure %q", q.Measure)
 	}
-	g, err := groupOf(q.Group)
-	if err != nil {
-		return Series{}, err
+	var g groupExpr
+	var err error
+	if q.Group != GroupTokenType {
+		if g, err = groupOf(q.Group); err != nil {
+			return Series{}, err
+		}
 	}
 	median := q.Measure == MeasureTurnP50 || q.Measure == MeasureTTFTP50
 	if median && q.Group == GroupKind {
 		return Series{}, badQuery("measure %s cannot be grouped by kind", q.Measure)
+	}
+	if ms, ok := groupMeasures[q.Group]; ok && !slices.Contains(ms, q.Measure) {
+		return Series{}, badQuery("measure %s cannot be grouped by %s", q.Measure, q.Group)
+	}
+	if q.Group == GroupTokenType && q.TokenType != "" {
+		return Series{}, badQuery("group %s cannot be narrowed by a token type", q.Group)
 	}
 	switch q.TokenType {
 	case "", TokenInput, TokenOutput, TokenCacheRead, TokenCacheWrite:
@@ -598,10 +637,13 @@ func (s *Store) series(ctx context.Context, q SeriesQuery, rollup bool) (Series,
 	}
 	sc := scope{Filter: q.Filter}
 	out := Series{Buckets: bs, Unit: unit, Series: []SeriesItem{}}
-	if median {
+	switch {
+	case median:
 		err = s.medianSeries(ctx, &out, sc, q, g)
-	} else {
-		err = s.additiveSeries(ctx, &out, sc, q, g, rollup)
+	case q.Group == GroupTokenType:
+		err = s.tokenTypeSeries(ctx, &out, sc, q)
+	default:
+		err = s.additiveSeries(ctx, &out, sc, q, g, rollup && q.Group != GroupEffort)
 	}
 	if err != nil {
 		return Series{}, err
@@ -670,7 +712,13 @@ func (s *Store) additiveSeries(ctx context.Context, out *Series, sc scope, q Ser
 			put(r.key, r.slot, float64(r.n))
 		}
 	}
+	foldSeries(out, vals)
+	return nil
+}
 
+// foldSeries adds the groups of an additive measure to out, largest total
+// first, with the groups beyond MaxSeries summed into "other".
+func foldSeries(out *Series, vals map[string][]float64) {
 	type group struct {
 		key   string
 		total float64
@@ -712,7 +760,6 @@ func (s *Store) additiveSeries(ctx context.Context, out *Series, sc scope, q Ser
 		}
 		out.Series = append(out.Series, item)
 	}
-	return nil
 }
 
 func tokenValue(t Tokens, typ string) int64 {
@@ -727,6 +774,162 @@ func tokenValue(t Tokens, typ string) int64 {
 		return t.CacheWrite
 	}
 	return t.Input + t.Output + t.CacheRead + t.CacheWrite
+}
+
+// -------------------------------------------------------------- token_type
+
+// tokenClasses are the keys of the token_type group, in the order of Tokens.
+var tokenClasses = [4]string{TokenInput, TokenOutput, TokenCacheRead, TokenCacheWrite}
+
+// typeCell is the tokens and recorded cost of the requests of one time slot
+// or bucket and one model.
+type typeCell struct {
+	slot                                int64
+	model                               string
+	input, output, read, write, write1h int64
+	cost                                float64
+}
+
+func (c *typeCell) add(d typeCell) {
+	c.input += d.input
+	c.output += d.output
+	c.read += d.read
+	c.write += d.write
+	c.write1h += d.write1h
+	c.cost += d.cost
+}
+
+func (c typeCell) tokens() [4]int64 { return [4]int64{c.input, c.output, c.read, c.write} }
+
+// costs splits the cell's recorded cost over the four classes in proportion
+// to what the pricer charges for each, so the parts always add up to the
+// recorded cost even where it came from other prices. Recorded cost that the
+// pricer cannot split (the model has no price now) goes to output.
+func (c typeCell) costs(u unitPrices) [4]float64 {
+	if c.cost == 0 {
+		return [4]float64{}
+	}
+	parts := [4]float64{float64(c.input) * u.input / priceUnit, float64(c.output) * u.output / priceUnit,
+		u.atRead(c.read), u.write(c.write, c.write1h)}
+	sum := parts[0] + parts[1] + parts[2] + parts[3]
+	if sum == 0 {
+		return [4]float64{1: c.cost}
+	}
+	k := c.cost / sum
+	for i := range parts {
+		parts[i] *= k
+	}
+	return parts
+}
+
+// typeCells sums the requests in scope by time slot and model; slot 0 sums
+// by model alone. Every kind counts, as in the cost and token totals.
+func (s *Store) typeCells(ctx context.Context, sc scope, slot int64) ([]typeCell, error) {
+	slotExpr := "0"
+	if slot > 0 {
+		slotExpr = "r.ts - (r.ts % " + strconv.FormatInt(slot, 10) + ")"
+	}
+	w, args := where(sc, requestFilter)
+	var out []typeCell
+	err := s.each(ctx, `SELECT `+slotExpr+`, r.model, SUM(r.input_tokens), SUM(r.output_tokens), SUM(r.cache_read_tokens),
+			SUM(r.cache_write_tokens), SUM(r.cache_write_1h_tokens), SUM(COALESCE(r.cost_usd, 0))
+		FROM requests r`+sessionJoin(sc, "", "r")+w+` GROUP BY 1, 2`, args, func(scan func(...any) error) error {
+		var c typeCell
+		if err := scan(&c.slot, &c.model, &c.input, &c.output, &c.read, &c.write, &c.write1h, &c.cost); err != nil {
+			return err
+		}
+		out = append(out, c)
+		return nil
+	})
+	return out, err
+}
+
+// tokenTypeSeries splits cost or tokens over time by token class. The cost is
+// split per time bucket and model (§16.2), so the slots are folded into
+// buckets first.
+func (s *Store) tokenTypeSeries(ctx context.Context, out *Series, sc scope, q SeriesQuery) error {
+	slot := int64(slotMS)
+	if q.Bucket == Bucket5Min {
+		slot = 5 * 60 * 1000
+	}
+	cells, err := s.typeCells(ctx, sc, slot)
+	if err != nil {
+		return err
+	}
+	type key struct {
+		bucket int
+		model  string
+	}
+	idx := map[key]int{}
+	var keys []key
+	var folded []typeCell // in query order, so sums do not depend on map order
+	for _, c := range cells {
+		k := key{bucketIndex(out.Buckets, c.slot), c.model}
+		i, ok := idx[k]
+		if !ok {
+			i = len(folded)
+			idx[k] = i
+			keys = append(keys, k)
+			folded = append(folded, typeCell{model: c.model})
+		}
+		folded[i].add(c)
+	}
+	pr := s.prices()
+	vals := map[string][]float64{}
+	for j, c := range folded {
+		var v [4]float64
+		if q.Measure == MeasureCost {
+			v = c.costs(pr.of(c.model))
+		} else {
+			for i, n := range c.tokens() {
+				v[i] = float64(n)
+			}
+		}
+		for i, cls := range tokenClasses {
+			row := vals[cls]
+			if row == nil {
+				row = make([]float64, len(out.Buckets))
+				vals[cls] = row
+			}
+			row[keys[j].bucket] += v[i]
+		}
+	}
+	foldSeries(out, vals)
+	return nil
+}
+
+// tokenTypeTable returns one row per token class with its cost and its own
+// tokens; every other field stays empty. Classes with neither are left out.
+func (s *Store) tokenTypeTable(ctx context.Context, sc scope) ([]TableRow, error) {
+	cells, err := s.typeCells(ctx, sc, 0)
+	if err != nil {
+		return nil, err
+	}
+	pr := s.prices()
+	var cost [4]float64
+	var tokens [4]int64
+	for _, c := range cells {
+		v, t := c.costs(pr.of(c.model)), c.tokens()
+		for i := range cost {
+			cost[i] += v[i]
+			tokens[i] += t[i]
+		}
+	}
+	out := []TableRow{}
+	for i, k := range tokenClasses {
+		if cost[i] == 0 && tokens[i] == 0 {
+			continue
+		}
+		row := TableRow{Key: k, Name: k}
+		row.CostUSD = cost[i]
+		own := [4]*int64{&row.Tokens.Input, &row.Tokens.Output, &row.Tokens.CacheRead, &row.Tokens.CacheWrite}
+		*own[i] = tokens[i]
+		out = append(out, row)
+	}
+	slices.SortFunc(out, func(a, b TableRow) int {
+		return cmp.Or(cmp.Compare(b.CostUSD, a.CostUSD), cmp.Compare(a.Key, b.Key))
+	})
+	return out, nil
 }
 
 func (s *Store) medianSeries(ctx context.Context, out *Series, sc scope, q SeriesQuery, g groupExpr) error {

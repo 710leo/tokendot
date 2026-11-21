@@ -323,16 +323,18 @@ func (w *writer) sessions(list []model.Session) error {
 
 const requestCols = `id, session_id, turn_id, agent, ts, model, effort, origin, kind,
 	input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cache_write_1h_tokens,
-	reasoning_tokens, cost_usd, started_at, duration_ms, error_type, error_status, src_off`
+	reasoning_tokens, cost_usd, started_at, duration_ms, ttft_ms, thinking_ms, gen_tokens, gen_ms,
+	error_type, error_status, src_off`
 
 const insertRequest = "INSERT OR REPLACE INTO requests(" + requestCols + ") VALUES(" +
-	"?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
+	"?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
 
 func requestArgs(r model.Request) []any {
 	return []any{r.ID, r.SessionID, nullStr(r.TurnID), r.Agent, r.TS, r.Model, nullStr(r.Effort),
 		string(r.Origin), string(r.Kind), r.InputTokens, r.OutputTokens, r.CacheReadTokens,
 		r.CacheWriteTokens, r.CacheWrite1hTokens, r.ReasoningTokens, nullFloatPtr(r.CostUSD),
-		nullInt(r.StartedAt), nullIntPtr(r.DurationMS), nullStr(r.ErrorType), nullInt(int64(r.ErrorStatus)), r.SrcOff}
+		nullInt(r.StartedAt), nullIntPtr(r.DurationMS), nullIntPtr(r.TTFTMS), nullIntPtr(r.ThinkingMS),
+		nullIntPtr(r.GenTokens), nullIntPtr(r.GenMS), nullStr(r.ErrorType), nullInt(int64(r.ErrorStatus)), r.SrcOff}
 }
 
 func (w *writer) requests(list []model.Request) error {
@@ -421,10 +423,12 @@ func (w *writer) leaves(b Batch) error {
 			}},
 		{name: "tool calls", table: "tool_calls", key: func(i int) (string, string) { return b.ToolCalls[i].ID, b.ToolCalls[i].SessionID },
 			sql: `INSERT OR REPLACE INTO tool_calls(id, session_id, turn_id, ts, name, kind, model, origin,
-			ok, duration_ms, result_chars, input_hash, verify, src_off) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, n: len(b.ToolCalls), args: func(i int) []any {
+			ok, duration_ms, result_chars, input_hash, verify, lines_added, lines_removed, git_commit, pr_create, src_off)
+			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, n: len(b.ToolCalls), args: func(i int) []any {
 				c := b.ToolCalls[i]
 				return []any{c.ID, c.SessionID, nullStr(c.TurnID), c.TS, c.Name, c.Kind, nullStr(c.Model),
-					string(c.Origin), boolPtrArg(c.OK), nullIntPtr(c.DurationMS), c.ResultChars, nullStr(c.InputHash), c.Verify, c.SrcOff}
+					string(c.Origin), boolPtrArg(c.OK), nullIntPtr(c.DurationMS), c.ResultChars, nullStr(c.InputHash), c.Verify,
+					nullCountPtr(c.LinesAdded), nullCountPtr(c.LinesRemoved), c.GitCommit, c.PRCreate, c.SrcOff}
 			}},
 		{name: "events", table: "session_events", key: func(i int) (string, string) { return b.Events[i].ID, b.Events[i].SessionID },
 			sql: `INSERT OR REPLACE INTO session_events(id, session_id, ts, kind, data, src_off)
@@ -903,10 +907,11 @@ func loadRequests(ctx context.Context, q querier, query string, args ...any) ([]
 		var turn, effort, errType sql.NullString
 		var origin, kind string
 		var cost sql.NullFloat64
-		var started, dur, status sql.NullInt64
+		var started, dur, ttft, thinking, genTokens, genMS, status sql.NullInt64
 		if err := rows.Scan(&r.ID, &r.SessionID, &turn, &r.Agent, &r.TS, &r.Model, &effort, &origin, &kind,
 			&r.InputTokens, &r.OutputTokens, &r.CacheReadTokens, &r.CacheWriteTokens, &r.CacheWrite1hTokens,
-			&r.ReasoningTokens, &cost, &started, &dur, &errType, &status, &r.SrcOff); err != nil {
+			&r.ReasoningTokens, &cost, &started, &dur, &ttft, &thinking, &genTokens, &genMS, &errType, &status,
+			&r.SrcOff); err != nil {
 			return nil, err
 		}
 		r.TurnID, r.Effort, r.ErrorType = turn.String, effort.String, errType.String
@@ -916,6 +921,18 @@ func loadRequests(ctx context.Context, q querier, query string, args ...any) ([]
 		}
 		if dur.Valid {
 			r.DurationMS = &dur.Int64
+		}
+		if ttft.Valid {
+			r.TTFTMS = &ttft.Int64
+		}
+		if thinking.Valid {
+			r.ThinkingMS = &thinking.Int64
+		}
+		if genTokens.Valid {
+			r.GenTokens = &genTokens.Int64
+		}
+		if genMS.Valid {
+			r.GenMS = &genMS.Int64
 		}
 		r.StartedAt = started.Int64
 		r.ErrorStatus = int(status.Int64)

@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/710leo/tokendot/internal/model"
@@ -36,7 +37,9 @@ func sampleBatch() Batch {
 	}
 	add := func(r model.Request) { b.Requests = append(b.Requests, r) }
 	add(rq("cc:1", pID, base+5*minute, "opus", 100, 200, 1000, 400))
-	add(rq("cc:2", pID, base+65*minute, "opus", 50, 100, 500, 200))
+	first := rq("cc:2", pID, base+65*minute, "opus", 50, 100, 500, 200)
+	first.StartedAt, first.DurationMS, first.TTFTMS, first.ThinkingMS = base+64*minute, i64(minute), i64(0), i64(1500)
+	add(first)
 	adv := rq("cc:2:adv0", pID, base+65*minute, "opus", 1000, 50, 0, 0)
 	adv.Kind = model.KindAdvisor
 	add(adv)
@@ -63,8 +66,8 @@ func sampleBatch() Batch {
 	}
 	b.Requests[0].TurnID = "cc:t:1"
 	b.ToolCalls = []model.ToolCall{
-		{ID: "cc:tool:1", SessionID: pID, TurnID: "cc:t:1", TS: base + 6*minute, Name: "Bash", Kind: model.ToolExec, Model: "opus", Origin: model.OriginHuman, OK: bptr(false), Verify: true, SrcOff: 4},
-		{ID: "cc:tool:2", SessionID: pID, TurnID: "cc:t:1", TS: base + 7*minute, Name: "Read", Kind: model.ToolRead, Model: "opus", Origin: model.OriginHuman, OK: bptr(true), SrcOff: 5},
+		{ID: "cc:tool:1", SessionID: pID, TurnID: "cc:t:1", TS: base + 6*minute, Name: "Bash", Kind: model.ToolExec, Model: "opus", Origin: model.OriginHuman, OK: bptr(false), Verify: true, GitCommit: true, SrcOff: 4},
+		{ID: "cc:tool:2", SessionID: pID, TurnID: "cc:t:1", TS: base + 7*minute, Name: "Read", Kind: model.ToolRead, Model: "opus", Origin: model.OriginHuman, OK: bptr(true), LinesAdded: intp(0), LinesRemoved: intp(3), SrcOff: 5},
 		{ID: "cx:tool:1", SessionID: xID, TS: base + 16*minute, Name: "exec", Kind: model.ToolExec, Model: "gpt", Origin: model.OriginHuman, SrcOff: 6},
 	}
 	b.Events = []model.SessionEvent{
@@ -130,6 +133,121 @@ func TestApplyIdempotent(t *testing.T) {
 	applyOK(t, s2, h2)
 	sameDump(t, "halves", first, dump(t, s2))
 	checkRollups(t, s2, "halves")
+}
+
+// TestRoundTripTTFTAndOutput stores the fields of §16.14 through Apply and
+// RecordRequests and reads them back: a zero stays a zero, nil stays NULL,
+// and a replaced record takes the new values.
+func TestRoundTripTTFTAndOutput(t *testing.T) {
+	s := openTest(t)
+	s.SetPricer(testPricer)
+	b := sampleBatch()
+	applyOK(t, s, b)
+
+	for _, c := range []struct {
+		id             string
+		ttft, thinking *int64
+	}{{"cc:1", nil, nil}, {"cc:2", i64(0), i64(1500)}, {"cc:unrec:p1:opus", nil, nil}} {
+		r, ok := requestRow(t, s, c.id)
+		if !ok || !eqPtr(r.TTFTMS, c.ttft) || !eqPtr(r.ThinkingMS, c.thinking) {
+			t.Errorf("request %s: found %v ttft %s thinking %s, want %s %s", c.id, ok, fmtI(r.TTFTMS), fmtI(r.ThinkingMS),
+				fmtI(c.ttft), fmtI(c.thinking))
+		}
+	}
+	if r, _ := requestRow(t, s, "cc:unrec:p1:opus"); r.Kind != model.KindUnrecorded {
+		t.Fatalf("derived row = %+v", r)
+	}
+	tool := func(id string) string {
+		return queryText(t, s, "SELECT lines_added, lines_removed, git_commit, pr_create FROM tool_calls WHERE id = ?", id)
+	}
+	for id, want := range map[string]string{"cc:tool:1": " NULL NULL 1 0\n", "cc:tool:2": " 0 3 0 0\n", "cx:tool:1": " NULL NULL 0 0\n"} {
+		if got := tool(id); got != want {
+			t.Errorf("%s = %q, want %q", id, got, want)
+		}
+	}
+
+	// The next read of the file replaces the records with what it says now.
+	b.Requests[1].TTFTMS, b.Requests[1].ThinkingMS = i64(700), nil
+	b.ToolCalls[1].LinesAdded, b.ToolCalls[1].LinesRemoved, b.ToolCalls[1].PRCreate = intp(4), nil, true
+	applyOK(t, s, b)
+	if r, _ := requestRow(t, s, "cc:2"); !eqPtr(r.TTFTMS, i64(700)) || r.ThinkingMS != nil {
+		t.Errorf("replaced request: ttft %s thinking %s", fmtI(r.TTFTMS), fmtI(r.ThinkingMS))
+	}
+	if got := tool("cc:tool:2"); got != " 4 NULL 0 1\n" {
+		t.Errorf("replaced cc:tool:2 = %q", got)
+	}
+
+	// Usage recorded without a session file keeps the fields as well.
+	ctx := context.Background()
+	own := rq("td:1", "claude-code:td", base+3*hourMS, "opus", 10, 10, 0, 0)
+	own.Origin, own.TTFTMS, own.ThinkingMS = model.OriginTokenDot, i64(250), i64(0)
+	if err := s.RecordRequests(ctx, model.Session{ID: "claude-code:td", Agent: "claude-code", StartedAt: own.TS, LastAt: own.TS},
+		[]model.Request{own}); err != nil {
+		t.Fatal(err)
+	}
+	if r, ok := requestRow(t, s, "td:1"); !ok || !eqPtr(r.TTFTMS, i64(250)) || !eqPtr(r.ThinkingMS, i64(0)) {
+		t.Errorf("recorded request: ttft %s thinking %s", fmtI(r.TTFTMS), fmtI(r.ThinkingMS))
+	}
+	checkRollups(t, s, "round trip")
+}
+
+// TestRoundTripGenStretch stores the timed generation stretch of §16.17
+// through Apply and RecordRequests and reads it back. Derived rows have none,
+// and repricing keeps it.
+func TestRoundTripGenStretch(t *testing.T) {
+	ctx := context.Background()
+	s := openTest(t)
+	s.SetPricer(testPricer)
+	b := sampleBatch()
+	req := func(id string) *model.Request {
+		t.Helper()
+		i := slices.IndexFunc(b.Requests, func(r model.Request) bool { return r.ID == id })
+		if i < 0 {
+			t.Fatalf("no request %s in the sample", id)
+		}
+		return &b.Requests[i]
+	}
+	cc, cx := req("cc:2"), req("cx:a")
+	cc.GenTokens, cc.GenMS = i64(1200), i64(0)
+	cx.GenTokens, cx.GenMS = i64(140), i64(2000)
+	applyOK(t, s, b)
+
+	check := func(label string, want map[string][2]*int64) {
+		t.Helper()
+		for id, w := range want {
+			r, ok := requestRow(t, s, id)
+			if !ok || !eqPtr(r.GenTokens, w[0]) || !eqPtr(r.GenMS, w[1]) {
+				t.Errorf("%s: request %s: found %v gen %s tokens in %s ms, want %s in %s", label, id, ok,
+					fmtI(r.GenTokens), fmtI(r.GenMS), fmtI(w[0]), fmtI(w[1]))
+			}
+		}
+	}
+	check("apply", map[string][2]*int64{
+		"cc:1": {nil, nil}, "cc:2": {i64(1200), i64(0)}, "cx:a": {i64(140), i64(2000)}, "cc:unrec:p1:opus": {nil, nil},
+	})
+
+	// The next read of the file replaces the records with what it says now.
+	cc.GenTokens, cc.GenMS = nil, nil
+	cx.GenMS = i64(1000)
+	applyOK(t, s, b)
+	check("replace", map[string][2]*int64{"cc:2": {nil, nil}, "cx:a": {i64(140), i64(1000)}})
+
+	// Usage recorded without a session file keeps the stretch as well.
+	own := rq("td:1", "claude-code:td", base+3*hourMS, "opus", 10, 300, 0, 0)
+	own.Origin, own.GenTokens, own.GenMS = model.OriginTokenDot, i64(300), i64(1500)
+	if err := s.RecordRequests(ctx, model.Session{ID: "claude-code:td", Agent: "claude-code", StartedAt: own.TS, LastAt: own.TS},
+		[]model.Request{own}); err != nil {
+		t.Fatal(err)
+	}
+	check("record", map[string][2]*int64{"td:1": {i64(300), i64(1500)}})
+
+	if err := s.Reprice(ctx); err != nil {
+		t.Fatal(err)
+	}
+	check("reprice", map[string][2]*int64{
+		"cc:2": {nil, nil}, "cx:a": {i64(140), i64(1000)}, "td:1": {i64(300), i64(1500)}, "cc:unrec:p1:opus": {nil, nil},
+	})
+	checkRollups(t, s, "gen round trip")
 }
 
 func containsKind(t *testing.T, s *Store, kind string) bool {
@@ -408,8 +526,10 @@ func ownershipBatches() []Batch {
 		}
 		b.Turns = []model.Turn{{ID: "cc:t:shared", SessionID: sid, Agent: "claude-code", StartedAt: base + 9*minute,
 			DurationMS: i64(1000 * scale), Model: "opus", Origin: origin, Ended: model.TurnCompleted, PromptFlags: int(scale)}}
+		b.Requests[0].TTFTMS, b.Requests[0].ThinkingMS = i64(100*scale), i64(10*scale)
 		b.ToolCalls = []model.ToolCall{{ID: "cc:tool:shared", SessionID: sid, TurnID: "cc:t:shared", TS: base + 11*minute,
-			Name: "Bash", Kind: model.ToolExec, Model: "opus", Origin: origin, OK: bptr(scale == 1), Verify: scale == 1}}
+			Name: "Bash", Kind: model.ToolExec, Model: "opus", Origin: origin, OK: bptr(scale == 1), Verify: scale == 1,
+			LinesAdded: intp(int(scale)), LinesRemoved: intp(int(2 * scale)), GitCommit: scale == 1, PRCreate: scale != 1}}
 		b.Events = []model.SessionEvent{{ID: "cc:ev:shared", SessionID: sid, TS: base + 12*minute, Kind: model.EventInterrupt, Data: fmt.Sprint(scale)}}
 		b.Reported = []model.ReportedCost{{SessionID: sid, TS: base + 5*hourMS, Model: "opus", InputTokens: 1000, OutputTokens: 1000}}
 		return b
@@ -446,8 +566,11 @@ func TestOwnershipAcrossFiles(t *testing.T) {
 	// than aa on the tie. Its content is A's.
 	for _, q := range []string{
 		"SELECT COUNT(*) FROM requests WHERE id LIKE 'cc:shared%' AND session_id = 'claude-code:a' AND input_tokens = 100",
+		"SELECT COUNT(*) FROM requests WHERE id = 'cc:shared0' AND session_id = 'claude-code:a' AND ttft_ms = 100 AND thinking_ms = 10",
 		"SELECT COUNT(*) FROM turns WHERE id = 'cc:t:shared' AND session_id = 'claude-code:a' AND duration_ms = 1000 AND prompt_flags = 1",
 		"SELECT COUNT(*) FROM tool_calls WHERE id = 'cc:tool:shared' AND session_id = 'claude-code:a' AND ok = 1 AND verify = 1",
+		`SELECT COUNT(*) FROM tool_calls WHERE id = 'cc:tool:shared' AND session_id = 'claude-code:a'
+			AND lines_added = 1 AND lines_removed = 2 AND git_commit = 1 AND pr_create = 0`,
 		"SELECT COUNT(*) FROM session_events WHERE id = 'cc:ev:shared' AND session_id = 'claude-code:a' AND data = '1'",
 	} {
 		if n := countRows(t, first, q); n == 0 {

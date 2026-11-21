@@ -113,6 +113,13 @@ type summary struct {
 	Errors               map[string]int    `json:"errors"`
 	DurationSum          int64             `json:"request_duration_ms_sum"`
 	RequestsWithDuration int               `json:"requests_with_duration"`
+	TTFTSum              int64             `json:"request_ttft_ms_sum"`
+	RequestsWithTTFT     int               `json:"requests_with_ttft"`
+	ThinkingSum          int64             `json:"request_thinking_ms_sum"`
+	RequestsWithThinking int               `json:"requests_with_thinking"`
+	GenTokensSum         int64             `json:"request_gen_tokens_sum"`
+	GenMSSum             int64             `json:"request_gen_ms_sum"`
+	RequestsWithGen      int               `json:"requests_with_gen"`
 	Turns                struct {
 		Count          int            `json:"count"`
 		Completed      int            `json:"completed"`
@@ -123,14 +130,19 @@ type summary struct {
 		Origins        map[string]int `json:"origins"`
 	} `json:"turns"`
 	ToolCalls struct {
-		Count          int            `json:"count"`
-		OK             int            `json:"ok"`
-		Failed         int            `json:"failed"`
-		Unknown        int            `json:"unknown"`
-		ResultCharsSum int            `json:"result_chars_sum"`
-		DurationMSSum  int64          `json:"duration_ms_sum"`
-		WithDuration   int            `json:"with_duration"`
-		ByKind         map[string]int `json:"by_kind"`
+		Count           int            `json:"count"`
+		OK              int            `json:"ok"`
+		Failed          int            `json:"failed"`
+		Unknown         int            `json:"unknown"`
+		ResultCharsSum  int            `json:"result_chars_sum"`
+		DurationMSSum   int64          `json:"duration_ms_sum"`
+		WithDuration    int            `json:"with_duration"`
+		ByKind          map[string]int `json:"by_kind"`
+		LinesAddedSum   int            `json:"lines_added_sum"`
+		LinesRemovedSum int            `json:"lines_removed_sum"`
+		WithLines       int            `json:"with_lines"`
+		GitCommit       int            `json:"git_commit"`
+		PRCreate        int            `json:"pr_create"`
 	} `json:"tool_calls"`
 	Events     map[string]int       `json:"events"`
 	Reported   []reported           `json:"reported"`
@@ -190,6 +202,19 @@ func summarize(recs []model.Record) summary {
 					s.DurationSum += *r.DurationMS
 					s.RequestsWithDuration++
 				}
+				if r.TTFTMS != nil {
+					s.TTFTSum += *r.TTFTMS
+					s.RequestsWithTTFT++
+				}
+				if r.ThinkingMS != nil {
+					s.ThinkingSum += *r.ThinkingMS
+					s.RequestsWithThinking++
+				}
+				if r.GenTokens != nil && r.GenMS != nil {
+					s.GenTokensSum += *r.GenTokens
+					s.GenMSSum += *r.GenMS
+					s.RequestsWithGen++
+				}
 			}
 		case model.Turn:
 			s.Turns.Count++
@@ -222,6 +247,19 @@ func summarize(recs []model.Record) summary {
 				s.ToolCalls.WithDuration++
 			}
 			s.ToolCalls.ByKind[r.Kind]++
+			if r.LinesAdded != nil {
+				s.ToolCalls.LinesAddedSum += *r.LinesAdded
+				s.ToolCalls.WithLines++
+			}
+			if r.LinesRemoved != nil {
+				s.ToolCalls.LinesRemovedSum += *r.LinesRemoved
+			}
+			if r.GitCommit {
+				s.ToolCalls.GitCommit++
+			}
+			if r.PRCreate {
+				s.ToolCalls.PRCreate++
+			}
 		case model.SessionEvent:
 			s.Events[r.Kind]++
 		case model.ReportedCost:
@@ -539,7 +577,7 @@ func TestMatchAndRoots(t *testing.T) {
 	if a.Match(filepath.Join(t.TempDir(), "p", "s.jsonl")) {
 		t.Error("Match accepted a file outside the root")
 	}
-	if a.Name() != model.AgentClaudeCode || a.Version() != 4 {
+	if a.Name() != model.AgentClaudeCode || a.Version() != 6 {
 		t.Errorf("Name/Version = %s/%d", a.Name(), a.Version())
 	}
 }

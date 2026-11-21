@@ -206,6 +206,11 @@ function SpanDetail({ span: s, offset, agent }: { span: Span; offset: number; ag
       <p className="session-meta">
         {s.cost_usd != null && <span>{t('measure.cost')} {fmtUSD(s.cost_usd)}</span>}
         {s.tokens && <span>{t('spans.tokens', { input: fmtTok(s.tokens.input + s.tokens.cache_read + s.tokens.cache_write), output: fmtTok(s.tokens.output) })}</span>}
+        {s.ttft_ms != null && (
+          <span data-testid="span-ttft" title={t('spans.ttftNote')}>
+            {t('spans.ttft', { time: fmtLatency(s.ttft_ms, t) })}
+          </span>
+        )}
         <span>{t('spans.offset', { time: fmtLatency(offset, t) })}</span>
       </p>
       {failed && s.type === 'llm' && <p className="error-banner">{t('trace.apiErrorBody', { type: s.error_type ? t('errorType.' + s.error_type) : '' })}</p>}
@@ -229,6 +234,12 @@ function SpanDetail({ span: s, offset, agent }: { span: Span; offset: number; ag
           <dd>{fmtFullDateTime(s.started_at, lang)}</dd>
           <dt>{t('drawer.col.duration')}</dt>
           <dd>{s.duration_ms == null ? t('span.noTime') : fmtLatency(s.duration_ms, t)}</dd>
+          {s.ttft_ms != null && (
+            <>
+              <dt>{t('trace.fact.ttft')}</dt>
+              <dd>{fmtLatency(s.ttft_ms, t)}</dd>
+            </>
+          )}
           {s.tokens && (
             <>
               <dt>{t('measure.tokens')}</dt>

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -72,7 +73,7 @@ func TestMigrateFromV1(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if v := userVersion(t, s.r); v != 4 {
+		if v := userVersion(t, s.r); v != 6 {
 			t.Fatalf("user_version = %d", v)
 		}
 		if countRows(t, s, "SELECT prompt_chars FROM turns WHERE id = 't1'") != 42 ||
@@ -231,7 +232,7 @@ func TestMigrateFromV2(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if v := userVersion(t, s.r); v != 4 {
+		if v := userVersion(t, s.r); v != 6 {
 			t.Fatalf("user_version = %d", v)
 		}
 		fs, err := s.FindingStates(ctx)
@@ -246,5 +247,150 @@ func TestMigrateFromV2(t *testing.T) {
 			t.Fatal("data lost or new tables missing after migration from version 2")
 		}
 		s.Close()
+	}
+}
+
+// TestMigrateFromV4 opens a version 4 database whose rows predate the
+// columns of version 5. Until ingest rereads their files, they read as
+// requests without a time to first token and calls without output.
+func TestMigrateFromV4(t *testing.T) {
+	ctx := context.Background()
+	path := v1Database(t, migrate002SQL, migrate003SQL, migrate004SQL, "PRAGMA user_version = 4",
+		`INSERT INTO turns(id, session_id, agent, started_at, duration_ms, origin, ended, prompt_chars, src_off)
+			VALUES('t4', 'claude-code:old', 'claude-code', 10000, 4000, 'human', 'completed', 0, 4)`,
+		`INSERT INTO requests(id, session_id, turn_id, agent, ts, model, origin, kind, output_tokens, cost_usd,
+				started_at, duration_ms, src_off)
+			VALUES('r4', 'claude-code:old', 't4', 'claude-code', 11500, 'opus', 'human', 'message', 900, 0.1, 10000, 2000, 5)`,
+		`INSERT INTO tool_calls(id, session_id, turn_id, ts, name, kind, origin, ok, duration_ms, verify, src_off)
+			VALUES('c4', 'claude-code:old', 't4', 12000, 'Edit', 'edit', 'human', 1, 1000, 0, 6)`)
+	s, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if v := userVersion(t, s.r); v != 6 {
+		t.Fatalf("user_version = %d", v)
+	}
+	if countRows(t, s, "SELECT COUNT(*) FROM requests WHERE ttft_ms IS NULL AND thinking_ms IS NULL") != 2 ||
+		countRows(t, s, `SELECT COUNT(*) FROM tool_calls WHERE lines_added IS NULL AND lines_removed IS NULL
+			AND git_commit = 0 AND pr_create = 0`) != 2 {
+		t.Fatal("new columns of old rows are not NULL and 0")
+	}
+
+	f := Filter{From: 1, To: 20000}
+	q := StatsQuery{Filter: f, Bucket: BucketDay}
+	sp, err := s.Spans(ctx, SpanQuery{Filter: f, By: SpanByType})
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(sp.Spans, func(r SpanRow) bool { return r.Key == SpanLLM })
+	if i < 0 || sp.Spans[i].Count != 2 || sp.Spans[i].TTFTTimed != 0 || sp.Spans[i].TTFTP50MS != nil || sp.Spans[i].GenTPS != nil {
+		t.Fatalf("spans of old rows = %+v", sp.Spans)
+	}
+	spans, err := s.TurnSpans(ctx, "t4")
+	if err != nil || len(spans) != 2 || spans[0].ID != "r4" || spans[0].TTFTMS != nil {
+		t.Fatalf("turn spans of old rows = %+v %v", spans, err)
+	}
+	ts, err := s.TurnStats(ctx, q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// t4 runs [10000, 14000): r4 covers [10000, 12000), c4 [12000, 13000).
+	// t1 has no spans: its 500 ms are other.
+	if c := ts.Current; c.WaitMS != 0 || c.ModelMS != 2000 || c.ToolMS != 1000 || c.OtherMS != 1500 {
+		t.Fatalf("turn stats of old rows = %+v", c)
+	}
+	cs, err := s.ContextStats(ctx, q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, b := range cs.Bands {
+		if b.TTFTTimed != 0 || b.TTFTP50MS != nil {
+			t.Fatalf("context band of old rows = %+v", b)
+		}
+	}
+	out, err := s.OutputStats(ctx, q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Current != (OutputTotals{}) || out.LinesAdded[0] != 0 || out.Commits[0] != 0 {
+		t.Fatalf("output of old rows = %+v", out)
+	}
+
+	// The reread replaces the old rows with ones that carry the new fields.
+	r := rq("r4", "claude-code:old", 11500, "opus", 0, 900, 0, 0)
+	r.TurnID, r.StartedAt, r.DurationMS, r.TTFTMS, r.ThinkingMS = "t4", 10000, i64(2000), i64(500), i64(300)
+	applyOK(t, s, Batch{Requests: []model.Request{r}, ToolCalls: []model.ToolCall{{ID: "c4", SessionID: "claude-code:old",
+		TurnID: "t4", TS: 12000, Name: "Edit", Kind: model.ToolEdit, Origin: model.OriginHuman, OK: bptr(true),
+		DurationMS: i64(1000), LinesAdded: intp(7), LinesRemoved: intp(2), SrcOff: 6}}})
+	if got, _ := requestRow(t, s, "r4"); !eqPtr(got.TTFTMS, i64(500)) || !eqPtr(got.ThinkingMS, i64(300)) {
+		t.Fatalf("reread request = %+v", got)
+	}
+	if ts, err = s.TurnStats(ctx, q); err != nil {
+		t.Fatal(err)
+	}
+	if c := ts.Current; c.WaitMS != 500 || c.ModelMS != 1500 {
+		t.Fatalf("turn stats after the reread = %+v", c)
+	}
+	if out, err = s.OutputStats(ctx, q); err != nil {
+		t.Fatal(err)
+	}
+	if want := (OutputTotals{EditCalls: 1, LinesAdded: 7, LinesRemoved: 2}); out.Current != want {
+		t.Fatalf("output after the reread = %+v", out.Current)
+	}
+}
+
+// TestMigrateFromV5 opens a version 5 database whose requests predate the
+// timed generation stretch of version 6. Until ingest rereads their files
+// they have no speed, not even the Claude Code request that the speed of
+// version 5, output over the time after the first token, would have timed.
+func TestMigrateFromV5(t *testing.T) {
+	ctx := context.Background()
+	path := v1Database(t, migrate002SQL, migrate003SQL, migrate004SQL, migrate005SQL, "PRAGMA user_version = 5",
+		`INSERT INTO requests(id, session_id, agent, ts, model, origin, kind, output_tokens, cost_usd,
+				started_at, duration_ms, ttft_ms, thinking_ms, src_off)
+			VALUES('r5', 'claude-code:old', 'claude-code', 11500, 'opus', 'human', 'message', 900, 0.1, 9500, 2000, 500, 300, 5)`)
+	for range 2 { // the second open must find nothing to do
+		s, err := Open(ctx, path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if v := userVersion(t, s.r); v != 6 {
+			t.Fatalf("user_version = %d", v)
+		}
+		if countRows(t, s, "SELECT COUNT(*) FROM requests WHERE gen_tokens IS NULL AND gen_ms IS NULL") != 2 ||
+			countRows(t, s, "SELECT ttft_ms FROM requests WHERE id = 'r5'") != 500 {
+			t.Fatal("new columns of old rows are not NULL, or old data lost")
+		}
+		if got, _ := requestRow(t, s, "r5"); got.GenTokens != nil || got.GenMS != nil || !eqPtr(got.TTFTMS, i64(500)) {
+			t.Fatalf("old request = %+v", got)
+		}
+		sp, err := s.Spans(ctx, SpanQuery{Filter: Filter{From: 1, To: 20000}, By: SpanByType})
+		if err != nil {
+			t.Fatal(err)
+		}
+		i := slices.IndexFunc(sp.Spans, func(r SpanRow) bool { return r.Key == SpanLLM })
+		if i < 0 || sp.Spans[i].Count != 2 || sp.Spans[i].TTFTTimed != 1 || sp.Spans[i].GenTimed != 0 || sp.Spans[i].GenTPS != nil {
+			t.Fatalf("spans of old rows = %+v", sp.Spans)
+		}
+		s.Close()
+	}
+
+	// The reread replaces the old row with one that carries the stretch.
+	s, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	r := rq("r5", "claude-code:old", 11500, "opus", 0, 900, 0, 0)
+	r.StartedAt, r.DurationMS, r.TTFTMS, r.ThinkingMS, r.GenTokens, r.GenMS = 9500, i64(2000), i64(500), i64(300), i64(900), i64(1500)
+	applyOK(t, s, Batch{Requests: []model.Request{r}})
+	sp, err := s.Spans(ctx, SpanQuery{Filter: Filter{From: 1, To: 20000}, By: SpanByType})
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(sp.Spans, func(r SpanRow) bool { return r.Key == SpanLLM })
+	if i < 0 || sp.Spans[i].GenTimed != 1 || fmtF(sp.Spans[i].GenTPS) != "600" {
+		t.Fatalf("spans after the reread = %+v", sp.Spans)
 	}
 }

@@ -24,15 +24,35 @@ func TestCacheRebuildThreshold(t *testing.T) {
 
 func TestCacheRebuildRules(t *testing.T) {
 	f := newFixture(t)
-	// The gap is exactly 60 minutes: a rebuild (5-minute tier, 100k × (12.5 − 1) = $1.15).
-	// The next request is a millisecond short of 60 minutes: not one.
-	f.session(S{ID: "s1", Started: at("2026-11-15 08:00")})
-	f.req(R{S: "s1", TS: at("2026-11-15 08:00")})
-	f.req(R{S: "s1", TS: at("2026-11-15 09:00"), CW: 100_000})
-	f.req(R{S: "s1", TS: at("2026-11-15 09:59:59.999"), CW: 500_000})
+	// Gaps, test-premium (cache write $12.50, cache read $1 per million).
+	// Exactly 60 minutes is a long idle: 100k × 11.5 = $1.15. A millisecond
+	// short of it is a short idle: 40k × 11.5 = $0.46. Exactly 5 minutes is
+	// still short: 20k × 11.5 = $0.23. A millisecond short of that is a
+	// rebuild without an idle gap, which this detector does not count.
+	f.session(S{ID: "gap", Started: at("2026-11-15 08:00")})
+	f.req(R{S: "gap", TS: at("2026-11-15 08:00")})
+	f.req(R{S: "gap", TS: at("2026-11-15 09:00"), CW: 100_000})
+	f.req(R{S: "gap", TS: at("2026-11-15 09:59:59.999"), CW: 40_000})
+	f.req(R{S: "gap", TS: at("2026-11-15 10:04:59.999"), CW: 20_000})
+	f.req(R{S: "gap", TS: at("2026-11-15 10:09:59.998"), CW: 30_000})
 
-	// A subagent's rebuild with 1-hour tier writes: 150k × (20 − 1) = $2.85,
-	// shown on the parent.
+	// Size. Exactly half the input side missed: a rebuild, 30k × 11.5 =
+	// $0.345. One cache-read token more and it is under half. 19,999 missed
+	// tokens are too few. Uncached input counts as missed: 20k × (10 − 1) = $0.18.
+	f.session(S{ID: "share", Started: at("2026-11-15 08:00")})
+	f.req(R{S: "share", TS: at("2026-11-15 08:00")})
+	f.req(R{S: "share", TS: at("2026-11-15 10:00"), CR: 30_000, CW: 30_000})
+	f.req(R{S: "share", TS: at("2026-11-15 12:00"), CR: 30_001, CW: 30_000})
+	f.req(R{S: "share", TS: at("2026-11-15 14:00"), CW: 19_999})
+	f.req(R{S: "share", TS: at("2026-11-15 16:00"), In: 20_000})
+
+	// Codex counts; it misses through uncached input: 50k × (1 − 0.1) = $0.045.
+	f.session(S{ID: "cx", Agent: "codex", Started: at("2026-11-15 08:00")})
+	f.req(R{S: "cx", Model: "test-cheap", TS: at("2026-11-15 08:00"), In: 5_000})
+	f.req(R{S: "cx", Model: "test-cheap", TS: at("2026-11-15 08:30"), In: 50_000, CR: 10_000})
+
+	// A subagent's rebuild, shown on the parent, with 50k of its 150k written
+	// to the 1-hour tier: 100k × 12.5 + 50k × 20 − 150k × 1 = $2.10.
 	f.session(S{ID: "p2", Started: at("2026-11-15 07:00")})
 	f.session(S{ID: "p2/sub", Parent: "p2", Started: at("2026-11-15 08:00")})
 	f.req(R{S: "p2/sub", Origin: "subagent", TS: at("2026-11-15 08:00")})
@@ -43,25 +63,22 @@ func TestCacheRebuildRules(t *testing.T) {
 	f.req(R{S: "s3", Model: "no-such-model", TS: at("2026-11-15 08:00")})
 	f.req(R{S: "s3", Model: "no-such-model", TS: at("2026-11-15 10:00"), CW: 300_000})
 
-	// Codex is excluded.
-	f.session(S{ID: "s4", Agent: "codex", Started: at("2026-11-15 08:00")})
-	f.req(R{S: "s4", TS: at("2026-11-15 08:00")})
-	f.req(R{S: "s4", TS: at("2026-11-15 10:00"), CW: 400_000})
-
 	// An error in between does not break the idle gap: 200k × 11.5 = $2.30.
-	// Below 100k written is not a rebuild.
 	f.session(S{ID: "s5", Started: at("2026-11-15 08:00")})
 	f.turn(T{ID: "s5-t1", S: "s5", TS: at("2026-11-15 08:00")})
 	f.turn(T{ID: "s5-t2", S: "s5", TS: at("2026-11-15 09:05")})
 	f.req(R{S: "s5", Turn: "s5-t1", TS: at("2026-11-15 08:00")})
 	f.req(R{S: "s5", Turn: "s5-t1", TS: at("2026-11-15 08:30"), Err: "server_error"})
 	f.req(R{S: "s5", Turn: "s5-t2", TS: at("2026-11-15 09:05"), CW: 200_000})
-	f.req(R{S: "s5", TS: at("2026-11-15 11:00"), CW: 99_999})
 
 	// The previous request is in the previous window: 120k × (1.25 − 0.1) = $0.138.
 	f.session(S{ID: "s6", Started: at("2026-11-11 23:00")})
 	f.req(R{S: "s6", Model: "test-cheap", TS: at("2026-11-11 23:30")})
 	f.req(R{S: "s6", Model: "test-cheap", TS: at("2026-11-12 00:40"), CW: 120_000})
+
+	// The first request of a session starts it, however large.
+	f.session(S{ID: "first", Started: at("2026-11-15 08:00")})
+	f.req(R{S: "first", TS: at("2026-11-15 08:00"), CW: 500_000})
 
 	// Older windows.
 	f.session(S{ID: "old", Started: at("2026-10-25 08:00")})
@@ -70,17 +87,17 @@ func TestCacheRebuildRules(t *testing.T) {
 	f.req(R{S: "old", TS: at("2026-11-08 08:00")})
 	f.req(R{S: "old", TS: at("2026-11-08 10:00"), CW: 100_000})
 
-	checkMetrics(t, f.metrics(CacheRebuild), 1, 0, 1, 5)
+	checkMetrics(t, f.metrics(CacheRebuild), 1, 0, 1, 10)
 	r := f.current(CacheRebuild)
 	if !r.hit {
 		t.Error("not hit")
 	}
-	checkParams(t, r.params, map[string]float64{"count": 5, "tokens": 870_000})
-	if r.impact.Kind != ImpactConfirmed || !near(r.impact.USD, 1.15+2.85+2.30+0.138) {
-		t.Errorf("impact = %+v, want confirmed $6.438", r.impact)
+	checkParams(t, r.params, map[string]float64{"count": 10, "tokens": 1_030_000, "long": 7, "short": 3})
+	if want := 1.15 + 0.46 + 0.23 + 0.345 + 0.18 + 0.045 + 2.10 + 2.30 + 0.138; r.impact.Kind != ImpactConfirmed || !near(r.impact.USD, want) {
+		t.Errorf("impact = %+v, want confirmed $%v", r.impact, want)
 	}
 	checkEvidence(t, r.evidence,
-		ev{"s3", 0, 300_000}, ev{"s5", 2, 200_000}, ev{"p2", 0, 150_000}, ev{"s6", 0, 120_000}, ev{"s1", 0, 100_000})
+		ev{"s3", 0, 300_000}, ev{"s5", 2, 200_000}, ev{"p2", 0, 150_000}, ev{"s6", 0, 120_000}, ev{"gap", 0, 100_000})
 	if r.evidence[1].TS != at("2026-11-15 09:05") {
 		t.Errorf("evidence ts = %d, want the rebuilding request", r.evidence[1].TS)
 	}
@@ -681,7 +698,9 @@ func TestGoodAnchoredOpeners(t *testing.T) {
 // ---- no_cache_rebuilds ----
 
 func TestGoodNoCacheRebuilds(t *testing.T) {
-	build := func(sessions, perSession int, agent string, rebuild bool) *fixture {
+	// rebuild adds one to s0 a day later ("idle") or right after its last
+	// request ("other").
+	build := func(sessions, perSession int, agent, rebuild string) *fixture {
 		f := newFixture(t)
 		for i := range sessions {
 			id := fmt.Sprintf("s%d", i)
@@ -691,24 +710,30 @@ func TestGoodNoCacheRebuilds(t *testing.T) {
 			// The last one is an advisor call: it counts as a request.
 			f.req(R{S: id, Kind: "advisor", TS: ts + 10*minute})
 		}
-		if rebuild {
+		switch rebuild {
+		case "idle":
 			f.req(R{S: "s0", TS: at("2026-11-15 08:00"), CW: 100_000})
+		case "other":
+			f.req(R{S: "s0", TS: at("2026-11-14 08:02"), CW: 100_000})
 		}
 		return f
 	}
-	if g, ok := build(5, 100, "claude-code", false).good(GoodNoRebuilds); !ok || g.Params["sessions"] != 5 {
+	if g, ok := build(5, 100, "claude-code", "").good(GoodNoRebuilds); !ok || g.Params["sessions"] != 5 {
 		t.Errorf("5 sessions: %v %v", ok, g)
 	}
-	if _, ok := build(5, 99, "claude-code", false).good(GoodNoRebuilds); ok {
+	if _, ok := build(5, 99, "claude-code", "").good(GoodNoRebuilds); ok {
 		t.Error("99 requests listed")
 	}
-	if _, ok := build(4, 100, "claude-code", false).good(GoodNoRebuilds); ok {
+	if _, ok := build(4, 100, "claude-code", "").good(GoodNoRebuilds); ok {
 		t.Error("4 sessions listed")
 	}
-	if _, ok := build(5, 100, "codex", false).good(GoodNoRebuilds); ok {
-		t.Error("Codex sessions listed")
+	if g, ok := build(5, 100, "codex", "").good(GoodNoRebuilds); !ok || g.Params["sessions"] != 5 {
+		t.Errorf("Codex sessions: %v %v", ok, g)
 	}
-	if _, ok := build(5, 100, "claude-code", true).good(GoodNoRebuilds); ok {
+	if _, ok := build(5, 100, "claude-code", "idle").good(GoodNoRebuilds); ok {
 		t.Error("listed with a rebuild")
+	}
+	if _, ok := build(5, 100, "claude-code", "other").good(GoodNoRebuilds); !ok {
+		t.Error("a rebuild without an idle gap kept it from the list")
 	}
 }

@@ -53,6 +53,26 @@ type API interface {
 	Table(ctx context.Context, q TableQuery) ([]TableRow, error)
 	Spans(ctx context.Context, q SpanQuery) (SpanStats, error)
 	SpanSeries(ctx context.Context, q SpanSeriesQuery) (Series, error)
+	// Heads returns the numbers of the statistics page's three section heads.
+	Heads(ctx context.Context, f Filter) (HeadSummary, error)
+	// CacheStats returns the prompt-cache block: the hit rate, what the input
+	// that missed the cache cost by cause, and the sessions that rebuilt most.
+	CacheStats(ctx context.Context, q StatsQuery) (CacheStats, error)
+	// ContextStats returns the input-size block.
+	ContextStats(ctx context.Context, q StatsQuery) (ContextStats, error)
+	// ModelStats returns the successful model requests by model and effort.
+	ModelStats(ctx context.Context, f Filter) ([]ModelEffortRow, error)
+	// ToolStats returns the tool calls by agent and tool name.
+	ToolStats(ctx context.Context, f Filter) ([]ToolRow, error)
+	// TurnStats returns the turns somebody waited for: their time, how often
+	// they were interrupted, and what their time was spent on.
+	TurnStats(ctx context.Context, q StatsQuery) (TurnStats, error)
+	// ErrorStats returns the failures by ErrorGroup key over time, with the
+	// API error rate and the tool failure rate.
+	ErrorStats(ctx context.Context, q StatsQuery) (ErrorStats, error)
+	// OutputStats returns the lines the agents changed and the commits and
+	// pull requests their commands made.
+	OutputStats(ctx context.Context, q StatsQuery) (OutputStats, error)
 	Sessions(ctx context.Context, q SessionQuery) (SessionPage, error)
 	Session(ctx context.Context, id string) (SessionDetail, error)
 	// TurnSpans lists the model requests and tool calls of one turn in the
@@ -223,6 +243,12 @@ const (
 	GroupProject = "project"
 	GroupOrigin  = "origin"
 	GroupKind    = "kind"
+	// GroupTokenType splits cost or tokens by the four token classes; its
+	// keys are the Token* constants. GroupEffort splits cost, tokens or
+	// requests by reasoning effort; requests without one have the key "".
+	// Both read the detail tables. See docs/implementation-plan.md §16.2.
+	GroupTokenType = "token_type"
+	GroupEffort    = "effort"
 )
 
 // Buckets for SeriesQuery.Bucket. The minute buckets always read the detail
@@ -278,6 +304,346 @@ type SeriesItem struct {
 	Values []*float64 `json:"values"`
 }
 
+// ----------------------------------------------------------------- stats
+
+// The statistics page's blocks. In all of them a "request" is a successful
+// model request (kind message, no error); its "input side" is input + cache
+// read + cache write tokens, and the input that "missed" the cache is input +
+// cache write tokens. Ratios are percentages from 0 to 100. The rules are in
+// docs/implementation-plan.md §16.
+
+// MinRateSamples is the smallest denominator a ratio is reported for, and the
+// fewest samples a P90 is reported for. Below it the value is nil.
+const MinRateSamples = 20
+
+// StatsQuery scopes a statistics block: a period, the page's filters and the
+// buckets of its chart.
+type StatsQuery struct {
+	Filter
+	Bucket string `json:"bucket"`
+	// TZ is an IANA zone name used for day and week boundaries. Empty means UTC.
+	TZ string `json:"tz,omitempty"`
+}
+
+// HeadSummary is the section heads for a period and for the period of equal
+// length right before it.
+type HeadSummary struct {
+	From     int64 `json:"from"`
+	To       int64 `json:"to"`
+	Current  Heads `json:"current"`
+	Previous Heads `json:"previous"`
+}
+
+// Heads are the numbers of the three section heads for one period.
+type Heads struct {
+	// CostUSD equals Totals.CostUSD for the same filter.
+	CostUSD float64 `json:"cost_usd"`
+	// Turns counts the finished turns that started in the period, leaving out
+	// subagent turns; with an origin filter it counts that origin's turns.
+	Turns int64 `json:"turns"`
+	// CostPerTurnUSD is CostUSD / Turns. Nil when Turns is 0.
+	CostPerTurnUSD *float64 `json:"cost_per_turn_usd"`
+
+	// WaitedTurns counts the finished turns somebody waited for: those of
+	// origin human, or of the filtered origin when the filter names one.
+	// TurnTimed is how many of them have a known duration.
+	WaitedTurns int64 `json:"waited_turns"`
+	TurnTimed   int64 `json:"turn_timed"`
+	// TurnP50MS is nil when TurnTimed is 0, TurnP90MS when it is below
+	// MinRateSamples.
+	TurnP50MS *int64 `json:"turn_p50_ms"`
+	TurnP90MS *int64 `json:"turn_p90_ms"`
+
+	// InterruptedTurns is the part of WaitedTurns that was interrupted.
+	// InterruptRate is nil when WaitedTurns is below MinRateSamples.
+	InterruptedTurns int64    `json:"interrupted_turns"`
+	InterruptRate    *float64 `json:"interrupt_rate"`
+	// ToolCalls counts the tool calls with a known outcome, ToolFailures the
+	// failed ones. ToolFailureRate is nil when ToolCalls is below MinRateSamples.
+	ToolCalls       int64    `json:"tool_calls"`
+	ToolFailures    int64    `json:"tool_failures"`
+	ToolFailureRate *float64 `json:"tool_failure_rate"`
+}
+
+// Causes of input that missed the prompt cache; see MissCause.
+const (
+	MissAppend    = "append"             // a session growing as usual
+	MissStart     = "start"              // the first request of a session
+	MissIdleLong  = "rebuild_idle_long"  // a rebuild 60 minutes or more after the previous request
+	MissIdleShort = "rebuild_idle_short" // a rebuild 5 to 60 minutes after it
+	MissOther     = "rebuild_other"      // a rebuild less than 5 minutes after it
+)
+
+// MissCauses lists the causes in the order CacheStats.Miss uses.
+var MissCauses = []string{MissAppend, MissStart, MissIdleLong, MissIdleShort, MissOther}
+
+// CacheStats is the prompt-cache block.
+type CacheStats struct {
+	Buckets []int64 `json:"buckets"` // start of each bucket, unix ms
+	// HitRate is each bucket's cache read tokens over its input side. Nil for
+	// a bucket with fewer than MinRateSamples requests.
+	HitRate []*float64 `json:"hit_rate"`
+	// Miss is what the input that missed the cache cost, one item per cause
+	// in the order of MissCauses. Every cause is present.
+	Miss     []MissSeries `json:"miss"`
+	Current  CacheTotals  `json:"current"`
+	Previous CacheTotals  `json:"previous"`
+	// Sessions are the top-level sessions with the largest rebuild surcharge
+	// in the period, largest first, at most 3. A subagent's rebuilds count
+	// for the session that started it.
+	Sessions []RebuildSession `json:"sessions"`
+}
+
+// MissSeries is one cause's cost over time.
+type MissSeries struct {
+	Cause    string    `json:"cause"`
+	Values   []float64 `json:"values"`   // US dollars per bucket
+	CostUSD  float64   `json:"cost_usd"` // the sum of Values
+	Tokens   int64     `json:"tokens"`   // input that missed the cache
+	Requests int64     `json:"requests"`
+}
+
+// CacheTotals are the cache numbers of one period.
+type CacheTotals struct {
+	Requests        int64 `json:"requests"`
+	InputSideTokens int64 `json:"input_side_tokens"`
+	CacheReadTokens int64 `json:"cache_read_tokens"`
+	// HitRate is nil when InputSideTokens is 0.
+	HitRate *float64 `json:"hit_rate"`
+	// MissCostUSD is the cost of all input that missed the cache.
+	MissCostUSD float64 `json:"miss_cost_usd"`
+	// Rebuilds counts the requests with one of the three rebuild causes and
+	// RebuildTokens their missed input. RebuildCostUSD is what that input
+	// cost; RebuildExtraUSD is that minus the same tokens at the cache-read
+	// price: the money a rebuild costs over a cache hit.
+	Rebuilds        int64   `json:"rebuilds"`
+	RebuildTokens   int64   `json:"rebuild_tokens"`
+	RebuildCostUSD  float64 `json:"rebuild_cost_usd"`
+	RebuildExtraUSD float64 `json:"rebuild_extra_usd"`
+}
+
+// RebuildSession is one session's cache rebuilds in a period.
+type RebuildSession struct {
+	SessionID string  `json:"session_id"` // a top-level session, openable in the interface
+	Title     string  `json:"title"`
+	Project   string  `json:"project"`
+	Rebuilds  int64   `json:"rebuilds"`
+	Tokens    int64   `json:"tokens"`
+	ExtraUSD  float64 `json:"extra_usd"`
+	LastTS    int64   `json:"last_ts"` // the latest rebuild
+}
+
+// ContextBands are the inclusive lower bounds, in tokens, of the bands that
+// ContextStats.Bands splits requests into by input side.
+var ContextBands = []int64{0, 50_000, 100_000, 200_000, 400_000}
+
+// ContextStats is the input-size block.
+type ContextStats struct {
+	Buckets []int64 `json:"buckets"` // start of each bucket, unix ms
+	// P50 and P90 of the input side of each bucket's requests. P50 is nil for
+	// an empty bucket, P90 for one with fewer than MinRateSamples requests.
+	P50      []*int64      `json:"p50"`
+	P90      []*int64      `json:"p90"`
+	Current  ContextTotals `json:"current"`
+	Previous ContextTotals `json:"previous"`
+	// Bands has one item per ContextBands entry, smallest first.
+	Bands []ContextBand `json:"bands"`
+	// Start is the input side of the first request of the top-level sessions
+	// that started in the period, by agent: what a session carries before the
+	// first word is said. Agents without such a session are left out.
+	Start []StartContext `json:"start"`
+}
+
+// ContextTotals are the input sizes of one period.
+type ContextTotals struct {
+	Requests int64 `json:"requests"`
+	// P50 is nil when Requests is 0, P90 when it is below MinRateSamples.
+	P50 *int64 `json:"p50"`
+	P90 *int64 `json:"p90"`
+}
+
+// ContextBand is the requests whose input side falls in one size band.
+type ContextBand struct {
+	Min int64 `json:"min"` // inclusive, tokens
+	Max int64 `json:"max"` // exclusive; 0 for the last band, which has no upper bound
+	// Requests and CostUSD cover the band; unpriced requests add no cost.
+	Requests int64   `json:"requests"`
+	CostUSD  float64 `json:"cost_usd"`
+	// TTFTTimed counts the band's requests with a time to first token and
+	// TTFTP50MS is their median, nil when TTFTTimed is 0.
+	TTFTTimed int64  `json:"ttft_timed"`
+	TTFTP50MS *int64 `json:"ttft_p50_ms"`
+}
+
+// StartContext is the starting input size of one agent's sessions.
+type StartContext struct {
+	Agent    string `json:"agent"`
+	Sessions int64  `json:"sessions"`
+	P50      int64  `json:"p50"` // median input side of their first requests
+}
+
+// ModelEffortRow is the successful model requests of one model at one
+// reasoning effort; docs/implementation-plan.md §16.8.
+type ModelEffortRow struct {
+	Agent  string `json:"agent"`
+	Model  string `json:"model"`
+	Effort string `json:"effort"` // "" when the requests record none
+	// Requests counts the successful model requests. CostUSD leaves out the
+	// Unpriced ones, whose model has no price.
+	Requests        int64   `json:"requests"`
+	CostUSD         float64 `json:"cost_usd"`
+	Unpriced        int64   `json:"unpriced"`
+	InputSideTokens int64   `json:"input_side_tokens"`
+	OutputTokens    int64   `json:"output_tokens"`
+}
+
+// ToolRow is the calls of one tool by one agent; §16.9.
+type ToolRow struct {
+	Agent string `json:"agent"`
+	Name  string `json:"name"`
+	Kind  string `json:"kind"`
+	Calls int64  `json:"calls"`
+	// Outcomes counts the calls with a known outcome and Failures the failed
+	// ones. FailureRate is nil when Outcomes is below MinRateSamples.
+	Outcomes    int64    `json:"outcomes"`
+	Failures    int64    `json:"failures"`
+	FailureRate *float64 `json:"failure_rate"`
+	// LoopFailures counts the failures that are part of a failure loop
+	// (LoopMinFailures) within the period.
+	LoopFailures int64 `json:"loop_failures"`
+	// Timed counts the calls with a known duration; P50MS is their median,
+	// nil when Timed is 0.
+	Timed int64  `json:"timed"`
+	P50MS *int64 `json:"p50_ms"`
+	// ResultChars sums the length of the results; LargeResults counts the
+	// results of at least LargeResultChars characters.
+	ResultChars  int64 `json:"result_chars"`
+	LargeResults int64 `json:"large_results"`
+}
+
+// Parts of a turn's time in TurnStats; see §16.10 and §16.16.
+const (
+	TimeWait  = "wait"  // a model request before its first token
+	TimeModel = "model" // a model request generating, or one whose first token time is unknown
+	TimeTool  = "tool"  // covered by a tool call that is not one of AskTools
+	TimeAsk   = "ask"   // covered by one of AskTools: waiting for the user's answer
+	TimeOther = "other" // covered by none of them
+)
+
+// TimeParts lists the parts in the order TurnStats.Time uses.
+var TimeParts = []string{TimeWait, TimeModel, TimeTool, TimeAsk, TimeOther}
+
+// TurnStats is the turns somebody waited for: finished turns of origin
+// human, or of the filtered origin, by the bucket they started in.
+type TurnStats struct {
+	Buckets []int64 `json:"buckets"` // start of each bucket, unix ms
+	Turns   []int64 `json:"turns"`
+	// Timed counts the turns with a known duration. P50 is nil when Timed is
+	// 0, P90 when it is below MinRateSamples.
+	Timed []int64  `json:"timed"`
+	P50   []*int64 `json:"p50"`
+	P90   []*int64 `json:"p90"`
+	// Interrupted is the part of Turns that was interrupted. InterruptRate is
+	// nil when Turns is below MinRateSamples.
+	Interrupted   []int64    `json:"interrupted"`
+	InterruptRate []*float64 `json:"interrupt_rate"`
+	// Time splits the duration of the timed turns, one item per TimeParts
+	// entry in that order. The parts of a bucket add up to the sum of its
+	// timed turns' durations.
+	Time     []TimeSeries `json:"time"`
+	Current  TurnTotals   `json:"current"`
+	Previous TurnTotals   `json:"previous"`
+}
+
+// TimeSeries is one part of the turns' time per bucket.
+type TimeSeries struct {
+	Part    string  `json:"part"`
+	Values  []int64 `json:"values"`   // milliseconds per bucket
+	TotalMS int64   `json:"total_ms"` // the sum of Values
+}
+
+// TurnTotals are the waited turns of one period.
+type TurnTotals struct {
+	Turns         int64    `json:"turns"`
+	Timed         int64    `json:"timed"`
+	P50MS         *int64   `json:"p50_ms"`
+	P90MS         *int64   `json:"p90_ms"`
+	Interrupted   int64    `json:"interrupted"`
+	InterruptRate *float64 `json:"interrupt_rate"`
+	WaitMS        int64    `json:"wait_ms"`
+	ModelMS       int64    `json:"model_ms"`
+	ToolMS        int64    `json:"tool_ms"`
+	AskMS         int64    `json:"ask_ms"`
+	OtherMS       int64    `json:"other_ms"`
+}
+
+// ErrorStats is the failures of a period over time; §16.11.
+type ErrorStats struct {
+	Buckets []int64 `json:"buckets"` // start of each bucket, unix ms
+	// Series has one item per ErrorGroup key ("llm:<error type>" or
+	// "tool:<tool name>", selected as ErrorGroups selects them): the
+	// MaxSeries largest by total, then the rest summed into the key "other",
+	// whose names are listed in Other.
+	Series []ErrorSeries `json:"series"`
+	Other  []string      `json:"other,omitempty"`
+	// APIErrorRate is each bucket's failed model requests over all model
+	// requests, counting only agents that record API errors (not Codex). Nil
+	// when no agent in scope records them or the denominator is below
+	// MinRateSamples. ToolFailureRate is failed calls over calls with a known
+	// outcome, nil below MinRateSamples.
+	APIErrorRate    []*float64  `json:"api_error_rate"`
+	ToolFailureRate []*float64  `json:"tool_failure_rate"`
+	Current         ErrorTotals `json:"current"`
+	Previous        ErrorTotals `json:"previous"`
+}
+
+// ErrorSeries is one group's failures per bucket.
+type ErrorSeries struct {
+	Key    string  `json:"key"`  // as ErrorGroup.Key, or "other"
+	Type   string  `json:"type"` // llm | tool; "" for "other"
+	Kind   string  `json:"kind"` // the tool kind; "" for requests and "other"
+	Name   string  `json:"name"` // the error type or the tool name; "other" for "other"
+	Values []int64 `json:"values"`
+	Total  int64   `json:"total"`
+}
+
+// ErrorTotals are the error rates of one period.
+type ErrorTotals struct {
+	// APIRequests counts the model requests, failed or not, of agents that
+	// record API errors; APIErrors the failed ones. APIErrors is nil when no
+	// agent in scope records API errors; APIErrorRate is also nil when
+	// APIRequests is below MinRateSamples.
+	APIRequests  int64    `json:"api_requests"`
+	APIErrors    *int64   `json:"api_errors"`
+	APIErrorRate *float64 `json:"api_error_rate"`
+	// ToolCalls counts the calls with a known outcome.
+	ToolCalls       int64    `json:"tool_calls"`
+	ToolFailures    int64    `json:"tool_failures"`
+	ToolFailureRate *float64 `json:"tool_failure_rate"`
+}
+
+// OutputStats is what the agents produced over time; §16.15. Lines count the
+// calls that did not fail; commits and pull requests the successful ones.
+type OutputStats struct {
+	Buckets      []int64      `json:"buckets"` // start of each bucket, unix ms
+	LinesAdded   []int64      `json:"lines_added"`
+	LinesRemoved []int64      `json:"lines_removed"`
+	Commits      []int64      `json:"commits"`
+	PRs          []int64      `json:"prs"`
+	Current      OutputTotals `json:"current"`
+	Previous     OutputTotals `json:"previous"`
+}
+
+// OutputTotals are the output of one period.
+type OutputTotals struct {
+	// EditCalls counts the calls with a known number of changed lines.
+	EditCalls    int64 `json:"edit_calls"`
+	LinesAdded   int64 `json:"lines_added"`
+	LinesRemoved int64 `json:"lines_removed"`
+	Commits      int64 `json:"commits"`
+	PRs          int64 `json:"prs"`
+}
+
 // ----------------------------------------------------------------- spans
 
 // A span is one unit of work inside a turn: a model request or a tool call.
@@ -331,6 +697,16 @@ type SpanRow struct {
 	P99MS   *int64 `json:"p99_ms"`
 	MaxMS   *int64 `json:"max_ms"`
 	TotalMS int64  `json:"total_ms"`
+	// The rest is set on model request rows only, nil or 0 elsewhere; see
+	// §16.13 and §16.17. TTFTTimed counts the group's successful requests
+	// with a time to first token and TTFTP50MS is their median; only Claude
+	// Code requests have one so far. GenTimed counts the successful requests
+	// with a timed generation stretch (gen_tokens, gen_ms) and GenTPS is the
+	// median of their gen_tokens * 1000 / gen_ms.
+	TTFTTimed int64    `json:"ttft_timed"`
+	TTFTP50MS *int64   `json:"ttft_p50_ms"`
+	GenTimed  int64    `json:"gen_timed"`
+	GenTPS    *float64 `json:"gen_tps"`
 }
 
 // SpanStats is the latency of a period by span group.
@@ -372,6 +748,8 @@ type Span struct {
 	// Tokens and CostUSD are set for requests.
 	Tokens  *Tokens  `json:"tokens,omitempty"`
 	CostUSD *float64 `json:"cost_usd,omitempty"`
+	// TTFTMS is a request's time to first token, when known (§16.14).
+	TTFTMS *int64 `json:"ttft_ms,omitempty"`
 	// ResultChars is the length of a tool call's result.
 	ResultChars int64 `json:"result_chars,omitempty"`
 }

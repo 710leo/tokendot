@@ -104,6 +104,153 @@ func (s *server) table(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, nonNil(rows))
 }
 
+func (s *server) statsHeads(w http.ResponseWriter, r *http.Request) {
+	f, err := parseFilter(r.URL.Query(), true)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	res, err := s.Store.Heads(r.Context(), f)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (s *server) statsCache(w http.ResponseWriter, r *http.Request) {
+	q, err := parseStatsQuery(r.URL.Query())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	res, err := s.Store.CacheStats(r.Context(), q)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	res.Buckets = nonNil(res.Buckets)
+	res.HitRate = nonNil(res.HitRate)
+	res.Miss = nonNil(res.Miss)
+	for i := range res.Miss {
+		res.Miss[i].Values = nonNil(res.Miss[i].Values)
+	}
+	res.Sessions = nonNil(res.Sessions)
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (s *server) statsContext(w http.ResponseWriter, r *http.Request) {
+	q, err := parseStatsQuery(r.URL.Query())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	res, err := s.Store.ContextStats(r.Context(), q)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	res.Buckets = nonNil(res.Buckets)
+	res.P50 = nonNil(res.P50)
+	res.P90 = nonNil(res.P90)
+	res.Bands = nonNil(res.Bands)
+	res.Start = nonNil(res.Start)
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (s *server) statsModels(w http.ResponseWriter, r *http.Request) {
+	f, err := parseFilter(r.URL.Query(), true)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	rows, err := s.Store.ModelStats(r.Context(), f)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, nonNil(rows))
+}
+
+func (s *server) statsTools(w http.ResponseWriter, r *http.Request) {
+	f, err := parseFilter(r.URL.Query(), true)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	rows, err := s.Store.ToolStats(r.Context(), f)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, nonNil(rows))
+}
+
+func (s *server) statsTurns(w http.ResponseWriter, r *http.Request) {
+	q, err := parseStatsQuery(r.URL.Query())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	res, err := s.Store.TurnStats(r.Context(), q)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	res.Buckets = nonNil(res.Buckets)
+	res.Turns = nonNil(res.Turns)
+	res.Timed = nonNil(res.Timed)
+	res.P50 = nonNil(res.P50)
+	res.P90 = nonNil(res.P90)
+	res.Interrupted = nonNil(res.Interrupted)
+	res.InterruptRate = nonNil(res.InterruptRate)
+	res.Time = nonNil(res.Time)
+	for i := range res.Time {
+		res.Time[i].Values = nonNil(res.Time[i].Values)
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (s *server) statsErrors(w http.ResponseWriter, r *http.Request) {
+	q, err := parseStatsQuery(r.URL.Query())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	res, err := s.Store.ErrorStats(r.Context(), q)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	res.Buckets = nonNil(res.Buckets)
+	res.Series = nonNil(res.Series)
+	for i := range res.Series {
+		res.Series[i].Values = nonNil(res.Series[i].Values)
+	}
+	res.APIErrorRate = nonNil(res.APIErrorRate)
+	res.ToolFailureRate = nonNil(res.ToolFailureRate)
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (s *server) statsOutput(w http.ResponseWriter, r *http.Request) {
+	q, err := parseStatsQuery(r.URL.Query())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	res, err := s.Store.OutputStats(r.Context(), q)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	res.Buckets = nonNil(res.Buckets)
+	res.LinesAdded = nonNil(res.LinesAdded)
+	res.LinesRemoved = nonNil(res.LinesRemoved)
+	res.Commits = nonNil(res.Commits)
+	res.PRs = nonNil(res.PRs)
+	writeJSON(w, http.StatusOK, res)
+}
+
 func (s *server) spans(w http.ResponseWriter, r *http.Request) {
 	q, err := parseSpanQuery(r.URL.Query())
 	if err != nil {

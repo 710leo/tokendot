@@ -1,6 +1,11 @@
 // Values the usage page reads out of a Totals object.
 import type { Tokens, Totals, TokenType } from './api-types';
-import type { UsageMeasure } from './hash';
+
+/**
+ * What a grouped chart and its table measure: the API's cost, tokens or
+ * errors, or latency, which the span endpoints serve.
+ */
+export type UsageMeasure = 'cost' | 'tokens' | 'errors' | 'latency';
 
 /**
  * Errors as the series endpoint counts them: API errors plus tool failures.
@@ -27,12 +32,12 @@ export function tokensOf(tk: Tokens, type: TokenType = ''): number {
 }
 
 /** The selected measure of one scope; null means "not available". */
-export function measureOf(t: Totals, m: UsageMeasure, type: TokenType): number | null {
+export function measureOf(t: Totals, m: UsageMeasure): number | null {
   switch (m) {
     case 'cost':
       return t.cost_usd;
     case 'tokens':
-      return tokensOf(t.tokens, type);
+      return tokensOf(t.tokens);
     case 'errors':
       return errorsOf(t);
     case 'latency':

@@ -20,6 +20,6 @@ export default defineConfig(({ command, mode }) => {
       target: 'es2022',
     },
     server: upstream ? { proxy: { '/api': { target: upstream, changeOrigin: false } } } : {},
-    test: { include: ['src/**/*.test.ts'], environment: 'node' },
+    test: { include: ['src/**/*.test.ts', 'mock/**/*.test.ts'], environment: 'node' },
   };
 });

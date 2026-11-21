@@ -1,0 +1,741 @@
+// The statistics page's endpoints (implementation-plan.md §16) over the mock
+// store. The store's rows are aggregates of many requests, so what the real
+// server reads per request is spread over each row by fixed shares, varied by
+// a hash of the row rather than by the random sequence the rows came from.
+import {
+  LARGE_RESULT_CHARS,
+  MIN_RATE_SAMPLES,
+  MISS_CAUSES,
+  TIME_PARTS,
+  type Agent,
+  type CacheStats,
+  type CacheTotals,
+  type ContextBand,
+  type ContextStats,
+  type ContextTotals,
+  type HeadSummary,
+  type Heads,
+  type MissCause,
+  type RebuildSession,
+  type ErrorSeries,
+  type ErrorStats,
+  type ErrorTotals,
+  type HabitWindow,
+  type Habits,
+  type ModelEffortRow,
+  type OutputStats,
+  type OutputTotals,
+  type SessionRow,
+  type StartContext,
+  type TimePart,
+  type ToolRow,
+  type TurnStats,
+  type TurnTotals,
+} from '../src/lib/api-types';
+import { REQUEST_SHARE, bucketIndex, bucketStarts, cacheReadPrice, hash, totals, type MockStore, type Query, type Row } from './data';
+import { slices, ttftAt, ttftShare, weightedMedian, type Slice } from './timing';
+import { LARGE_MEAN, TOOL_DEFS, UNKNOWN_OUTCOME, largeShare, type ToolDef } from './tools';
+import { addDays, startOfDay } from './tz';
+
+/** A stable number in [0, 1) for a row and a purpose. */
+function unit(r: Row, salt: string): number {
+  return (hash(`${salt}:${r.ts}:${r.model}:${r.origin}:${r.project}`) % 10_000) / 10_000;
+}
+
+/** Model requests that went through: the rows the statistics read. Advisor calls and unlogged usage are not requests. */
+function requestRows(rows: Row[]): Row[] {
+  return rows.filter(r => r.kind === 'message' && r.requests > 0);
+}
+
+function previousOf(q: Query): Query {
+  return { ...q, from: q.from - (q.to - q.from), to: q.from };
+}
+
+// ------------------------------------------------------------------ heads
+
+export function headSummary(store: MockStore, q: Query, tz: string): HeadSummary {
+  return { from: q.from, to: q.to, current: heads(store, q, tz), previous: heads(store, previousOf(q), tz) };
+}
+
+/** The heads are the turns and tools endpoints' own totals, so a head and its block never disagree. */
+function heads(store: MockStore, q: Query, tz: string): Heads {
+  const rows = store.scopedRows(q, tz);
+  const cost = totals(rows).cost_usd;
+  let turns = 0;
+  // Without an origin filter, every turn but subagents'.
+  for (const r of rows) if (r.kind === 'message' && (q.origin || r.origin !== 'subagent')) turns += r.turns;
+  const w = turnTotals(rows, q);
+  const tools = toolTotals(toolRows(store, q, tz));
+  return {
+    cost_usd: cost,
+    turns,
+    cost_per_turn_usd: turns ? cost / turns : null,
+    waited_turns: w.turns,
+    turn_timed: w.timed,
+    turn_p50_ms: w.p50_ms,
+    turn_p90_ms: w.p90_ms,
+    interrupted_turns: w.interrupted,
+    interrupt_rate: w.interrupt_rate,
+    tool_calls: tools.calls,
+    tool_failures: tools.failures,
+    tool_failure_rate: tools.rate,
+  };
+}
+
+// ------------------------------------------------------------------ cache
+
+/**
+ * How a row's missed input splits by cause, before a per-row wobble: mostly
+ * sessions growing as usual, then rebuilds after an idle hour or more.
+ */
+const CAUSE_COST: Record<MissCause, number> = { append: 0.55, start: 0.06, rebuild_idle_long: 0.3, rebuild_idle_short: 0.05, rebuild_other: 0.04 };
+/** Requests per cause as a share of a row's requests; rebuilds are rare but expensive. */
+const CAUSE_REQUESTS: Record<Exclude<MissCause, 'append'>, number> = { start: 0.012, rebuild_idle_long: 0.004, rebuild_idle_short: 0.002, rebuild_other: 0.0015 };
+const REBUILDS: MissCause[] = ['rebuild_idle_long', 'rebuild_idle_short', 'rebuild_other'];
+
+interface MissPart {
+  cost: number;
+  tokens: number;
+  requests: number;
+  /** The same tokens at the cache-read price. */
+  atRead: number;
+}
+
+function missParts(r: Row): Record<MissCause, MissPart> {
+  const w = MISS_CAUSES.map(c => CAUSE_COST[c] * (0.6 + 0.8 * unit(r, c)));
+  const sum = w.reduce((a, x) => a + x, 0);
+  const cost = r.costs.input + r.costs.cache_write;
+  const tokens = r.tokens.input + r.tokens.cache_write;
+  const readPrice = cacheReadPrice(r.model) / 1e6;
+  const out = {} as Record<MissCause, MissPart>;
+  let left = r.requests;
+  MISS_CAUSES.forEach((c, i) => {
+    const share = w[i]! / sum;
+    const requests = c === 'append' ? 0 : r.requests * CAUSE_REQUESTS[c] * (0.5 + unit(r, 'n' + c));
+    left -= requests;
+    out[c] = { cost: cost * share, tokens: tokens * share, requests, atRead: tokens * share * readPrice };
+  });
+  out.append.requests = Math.max(0, left);
+  return out;
+}
+
+function cacheTotals(rows: Row[]): CacheTotals {
+  const t: CacheTotals = {
+    requests: 0, input_side_tokens: 0, cache_read_tokens: 0, hit_rate: null, miss_cost_usd: 0,
+    rebuilds: 0, rebuild_tokens: 0, rebuild_cost_usd: 0, rebuild_extra_usd: 0,
+  };
+  let rebuilds = 0;
+  for (const r of rows) {
+    t.requests += r.requests;
+    t.input_side_tokens += r.tokens.input + r.tokens.cache_read + r.tokens.cache_write;
+    t.cache_read_tokens += r.tokens.cache_read;
+    t.miss_cost_usd += r.costs.input + r.costs.cache_write;
+    const parts = missParts(r);
+    for (const c of REBUILDS) {
+      rebuilds += parts[c].requests;
+      t.rebuild_tokens += parts[c].tokens;
+      t.rebuild_cost_usd += parts[c].cost;
+      t.rebuild_extra_usd += parts[c].cost - parts[c].atRead;
+    }
+  }
+  t.rebuilds = Math.round(rebuilds);
+  t.rebuild_tokens = Math.round(t.rebuild_tokens);
+  t.hit_rate = t.input_side_tokens ? (t.cache_read_tokens / t.input_side_tokens) * 100 : null;
+  return t;
+}
+
+/** The top-level sessions with the most rebuild surcharge: real session IDs, so the links open. */
+function rebuildSessions(store: MockStore, q: Query, tz: string): RebuildSession[] {
+  return store
+    .sessionsIn(q, tz)
+    .map(s => {
+      const h = hash('rebuild:' + s.id);
+      const rebuilds = s.turn_count > 12 ? h % 6 : 0;
+      const tokens = rebuilds * (150_000 + (h % 250_000));
+      // Rebuilt input costs the cache-write price instead of the cache-read price.
+      const extra = (tokens * (s.agent === 'codex' ? 1.8 : 9.5)) / 1e6;
+      return { session_id: s.id, title: s.title, project: s.project, rebuilds, tokens, extra_usd: extra, last_ts: Math.min(s.last_at, s.started_at + Math.round(s.active_ms * 0.8)) };
+    })
+    .filter(s => s.rebuilds > 0)
+    .sort((a, b) => b.extra_usd - a.extra_usd || (a.session_id < b.session_id ? -1 : 1))
+    .slice(0, 3);
+}
+
+export function cacheStats(store: MockStore, q: Query, bucket: string, tz: string): CacheStats {
+  const rows = requestRows(store.scopedRows(q, tz));
+  const buckets = bucketStarts(q.from, q.to, bucket, tz);
+  const read = buckets.map(() => 0), side = buckets.map(() => 0), reqs = buckets.map(() => 0);
+  const miss = MISS_CAUSES.map(cause => ({ cause, values: buckets.map(() => 0), cost_usd: 0, tokens: 0, requests: 0 }));
+  for (const r of rows) {
+    const i = bucketIndex(buckets, r.ts);
+    read[i]! += r.tokens.cache_read;
+    side[i]! += r.tokens.input + r.tokens.cache_read + r.tokens.cache_write;
+    reqs[i]! += r.requests;
+    const parts = missParts(r);
+    miss.forEach(m => {
+      m.values[i]! += parts[m.cause].cost;
+      m.tokens += parts[m.cause].tokens;
+      m.requests += parts[m.cause].requests;
+    });
+  }
+  for (const m of miss) {
+    m.cost_usd = m.values.reduce((a, v) => a + v, 0);
+    m.tokens = Math.round(m.tokens);
+    m.requests = Math.round(m.requests);
+  }
+  return {
+    buckets,
+    hit_rate: buckets.map((_, i) => (reqs[i]! >= MIN_RATE_SAMPLES && side[i]! > 0 ? (read[i]! / side[i]!) * 100 : null)),
+    miss,
+    current: cacheTotals(rows),
+    previous: cacheTotals(requestRows(store.scopedRows(previousOf(q), tz))),
+    sessions: rebuildSessions(store, q, tz),
+  };
+}
+
+// ---------------------------------------------------------------- context
+
+/** The median and the 90th percentile (nearest rank) of sizes weighted by request count. */
+function percentiles(xs: Slice[]): { requests: number; p50: number | null; p90: number | null } {
+  const n = xs.reduce((a, s) => a + s.requests, 0);
+  if (!n) return { requests: 0, p50: null, p90: null };
+  const sorted = [...xs].sort((a, b) => a.size - b.size);
+  const at = (rank: number) => {
+    let acc = 0;
+    for (const s of sorted) if ((acc += s.requests) >= rank) return Math.round(s.size);
+    return Math.round(sorted[sorted.length - 1]!.size);
+  };
+  return { requests: n, p50: at(Math.ceil(n * 0.5)), p90: n >= MIN_RATE_SAMPLES ? at(Math.ceil(n * 0.9)) : null };
+}
+
+const BAND_EDGES = [0, 50_000, 100_000, 200_000, 400_000];
+
+function contextTotals(rows: Row[]): ContextTotals {
+  return percentiles(rows.flatMap(slices));
+}
+
+/** The input side of a session's first request: system prompt, tool definitions and instruction files. */
+function startSize(agent: string, id: string): number {
+  const h = (hash('start:' + id) % 1000) / 1000;
+  return Math.round((agent === 'codex' ? 23_000 : 46_000) * (0.8 + 0.4 * h));
+}
+
+export function contextStats(store: MockStore, q: Query, bucket: string, tz: string): ContextStats {
+  const rows = requestRows(store.scopedRows(q, tz));
+  const buckets = bucketStarts(q.from, q.to, bucket, tz);
+  const per: Slice[][] = buckets.map(() => []);
+  const bands: ContextBand[] = BAND_EDGES.map((min, i) => ({ min, max: BAND_EDGES[i + 1] ?? 0, requests: 0, cost_usd: 0, ttft_timed: 0, ttft_p50_ms: null }));
+  const ttfts: { v: number; n: number }[][] = BAND_EDGES.map(() => []);
+  const all: Slice[] = [];
+  for (const r of rows) {
+    const xs = slices(r);
+    per[bucketIndex(buckets, r.ts)]!.push(...xs);
+    all.push(...xs);
+    for (const s of xs) {
+      const k = BAND_EDGES.findLastIndex(e => s.size >= e);
+      const b = bands[k]!;
+      b.requests += s.requests;
+      b.cost_usd += s.cost;
+      if (s.ttft != null && s.timed) {
+        b.ttft_timed += s.timed;
+        ttfts[k]!.push({ v: s.ttft, n: s.timed });
+      }
+    }
+  }
+  bands.forEach((b, k) => {
+    const m = weightedMedian(ttfts[k]!);
+    b.ttft_p50_ms = m == null ? null : Math.round(m);
+  });
+  const stats = per.map(percentiles);
+  const start: StartContext[] = [];
+  for (const agent of ['claude-code', 'codex'] as const) {
+    const sizes = store
+      .sessionsIn(q, tz)
+      .filter(s => s.agent === agent)
+      .map(s => startSize(agent, s.id))
+      .sort((a, b) => a - b);
+    if (sizes.length) start.push({ agent, sessions: sizes.length, p50: sizes[Math.floor((sizes.length - 1) / 2)]! });
+  }
+  return {
+    buckets,
+    p50: stats.map(s => s.p50),
+    p90: stats.map(s => s.p90),
+    current: percentiles(all),
+    previous: contextTotals(requestRows(store.scopedRows(previousOf(q), tz))),
+    bands,
+    start,
+  };
+}
+
+// ----------------------------------------------------------------- models
+
+/** GET /stats/models: requests by agent, model and effort, most cost first. */
+export function modelStats(store: MockStore, q: Query, tz: string): ModelEffortRow[] {
+  const by = new Map<string, ModelEffortRow>();
+  for (const r of requestRows(store.scopedRows(q, tz))) {
+    const k = `${r.agent}|${r.model}|${r.effort}`;
+    const row = by.get(k) ?? { agent: r.agent, model: r.model, effort: r.effort, requests: 0, cost_usd: 0, unpriced: 0, input_side_tokens: 0, output_tokens: 0 };
+    row.requests += r.requests;
+    row.cost_usd += r.cost;
+    row.unpriced += r.unpriced;
+    row.input_side_tokens += r.tokens.input + r.tokens.cache_read + r.tokens.cache_write;
+    row.output_tokens += r.tokens.output;
+    by.set(k, row);
+  }
+  return [...by.values()].sort(
+    (a, b) => b.cost_usd - a.cost_usd || b.requests - a.requests || (a.model < b.model ? -1 : a.model > b.model ? 1 : a.effort < b.effort ? -1 : a.effort > b.effort ? 1 : 0),
+  );
+}
+
+// ------------------------------------------------------------------ tools
+
+/** A row's calls of one tool: its requests times the tool's rate, varied per row. */
+function callsOf(r: Row, d: ToolDef): number {
+  return r.requests * d.per * (0.85 + 0.3 * unit(r, 'calls:' + d.name));
+}
+
+interface ToolAcc {
+  agent: Agent;
+  d: ToolDef;
+  calls: number;
+  chars: number;
+  large: number;
+  failures: number;
+  loop: number;
+}
+
+/**
+ * GET /stats/tools. Calls, durations and result sizes come from the request
+ * counts through the tool shares; failures are the error list's own failed
+ * calls, so they match the error groups, and loops are the rows' loops.
+ */
+export function toolRows(store: MockStore, q: Query, tz: string): ToolRow[] {
+  const acc = new Map<string, ToolAcc>();
+  const get = (agent: Agent, name: string) => {
+    const k = agent + ':' + name;
+    let a = acc.get(k);
+    if (!a) acc.set(k, (a = { agent, d: TOOL_DEFS[agent].find(x => x.name === name)!, calls: 0, chars: 0, large: 0, failures: 0, loop: 0 }));
+    return a;
+  };
+  const rows = store.scopedRows(q, tz);
+  for (const r of requestRows(rows)) {
+    for (const d of TOOL_DEFS[r.agent]) {
+      const calls = callsOf(r, d);
+      const large = calls * largeShare(d, r.ago);
+      const a = get(r.agent, d.name);
+      a.calls += calls;
+      a.large += large;
+      a.chars += (calls - large) * d.chars * (0.8 + 0.4 * unit(r, 'chars:' + d.name)) + large * LARGE_MEAN;
+    }
+  }
+  for (const f of store.failures(q, tz)) if (f.type === 'tool') get(f.agent, f.name).failures++;
+  for (const r of rows) if (r.loop) get(r.agent, r.loop.tool).loop += r.loop.failures;
+  const out: ToolRow[] = [];
+  for (const a of acc.values()) {
+    const outcomes = Math.max(Math.round(a.calls * (1 - UNKNOWN_OUTCOME)), a.failures);
+    const calls = Math.max(Math.round(a.calls), outcomes);
+    if (!calls) continue;
+    const timed = Math.round(calls * 0.97);
+    const large = Math.round(a.large);
+    out.push({
+      agent: a.agent,
+      name: a.d.name,
+      kind: a.d.kind,
+      calls,
+      outcomes,
+      failures: a.failures,
+      failure_rate: outcomes >= MIN_RATE_SAMPLES ? (a.failures / outcomes) * 100 : null,
+      loop_failures: a.loop,
+      timed,
+      p50_ms: timed ? a.d.p50 : null,
+      result_chars: Math.max(Math.round(a.chars), large * LARGE_RESULT_CHARS),
+      large_results: large,
+    });
+  }
+  return out.sort((a, b) => b.calls - a.calls || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+}
+
+function toolTotals(rows: ToolRow[]): { calls: number; failures: number; rate: number | null } {
+  const calls = rows.reduce((a, r) => a + r.outcomes, 0);
+  const failures = rows.reduce((a, r) => a + r.failures, 0);
+  return { calls, failures, rate: calls >= MIN_RATE_SAMPLES ? (failures / calls) * 100 : null };
+}
+
+/** The large results of Claude Code's Bash and their characters, for the large-output finding. */
+export function bashLarge(store: MockStore, q: Query, tz: string): { count: number; chars: number } {
+  const bash = toolRows(store, q, tz).find(r => r.agent === 'claude-code' && r.name === 'Bash');
+  const count = bash?.large_results ?? 0;
+  return { count, chars: count * LARGE_MEAN };
+}
+
+// ----------------------------------------------------------------- output
+
+/** Lines one call changes on average, added and removed: an edit, a Codex patch, a Claude Code command that edited files. */
+const EDIT_LINES: Record<string, [number, number]> = { Edit: [9, 4], apply_patch: [16, 7], Bash: [6, 3] };
+/** Claude Code commands whose result says they edited files (§16.14). */
+const BASH_EDIT_SHARE = 0.015;
+/** About one commit per this many edit calls, and a PR for about one commit in eight. */
+const EDITS_PER_COMMIT = 15;
+const PRS_PER_COMMIT = 0.12;
+
+interface Output {
+  edits: number;
+  added: number;
+  removed: number;
+  commits: number;
+  prs: number;
+}
+
+/** A count rounded up or down by a stable draw, so many small rows add up to the right total. */
+function whole(x: number, r: Row, salt: string): number {
+  return Math.floor(x + unit(r, salt));
+}
+
+/**
+ * What a row's tool calls changed: its successful edit calls and the commands
+ * that edited files, with their lines, then the commits and PRs its commands
+ * made. Whole numbers per row, so the buckets add up to the totals exactly.
+ */
+function outputOf(r: Row): Output {
+  let edits = 0, added = 0, removed = 0, editCalls = 0;
+  for (const d of TOOL_DEFS[r.agent]) {
+    const lines = EDIT_LINES[d.name];
+    if (!lines) continue;
+    const calls = callsOf(r, d);
+    if (d.kind === 'edit') editCalls += calls;
+    // Failed edits have no patch and count no lines.
+    const counted = d.kind === 'edit' ? calls * (1 - d.fail) : calls * BASH_EDIT_SHARE;
+    const wobble = 0.7 + 0.6 * unit(r, 'lines:' + d.name);
+    edits += counted;
+    added += counted * lines[0] * wobble;
+    removed += counted * lines[1] * (1.3 - 0.6 * unit(r, 'removed:' + d.name)) * wobble;
+  }
+  const commits = whole((editCalls / EDITS_PER_COMMIT) * (0.7 + 0.6 * unit(r, 'commits')), r, 'commit');
+  return {
+    edits: whole(edits, r, 'edits'),
+    added: whole(added, r, 'added'),
+    removed: whole(removed, r, 'removed'),
+    commits,
+    prs: whole(commits * PRS_PER_COMMIT, r, 'prs'),
+  };
+}
+
+function outputTotals(rows: Row[]): OutputTotals {
+  const t: OutputTotals = { edit_calls: 0, lines_added: 0, lines_removed: 0, commits: 0, prs: 0 };
+  for (const r of requestRows(rows)) {
+    const o = outputOf(r);
+    t.edit_calls += o.edits;
+    t.lines_added += o.added;
+    t.lines_removed += o.removed;
+    t.commits += o.commits;
+    t.prs += o.prs;
+  }
+  return t;
+}
+
+/** GET /stats/output (§16.15): lines, commits and PRs by the bucket of the call. */
+export function outputStats(store: MockStore, q: Query, bucket: string, tz: string): OutputStats {
+  const rows = requestRows(store.scopedRows(q, tz));
+  const buckets = bucketStarts(q.from, q.to, bucket, tz);
+  const zeros = () => buckets.map(() => 0);
+  const out: OutputStats = {
+    buckets,
+    lines_added: zeros(),
+    lines_removed: zeros(),
+    commits: zeros(),
+    prs: zeros(),
+    current: outputTotals(rows),
+    previous: outputTotals(store.scopedRows(previousOf(q), tz)),
+  };
+  for (const r of rows) {
+    const i = bucketIndex(buckets, r.ts);
+    const o = outputOf(r);
+    out.lines_added[i]! += o.added;
+    out.lines_removed[i]! += o.removed;
+    out.commits[i]! += o.commits;
+    out.prs[i]! += o.prs;
+  }
+  return out;
+}
+
+// ------------------------------------------------------------------ turns
+
+/** A turn's 90th percentile as a multiple of its median: turn times have a long tail. */
+const TURN_P90 = 5.5;
+/**
+ * Where a waited turn's time goes, before a per-row wobble (§16.10). The
+ * model's part splits further into waiting for the first token and
+ * generating, by the row's own requests (§16.16).
+ */
+const PART_SHARE: Record<Exclude<TimePart, 'wait'>, number> = { model: 0.58, tool: 0.31, ask: 0.04, other: 0.07 };
+const MODEL_PARTS = ['model', 'tool', 'ask', 'other'] as const;
+
+interface TurnAcc {
+  turns: number;
+  /** Turn duration times turns, for the weighted median. */
+  dur: number;
+  interrupted: number;
+  parts: Record<TimePart, number>;
+}
+
+function emptyTurnAcc(): TurnAcc {
+  return { turns: 0, dur: 0, interrupted: 0, parts: { wait: 0, model: 0, tool: 0, ask: 0, other: 0 } };
+}
+
+/**
+ * The share of a row's model time spent before the first token: the requests
+ * with a time to first token, times that time over a request's duration.
+ * Codex requests have none, so all their model time is generating.
+ */
+function waitShare(r: Row): number {
+  const share = ttftShare(r);
+  const side = r.tokens.input + r.tokens.cache_read + r.tokens.cache_write;
+  const ttft = share && r.requests ? ttftAt(r.model, side / r.requests) : null;
+  const request = r.turnMs * REQUEST_SHARE;
+  return ttft == null || !request ? 0 : Math.min(0.6, (share * ttft) / request);
+}
+
+/** The turns somebody waited for: human turns, or the filtered origin's. */
+function waited(r: Row, q: Query): boolean {
+  return r.kind === 'message' && r.turns > 0 && (!!q.origin || r.origin === 'human');
+}
+
+function addTurns(a: TurnAcc, r: Row): void {
+  a.turns += r.turns;
+  a.dur += r.turnMs * r.turns;
+  a.interrupted += r.turns * (0.06 + 0.04 * unit(r, 'interrupt'));
+  // The timed turns' durations split into the parts; 2% of turns have no duration.
+  const w = MODEL_PARTS.map(p => PART_SHARE[p] * (0.8 + 0.4 * unit(r, 'part:' + p)));
+  const sum = w.reduce((x, y) => x + y, 0);
+  const wait = waitShare(r);
+  MODEL_PARTS.forEach((p, i) => {
+    const ms = r.turnMs * r.turns * 0.98 * (w[i]! / sum);
+    if (p !== 'model') a.parts[p] += ms;
+    else {
+      a.parts.wait += ms * wait;
+      a.parts.model += ms * (1 - wait);
+    }
+  });
+}
+
+type PartTotals = Pick<TurnTotals, 'wait_ms' | 'model_ms' | 'tool_ms' | 'ask_ms' | 'other_ms'>;
+
+function turnTotalsOf(a: TurnAcc): Omit<TurnTotals, keyof PartTotals> {
+  const timed = a.turns - Math.round(a.turns * 0.02);
+  const p50 = timed ? Math.round(a.dur / a.turns) : null;
+  const interrupted = Math.round(a.interrupted);
+  return {
+    turns: a.turns,
+    timed,
+    p50_ms: p50,
+    p90_ms: p50 != null && timed >= MIN_RATE_SAMPLES ? Math.round(p50 * TURN_P90) : null,
+    interrupted,
+    interrupt_rate: a.turns >= MIN_RATE_SAMPLES ? (interrupted / a.turns) * 100 : null,
+  };
+}
+
+function turnTotals(rows: Row[], q: Query): TurnTotals {
+  const a = emptyTurnAcc();
+  for (const r of rows) if (waited(r, q)) addTurns(a, r);
+  return {
+    ...turnTotalsOf(a),
+    wait_ms: Math.round(a.parts.wait), model_ms: Math.round(a.parts.model), tool_ms: Math.round(a.parts.tool), ask_ms: Math.round(a.parts.ask), other_ms: Math.round(a.parts.other),
+  };
+}
+
+/** GET /stats/turns. */
+export function turnStats(store: MockStore, q: Query, bucket: string, tz: string): TurnStats {
+  const rows = store.scopedRows(q, tz);
+  const buckets = bucketStarts(q.from, q.to, bucket, tz);
+  const per = buckets.map(emptyTurnAcc);
+  for (const r of rows) if (waited(r, q)) addTurns(per[bucketIndex(buckets, r.ts)]!, r);
+  const stats = per.map(turnTotalsOf);
+  const time = TIME_PARTS.map(part => {
+    const values = per.map(a => Math.round(a.parts[part]));
+    return { part, values, total_ms: values.reduce((x, y) => x + y, 0) };
+  });
+  const current = turnTotals(rows, q);
+  // The totals are the series' sums, so the share line under the chart and the bars agree to the millisecond.
+  for (const x of time) current[`${x.part}_ms`] = x.total_ms;
+  return {
+    buckets,
+    turns: stats.map(s => s.turns),
+    timed: stats.map(s => s.timed),
+    p50: stats.map(s => s.p50_ms),
+    p90: stats.map(s => s.p90_ms),
+    interrupted: stats.map(s => s.interrupted),
+    interrupt_rate: stats.map(s => s.interrupt_rate),
+    time,
+    current,
+    previous: turnTotals(store.scopedRows(previousOf(q), tz), q),
+  };
+}
+
+// ----------------------------------------------------------------- errors
+
+/** At most this many error groups have their own series; the rest are "other". */
+const ERROR_GROUPS = 8;
+
+function errorTotals(store: MockStore, q: Query, tz: string): ErrorTotals {
+  const rows = store.scopedRows(q, tz);
+  const cc = rows.filter(r => r.agent === 'claude-code');
+  const apiRequests = cc.reduce((a, r) => a + (r.kind === 'message' ? r.requests + r.apiErrors : 0), 0);
+  const apiErrors = cc.length ? cc.reduce((a, r) => a + r.apiErrors, 0) : null;
+  const tools = toolTotals(toolRows(store, q, tz));
+  return {
+    api_requests: apiRequests,
+    api_errors: apiErrors,
+    api_error_rate: apiErrors != null && apiRequests >= MIN_RATE_SAMPLES ? (apiErrors / apiRequests) * 100 : null,
+    tool_calls: tools.calls,
+    tool_failures: tools.failures,
+    tool_failure_rate: tools.rate,
+  };
+}
+
+/** GET /stats/errors: the error list's failures by group and bucket, and the two rates. */
+export function errorStats(store: MockStore, q: Query, bucket: string, tz: string): ErrorStats {
+  const buckets = bucketStarts(q.from, q.to, bucket, tz);
+  const groups = new Map<string, ErrorSeries>();
+  const toolFails = buckets.map(() => 0);
+  for (const f of store.failures(q, tz)) {
+    const name = f.type === 'llm' ? f.error_type! : f.name;
+    const key = `${f.type}:${name}`;
+    let g = groups.get(key);
+    if (!g) groups.set(key, (g = { key, type: f.type, kind: f.kind, name, values: buckets.map(() => 0), total: 0 }));
+    const i = bucketIndex(buckets, f.ts);
+    g.values[i]!++;
+    g.total++;
+    if (f.type === 'tool') toolFails[i]!++;
+  }
+  const sorted = [...groups.values()].sort((a, b) => b.total - a.total || (a.key < b.key ? -1 : 1));
+  const series = sorted.slice(0, ERROR_GROUPS);
+  const tail = sorted.slice(ERROR_GROUPS);
+  if (tail.length) {
+    series.push({ key: 'other', type: '', kind: '', name: 'other', values: buckets.map((_, i) => tail.reduce((a, g) => a + g.values[i]!, 0)), total: tail.reduce((a, g) => a + g.total, 0) });
+  }
+  const apiReq = buckets.map(() => 0), apiErr = buckets.map(() => 0), calls = buckets.map(() => 0);
+  let cc = false;
+  for (const r of store.scopedRows(q, tz)) {
+    const i = bucketIndex(buckets, r.ts);
+    if (r.agent === 'claude-code') {
+      cc = true;
+      if (r.kind === 'message') apiReq[i]! += r.requests + r.apiErrors;
+      apiErr[i]! += r.apiErrors;
+    }
+    if (r.kind === 'message' && r.requests > 0) for (const d of TOOL_DEFS[r.agent]) calls[i]! += callsOf(r, d) * (1 - UNKNOWN_OUTCOME);
+  }
+  return {
+    buckets,
+    series,
+    ...(tail.length ? { other: tail.map(g => g.name) } : {}),
+    api_error_rate: buckets.map((_, i) => (cc && apiReq[i]! >= MIN_RATE_SAMPLES ? (apiErr[i]! / apiReq[i]!) * 100 : null)),
+    tool_failure_rate: buckets.map((_, i) => {
+      const n = Math.max(Math.round(calls[i]!), toolFails[i]!);
+      return n >= MIN_RATE_SAMPLES ? (toolFails[i]! / n) * 100 : null;
+    }),
+    current: errorTotals(store, q, tz),
+    previous: errorTotals(store, previousOf(q), tz),
+  };
+}
+
+// ----------------------------------------------------------------- habits
+
+const DAY = 86_400_000;
+/** Share of each findings week's sessions compacted at least twice. */
+const PRESSURE_SHARE = 0.16;
+
+/** A stable number in [0, 100) for a session and a purpose. */
+function pct(id: string, salt: string): number {
+  return hash(salt + ':' + id) % 100;
+}
+
+/** Requests in a session: a few per turn. */
+function sessionRequests(s: SessionRow): number {
+  return s.turn_count * (3 + (hash('req:' + s.id) % 5));
+}
+
+/**
+ * Sessions compacted at least twice: in each 7-day window counted back from
+ * tomorrow (the findings page's windows), the same share of its sessions, so
+ * the latest window always has some.
+ */
+function pressureSet(store: MockStore, tz: string): Set<string> {
+  const tomorrow = addDays(startOfDay(Date.now(), tz), 1, tz);
+  const all = store.sessionsIn({ from: 0, to: tomorrow }, tz);
+  const weeks = new Map<number, SessionRow[]>();
+  for (const s of all) {
+    const k = Math.floor((tomorrow - s.started_at) / (7 * DAY));
+    weeks.set(k, [...(weeks.get(k) ?? []), s]);
+  }
+  const out = new Set<string>();
+  for (const list of weeks.values()) {
+    const ranked = [...list].sort((a, b) => hash('pressure:' + a.id) - hash('pressure:' + b.id));
+    for (const s of ranked.slice(0, Math.ceil(list.length * PRESSURE_SHARE))) out.add(s.id);
+  }
+  return out;
+}
+
+/** One window's sessions by what each detector found in them. */
+export interface HabitDetail {
+  window: HabitWindow;
+  unverified: SessionRow[];
+  unanchored: SessionRow[];
+  pressure: SessionRow[];
+  long: SessionRow[];
+}
+
+/** The windows of a period: 7-day steps back from its end when it is 14 days or longer, oldest first. */
+export function habitWindows(from: number, to: number, tz: string): { from: number; to: number }[] {
+  if (to - from < 14 * DAY - 2 * 3600_000) return [{ from, to }];
+  const out: { from: number; to: number }[] = [];
+  for (let end = to; ; ) {
+    const start = addDays(end, -7, tz);
+    if (start < from) break;
+    out.unshift({ from: start, to: end });
+    end = start;
+  }
+  return out;
+}
+
+export function habitDetails(store: MockStore, q: Query, tz: string): HabitDetail[] {
+  // Agent and project narrow the top-level sessions; model and origin do not apply (§16.12).
+  const filter = { agent: q.agent, project_id: q.project_id };
+  const pressure = pressureSet(store, tz);
+  return habitWindows(q.from, q.to, tz).map(w => {
+    const sessions = store.sessionsIn({ ...filter, from: w.from, to: w.to }, tz);
+    const edits = sessions.filter(s => s.turn_count >= 4 && pct(s.id, 'edit') < 70);
+    const unverified = edits.filter(s => pct(s.id, 'verify') < 44);
+    const openers = sessions.filter(s => s.origin === 'human');
+    const unanchored = openers.filter(s => pct(s.id, 'anchor') < 45);
+    // Long means at or above the 95th percentile of the 90 days before the window ends.
+    const past = store.sessionsIn({ ...filter, from: addDays(w.to, -90, tz), to: w.to }, tz).map(sessionRequests).sort((a, b) => a - b);
+    const threshold = past.length ? past[Math.ceil(past.length * 0.95) - 1]! : 0;
+    const long = threshold ? sessions.filter(s => sessionRequests(s) >= threshold) : [];
+    const pressed = sessions.filter(s => pressure.has(s.id));
+    return {
+      window: {
+        from: w.from,
+        to: w.to,
+        edit_sessions: edits.length,
+        unverified_edits: unverified.length,
+        unverified_share: edits.length ? (unverified.length / edits.length) * 100 : null,
+        openers: openers.length,
+        unanchored: unanchored.length,
+        unanchored_share: openers.length ? (unanchored.length / openers.length) * 100 : null,
+        sessions: sessions.length,
+        pressure_sessions: pressed.length,
+        long_sessions: long.length,
+        long_threshold: threshold,
+      },
+      unverified,
+      unanchored,
+      pressure: pressed,
+      long,
+    };
+  });
+}
+
+/** GET /stats/habits. */
+export function habitStats(store: MockStore, q: Query, tz: string): Habits {
+  return { windows: habitDetails(store, q, tz).map(d => d.window) };
+}

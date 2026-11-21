@@ -1,0 +1,267 @@
+import { describe, expect, it } from 'vitest';
+import { GEN_MIN_TOKENS_CLAUDE, GEN_MIN_TOKENS_CODEX, MISS_CAUSES, TIME_PARTS } from '../src/lib/api-types';
+import { MockStore, type Query } from './data';
+import { findingsResult } from './findings';
+import { cacheStats, contextStats, errorStats, habitStats, headSummary, modelStats, outputStats, toolRows, turnStats } from './stats';
+import { addDays, startOfDay } from './tz';
+
+const tz = 'Asia/Shanghai';
+const store = new MockStore();
+const day = 86_400_000;
+const to = Math.floor(Date.now() / day) * day + day;
+const q: Query = { from: to - 30 * day, to };
+const sum = (xs: number[]) => xs.reduce((a, x) => a + x, 0);
+const share = (part: number, whole: number) => (part / whole) * 100;
+
+describe('mock statistics', () => {
+  it('splits cost by token class into parts that add up to the cost', () => {
+    const cost = store.summary(q, tz).current.cost_usd;
+    const rows = store.table(q, 'token_type', tz);
+    expect(rows.map(r => r.key).sort()).toEqual(['cache_read', 'cache_write', 'input', 'output']);
+    expect(sum(rows.map(r => r.cost_usd))).toBeCloseTo(cost, 6);
+    expect(headSummary(store, q, tz).current.cost_usd).toBe(cost);
+    const series = store.series(q, 'cost', 'token_type', 'day', '', tz);
+    expect(sum(series.series.flatMap(x => x.values as number[]))).toBeCloseTo(cost, 6);
+    // Shaped like real usage: Claude Code mostly cache, Codex a quarter uncached input.
+    const of = (agent: string) => {
+      const r = store.table({ ...q, agent }, 'token_type', tz);
+      const total = sum(r.map(x => x.cost_usd));
+      return Object.fromEntries(r.map(x => [x.key, share(x.cost_usd, total)]));
+    };
+    expect(of('claude-code').input).toBeLessThan(1.5);
+    expect(of('claude-code').cache_read).toBeGreaterThan(35);
+    expect(of('codex').input).toBeGreaterThan(20);
+  });
+
+  it('answers an empty scope with empty shapes', () => {
+    const none = { ...q, agent: '__none__' };
+    const c = cacheStats(store, none, 'day', tz);
+    expect(c.miss.map(m => m.cause)).toEqual([...MISS_CAUSES]);
+    expect(c.hit_rate.every(v => v == null)).toBe(true);
+    expect(c.buckets.length).toBeGreaterThanOrEqual(30);
+    expect(c.sessions).toEqual([]);
+    const x = contextStats(store, none, 'day', tz);
+    expect(x.bands.length).toBe(5);
+    expect(x.start).toEqual([]);
+    expect(x.current).toEqual({ requests: 0, p50: null, p90: null });
+    expect(headSummary(store, none, tz).current.interrupt_rate).toBeNull();
+  });
+
+  it('has the shapes the page is built for', () => {
+    const h = headSummary(store, q, tz).current;
+    expect(h.interrupt_rate).toBeGreaterThan(5);
+    expect(h.interrupt_rate).toBeLessThan(11);
+    expect(h.tool_failure_rate).toBeGreaterThan(2.5);
+    expect(h.tool_failure_rate).toBeLessThan(4.5);
+    const c = cacheStats(store, q, 'day', tz);
+    const rates = c.hit_rate.filter((v): v is number => v != null);
+    expect(Math.max(...rates)).toBeGreaterThan(96);
+    expect(Math.min(...rates)).toBeLessThan(93);
+    const idleLong = c.miss.find(m => m.cause === 'rebuild_idle_long')!;
+    expect(share(idleLong.cost_usd, c.current.miss_cost_usd)).toBeGreaterThan(20);
+    expect(c.current.rebuild_extra_usd).toBeGreaterThan(0);
+    expect(c.sessions.length).toBe(3);
+    const x = contextStats(store, q, 'day', tz);
+    expect(sum(x.bands.map(b => b.requests))).toBe(x.current.requests);
+    expect(x.current.p50).toBeGreaterThan(140_000);
+    expect(x.current.p90).toBeGreaterThan(400_000);
+    const big = x.bands.filter(b => b.min >= 200_000);
+    expect(share(sum(big.map(b => b.cost_usd)), sum(x.bands.map(b => b.cost_usd)))).toBeGreaterThan(share(sum(big.map(b => b.requests)), x.current.requests));
+    expect(x.start.map(s => s.agent)).toEqual(['claude-code', 'codex']);
+    // Hours without requests, or with fewer than 20, have no hit rate.
+    const hourly = cacheStats(store, { from: to - 2 * day, to: to - day }, 'hour', tz);
+    expect(hourly.hit_rate.some(v => v == null)).toBe(true);
+  });
+
+  it('answers the phase 2 endpoints for an empty scope', () => {
+    const none = { ...q, agent: '__none__' };
+    expect(modelStats(store, none, tz)).toEqual([]);
+    expect(toolRows(store, none, tz)).toEqual([]);
+    const tr = turnStats(store, none, 'day', tz);
+    expect(tr.time.map(x => x.part)).toEqual([...TIME_PARTS]);
+    expect(tr.current.p50_ms).toBeNull();
+    const e = errorStats(store, none, 'day', tz);
+    expect(e.series).toEqual([]);
+    expect(e.current.api_errors).toBeNull();
+    expect(habitStats(store, none, tz).windows.every(w => w.sessions === 0 && w.unverified_share === null)).toBe(true);
+  });
+
+  it('agrees across endpoints: heads, turns, tools, errors', () => {
+    for (const scope of [q, { ...q, agent: 'codex' }, { ...q, origin: 'automation' }, { ...q, project_id: 2 }]) {
+      const h = headSummary(store, scope, tz).current;
+      const tr = turnStats(store, scope, 'day', tz);
+      expect([h.waited_turns, h.turn_timed, h.turn_p50_ms, h.turn_p90_ms, h.interrupted_turns, h.interrupt_rate]).toEqual([
+        tr.current.turns, tr.current.timed, tr.current.p50_ms, tr.current.p90_ms, tr.current.interrupted, tr.current.interrupt_rate,
+      ]);
+      const tools = toolRows(store, scope, tz);
+      expect(h.tool_calls).toBe(sum(tools.map(t => t.outcomes)));
+      expect(h.tool_failures).toBe(sum(tools.map(t => t.failures)));
+      const e = errorStats(store, scope, 'day', tz);
+      expect([e.current.tool_calls, e.current.tool_failures]).toEqual([h.tool_calls, h.tool_failures]);
+      // The error series add up to the error groups, which add up to API errors plus failed calls.
+      const groups = store.errorGroups(scope, tz);
+      expect(sum(e.series.map(x => x.total))).toBe(groups.total);
+      expect(groups.total).toBe((e.current.api_errors ?? 0) + e.current.tool_failures);
+      for (const x of e.series) expect(sum(x.values)).toBe(x.total);
+      // Each bucket's parts are its timed turns' time; the totals are the series' sums.
+      expect(TIME_PARTS.map(p => tr.current[`${p}_ms` as const])).toEqual(tr.time.map(x => x.total_ms));
+      for (const t of tools) expect(t.loop_failures).toBeLessThanOrEqual(t.failures);
+    }
+    expect(errorStats(store, { ...q, agent: 'codex' }, 'day', tz).current.api_errors).toBeNull();
+    // Every failure belongs to a real session of its agent, so its link opens.
+    const ids = new Set(store.sessionsIn({ from: 0, to: to + day }, tz).map(s => s.id + s.agent));
+    expect(store.failures(q, tz).every(f => ids.has(f.session_id + f.agent))).toBe(true);
+  });
+
+  it('has the phase 2 shapes the page is built for', () => {
+    const tools = toolRows(store, q, tz);
+    const bash = tools.find(t => t.agent === 'claude-code' && t.name === 'Bash')!;
+    const exec = tools.find(t => t.agent === 'codex' && t.name === 'exec')!;
+    expect(tools.length).toBeGreaterThan(15);
+    expect(bash.failure_rate).toBeGreaterThan(1.8);
+    expect(bash.failure_rate).toBeLessThan(3.2);
+    expect(bash.large_results).toBeGreaterThan(0);
+    expect(exec.large_results).toBeGreaterThan(bash.large_results);
+    expect(tools.some(t => t.name === 'AskUserQuestion')).toBe(true);
+    const parts = turnStats(store, q, 'day', tz).current;
+    const all = parts.wait_ms + parts.model_ms + parts.tool_ms + parts.ask_ms + parts.other_ms;
+    expect(share(parts.wait_ms + parts.model_ms, all)).toBeGreaterThan(50);
+    expect(share(parts.tool_ms, all)).toBeGreaterThan(25);
+    // Hours with fewer than 20 turns have no interrupt rate.
+    expect(turnStats(store, { from: to - 2 * day, to: to - day }, 'hour', tz).interrupt_rate.some(v => v == null)).toBe(true);
+    const keys = errorStats(store, q, 'day', tz).series.map(x => x.key);
+    expect(keys).toContain('llm:rate_limit');
+    expect(keys).toContain('llm:server_error');
+    expect(keys).toContain('tool:Bash');
+    const models = modelStats(store, q, tz);
+    expect(models.some(m => m.effort === '')).toBe(true);
+    expect(models.every((m, i) => i === 0 || models[i - 1]!.cost_usd >= m.cost_usd)).toBe(true);
+  });
+
+  it('derives time to first token for Claude Code requests and generation speed for both agents (§16.13–§16.17)', () => {
+    const byName = store.spans(q, 'name', tz).spans;
+    const claude = byName.filter(r => r.type === 'llm' && r.name.startsWith('claude-'));
+    const gpt = byName.filter(r => r.type === 'llm' && r.name.startsWith('gpt-'));
+    expect(claude.length).toBeGreaterThanOrEqual(3);
+    expect(gpt.length).toBeGreaterThanOrEqual(2);
+    for (const r of claude) {
+      // About seven in ten requests start with thinking; most of those have at least 200 output tokens, so a timed generation stretch.
+      expect(share(r.ttft_timed, r.count)).toBeGreaterThan(60);
+      expect(share(r.ttft_timed, r.count)).toBeLessThan(80);
+      expect(r.gen_timed).toBeGreaterThan(0);
+      expect(r.gen_timed).toBeLessThanOrEqual(r.ttft_timed);
+      expect(share(r.gen_timed, r.ttft_timed)).toBeGreaterThan(75);
+      expect(r.gen_tps).toBeGreaterThanOrEqual(60);
+      expect(r.gen_tps).toBeLessThanOrEqual(200);
+      expect(r.ttft_p50_ms).toBeLessThan(r.p50_ms!);
+    }
+    // Codex: no time to first token; a generation speed from the replies of at least 50 tokens, about a fifth of its requests.
+    for (const r of gpt) {
+      expect([r.ttft_timed, r.ttft_p50_ms]).toEqual([0, null]);
+      expect(share(r.gen_timed, r.count)).toBeGreaterThan(15);
+      expect(share(r.gen_timed, r.count)).toBeLessThan(30);
+      expect(r.gen_tps).toBeGreaterThanOrEqual(50);
+      expect(r.gen_tps).toBeLessThanOrEqual(75);
+    }
+    // Tools have neither.
+    for (const r of byName.filter(r => r.type === 'tool')) expect([r.ttft_timed, r.ttft_p50_ms, r.gen_timed, r.gen_tps]).toEqual([0, null, 0, null]);
+    const llm = store.spans(q, 'type', tz).spans.find(r => r.key === 'llm')!;
+    expect(llm.ttft_p50_ms).toBeGreaterThan(1600);
+    expect(llm.ttft_p50_ms).toBeLessThan(3000);
+    expect(llm.ttft_timed).toBe(sum(claude.map(r => r.ttft_timed)));
+    expect(llm.gen_timed).toBe(sum([...claude, ...gpt].map(r => r.gen_timed)));
+    expect(llm.gen_tps).toBeGreaterThanOrEqual(60);
+    expect([GEN_MIN_TOKENS_CLAUDE, GEN_MIN_TOKENS_CODEX]).toEqual([200, 50]);
+    const codex = store.spans({ ...q, agent: 'codex' }, 'type', tz).spans.find(r => r.key === 'llm')!;
+    expect([codex.ttft_timed, codex.ttft_p50_ms]).toEqual([0, null]);
+    expect(codex.gen_timed).toBe(sum(gpt.map(r => r.gen_timed)));
+    expect(codex.gen_tps).toBeGreaterThanOrEqual(50);
+    expect(codex.gen_tps).toBeLessThanOrEqual(75);
+
+    // The context bands count the same requests, and larger input waits longer.
+    const x = contextStats(store, q, 'day', tz);
+    expect(sum(x.bands.map(b => b.ttft_timed))).toBe(llm.ttft_timed);
+    for (const b of x.bands) expect(b.ttft_timed).toBeLessThanOrEqual(b.requests);
+    const medians = x.bands.map(b => b.ttft_p50_ms!);
+    expect(medians.every((v, i) => v != null && (i === 0 || medians[i - 1]! < v))).toBe(true);
+    expect(contextStats(store, { ...q, agent: 'codex' }, 'day', tz).bands.every(b => b.ttft_timed === 0 && b.ttft_p50_ms === null)).toBe(true);
+
+    // Waiting for the first token is carved out of model time, so the five parts still add up.
+    for (const scope of [q, { ...q, agent: 'codex' }, { ...q, model: 'claude-haiku-5-5' }]) {
+      const tr = turnStats(store, scope, 'day', tz);
+      expect(tr.time.map(p => p.part)).toEqual([...TIME_PARTS]);
+      for (const p of tr.time) expect(sum(p.values)).toBe(p.total_ms);
+      expect(TIME_PARTS.map(p => tr.current[`${p}_ms` as const])).toEqual(tr.time.map(p => p.total_ms));
+    }
+    const cur = turnStats(store, q, 'day', tz).current;
+    expect(cur.wait_ms).toBeGreaterThan(0);
+    expect(cur.wait_ms).toBeLessThan(cur.model_ms);
+    expect(turnStats(store, { ...q, agent: 'codex' }, 'day', tz).current.wait_ms).toBe(0);
+
+    // A turn's trace gives about seven in ten Claude Code requests a time to first token, below their duration; Codex none.
+    const traced = (agent: string) =>
+      store
+        .sessionsIn({ ...q, agent }, tz)
+        .slice(0, 40)
+        .flatMap(s => store.session(s.id, tz)!.turns.slice(0, 3).flatMap(t => store.turnSpans(t.id, tz)))
+        .filter(s => s.type === 'llm' && s.ok);
+    const cc = traced('claude-code');
+    expect(cc.length).toBeGreaterThan(50);
+    expect(share(cc.filter(s => s.ttft_ms != null).length, cc.length)).toBeGreaterThan(55);
+    expect(share(cc.filter(s => s.ttft_ms != null).length, cc.length)).toBeLessThan(85);
+    expect(cc.every(s => s.ttft_ms == null || s.ttft_ms < s.duration_ms!)).toBe(true);
+    expect(traced('codex').every(s => s.ttft_ms === undefined)).toBe(true);
+  });
+
+  it('counts the agents\' output: lines, commits and PRs (§16.15)', () => {
+    for (const scope of [q, { ...q, agent: 'codex' }, { ...q, project_id: 3 }, { ...q, origin: 'subagent' }]) {
+      const o = outputStats(store, scope, 'day', tz);
+      expect(o.buckets.length).toBeGreaterThanOrEqual(30);
+      // The buckets add up to the totals.
+      expect([sum(o.lines_added), sum(o.lines_removed), sum(o.commits), sum(o.prs)]).toEqual([o.current.lines_added, o.current.lines_removed, o.current.commits, o.current.prs]);
+      expect(o.current.lines_added).toBeGreaterThan(o.current.lines_removed);
+      expect(o.current.commits).toBeGreaterThan(0);
+    }
+    const o = outputStats(store, q, 'day', tz);
+    // About one commit per 15 edit calls, and some PRs.
+    expect(o.current.edit_calls / o.current.commits).toBeGreaterThan(10);
+    expect(o.current.edit_calls / o.current.commits).toBeLessThan(22);
+    expect(o.current.prs).toBeGreaterThan(0);
+    expect(o.current.prs).toBeLessThan(o.current.commits);
+    expect(o.previous.commits).toBeGreaterThan(0);
+    // Hours follow the range and the bucket.
+    const hourly = outputStats(store, { from: to - 2 * day, to: to - day }, 'hour', tz);
+    expect(hourly.buckets.length).toBe(24);
+    expect(hourly.lines_added.some(v => v === 0)).toBe(true);
+    // An empty scope answers with zeros.
+    const none = outputStats(store, { ...q, agent: '__none__' }, 'day', tz);
+    expect(none.current).toEqual({ edit_calls: 0, lines_added: 0, lines_removed: 0, commits: 0, prs: 0 });
+    expect(none.lines_added.every(v => v === 0)).toBe(true);
+  });
+
+  it('gives the findings the numbers the blocks show for the last 7 days', () => {
+    const now = Date.now();
+    const end = addDays(startOfDay(now, tz), 1, tz);
+    const week = { from: addDays(end, -7, tz), to: end };
+    const f = findingsResult(store, now, tz, false);
+    const of = (id: string) => f.findings.find(x => x.id === id)!;
+    const [w] = habitStats(store, week, tz).windows;
+    expect(of('unverified_edits').params).toMatchObject({ count: w!.unverified_edits, total: w!.edit_sessions, share: w!.unverified_share });
+    expect(of('unverified_edits').metric.values.at(-1)).toBe(w!.unverified_share);
+    expect(of('opener_without_anchor').metric.values.at(-1)).toBe(w!.unanchored_share);
+    expect(of('context_pressure').params.count).toBe(w!.pressure_sessions);
+    const tools = toolRows(store, week, tz);
+    expect(of('tool_failure_loop').params.failures).toBe(sum(tools.map(t => t.loop_failures)));
+    expect(of('tool_failure_loop').params.count).toBeGreaterThan(0);
+    expect(of('large_command_output').params.count).toBe(tools.find(t => t.agent === 'claude-code' && t.name === 'Bash')!.large_results);
+    // The sample keeps every state the findings page groups by.
+    expect(f.findings.map(x => x.state).sort()).toEqual(['adopted', 'ignored', 'improved', 'improved', 'new', 'new', 'new', 'new', 'new', 'not_improved']);
+    // Shares in the ranges the page is drawn for.
+    for (const x of habitStats(store, { from: addDays(end, -28, tz), to: end }, tz).windows) {
+      expect(x.unverified_share).toBeGreaterThan(20);
+      expect(x.unverified_share).toBeLessThan(70);
+      expect(x.unanchored_share).toBeGreaterThan(15);
+      expect(x.unanchored_share).toBeLessThan(60);
+    }
+  });
+});

@@ -1,7 +1,7 @@
 // Ranges aligned to local midnight in the browser's time zone, and rolling
 // windows of hours aligned to the chart's buckets.
 import type { Bucket } from './api-types';
-import type { Range } from './hash';
+import type { Preset, Range } from './hash';
 
 export interface Span {
   from: number;
@@ -30,12 +30,36 @@ export function rangeHours(range: Range): number {
  * `lastDays`. A range of hours ends at the end of the bucket that holds `now`,
  * so it always shows whole buckets and the newest one is the one filling up.
  */
-export function rangeSpan(range: Range, now: number = Date.now()): Span & { bucket: Bucket } {
+export function rangeSpan(range: Preset, now: number = Date.now()): Span & { bucket: Bucket } {
   const h = HOUR_RANGES[range];
   if (!h) return { ...lastDays(range as number, now), bucket: 'day' };
   const step = BUCKET_MS[h.bucket];
   const to = Math.floor(now / step) * step + step;
   return { from: to - h.hours * HOUR_MS, to, bucket: h.bucket };
+}
+
+/** Custom ranges up to this many days get a bar per hour; longer ones a bar per day. */
+const CUSTOM_HOURLY_DAYS = 2;
+
+/** The number of calendar days from `from` to `to`, both included; 0 when either is malformed. */
+export function customDays(from: string, to: string): number {
+  const a = daySpan(from), b = daySpan(to);
+  // Rounding absorbs the hour a daylight-saving change adds or removes.
+  return a && b && b.to > a.from ? Math.round((b.to - a.from) / BUCKET_MS.day) : 0;
+}
+
+/** From the start of `from` to the end of `to`, or null when the days are malformed or backwards. */
+export function customSpan(from: string, to: string): (Span & { bucket: Bucket }) | null {
+  const a = daySpan(from), b = daySpan(to);
+  if (!a || !b || b.to <= a.from) return null;
+  return { from: a.from, to: b.to, bucket: customDays(from, to) <= CUSTOM_HOURLY_DAYS ? 'hour' : 'day' };
+}
+
+/** The period the page's range selects, a preset or custom days. */
+export function spanOf(s: { range: Range; from: string; to: string }, now: number = Date.now()): Span & { bucket: Bucket } {
+  if (s.range !== 'custom') return rangeSpan(s.range, now);
+  // decodeHash lets a custom range through only with valid days; the fallback is its default range.
+  return customSpan(s.from, s.to) ?? { ...lastDays(30, now), bucket: 'day' };
 }
 
 function midnight(d: Date): Date {

@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"math"
 	"sort"
 	"strconv"
 	"strings"
@@ -93,23 +94,29 @@ type assistantLine struct {
 	Error             string `json:"error"`
 	APIErrorStatus    int    `json:"apiErrorStatus"`
 	RequestedModel    string `json:"requestedModel"`
-	QuotaLimits       *struct {
+	// ThinkingDurationMS is on the line of a thinking block: how long the
+	// model thought before the line was written. It stays raw until number
+	// reads it (see there).
+	ThinkingDurationMS json.RawMessage `json:"thinkingDurationMs"`
+	QuotaLimits        *struct {
 		Status        string   `json:"status"`
 		ResetsAt      *float64 `json:"resetsAt"`
 		RateLimitType string   `json:"rateLimitType"`
 	} `json:"quotaLimits"`
 	Message struct {
-		ID         string `json:"id"`
-		Model      string `json:"model"`
-		StopReason string `json:"stop_reason"`
-		Content    []struct {
-			Type  string          `json:"type"`
-			ID    string          `json:"id"`
-			Name  string          `json:"name"`
-			Input json.RawMessage `json:"input"`
-		} `json:"content"`
-		Usage json.RawMessage `json:"usage"`
+		ID         string           `json:"id"`
+		Model      string           `json:"model"`
+		StopReason string           `json:"stop_reason"`
+		Content    []assistantBlock `json:"content"`
+		Usage      json.RawMessage  `json:"usage"`
 	} `json:"message"`
+}
+
+type assistantBlock struct {
+	Type  string          `json:"type"`
+	ID    string          `json:"id"`
+	Name  string          `json:"name"`
+	Input json.RawMessage `json:"input"`
 }
 
 type tokenCounts struct {
@@ -273,6 +280,20 @@ type request struct {
 	lastTS   int64
 	ref      string
 	advisors []model.Request
+	// thinking sums thinkingDurationMs over the request's lines; hasThinking
+	// says whether any line had it.
+	thinking    float64
+	hasThinking bool
+	// firstToken is when the first token came, when the first line is a
+	// thinking block with its duration: finish subtracts the start from it.
+	firstToken *int64
+}
+
+func (r *request) addThinking(ms *float64) {
+	if ms != nil {
+		r.thinking += *ms
+		r.hasThinking = true
+	}
 }
 
 type turn struct {
@@ -401,7 +422,7 @@ func (p *parser) line(b []byte, off int64) {
 			return
 		}
 		ts, hasTS := p.commit(top, off)
-		p.user(&u, ts, hasTS, off)
+		p.user(&u, top.ToolUseResult, ts, hasTS, off)
 	case "assistant":
 		var a assistantLine
 		if !decode(b, &a) {
@@ -492,8 +513,17 @@ func (p *parser) commit(top topFields, off int64) (int64, bool) {
 	return ts, ok
 }
 
-func (p *parser) user(u *userLine, ts int64, hasTS bool, off int64) {
+func (p *parser) user(u *userLine, result []byte, ts int64, hasTS bool, off int64) {
 	c := parseContent(u.Message.Content)
+	// toolUseResult describes the record's tool result. Claude Code writes one
+	// result per record; should a record hold several, it is not known which
+	// one the toolUseResult belongs to, and it is left unread.
+	results := 0
+	for _, b := range c.blocks {
+		if b.Type == "tool_result" {
+			results++
+		}
+	}
 	for _, b := range c.blocks {
 		if b.Type != "tool_result" {
 			continue
@@ -504,6 +534,16 @@ func (p *parser) user(u *userLine, ts int64, hasTS bool, off int64) {
 			tc.ResultChars = textLen(b.Content)
 			if hasTS && tc.TS > 0 {
 				tc.DurationMS = ptr(max(ts-tc.TS, 0))
+			}
+			if results == 1 {
+				added, removed, commit, pr := readToolResult(result)
+				tc.LinesAdded, tc.LinesRemoved = added, removed
+				// Only commands count as commits and PRs, as for the command
+				// text in assistant.
+				if tc.Kind == model.ToolExec {
+					tc.GitCommit = tc.GitCommit || commit
+					tc.PRCreate = tc.PRCreate || pr
+				}
 			}
 			tc.SrcOff = off
 		}
@@ -647,10 +687,12 @@ func (p *parser) assistant(a *assistantLine, entrypoint string, ts int64, hasTS 
 		}
 		sum := sha256.Sum256(b.Input)
 		kind := toolKind(b.Name)
+		cmd := execCommand(kind, b.Input)
 		tc := &model.ToolCall{
 			ID: "cc:tool:" + b.ID, SessionID: p.sess.ID, TurnID: p.curTurnID(), TS: ts,
 			Name: b.Name, Kind: kind, Model: m.Model, Origin: origin,
-			InputHash: hex.EncodeToString(sum[:16]), Verify: verify(kind, b.Input), SrcOff: off,
+			InputHash: hex.EncodeToString(sum[:16]), Verify: verify(cmd),
+			GitCommit: gitCommit(cmd), PRCreate: prCreate(cmd), SrcOff: off,
 		}
 		p.tools[b.ID] = tc
 		p.toolList = append(p.toolList, tc)
@@ -669,6 +711,7 @@ func (p *parser) assistant(a *assistantLine, entrypoint string, ts int64, hasTS 
 		if hasTS {
 			r.lastTS = ts
 		}
+		r.addThinking(number(a.ThinkingDurationMS))
 		r.rec.SrcOff = off
 		return
 	}
@@ -685,6 +728,15 @@ func (p *parser) assistant(a *assistantLine, entrypoint string, ts int64, hasTS 
 		},
 		lastTS: ts,
 		ref:    a.RequestRef,
+	}
+	thinking := number(a.ThinkingDurationMS)
+	r.addThinking(thinking)
+	// A line is written once its content block is complete. When the first
+	// one is thinking, its time less the thinking time is when the first
+	// token came; any other first block was generated before it was written,
+	// and that time cannot be taken out (§16.14).
+	if hasTS && thinking != nil && hasBlock(m.Content, "thinking") {
+		r.firstToken = ptr(ts - roundMS(*thinking))
 	}
 	for i, it := range u.Iterations {
 		switch it.Type {
@@ -714,6 +766,19 @@ func (p *parser) assistant(a *assistantLine, entrypoint string, ts int64, hasTS 
 			p.cur.rec.Model = m.Model
 		}
 	}
+}
+
+// genMinTokens is the least output a request must have for its generation
+// to be timed (docs/implementation-plan.md §16.17).
+const genMinTokens = 200
+
+func hasBlock(blocks []assistantBlock, typ string) bool {
+	for _, b := range blocks {
+		if b.Type == typ {
+			return true
+		}
+	}
+	return false
 }
 
 // hasUsage mirrors the reference's `if not usage`: absent, null and an empty
@@ -793,10 +858,23 @@ func (p *parser) finish(emit func(model.Record)) {
 	// api-request record anywhere in the file counts; it then also counts as
 	// a contributing line.
 	for _, r := range p.reqList {
+		if r.hasThinking {
+			r.rec.ThinkingMS = ptr(roundMS(r.thinking))
+		}
 		if a, ok := p.apiReqs[r.ref]; ok && a.hasTS {
 			r.rec.StartedAt = a.ts
 			r.rec.DurationMS = ptr(r.lastTS - a.ts)
 			r.rec.SrcOff = max(r.rec.SrcOff, a.off)
+			// A negative result means the records do not fit the reasoning
+			// behind it, so it is dropped rather than clamped.
+			if r.firstToken != nil && *r.firstToken >= a.ts {
+				r.rec.TTFTMS = ptr(*r.firstToken - a.ts)
+				// Everything after the first token is generation, thinking
+				// included; a short response is too noisy to time (§16.17).
+				if gen := *r.rec.DurationMS - *r.rec.TTFTMS; gen > 0 && r.rec.OutputTokens >= genMinTokens {
+					r.rec.GenTokens, r.rec.GenMS = ptr(r.rec.OutputTokens), ptr(gen)
+				}
+			}
 		}
 	}
 
@@ -856,3 +934,17 @@ func (p *parser) finish(emit func(model.Record)) {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+// number reads a JSON number, fractions included; any other value is nil.
+// Decoding into a *float64 would not do: a string there leaves the pointer
+// set to 0.
+func number(raw json.RawMessage) *float64 {
+	var v float64
+	if len(raw) == 0 || raw[0] != '-' && (raw[0] < '0' || raw[0] > '9') || json.Unmarshal(raw, &v) != nil {
+		return nil
+	}
+	return &v
+}
+
+// roundMS rounds a duration in milliseconds to a whole one.
+func roundMS(ms float64) int64 { return int64(math.Round(ms)) }

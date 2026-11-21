@@ -99,20 +99,29 @@ func hasPath(text string) bool {
 	return false
 }
 
-// verify reports whether a tool call runs tests, a build, a linter or a type
-// check. Only shell commands are judged.
-func verify(kind string, input json.RawMessage) bool {
+// execCommand returns the command a shell tool call runs, the text the rules
+// of §13.2 and §16.14 judge; "" for any other tool.
+func execCommand(kind string, input json.RawMessage) string {
 	if kind != model.ToolExec {
-		return false
+		return ""
 	}
 	var in struct {
 		Command string `json:"command"`
 	}
-	if !decode(input, &in) || in.Command == "" {
+	if !decode(input, &in) {
+		return ""
+	}
+	return in.Command
+}
+
+// verify reports whether a command runs tests, a build, a linter or a type
+// check.
+func verify(cmd string) bool {
+	if cmd == "" {
 		return false
 	}
 	for _, re := range verifyREs {
-		if re.MatchString(in.Command) {
+		if re.MatchString(cmd) {
 			return true
 		}
 	}

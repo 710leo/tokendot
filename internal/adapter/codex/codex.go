@@ -35,8 +35,10 @@ var _ model.Adapter = (*Adapter)(nil)
 func (*Adapter) Name() string { return model.AgentCodex }
 
 // Version 2 added session titles from session_index.jsonl, version 3 the
-// prompt flags and ToolCall.Verify.
-func (*Adapter) Version() int { return 4 }
+// prompt flags and ToolCall.Verify, version 4 the durations of requests and
+// tool calls, version 5 the line counts, commits and PRs of tool calls,
+// version 6 the timed generation stretch of requests.
+func (*Adapter) Version() int { return 6 }
 
 // Roots returns $CODEX_HOME/sessions, or ~/.codex/sessions.
 func (*Adapter) Roots() []string {
@@ -133,9 +135,14 @@ var humanOriginators = map[string]bool{
 // Record types the spec lists as known but not used.
 var (
 	ignoredTop      = map[string]bool{"world_state": true, "inter_agent_communication_metadata": true}
-	ignoredEvent    = map[string]bool{"item_completed": true, "thread_settings_applied": true, "thread_goal_updated": true}
+	ignoredEvent    = map[string]bool{"thread_settings_applied": true, "thread_goal_updated": true}
 	ignoredResponse = map[string]bool{"message": true, "reasoning": true, "additional_tools": true, "configuration_update": true, "agent_message": true}
 )
+
+// genMinTokens is the fewest tokens a reply item must have to time the
+// output with. Codex replies are short, so it is lower than Claude Code's
+// (docs/implementation-plan.md §16.17).
+const genMinTokens = 50
 
 // exitRe finds the exit code in a tool result; Codex has no success field.
 var exitRe = regexp.MustCompile(`(?i)\bexit(?:ed with)? code:?\s*(-?\d+)|"exit_code\\?"\s*:\s*(-?\d+)`)
@@ -161,6 +168,14 @@ type reqState struct {
 	u    usage
 	// start is when the request is taken to have been sent, 0 when unknown.
 	start int64
+	// gen is the timed part of the response's output.
+	gen genStretch
+}
+
+// genStretch sums the reply items whose tokens and streaming time are both
+// known. tokens is 0 when there are none.
+type genStretch struct {
+	tokens, ms int64
 }
 
 type turnState struct {
@@ -192,6 +207,11 @@ type toolState struct {
 	dur         *int64
 	chars       int
 	verify      bool
+	// added and removed count the lines of an apply_patch call, nil for
+	// other calls; commit and pr mark a command that commits or opens a
+	// pull request.
+	added, removed *int
+	commit, pr     bool
 }
 
 type eventState struct {
@@ -242,10 +262,13 @@ type parser struct {
 	turnOrder []string
 
 	hasRecords bool
-	reqs       map[string]*reqState // token_usage_record, by response_id
-	reqOrder   []string
-	fallback   map[string]*reqState // token_count, by ordinal key
-	fbOrder    []string
+	// gen collects the timed reply items completed since the latest
+	// token_usage_record or task_started; the next record takes them.
+	gen      genStretch
+	reqs     map[string]*reqState // token_usage_record, by response_id
+	reqOrder []string
+	fallback map[string]*reqState // token_count, by ordinal key
+	fbOrder  []string
 
 	tools     map[string]*toolState
 	toolOrder []string
@@ -318,6 +341,11 @@ func (p *parser) line(off int64, b []byte) {
 		p.events = append(p.events, eventState{key: h.eventKey(off), ts: h.ts, kind: model.EventCompaction, data: "{}", off: off})
 	case "token_usage_record":
 		p.hasRecords = true
+		// Every record ends a response, so the reply items before it are
+		// its own. A repeated record takes them out of the count with it,
+		// which keeps copied history from being counted twice.
+		gen := p.gen
+		p.gen = genStretch{}
 		var rec struct {
 			TurnID     string `json:"turn_id"`
 			ResponseID string `json:"response_id"`
@@ -330,7 +358,7 @@ func (p *parser) line(off int64, b []byte) {
 		if _, dup := p.reqs[rec.ResponseID]; dup {
 			return
 		}
-		r := &reqState{id: "cx:" + rec.ResponseID, turn: rec.TurnID, ts: h.ts, off: off, u: rec.Usage}
+		r := &reqState{id: "cx:" + rec.ResponseID, turn: rec.TurnID, ts: h.ts, off: off, u: rec.Usage, gen: gen}
 		if h.hasTS && p.stepEnd > 0 && p.stepEnd <= h.ts {
 			r.start = p.stepEnd
 		}
@@ -365,6 +393,7 @@ func (p *parser) eventMsg(off int64, h *header) {
 		}
 		decode(h.payload, &e)
 		p.curTurn = e.TurnID
+		p.gen = genStretch{}
 		if e.TurnID == "" {
 			return
 		}
@@ -397,11 +426,45 @@ func (p *parser) eventMsg(off int64, h *header) {
 		}
 	case "token_count":
 		p.tokenCount(off, h)
+	case "item_completed":
+		p.itemCompleted(h)
 	default:
 		if !ignoredEvent[h.ptype] {
 			p.unknownType("event_msg:" + h.ptype)
 		}
 	}
+}
+
+// itemCompleted adds a finished reply item to the response being generated.
+// Its start to completion is the reply being streamed, so with enough tokens
+// it times the output (§16.17). Reasoning items are written in one go once
+// the thinking is done and tell nothing about the speed. A reply item can be
+// long; walk the payload instead of decoding it.
+func (p *parser) itemCompleted(h *header) {
+	var typ string
+	var start, end, count int64
+	var hasStart, hasEnd, hasCount bool
+	members(h.payload, func(key, val []byte) {
+		switch string(key) {
+		case "item":
+			members(val, func(key, val []byte) {
+				if string(key) == "type" {
+					typ = stringValue(val)
+				}
+			})
+		case "started_at_ms":
+			start, hasStart = intValue(val)
+		case "completed_at_ms":
+			end, hasEnd = intValue(val)
+		case "content_token_count":
+			count, hasCount = intValue(val)
+		}
+	})
+	if typ != "AgentMessage" || !hasCount || count < genMinTokens || !hasStart || !hasEnd || end <= start {
+		return
+	}
+	p.gen.tokens += count
+	p.gen.ms += end - start
 }
 
 type rateWindow struct {
@@ -483,11 +546,24 @@ func (p *parser) responseItem(off int64, h *header) {
 			return
 		}
 		full, kind := toolName(name, ns)
-		p.tools[callID] = &toolState{
+		t := &toolState{
 			callID: callID, turn: p.curTurn, ts: h.ts, name: full, kind: kind,
 			hash: inputHash(full, input), off: off,
-			verify: kind == model.ToolExec && isVerify(inputText(input)),
 		}
+		// Only the calls a rule reads have their input decoded, as it can run
+		// to megabytes.
+		switch kind {
+		case model.ToolExec:
+			text := inputText(input)
+			t.verify = isVerify(text)
+			t.commit, t.pr = commandFlags(text)
+		case model.ToolEdit:
+			if patch, ok := patchText(inputText(input)); ok {
+				added, removed := patchLines(patch)
+				t.added, t.removed = &added, &removed
+			}
+		}
+		p.tools[callID] = t
 		p.toolOrder = append(p.toolOrder, callID)
 	case "message":
 		if h.role == "user" {
@@ -708,14 +784,17 @@ func (p *parser) finish(since int64, emit func(model.Record)) {
 			return
 		}
 		cached := r.u.Cached
-		var dur *int64
+		var dur, genTokens, genMS *int64
 		if r.start > 0 {
 			dur = ptr(r.ts - r.start)
+		}
+		if r.gen.tokens > 0 {
+			genTokens, genMS = ptr(r.gen.tokens), ptr(r.gen.ms)
 		}
 		emit(model.Request{
 			ID: id, SessionID: sid, TurnID: turnID(r.turn), Agent: model.AgentCodex,
 			TS: r.ts, Model: m, Effort: effort, Origin: origin, Kind: model.KindMessage,
-			StartedAt: r.start, DurationMS: dur,
+			StartedAt: r.start, DurationMS: dur, GenTokens: genTokens, GenMS: genMS,
 			InputTokens:      max(0, r.u.Input-cached),
 			OutputTokens:     r.u.Output,
 			CacheReadTokens:  cached,
@@ -759,7 +838,8 @@ func (p *parser) finish(since int64, emit func(model.Record)) {
 		emit(model.ToolCall{
 			ID: "cx:tool:" + t.callID, SessionID: sid, TurnID: turnID(t.turn), TS: t.ts,
 			Name: t.name, Kind: t.kind, Model: m, Origin: origin, OK: t.ok, DurationMS: t.dur,
-			ResultChars: t.chars, InputHash: t.hash, Verify: t.verify, SrcOff: src,
+			ResultChars: t.chars, InputHash: t.hash, Verify: t.verify,
+			LinesAdded: t.added, LinesRemoved: t.removed, GitCommit: t.commit, PRCreate: t.pr, SrcOff: src,
 		})
 	}
 

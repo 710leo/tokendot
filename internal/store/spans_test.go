@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -17,6 +18,8 @@ type oracleSpan struct {
 	kind, name string
 	dur        *int64
 	failed     bool
+	ttft       *int64   // a successful request's time to first token
+	gen        *float64 // the speed of its timed generation stretch, when it has one
 }
 
 func (d *dataset) spans(f Filter, by string) []oracleSpan {
@@ -26,6 +29,13 @@ func (d *dataset) spans(f Filter, by string) []oracleSpan {
 			continue
 		}
 		sp := oracleSpan{ts: r.TS, typ: SpanLLM, key: SpanLLM, dur: r.DurationMS, failed: r.ErrorType != ""}
+		if !sp.failed {
+			sp.ttft = r.TTFTMS
+			if r.GenTokens != nil && r.GenMS != nil && *r.GenMS > 0 {
+				v := float64(*r.GenTokens) * 1000 / float64(*r.GenMS)
+				sp.gen = &v
+			}
+		}
 		if by == SpanByName {
 			sp.key, sp.name = SpanLLM+":"+r.Model, r.Model
 		}
@@ -74,7 +84,21 @@ func oracleRow(key, typ, kind, name string, count, failures int64, durs []int64)
 func sameSpanRow(a, b SpanRow) bool {
 	return a.Key == b.Key && a.Type == b.Type && a.Kind == b.Kind && a.Name == b.Name && a.Count == b.Count &&
 		a.Timed == b.Timed && a.Failures == b.Failures && a.TotalMS == b.TotalMS && eqPtr(a.P50MS, b.P50MS) &&
-		eqPtr(a.P90MS, b.P90MS) && eqPtr(a.P99MS, b.P99MS) && eqPtr(a.MaxMS, b.MaxMS)
+		eqPtr(a.P90MS, b.P90MS) && eqPtr(a.P99MS, b.P99MS) && eqPtr(a.MaxMS, b.MaxMS) &&
+		a.TTFTTimed == b.TTFTTimed && eqPtr(a.TTFTP50MS, b.TTFTP50MS) && a.GenTimed == b.GenTimed && nearPtr(a.GenTPS, b.GenTPS)
+}
+
+func oracleMedianFloat(xs []float64) *float64 {
+	if len(xs) == 0 {
+		return nil
+	}
+	ys := slices.Clone(xs)
+	slices.Sort(ys)
+	m := ys[len(ys)/2]
+	if len(ys)%2 == 0 {
+		m = (ys[len(ys)/2-1] + ys[len(ys)/2]) / 2
+	}
+	return &m
 }
 
 func TestSpansAgainstOracle(t *testing.T) {
@@ -85,6 +109,7 @@ func TestSpansAgainstOracle(t *testing.T) {
 		{genStart + 72*hourMS + 17*minute, genStart + 120*hourMS - 3*minute},
 		{genEnd + hourMS, genEnd + 2*hourMS}, // no data
 	}
+	sawTTFT, sawGen, sawCodexGen := false, false, false
 	for _, f := range testFilters(t, s) {
 		for _, r := range ranges {
 			f := withRange(f, r[0], r[1])
@@ -96,7 +121,8 @@ func TestSpansAgainstOracle(t *testing.T) {
 				type agg struct {
 					sp              oracleSpan
 					count, failures int64
-					durs            []int64
+					durs, ttfts     []int64
+					gens            []float64
 				}
 				want := map[string]*agg{}
 				for _, sp := range d.spans(f, by) {
@@ -112,6 +138,12 @@ func TestSpansAgainstOracle(t *testing.T) {
 					if sp.dur != nil {
 						a.durs = append(a.durs, *sp.dur)
 					}
+					if sp.ttft != nil {
+						a.ttfts = append(a.ttfts, *sp.ttft)
+					}
+					if sp.gen != nil {
+						a.gens = append(a.gens, *sp.gen)
+					}
 				}
 				if len(got.Spans) != len(want) {
 					t.Fatalf("%+v %s: %d groups, want %d", f, by, len(got.Spans), len(want))
@@ -122,9 +154,14 @@ func TestSpansAgainstOracle(t *testing.T) {
 						t.Fatalf("%+v %s: unexpected group %q", f, by, row.Key)
 					}
 					w := oracleRow(a.sp.key, a.sp.typ, a.sp.kind, a.sp.name, a.count, a.failures, a.durs)
+					w.TTFTTimed, w.TTFTP50MS = int64(len(a.ttfts)), oracleMedian(a.ttfts)
+					w.GenTimed, w.GenTPS = int64(len(a.gens)), oracleMedianFloat(a.gens)
 					if !sameSpanRow(row, w) {
 						t.Fatalf("%+v %s: %s\n got %+v\nwant %+v", f, by, row.Key, row, w)
 					}
+					sawTTFT = sawTTFT || row.TTFTTimed > 0
+					sawGen = sawGen || row.GenTPS != nil
+					sawCodexGen = sawCodexGen || f.Agent == model.AgentCodex && row.GenTimed > 0
 					if i > 0 {
 						prev := got.Spans[i-1]
 						if prev.TotalMS < row.TotalMS || (prev.TotalMS == row.TotalMS && prev.Key >= row.Key) {
@@ -144,6 +181,10 @@ func TestSpansAgainstOracle(t *testing.T) {
 				}
 			}
 		}
+	}
+
+	if !sawTTFT || !sawGen || !sawCodexGen {
+		t.Fatalf("no row had a first token time (%v), a generation speed (%v) or one of Codex (%v)", sawTTFT, sawGen, sawCodexGen)
 	}
 
 	// The model request row agrees with the summary's median.
@@ -301,7 +342,7 @@ func TestSeriesMinuteBuckets(t *testing.T) {
 func TestTurnSpans(t *testing.T) {
 	ctx := context.Background()
 	s, d := loadedDataset(t)
-	checked := 0
+	checked, withTTFT := 0, 0
 	for _, tn := range d.turns {
 		got, err := s.TurnSpans(ctx, tn.ID)
 		if err != nil {
@@ -314,7 +355,7 @@ func TestTurnSpans(t *testing.T) {
 			}
 			ok := r.ErrorType == ""
 			sp := Span{ID: r.ID, Type: SpanLLM, Name: r.Model, StartedAt: r.TS, DurationMS: r.DurationMS, OK: &ok,
-				ErrorType: r.ErrorType, CostUSD: r.CostUSD,
+				ErrorType: r.ErrorType, CostUSD: r.CostUSD, TTFTMS: r.TTFTMS,
 				Tokens: &Tokens{r.InputTokens, r.OutputTokens, r.CacheReadTokens, r.CacheWriteTokens}}
 			if r.StartedAt != 0 {
 				sp.StartedAt = r.StartedAt
@@ -344,7 +385,7 @@ func TestTurnSpans(t *testing.T) {
 		for i := range got {
 			g, w := got[i], want[i]
 			same := g.ID == w.ID && g.Type == w.Type && g.Kind == w.Kind && g.Name == w.Name && g.StartedAt == w.StartedAt &&
-				eqPtr(g.DurationMS, w.DurationMS) && g.ErrorType == w.ErrorType &&
+				eqPtr(g.DurationMS, w.DurationMS) && eqPtr(g.TTFTMS, w.TTFTMS) && g.ErrorType == w.ErrorType &&
 				(g.OK == nil) == (w.OK == nil) && (g.OK == nil || *g.OK == *w.OK) &&
 				(g.Tokens == nil) == (w.Tokens == nil) && (g.Tokens == nil || *g.Tokens == *w.Tokens) &&
 				(g.CostUSD == nil) == (w.CostUSD == nil) && (g.CostUSD == nil || near(*g.CostUSD, *w.CostUSD))
@@ -353,9 +394,14 @@ func TestTurnSpans(t *testing.T) {
 			}
 		}
 		checked += len(got)
+		for _, sp := range got {
+			if sp.TTFTMS != nil {
+				withTTFT++
+			}
+		}
 	}
-	if checked == 0 {
-		t.Fatal("no spans checked")
+	if checked == 0 || withTTFT == 0 {
+		t.Fatalf("%d spans checked, %d with a first token time", checked, withTTFT)
 	}
 	if got, err := s.TurnSpans(ctx, "no-such-turn"); err != nil || got == nil || len(got) != 0 {
 		t.Fatalf("unknown turn: %v %v", got, err)
@@ -472,4 +518,98 @@ func TestTurnRowsCountAPIErrors(t *testing.T) {
 	if total != 0 {
 		t.Fatalf("%d API errors were not attributed to a turn row", total)
 	}
+}
+
+// TestTTFTAndGenTPS checks the first token times and generation speeds of
+// the model request rows. The speed reads the stretch the adapter timed,
+// whatever the agent; the adapter alone decides what is long enough.
+func TestTTFTAndGenTPS(t *testing.T) {
+	ctx := context.Background()
+	s := openTest(t)
+	s.SetPricer(testPricer)
+	b := Batch{Sessions: []model.Session{
+		sess("claude-code:a", "", "/w/a", "/a.jsonl", base, base),
+		sess("codex:c", "", "/w/a", "/c.jsonl", base, base),
+	}}
+	n := 0
+	req := func(sid, m string, ttft, genTokens, genMS *int64) *model.Request {
+		n++
+		r := rq(fmt.Sprintf("r%d", n), sid, base+int64(n)*minute, m, 10, 1000, 0, 0)
+		r.StartedAt, r.DurationMS = r.TS-3000, i64(3000)
+		r.TTFTMS, r.GenTokens, r.GenMS = ttft, genTokens, genMS
+		b.Requests = append(b.Requests, r)
+		return &b.Requests[len(b.Requests)-1]
+	}
+	req("claude-code:a", "m1", i64(500), i64(1000), i64(2000)) // 1000 tokens in 2 s: 500 tokens/s
+	req("claude-code:a", "m1", i64(200), i64(600), i64(1000))  // 600
+	req("claude-code:a", "m1", i64(0), i64(10), i64(50))       // 200; a zero first-token time counts, and so do few tokens
+	req("claude-code:a", "m1", i64(701), nil, nil)             // no timed stretch
+	req("claude-code:a", "m1", i64(800), i64(500), i64(0))     // a stretch that took no time
+	req("claude-code:a", "m1", i64(900), i64(500), nil)        // tokens without a time
+	req("claude-code:a", "m1", nil, nil, nil)                  // unknown first token
+	req("claude-code:a", "m1", i64(100), i64(500), i64(1000)).ErrorType = model.ErrServerError
+	req("claude-code:a", "m1", i64(50), i64(5000), i64(1000)).Kind = model.KindAdvisor // not a span
+	req("claude-code:a", "m2", i64(300), i64(300), i64(1000))                          // 300
+	req("codex:c", "m1", nil, i64(70), i64(1000))                                      // Codex has a speed but no first token
+	req("codex:c", "gpt", nil, nil, nil)
+	b.ToolCalls = []model.ToolCall{{ID: "t1", SessionID: "claude-code:a", TS: base + minute, Name: "Bash", Kind: model.ToolExec,
+		Origin: model.OriginHuman, OK: bptr(true), DurationMS: i64(5), ResultChars: 1000, SrcOff: 1}}
+	b.Turns = []model.Turn{{ID: "u1", SessionID: "claude-code:a", Agent: "claude-code", StartedAt: base, DurationMS: i64(1000),
+		Origin: model.OriginHuman, Ended: model.TurnCompleted, SrcOff: 1}}
+	applyOK(t, s, b)
+
+	type want struct {
+		timed    int64
+		p50      string
+		genTimed int64
+		gen      string
+		count    int64
+		failed   int64
+	}
+	check := func(label string, rows []SpanRow, ws map[string]want) {
+		t.Helper()
+		if len(rows) != len(ws) {
+			t.Fatalf("%s: rows = %+v", label, rows)
+		}
+		for _, row := range rows {
+			w, ok := ws[row.Key]
+			if !ok || row.TTFTTimed != w.timed || fmtI(row.TTFTP50MS) != w.p50 || row.GenTimed != w.genTimed ||
+				fmtF(row.GenTPS) != w.gen || row.Count != w.count || row.Failures != w.failed {
+				t.Errorf("%s: %s = timed %d p50 %s gen timed %d gen %s count %d failed %d, want %+v", label, row.Key,
+					row.TTFTTimed, fmtI(row.TTFTP50MS), row.GenTimed, fmtF(row.GenTPS), row.Count, row.Failures, w)
+			}
+		}
+	}
+	f := Filter{From: base, To: base + day}
+	byName, err := s.Spans(ctx, SpanQuery{Filter: f, By: SpanByName})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// m1: first tokens 0, 200, 500, 701, 800, 900; (500 + 701) / 2 rounds
+	// down. Speeds 70 (Codex), 200, 500 and 600, whose median averages the
+	// middle two.
+	check("by name", byName.Spans, map[string]want{
+		"llm:m1":    {6, "600", 4, "350", 9, 1},
+		"llm:m2":    {1, "300", 1, "300", 1, 0},
+		"llm:gpt":   {0, "nil", 0, "nil", 1, 0},
+		"tool:Bash": {0, "nil", 0, "nil", 1, 0},
+	})
+	if tr := byName.Turn; tr.TTFTTimed != 0 || tr.TTFTP50MS != nil || tr.GenTimed != 0 || tr.GenTPS != nil {
+		t.Errorf("turn row has a first token time or a speed: %+v", tr)
+	}
+	byType, err := s.Spans(ctx, SpanQuery{Filter: f, By: SpanByType})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// All requests: first tokens 0 to 900 with 300 added, speeds 70, 200,
+	// 300, 500 and 600.
+	check("by type", byType.Spans, map[string]want{
+		SpanLLM:     {7, "500", 5, "300", 11, 1},
+		"tool:exec": {0, "nil", 0, "nil", 1, 0},
+	})
+	byType, err = s.Spans(ctx, SpanQuery{Filter: withRange(Filter{Agent: model.AgentCodex}, base, base+day), By: SpanByType})
+	if err != nil {
+		t.Fatal(err)
+	}
+	check("codex", byType.Spans, map[string]want{SpanLLM: {0, "nil", 1, "70", 2, 0}})
 }

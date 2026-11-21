@@ -24,11 +24,15 @@ var (
 	migrate003SQL string
 	//go:embed migrate_004.sql
 	migrate004SQL string
+	//go:embed migrate_005.sql
+	migrate005SQL string
+	//go:embed migrate_006.sql
+	migrate006SQL string
 )
 
 // migrations[i] takes a database from version i to version i+1; version 0 is
 // an empty file.
-var migrations = []string{schemaSQL, migrate002SQL, migrate003SQL, migrate004SQL}
+var migrations = []string{schemaSQL, migrate002SQL, migrate003SQL, migrate004SQL, migrate005SQL, migrate006SQL}
 
 // schemaVersion is the PRAGMA user_version this build reads and writes.
 var schemaVersion = len(migrations)
@@ -394,6 +398,14 @@ func nullInt(v int64) any {
 }
 
 func nullIntPtr(p *int64) any {
+	if p == nil {
+		return nil
+	}
+	return *p
+}
+
+// nullCountPtr is nullIntPtr for the counts the records keep as int.
+func nullCountPtr(p *int) any {
 	if p == nil {
 		return nil
 	}

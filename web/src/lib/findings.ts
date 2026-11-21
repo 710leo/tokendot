@@ -1,6 +1,30 @@
 // Grouping and number formatting for the findings page (implementation-plan.md §13).
-import type { Finding, FindingMetric, FindingsResult, FindingState, GoodPattern } from './api-types';
+import type { DetectorId, Finding, FindingMetric, FindingsResult, FindingState, GoodPattern } from './api-types';
 import { DASH, fmtInt } from './format';
+import type { Section } from './hash';
+
+/**
+ * The statistics block that shows each finding's topic over time
+ * (usage-redesign.md §5.5): a finding links to it, and the block links back
+ * while the finding still needs a decision or did not improve.
+ */
+export const TREND_BLOCK: Record<DetectorId, { section: Section; block: string }> = {
+  cache_rebuild: { section: 'cost', block: 'cache' },
+  premium_readonly: { section: 'cost', block: 'models' },
+  advisor_cost: { section: 'cost', block: 'models' },
+  large_command_output: { section: 'cost', block: 'tool-results' },
+  tool_failure_loop: { section: 'quality', block: 'tool-health' },
+  rate_limited: { section: 'quality', block: 'errors' },
+  unverified_edits: { section: 'quality', block: 'habits' },
+  opener_without_anchor: { section: 'quality', block: 'habits' },
+  context_pressure: { section: 'quality', block: 'pressure' },
+  long_sessions: { section: 'quality', block: 'pressure' },
+};
+
+/** The findings a block links to: those of its topic that are new or did not improve. */
+export function findingsOf(r: FindingsResult | undefined, block: string): Finding[] {
+  return r ? r.findings.filter(f => (f.state === 'new' || f.state === 'not_improved') && TREND_BLOCK[f.id]?.block === block) : [];
+}
 
 export type FindingGroup = FindingState | 'good';
 

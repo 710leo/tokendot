@@ -8,7 +8,12 @@ export type RequestKind = 'message' | 'advisor' | 'unrecorded';
 
 export type Measure =
   | 'cost' | 'tokens' | 'requests' | 'errors' | 'api_errors' | 'tool_failures' | 'turn_p50' | 'ttft_p50';
-export type Group = 'model' | 'agent' | 'project' | 'origin' | 'kind';
+/**
+ * `token_type` splits cost or tokens by the four token classes (keys: input, output, cache_read,
+ * cache_write). `effort` splits cost, tokens or requests by reasoning effort (key "" when a
+ * request has none). Both read detail rows only; see implementation-plan.md §16.2.
+ */
+export type Group = 'model' | 'agent' | 'project' | 'origin' | 'kind' | 'token_type' | 'effort';
 export type Bucket = '5m' | '15m' | 'hour' | 'day' | 'week';
 export type TokenType = '' | 'input' | 'output' | 'cache_read' | 'cache_write';
 
@@ -80,6 +85,337 @@ export interface TableRow extends Totals {
   name: string;
 }
 
+// ---- statistics page (implementation-plan.md §16) ----
+// A "request" is a successful model request. Its input side is input + cache read + cache
+// write tokens; the input that missed the cache is input + cache write tokens. Ratios are
+// percentages from 0 to 100.
+
+/** The smallest denominator a ratio is reported for, and the fewest samples for a P90. */
+export const MIN_RATE_SAMPLES = 20;
+
+/** GET /stats/heads: the section heads for a period and the period of equal length before it. */
+export interface HeadSummary {
+  from: number;
+  to: number;
+  current: Heads;
+  previous: Heads;
+}
+
+export interface Heads {
+  /** Equals Totals.cost_usd for the same filter. */
+  cost_usd: number;
+  /** Finished turns that started in the period, without subagent turns; with an origin filter, that origin's turns. */
+  turns: number;
+  /** cost_usd / turns; null when turns is 0. */
+  cost_per_turn_usd: number | null;
+  /** Finished turns somebody waited for: origin human, or the filtered origin. */
+  waited_turns: number;
+  /** How many of them have a known duration. */
+  turn_timed: number;
+  /** null when turn_timed is 0. */
+  turn_p50_ms: number | null;
+  /** null when turn_timed is below MIN_RATE_SAMPLES. */
+  turn_p90_ms: number | null;
+  /** The part of waited_turns that was interrupted. */
+  interrupted_turns: number;
+  /** null when waited_turns is below MIN_RATE_SAMPLES. */
+  interrupt_rate: number | null;
+  /** Tool calls with a known outcome. */
+  tool_calls: number;
+  tool_failures: number;
+  /** null when tool_calls is below MIN_RATE_SAMPLES. */
+  tool_failure_rate: number | null;
+}
+
+/**
+ * Why input missed the prompt cache: a session growing as usual, a session's first request,
+ * or a rebuild (at least half of the input side and 20,000 tokens missed) 60 minutes or more,
+ * 5 to 60 minutes, or less than 5 minutes after the previous request.
+ */
+export type MissCause = 'append' | 'start' | 'rebuild_idle_long' | 'rebuild_idle_short' | 'rebuild_other';
+/** The order of CacheStats.miss. */
+export const MISS_CAUSES: readonly MissCause[] = ['append', 'start', 'rebuild_idle_long', 'rebuild_idle_short', 'rebuild_other'];
+
+/** GET /stats/cache. */
+export interface CacheStats {
+  /** Start of each bucket. */
+  buckets: number[];
+  /** Cache read tokens over the input side, per bucket; null with fewer than MIN_RATE_SAMPLES requests. */
+  hit_rate: (number | null)[];
+  /** What the input that missed the cache cost, one item per cause in the order of MISS_CAUSES. Every cause is present. */
+  miss: MissSeries[];
+  current: CacheTotals;
+  previous: CacheTotals;
+  /** Top-level sessions with the largest rebuild surcharge, largest first, at most 3. */
+  sessions: RebuildSession[];
+}
+
+export interface MissSeries {
+  cause: MissCause;
+  /** US dollars per bucket. */
+  values: number[];
+  /** The sum of values. */
+  cost_usd: number;
+  /** Input that missed the cache. */
+  tokens: number;
+  requests: number;
+}
+
+export interface CacheTotals {
+  requests: number;
+  input_side_tokens: number;
+  cache_read_tokens: number;
+  /** null when input_side_tokens is 0. */
+  hit_rate: number | null;
+  /** Cost of all input that missed the cache. */
+  miss_cost_usd: number;
+  /** Requests with one of the three rebuild causes. */
+  rebuilds: number;
+  /** Their missed input. */
+  rebuild_tokens: number;
+  /** What that input cost. */
+  rebuild_cost_usd: number;
+  /** rebuild_cost_usd minus the same tokens at the cache-read price: what rebuilding cost over a cache hit. */
+  rebuild_extra_usd: number;
+}
+
+export interface RebuildSession {
+  /** A top-level session, openable in the interface. */
+  session_id: string;
+  title: string;
+  project: string;
+  rebuilds: number;
+  tokens: number;
+  extra_usd: number;
+  /** The latest rebuild. */
+  last_ts: number;
+}
+
+/** GET /stats/context. */
+export interface ContextStats {
+  /** Start of each bucket. */
+  buckets: number[];
+  /** Median input side of each bucket's requests; null for an empty bucket. */
+  p50: (number | null)[];
+  /** null for a bucket with fewer than MIN_RATE_SAMPLES requests. */
+  p90: (number | null)[];
+  current: ContextTotals;
+  previous: ContextTotals;
+  /** Five size bands, smallest first: from 0, 50K, 100K, 200K and 400K tokens. */
+  bands: ContextBand[];
+  /** Input side of the first request of the top-level sessions started in the period, by agent. */
+  start: StartContext[];
+}
+
+export interface ContextTotals {
+  requests: number;
+  /** null when requests is 0. */
+  p50: number | null;
+  /** null when requests is below MIN_RATE_SAMPLES. */
+  p90: number | null;
+}
+
+export interface ContextBand {
+  /** Inclusive lower bound, tokens. */
+  min: number;
+  /** Exclusive upper bound; 0 for the last band. */
+  max: number;
+  requests: number;
+  /** Unpriced requests add no cost. */
+  cost_usd: number;
+  /** Requests in the band with a time to first token, and its median (null when none). */
+  ttft_timed: number;
+  ttft_p50_ms: number | null;
+}
+
+export interface StartContext {
+  agent: Agent;
+  sessions: number;
+  /** Median input side of their first requests. */
+  p50: number;
+}
+
+/** GET /stats/models: successful model requests of one model at one reasoning effort (§16.8). */
+export interface ModelEffortRow {
+  agent: Agent;
+  model: string;
+  /** "" when the requests record none. */
+  effort: string;
+  requests: number;
+  /** Leaves out the unpriced requests. */
+  cost_usd: number;
+  unpriced: number;
+  input_side_tokens: number;
+  output_tokens: number;
+}
+
+/** GET /stats/tools: the calls of one tool by one agent (§16.9). Claude Code's Bash and Codex's exec are separate rows. */
+export interface ToolRow {
+  agent: Agent;
+  name: string;
+  kind: ToolKind;
+  calls: number;
+  /** Calls with a known outcome. */
+  outcomes: number;
+  failures: number;
+  /** null when outcomes is below MIN_RATE_SAMPLES. */
+  failure_rate: number | null;
+  /** Failures that are part of a failure loop (the same call failing 3 times or more) within the period. */
+  loop_failures: number;
+  /** Calls with a known duration. */
+  timed: number;
+  /** null when timed is 0. */
+  p50_ms: number | null;
+  result_chars: number;
+  /** Results of at least LARGE_RESULT_CHARS characters. */
+  large_results: number;
+}
+
+/** The length from which a tool result counts as large. */
+export const LARGE_RESULT_CHARS = 20_000;
+
+/**
+ * What a moment of a waited turn was spent on: a model request before its first token, a model
+ * request generating (or one whose first token time is unknown), a tool call, a tool waiting for the
+ * user's answer, or none of them (§16.10, §16.16).
+ */
+export type TimePart = 'wait' | 'model' | 'tool' | 'ask' | 'other';
+/** The order of TurnStats.time. */
+export const TIME_PARTS: readonly TimePart[] = ['wait', 'model', 'tool', 'ask', 'other'];
+
+/** GET /stats/turns: finished turns of origin human (or the filtered origin) by the bucket they started in (§16.10). */
+export interface TurnStats {
+  buckets: number[];
+  turns: number[];
+  /** Turns with a known duration. */
+  timed: number[];
+  /** null when timed is 0. */
+  p50: (number | null)[];
+  /** null when timed is below MIN_RATE_SAMPLES. */
+  p90: (number | null)[];
+  interrupted: number[];
+  /** null when turns is below MIN_RATE_SAMPLES. */
+  interrupt_rate: (number | null)[];
+  /** One item per TIME_PARTS entry, in that order; a bucket's parts add up to its timed turns' durations. */
+  time: TimeSeries[];
+  current: TurnTotals;
+  previous: TurnTotals;
+}
+
+export interface TimeSeries {
+  part: TimePart;
+  /** Milliseconds per bucket. */
+  values: number[];
+  total_ms: number;
+}
+
+export interface TurnTotals {
+  turns: number;
+  timed: number;
+  p50_ms: number | null;
+  p90_ms: number | null;
+  interrupted: number;
+  interrupt_rate: number | null;
+  wait_ms: number;
+  model_ms: number;
+  tool_ms: number;
+  ask_ms: number;
+  other_ms: number;
+}
+
+/** GET /stats/errors (§16.11). */
+export interface ErrorStats {
+  buckets: number[];
+  /**
+   * One item per ErrorGroup key ("llm:<error type>", "tool:<tool name>"): the 8 largest, then the
+   * rest summed into key "other" (names in `other`). A key other than "other" can be passed to
+   * GET /errors/spans.
+   */
+  series: ErrorSeries[];
+  other?: string[];
+  /** Failed model requests over all model requests of agents that record API errors (not Codex); null when none does or below MIN_RATE_SAMPLES. */
+  api_error_rate: (number | null)[];
+  /** Failed calls over calls with a known outcome; null below MIN_RATE_SAMPLES. */
+  tool_failure_rate: (number | null)[];
+  current: ErrorTotals;
+  previous: ErrorTotals;
+}
+
+export interface ErrorSeries {
+  key: string;
+  /** "" for "other". */
+  type: 'llm' | 'tool' | '';
+  /** The tool kind; "" for requests and "other". */
+  kind: string;
+  /** The error type or the tool name; "other" for "other". */
+  name: string;
+  values: number[];
+  total: number;
+}
+
+export interface ErrorTotals {
+  /** Model requests, failed or not, of agents that record API errors. */
+  api_requests: number;
+  /** null when no agent in scope records API errors. */
+  api_errors: number | null;
+  /** Also null when api_requests is below MIN_RATE_SAMPLES. */
+  api_error_rate: number | null;
+  /** Calls with a known outcome. */
+  tool_calls: number;
+  tool_failures: number;
+  tool_failure_rate: number | null;
+}
+
+/** GET /stats/output (§16.15): lines count the calls that did not fail; commits and PRs the successful ones. */
+export interface OutputStats {
+  buckets: number[];
+  lines_added: number[];
+  lines_removed: number[];
+  commits: number[];
+  prs: number[];
+  current: OutputTotals;
+  previous: OutputTotals;
+}
+
+export interface OutputTotals {
+  /** Calls with a known number of changed lines. */
+  edit_calls: number;
+  lines_added: number;
+  lines_removed: number;
+  commits: number;
+  prs: number;
+}
+
+/**
+ * GET /stats/habits (§16.12): four detectors' own numbers, window by window, oldest first. A period
+ * of at least 14 days is cut into 7-day windows stepped back from its end; a shorter period is one
+ * window. Agent and project filters apply to top-level sessions; model and origin filters do not.
+ */
+export interface Habits {
+  windows: HabitWindow[];
+}
+
+/** Shares are null when their denominator is 0. */
+export interface HabitWindow {
+  from: number;
+  to: number;
+  /** unverified_edits */
+  edit_sessions: number;
+  unverified_edits: number;
+  unverified_share: number | null;
+  /** opener_without_anchor */
+  openers: number;
+  unanchored: number;
+  unanchored_share: number | null;
+  /** Top-level sessions that started in the window. */
+  sessions: number;
+  /** context_pressure: sessions compacted at least twice in the window. */
+  pressure_sessions: number;
+  /** long_sessions */
+  long_sessions: number;
+  long_threshold: number;
+}
+
 export type ToolKind = 'read' | 'search' | 'edit' | 'exec' | 'web' | 'agent' | 'mcp' | 'other';
 /** A span is one model request or one tool call; a turn is their parent. */
 export type SpanType = 'llm' | 'tool' | 'turn';
@@ -104,7 +440,23 @@ export interface SpanRow {
   p99_ms: number | null;
   max_ms: number | null;
   total_ms: number;
+  /**
+   * Model request rows only (0 or null elsewhere), §16.13 and §16.17: requests with a time to first
+   * token and its median (Claude Code only so far); requests with a timed generation stretch and the
+   * median generation speed in tokens per second (both agents).
+   */
+  ttft_timed: number;
+  ttft_p50_ms: number | null;
+  gen_timed: number;
+  gen_tps: number | null;
 }
+
+/**
+ * The least tokens a timed generation stretch has (§16.17): Claude Code's output after the first
+ * token, and Codex's reply items, which are mostly short.
+ */
+export const GEN_MIN_TOKENS_CLAUDE = 200;
+export const GEN_MIN_TOKENS_CODEX = 50;
 
 export interface SpanStats {
   /** The finished turns in scope, for comparison. */
@@ -128,6 +480,8 @@ export interface Span {
   /** Requests only. */
   tokens?: Tokens;
   cost_usd?: number;
+  /** Requests only: time to first token, when known (§16.14). */
+  ttft_ms?: number;
   /** Tool calls only: the length of the result. */
   result_chars?: number;
 }

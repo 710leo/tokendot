@@ -128,7 +128,19 @@ type Request struct {
 	DurationMS  *int64
 	ErrorType   string
 	ErrorStatus int
-	SrcOff      int64 // byte offset of the last line that contributed
+	// TTFTMS is the time from StartedAt to the first token, derived for a
+	// Claude Code response that starts with thinking; ThinkingMS is the time
+	// it spent thinking. Both are nil when the records do not tell. See
+	// docs/implementation-plan.md §16.14.
+	TTFTMS     *int64
+	ThinkingMS *int64
+	// GenTokens and GenMS describe a stretch of the response whose tokens and
+	// timing are both known: generation speed = GenTokens / GenMS. Set only
+	// when the stretch is long enough to measure; nil otherwise. See
+	// docs/implementation-plan.md §16.17.
+	GenTokens *int64
+	GenMS     *int64
+	SrcOff    int64 // byte offset of the last line that contributed
 }
 
 // Turn runs from one user prompt until the agent stops.
@@ -169,7 +181,15 @@ type ToolCall struct {
 	// Verify is true for a command that checks the work: tests, a build, a
 	// linter or a type check. See docs/implementation-plan.md §13.2.
 	Verify bool
-	SrcOff int64
+	// LinesAdded and LinesRemoved count the lines the call changed in files,
+	// from its patch; nil when it changed none or they cannot be told.
+	// GitCommit and PRCreate mark a command that commits or opens a pull
+	// request. See docs/implementation-plan.md §16.14.
+	LinesAdded   *int
+	LinesRemoved *int
+	GitCommit    bool
+	PRCreate     bool
+	SrcOff       int64
 }
 
 // SessionEvent is a notable point in a session that is not a request.

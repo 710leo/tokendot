@@ -103,7 +103,7 @@ func (f *fixture) session(s S) {
 type R struct {
 	S, Turn, Agent, Model, Origin, Kind, Err string
 	TS                                       int64
-	In, Out, CW, CW1h                        int
+	In, Out, CR, CW, CW1h                    int
 	Cost                                     *float64
 }
 
@@ -129,9 +129,9 @@ func (f *fixture) req(r R) {
 		errType = r.Err
 	}
 	f.exec(`INSERT INTO requests(id, session_id, turn_id, agent, ts, model, origin, kind, input_tokens, output_tokens,
-			cache_write_tokens, cache_write_1h_tokens, cost_usd, error_type, src_off)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
-		f.id("r"), r.S, turn, r.Agent, r.TS, r.Model, r.Origin, r.Kind, r.In, r.Out, r.CW, r.CW1h, r.Cost, errType)
+			cache_read_tokens, cache_write_tokens, cache_write_1h_tokens, cost_usd, error_type, src_off)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+		f.id("r"), r.S, turn, r.Agent, r.TS, r.Model, r.Origin, r.Kind, r.In, r.Out, r.CR, r.CW, r.CW1h, r.Cost, errType)
 }
 
 // reqs inserts n plain message requests one second apart.

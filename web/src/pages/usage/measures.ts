@@ -2,9 +2,10 @@
 import type { DeltaRule } from '../../lib/delta';
 import type { SpanRow } from '../../lib/api-types';
 import { fmtCountTick, fmtInt, fmtLatency, fmtTok, fmtTokTick, fmtUSD, fmtUSDTick, type Translate } from '../../lib/format';
-import type { Range, SpanBy, UsageGroup, UsageMeasure } from '../../lib/hash';
+import type { HashState, Range, SpanBy, UsageGroup } from '../../lib/hash';
+import type { UsageMeasure } from '../../lib/metrics';
 import { OTHER_KEY } from '../../lib/colors';
-import { rangeHours } from '../../lib/time';
+import { customDays, rangeHours } from '../../lib/time';
 
 export interface MeasureView {
   fmt: (v: number) => string;
@@ -32,10 +33,16 @@ export function measureView(m: UsageMeasure, t: Translate): MeasureView {
   }
 }
 
-/** "24 小时", "7 天": a range as its button and the comparison line name it. */
+/** "24 小时", "7 天", "自定义": a range as its button names it. */
 export function rangeLabel(range: Range, t: Translate): string {
+  if (range === 'custom') return t('usage.custom');
   const h = rangeHours(range);
   return h ? t('usage.hours', { n: h }) : t('usage.days', { n: range });
+}
+
+/** The length of the selected period, "24 小时" or "12 天", as the comparison line names it. */
+export function periodLabel(s: Pick<HashState, 'range' | 'from' | 'to'>, t: Translate): string {
+  return s.range === 'custom' ? t('usage.days', { n: customDays(s.from, s.to) }) : rangeLabel(s.range, t);
 }
 
 /**
@@ -56,10 +63,16 @@ export function dimName(dim: Dim, key: string, name: string, t: Translate): stri
   return dim.startsWith('span:') ? spanName({ key, name }, t) : groupName(dim as UsageGroup, key, name, t);
 }
 
-/** Display name of a group key. Origins are words we translate; models, agents and projects are names. */
+/**
+ * Display name of a group key. Origins and token classes are words we
+ * translate; models, agents and projects are names, and efforts are the
+ * values the agents' settings use ("high", "xhigh"), so they stay as they are.
+ */
 export function groupName(group: UsageGroup, key: string, name: string, t: Translate): string {
   if (key === OTHER_KEY) return t('group.other');
   if (group === 'origin') return t('origin.' + key);
+  if (group === 'token_type') return t('tokenType.' + key);
+  if (group === 'effort') return key || t('effort.none');
   if (group === 'project' && !name) return t('project.none');
   return name;
 }

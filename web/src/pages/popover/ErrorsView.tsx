@@ -5,7 +5,7 @@ import { Block } from '../../components/Block';
 import { LinesSkeleton } from '../../components/Skeleton';
 import { apiGet } from '../../lib/api';
 import type { ErrorGroup, ErrorGroups, ErrorSpan, ErrorSpans, SpanText, Today } from '../../lib/api-types';
-import { fmtInt, fmtTime, type Translate } from '../../lib/format';
+import { fmtDayTime, fmtInt, fmtTime, type Translate } from '../../lib/format';
 
 /** Failures listed for one group; the rest are counted, not shown. */
 export const ERROR_LIMIT = 50;
@@ -13,7 +13,7 @@ export const ERROR_LIMIT = 50;
 const ERROR_TYPES = ['rate_limit', 'server_error', 'auth', 'other'];
 
 /** "Rate limited" for an API error group, the tool's own name for a tool group. */
-export function groupLabel(g: Pick<ErrorGroup, 'type' | 'name'>, t: Translate): string {
+export function groupLabel(g: { type: string; name: string }, t: Translate): string {
   if (g.type === 'llm') return ERROR_TYPES.includes(g.name) ? t(`errorType.${g.name}`) : g.name;
   return g.name;
 }
@@ -92,13 +92,26 @@ export function ErrorSpansView({ d, group, onBack }: { d: Today; group: ErrorGro
         <BackRow title={what} count={res.data?.total ?? group.count} onBack={onBack} />
       </section>
       <Block res={res} what={t('block.errors')} skeleton={<section><LinesSkeleton lines={6} /></section>} minHeight={160}>
-        {data => <SpanList data={data} />}
+        {data => <ErrorList data={data} />}
       </Block>
     </>
   );
 }
 
-function SpanList({ data }: { data: ErrorSpans }) {
+/**
+ * The failures of one group, newest first: time, model or tool, session and
+ * project, three lines of what it said; a click shows all of it. The main
+ * window's errors block uses it too, with dates and the session as a link.
+ */
+export function ErrorList({ data, days, empty, onOpenSession }: {
+  data: ErrorSpans;
+  /** Write the day before the time, for periods longer than today. */
+  days?: boolean;
+  /** Said when the group has nothing to list. */
+  empty?: string;
+  /** Makes the session title a link that opens the session page. */
+  onOpenSession?: (id: string) => void;
+}) {
   const { t } = useI18n();
   // Keyed by span, so a live refresh keeps the open one open.
   const [open, setOpen] = useState<string | null>(null);
@@ -106,7 +119,7 @@ function SpanList({ data }: { data: ErrorSpans }) {
     return (
       <section>
         <div className="pop-row">
-          <span className="l">{t('popover.errors.none')}</span>
+          <span className="l">{empty ?? t('popover.errors.none')}</span>
         </div>
       </section>
     );
@@ -114,7 +127,7 @@ function SpanList({ data }: { data: ErrorSpans }) {
     <section>
       <ul className="pop-errs" data-testid="error-spans">
         {data.spans.map(sp => (
-          <SpanItem key={sp.id} sp={sp} open={open === sp.id} onToggle={() => setOpen(open === sp.id ? null : sp.id)} />
+          <SpanItem key={sp.id} sp={sp} days={days} onOpenSession={onOpenSession} open={open === sp.id} onToggle={() => setOpen(open === sp.id ? null : sp.id)} />
         ))}
       </ul>
       {data.total > data.spans.length && <p className="pop-note">{t('popover.errors.more', { n: data.spans.length, total: data.total })}</p>}
@@ -123,10 +136,34 @@ function SpanList({ data }: { data: ErrorSpans }) {
   );
 }
 
-function SpanItem({ sp, open, onToggle }: { sp: ErrorSpan; open: boolean; onToggle: () => void }) {
-  const { t } = useI18n();
-  const head = [fmtTime(sp.ts), sp.name, sp.error_status ? String(sp.error_status) : ''].filter(Boolean).join(' · ');
-  const where = [sp.session_title || t('sessions.untitled'), sp.project_name].filter(Boolean).join(' · ');
+function SpanItem({ sp, open, days, onOpenSession, onToggle }: {
+  sp: ErrorSpan;
+  open: boolean;
+  days?: boolean;
+  onOpenSession?: (id: string) => void;
+  onToggle: () => void;
+}) {
+  const { t, lang } = useI18n();
+  const head = [days ? fmtDayTime(sp.ts, lang) : fmtTime(sp.ts), sp.name, sp.error_status ? String(sp.error_status) : ''].filter(Boolean).join(' · ');
+  const title = sp.session_title || t('sessions.untitled');
+  const where = onOpenSession ? (
+    <>
+      <a
+        href={'#/sessions?session=' + encodeURIComponent(sp.session_id)}
+        className={sp.session_title ? 'session-link' : 'session-link untitled'}
+        data-error-session={sp.session_id}
+        onClick={e => {
+          e.preventDefault();
+          onOpenSession(sp.session_id);
+        }}
+      >
+        {title}
+      </a>
+      {sp.project_name && ' · ' + sp.project_name}
+    </>
+  ) : (
+    [title, sp.project_name].filter(Boolean).join(' · ')
+  );
   return (
     <li className={open ? 'pop-err open' : 'pop-err'} data-id={sp.id}>
       <button type="button" className="pop-link pop-err-head" aria-expanded={open} onClick={onToggle}>

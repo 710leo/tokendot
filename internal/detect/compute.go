@@ -3,9 +3,13 @@ package detect
 import (
 	"cmp"
 	"context"
+	"database/sql"
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/710leo/tokendot/internal/model"
+	"github.com/710leo/tokendot/internal/store"
 )
 
 type detectorInfo struct {
@@ -42,9 +46,7 @@ func detectorByID(id string) (detectorInfo, bool) {
 const (
 	maxEvidence = 5
 
-	rebuildGapMS     = 60 * 60 * 1000
-	rebuildMinTokens = 100_000
-	rebuildHit       = 3
+	rebuildHit = 3
 
 	premiumMinShare    = 0.05
 	readonlyMaxOutput  = 2000
@@ -54,11 +56,9 @@ const (
 	compactionsPerSession = 2
 	pressureHit           = 2
 
-	largeOutputChars = 20_000
-	largeOutputHit   = 10
+	largeOutputHit = 10
 
-	loopFailures = 3
-	loopHit      = 1
+	loopHit = 1
 
 	rateLimitHit = 5
 
@@ -119,11 +119,32 @@ type item struct {
 
 type session struct {
 	id, parent, agent, title, project string
+	projectID                         int64
 	started                           int64
 	top                               string
 	// excluded marks TokenDot's own analysis sessions, and anything under
 	// them, which must not influence any finding.
 	excluded bool
+	// filtered marks the sessions whose top-level session the pass's
+	// sessionFilter leaves out.
+	filtered bool
+}
+
+// ignored reports whether the rows of a session count nowhere.
+func (s *session) ignored() bool { return s.excluded || s.filtered }
+
+// sessionFilter limits the top-level sessions a pass counts, for the
+// statistics page; a subagent follows its top-level session. The zero value
+// keeps every session, as the findings page does.
+type sessionFilter struct {
+	agent   string
+	project int64
+}
+
+func (f sessionFilter) active() bool { return f.agent != "" || f.project != 0 }
+
+func (f sessionFilter) keeps(top *session) bool {
+	return (f.agent == "" || top.agent == f.agent) && (f.project == 0 || top.projectID == f.project)
 }
 
 // lookbackStart is the earliest moment a window ending at to reads: the start
@@ -136,10 +157,11 @@ func lookbackStart(to int64, loc *time.Location) int64 {
 // the search for TokenDot's own sessions to the span the windows read.
 func (e *Engine) loadSessions(ctx context.Context, since int64) (map[string]*session, error) {
 	out := map[string]*session{}
-	err := e.query(ctx, `SELECT s.id, COALESCE(s.parent_id, ''), s.agent, COALESCE(s.title, ''), COALESCE(p.name, ''), s.started_at
+	err := e.query(ctx, `SELECT s.id, COALESCE(s.parent_id, ''), s.agent, COALESCE(s.title, ''), COALESCE(p.name, ''),
+			COALESCE(s.project_id, 0), s.started_at
 		FROM sessions s LEFT JOIN projects p ON p.id = s.project_id`, nil, func(scan func(...any) error) error {
 		s := &session{}
-		if err := scan(&s.id, &s.parent, &s.agent, &s.title, &s.project, &s.started); err != nil {
+		if err := scan(&s.id, &s.parent, &s.agent, &s.title, &s.project, &s.projectID, &s.started); err != nil {
 			return err
 		}
 		out[s.id] = s
@@ -167,9 +189,13 @@ func (e *Engine) loadSessions(ctx context.Context, since int64) (map[string]*ses
 	// A TokenDot session is one whose requests all come from TokenDot. Its
 	// requests are filtered out by origin everywhere; this mark also drops its
 	// turns, tool calls and events, and the session itself from populations.
-	err = e.query(ctx, `SELECT DISTINCT r.session_id FROM requests r
-		WHERE r.origin = 'tokendot' AND r.ts >= ?
-		  AND NOT EXISTS (SELECT 1 FROM requests o WHERE o.session_id = r.session_id AND o.origin <> 'tokendot')`,
+	// The test runs per session, other origins first: an ordinary session is
+	// settled by its first request, where a scan of the requests since would
+	// read every one of them.
+	err = e.query(ctx, `SELECT s.id FROM sessions s
+		WHERE s.last_at >= ?
+		  AND NOT EXISTS (SELECT 1 FROM requests o WHERE o.session_id = s.id AND o.origin <> 'tokendot')
+		  AND EXISTS (SELECT 1 FROM requests r WHERE r.session_id = s.id AND r.origin = 'tokendot')`,
 		[]any{since}, func(scan func(...any) error) error {
 			var sid string
 			if err := scan(&sid); err != nil {
@@ -191,10 +217,112 @@ func (e *Engine) loadSessions(ctx context.Context, since int64) (map[string]*ses
 	return out, nil
 }
 
-// skip reports whether a row of session sid belongs to TokenDot's own work.
+// skip reports whether a row of session sid counts nowhere: it belongs to
+// TokenDot's own work, or to a session the filter leaves out. A row whose
+// session is unknown cannot be placed under a filter, so a filter skips it.
 func (c *computation) skip(sid string) bool {
 	s, ok := c.sessions[sid]
-	return ok && s.excluded
+	if !ok {
+		return c.filter.active()
+	}
+	return s.ignored()
+}
+
+// pass is what the windows of one call share: the sessions, the filter
+// applied to them, and the request counts the long_sessions lookbacks read.
+type pass struct {
+	sessions map[string]*session
+	filter   sessionFilter
+	counts   *requestCounts
+}
+
+// newPass loads what the windows ws, oldest first, need.
+func (e *Engine) newPass(ctx context.Context, ws []window, loc *time.Location, f sessionFilter) (*pass, error) {
+	sessions, err := e.loadSessions(ctx, lookbackStart(ws[0].to, loc))
+	if err != nil {
+		return nil, err
+	}
+	if f.active() {
+		for _, s := range sessions {
+			s.filtered = !f.keeps(sessions[s.top])
+		}
+	}
+	counts, err := e.requestCounts(ctx, sessions, ws, loc)
+	if err != nil {
+		return nil, err
+	}
+	return &pass{sessions: sessions, filter: f, counts: counts}, nil
+}
+
+// started counts the top-level sessions that count and started in w.
+func (p *pass) started(w window) int64 {
+	var n int64
+	for _, s := range p.sessions {
+		if s.top == s.id && !s.ignored() && s.started >= w.from && s.started < w.to {
+			n++
+		}
+	}
+	return n
+}
+
+// requestCounts holds, for each top-level session, the successful message
+// requests of it and its subagents between consecutive bounds: the end of
+// every window of a pass and the start of its long_sessions lookback. A
+// lookback is then the difference of two prefix sums, so the lookbacks of
+// consecutive windows, which mostly overlap, are read from the database once.
+type requestCounts struct {
+	bounds []int64          // sorted, distinct
+	prefix map[string][]int // top-level session -> requests in [bounds[0], bounds[i])
+}
+
+func (e *Engine) requestCounts(ctx context.Context, sessions map[string]*session, ws []window, loc *time.Location) (*requestCounts, error) {
+	var bounds []int64
+	for _, w := range ws {
+		bounds = append(bounds, lookbackStart(w.to, loc), w.to)
+	}
+	slices.Sort(bounds)
+	bounds = slices.Compact(bounds)
+	rc := &requestCounts{bounds: bounds, prefix: map[string][]int{}}
+	for i := range len(bounds) - 1 {
+		err := e.query(ctx, `SELECT session_id, COUNT(*) FROM requests
+			WHERE kind = 'message' AND error_type IS NULL AND origin <> 'tokendot' AND ts >= ? AND ts < ? GROUP BY session_id`,
+			[]any{bounds[i], bounds[i+1]}, func(scan func(...any) error) error {
+				var sid string
+				var n int
+				if err := scan(&sid, &n); err != nil {
+					return err
+				}
+				t := top(sessions, sid).id
+				p := rc.prefix[t]
+				if p == nil {
+					p = make([]int, len(bounds))
+					rc.prefix[t] = p
+				}
+				p[i+1] += n
+				return nil
+			})
+		if err != nil {
+			return nil, err
+		}
+	}
+	for _, p := range rc.prefix {
+		for i := 1; i < len(p); i++ {
+			p[i] += p[i-1]
+		}
+	}
+	return rc, nil
+}
+
+// between returns the requests of top-level session id in [from, to), which
+// must both be bounds.
+func (rc *requestCounts) between(id string, from, to int64) int {
+	p := rc.prefix[id]
+	if p == nil {
+		return 0
+	}
+	i, _ := slices.BinarySearch(rc.bounds, from)
+	j, _ := slices.BinarySearch(rc.bounds, to)
+	return p[j] - p[i]
 }
 
 // top returns the top-level session of a row's session. A row whose session is
@@ -223,17 +351,27 @@ func val(p *float64) float64 {
 	return *p
 }
 
-// computeWindow runs every detector over [w.from, w.to). Evidence is resolved
-// only when withEvidence is set, because it costs a query per turn index.
-func (e *Engine) computeWindow(ctx context.Context, sessions map[string]*session, w window, loc *time.Location, withEvidence bool) (*windowResult, error) {
-	c := &computation{e: e, ctx: ctx, sessions: sessions, w: w, loc: loc, withEvidence: withEvidence}
-	out := &windowResult{from: w.from, to: w.to, det: map[string]*detResult{}, good: []Good{}}
-	steps := []func(*windowResult) error{
-		c.cacheRebuild, c.requestDetectors, c.contextPressure, c.largeOutput,
-		c.failureLoops, c.longSessions, c.unverifiedEdits, c.openers,
+// step computes one or more detectors over a window.
+type step func(*computation, *windowResult) error
+
+var (
+	// allSteps compute every detector, for the findings page.
+	allSteps = []step{
+		(*computation).cacheRebuild, (*computation).requestDetectors, (*computation).contextPressure, (*computation).largeOutput,
+		(*computation).failureLoops, (*computation).longSessions, (*computation).unverifiedEdits, (*computation).openers,
 	}
+	// habitSteps compute the four detectors the statistics page shows.
+	habitSteps = []step{(*computation).contextPressure, (*computation).longSessions, (*computation).unverifiedEdits, (*computation).openers}
+)
+
+// computeWindow runs the detectors of steps over [w.from, w.to). Evidence is
+// resolved only when withEvidence is set, because it costs a query per turn
+// index.
+func (e *Engine) computeWindow(ctx context.Context, p *pass, w window, loc *time.Location, steps []step, withEvidence bool) (*windowResult, error) {
+	c := &computation{e: e, ctx: ctx, pass: p, w: w, loc: loc, withEvidence: withEvidence}
+	out := &windowResult{from: w.from, to: w.to, det: map[string]*detResult{}, good: []Good{}}
 	for _, step := range steps {
-		if err := step(out); err != nil {
+		if err := step(c, out); err != nil {
 			return nil, err
 		}
 	}
@@ -242,6 +380,9 @@ func (e *Engine) computeWindow(ctx context.Context, sessions map[string]*session
 	})
 	if withEvidence {
 		for _, d := range detectorList {
+			if out.det[d.id] == nil {
+				continue
+			}
 			ev, err := c.resolve(c.items[d.id])
 			if err != nil {
 				return nil, err
@@ -253,12 +394,12 @@ func (e *Engine) computeWindow(ctx context.Context, sessions map[string]*session
 }
 
 type computation struct {
-	e        *Engine
-	ctx      context.Context
-	sessions map[string]*session
-	w        window
-	loc      *time.Location
-	items    map[string][]item
+	e   *Engine
+	ctx context.Context
+	*pass
+	w     window
+	loc   *time.Location
+	items map[string][]item
 
 	withEvidence bool
 }
@@ -341,43 +482,55 @@ func groupItems(groups map[string]*group, value func(*group) float64) []item {
 
 func (c *computation) cacheRebuild(out *windowResult) error {
 	r := newResult()
-	// The previous request can be days before the window, so the gap is
-	// taken over the session's whole history. The sequence is per physical
-	// session: a subagent has its own prompt cache. Errors never touch the
-	// cache and are left out of the sequence.
+	// The causes come from store.MissCause over the sequence the statistics
+	// page builds: per physical session (a subagent has its own prompt cache),
+	// over the session's whole history so the previous request can be days
+	// before the window, successful message requests only. TokenDot's own
+	// requests are not looked at, so they are not in the sequence either;
+	// they have sessions of their own, where the two pages agree anyway.
+	// A request that missed fewer than RebuildMinTokens is never a rebuild,
+	// so only sessions with a larger one are sequenced, and only such
+	// requests are classified.
 	var items []item
-	var count, tokens int
+	var count, long, short, tokens int64
 	var usd float64
 	err := c.query(`WITH cand AS (
 			SELECT DISTINCT session_id FROM requests
-			WHERE agent = 'claude-code' AND kind = 'message' AND error_type IS NULL AND origin <> 'tokendot'
-			  AND cache_write_tokens >= ? AND ts >= ? AND ts < ?),
+			WHERE kind = 'message' AND error_type IS NULL AND origin <> 'tokendot' AND ts >= ? AND ts < ?
+			  AND input_tokens + cache_write_tokens >= ?),
 		seq AS (
-			SELECT session_id, COALESCE(turn_id, '') AS turn_id, ts, model, cache_write_tokens AS cw, cache_write_1h_tokens AS cw1h,
-			       LAG(ts) OVER (PARTITION BY session_id ORDER BY ts, id) AS prev
+			SELECT session_id, COALESCE(turn_id, '') AS turn_id, ts, model, input_tokens AS input,
+			       cache_read_tokens AS cr, cache_write_tokens AS cw, cache_write_1h_tokens AS cw1h,
+			       ts - LAG(ts) OVER (PARTITION BY session_id ORDER BY ts, id) AS gap
 			FROM requests
 			WHERE session_id IN (SELECT session_id FROM cand)
-			  AND agent = 'claude-code' AND kind = 'message' AND error_type IS NULL AND origin <> 'tokendot')
-		SELECT session_id, turn_id, ts, model, cw, cw1h FROM seq
-		WHERE ts >= ? AND ts < ? AND cw >= ? AND prev IS NOT NULL AND ts - prev >= ?`,
-		[]any{rebuildMinTokens, c.w.from, c.w.to, c.w.from, c.w.to, rebuildMinTokens, rebuildGapMS},
+			  AND kind = 'message' AND error_type IS NULL AND origin <> 'tokendot' AND ts < ?)
+		SELECT session_id, turn_id, ts, model, input, cr, cw, cw1h, gap FROM seq WHERE ts >= ? AND input + cw >= ?`,
+		[]any{c.w.from, c.w.to, store.RebuildMinTokens, c.w.to, c.w.from, store.RebuildMinTokens},
 		func(scan func(...any) error) error {
 			var it item
 			var mdl string
-			var cw, cw1h int
-			if err := scan(&it.session, &it.turn, &it.ts, &mdl, &cw, &cw1h); err != nil {
+			var input, cr, cw, cw1h int64
+			var gap sql.NullInt64
+			if err := scan(&it.session, &it.turn, &it.ts, &mdl, &input, &cr, &cw, &cw1h, &gap); err != nil {
 				return err
 			}
-			count++
-			tokens += cw
-			if p, ok := c.e.prices.Lookup(mdl); ok {
-				write := p.CacheWrite5m
-				if cw1h > 0 {
-					write = p.CacheWrite1h
-				}
-				usd += max(0, float64(cw)*(write-p.CacheRead)/1e6)
+			missed := input + cw
+			cause := store.MissCause(!gap.Valid, gap.Int64, missed, missed+cr)
+			if (cause != store.MissIdleLong && cause != store.MissIdleShort) || c.skip(it.session) {
+				return nil
 			}
-			it.value = float64(cw)
+			count++
+			if cause == store.MissIdleLong {
+				long++
+			} else {
+				short++
+			}
+			tokens += missed
+			actual := c.cost(model.Request{Model: mdl, InputTokens: input, CacheWriteTokens: cw, CacheWrite1hTokens: cw1h})
+			atRead := c.cost(model.Request{Model: mdl, CacheReadTokens: missed})
+			usd += max(0, actual-atRead)
+			it.value = float64(missed)
 			items = append(items, it)
 			return nil
 		})
@@ -388,11 +541,13 @@ func (c *computation) cacheRebuild(out *windowResult) error {
 	r.hit = count >= rebuildHit
 	r.params["count"] = float64(count)
 	r.params["tokens"] = float64(tokens)
+	r.params["long"] = float64(long)
+	r.params["short"] = float64(short)
 	r.impact = Impact{Kind: ImpactConfirmed, USD: usd}
 	c.setItems(CacheRebuild, items, byValueDesc)
 	out.det[CacheRebuild] = r
 
-	// no_cache_rebuilds counts Claude Code sessions with at least 100
+	// no_cache_rebuilds counts sessions of either agent with at least 100
 	// requests, using the store's definition of a request.
 	reqs := map[string]int{}
 	err = c.query(`SELECT session_id, COUNT(*) FROM requests
@@ -411,8 +566,8 @@ func (c *computation) cacheRebuild(out *windowResult) error {
 		return err
 	}
 	busy := 0
-	for sid, n := range reqs {
-		if s, ok := c.sessions[sid]; ok && s.agent == "claude-code" && n >= goodRebuildReqs {
+	for _, n := range reqs {
+		if n >= goodRebuildReqs {
 			busy++
 		}
 	}
@@ -420,6 +575,17 @@ func (c *computation) cacheRebuild(out *windowResult) error {
 		out.good = append(out.good, Good{ID: GoodNoRebuilds, Params: map[string]float64{"sessions": float64(busy)}})
 	}
 	return nil
+}
+
+// cost prices a request with the engine's price table; 0 without a price.
+func (c *computation) cost(r model.Request) float64 {
+	if c.e.prices == nil {
+		return 0
+	}
+	if v := c.e.prices.Cost(r); v != nil {
+		return *v
+	}
+	return 0
 }
 
 // requestDetectors covers the detectors that read requests by model and kind:
@@ -649,7 +815,7 @@ func (c *computation) largeOutput(out *windowResult) error {
 		FROM tool_calls c JOIN sessions s ON s.id = c.session_id
 		WHERE s.agent = 'claude-code' AND c.kind = 'exec' AND c.origin <> 'tokendot'
 		  AND c.result_chars >= ? AND c.ts >= ? AND c.ts < ?`,
-		[]any{largeOutputChars, c.w.from, c.w.to}, func(scan func(...any) error) error {
+		[]any{store.LargeResultChars, c.w.from, c.w.to}, func(scan func(...any) error) error {
 			var it item
 			var n int
 			if err := scan(&it.session, &it.turn, &it.ts, &it.label, &n); err != nil {
@@ -705,7 +871,7 @@ func (c *computation) failureLoops(out *windowResult) error {
 	var items []item
 	failures := 0
 	for k, g := range loops {
-		if g.n < loopFailures {
+		if g.n < store.LoopMinFailures {
 			continue
 		}
 		failures += g.n
@@ -748,36 +914,24 @@ func (c *computation) failureLoops(out *windowResult) error {
 
 func (c *computation) longSessions(out *windowResult) error {
 	// Every request of a session started in the lookback happens after its
-	// start, so the ts bounds select exactly what is needed; requests after
-	// the window end are not counted, so an old window keeps its value.
+	// start, so its requests in [lookFrom, w.to) are all it made before the
+	// window end; later ones are not counted, so an old window keeps its value.
 	lookFrom := lookbackStart(c.w.to, c.loc)
-	counts := map[string]int{}
-	err := c.query(`SELECT session_id, COUNT(*) FROM requests
-		WHERE kind = 'message' AND error_type IS NULL AND origin <> 'tokendot' AND ts >= ? AND ts < ? GROUP BY session_id`,
-		[]any{lookFrom, c.w.to}, func(scan func(...any) error) error {
-			var sid string
-			var n int
-			if err := scan(&sid, &n); err != nil {
-				return err
-			}
-			counts[top(c.sessions, sid).id] += n
-			return nil
-		})
-	if err != nil {
-		return err
-	}
 	var population []int
 	for _, s := range c.sessions {
-		if s.top == s.id && !s.excluded && s.started >= lookFrom && s.started < c.w.to {
-			population = append(population, counts[s.id])
+		if s.top == s.id && !s.ignored() && s.started >= lookFrom && s.started < c.w.to {
+			population = append(population, c.counts.between(s.id, lookFrom, c.w.to))
 		}
 	}
 	threshold := max(longMinRequests, percentile95(population))
 
 	var items []item
 	for _, s := range c.sessions {
-		if s.top == s.id && !s.excluded && s.started >= c.w.from && s.started < c.w.to && counts[s.id] >= threshold {
-			items = append(items, item{session: s.id, ts: s.started, value: float64(counts[s.id])})
+		if s.top != s.id || s.ignored() || s.started < c.w.from || s.started >= c.w.to {
+			continue
+		}
+		if n := c.counts.between(s.id, lookFrom, c.w.to); n >= threshold {
+			items = append(items, item{session: s.id, ts: s.started, value: float64(n)})
 		}
 	}
 	r := newResult()

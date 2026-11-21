@@ -3,8 +3,8 @@
 `testdata/` holds real Claude Code and Codex session files with everything
 sensitive removed. `testdata/expected.json` is a summary of each file computed
 by `expected.py`, a small reference implementation of the parsing rules in
-`docs/implementation-plan.md` §5.3 and §5.4. The Go adapters are tested against
-it, so two independent implementations check each other.
+`docs/implementation-plan.md` §5.3, §5.4, §16.14 and §16.17. The Go adapters are
+tested against it, so two independent implementations check each other.
 
 ## Regenerating
 
@@ -42,3 +42,11 @@ grep -rnoE '"[a-z]{2,10}_[A-Za-z0-9]{16,}"' testdata | grep -vE '_[0-9a-f]+"$'
 | `codex/.../rollout-2026-11-11T20-05-29-*-legacy.jsonl` | the same run with `token_usage_record` lines removed, to exercise the fallback |
 | `codex/.../rollout-2026-11-15T09-40-47-*.jsonl` | a subagent thread |
 | `codex/.../rollout-2026-11-15T12-09-41-*.jsonl` | an excerpt around a compaction; the turn_context is outside the excerpt for some requests |
+
+The Claude Code fixtures keep `thinkingDurationMs`, so they check the time to
+first token and the generation stretch after it. `redact.py` drops
+`toolUseResult` and masks tool inputs, and no Codex fixture has an
+`apply_patch` call, so line counts, commits and PRs are checked by the
+adapters' unit tests only. `redact.py` also cuts every Codex `item_completed`
+payload down to its type, so the Codex generation stretch is 0 in
+`expected.json` and is checked by the adapter's unit tests only.

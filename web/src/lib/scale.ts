@@ -23,6 +23,67 @@ export function niceScale(rawMax: number, integer = false): Scale {
   return { step, top, ticks };
 }
 
+/** A linear scale whose bottom tick is `lo`, not necessarily zero. */
+export interface FitScale {
+  lo: number;
+  top: number;
+  ticks: number[];
+}
+
+/**
+ * A linear scale fitted to the values instead of starting at zero, for a
+ * rate that moves in a narrow band: a cache hit rate between 93% and 99% is
+ * a flat line on a 0–100 axis. The axis spans at least `minSpan`, so noise of
+ * a tenth of a point does not fill the chart, and stays within [floor, ceil].
+ */
+export function fitScale(values: readonly (number | null)[], minSpan: number, floor = -Infinity, ceil = Infinity): FitScale {
+  const xs = values.filter((v): v is number => v != null && Number.isFinite(v));
+  let lo = xs.length ? Math.min(...xs) : Number.isFinite(ceil) ? ceil : minSpan;
+  let hi = xs.length ? Math.max(...xs) : lo;
+  if (hi - lo < minSpan) {
+    const mid = (lo + hi) / 2;
+    lo = mid - minSpan / 2;
+    hi = mid + minSpan / 2;
+  }
+  if (hi > ceil) {
+    lo -= hi - ceil;
+    hi = ceil;
+  }
+  if (lo < floor) {
+    hi = Math.min(ceil, hi + floor - lo);
+    lo = floor;
+  }
+  const pow = Math.pow(10, Math.floor(Math.log10(hi - lo)));
+  const step = STEPS.map(x => +(x * pow).toPrecision(6)).find(x => (hi - lo) / x <= 4) ?? 10 * pow;
+  lo = Math.max(floor, Math.floor(+(lo / step).toPrecision(9)) * step);
+  hi = Math.min(ceil, Math.ceil(+(hi / step).toPrecision(9)) * step);
+  const ticks: number[] = [];
+  for (let v = lo; v <= hi + step / 2; v += step) ticks.push(+v.toPrecision(6));
+  return { lo: ticks[0]!, top: ticks[ticks.length - 1]!, ticks };
+}
+
+const SEC = 1000, MIN = 60 * SEC, HOUR = 60 * MIN;
+/** Round steps of time, so a duration axis reads "30 秒", "5 分", "2 时" instead of "83.3 秒". */
+const DURATION_STEPS = [
+  SEC, 2 * SEC, 5 * SEC, 10 * SEC, 15 * SEC, 30 * SEC, MIN, 2 * MIN, 5 * MIN, 10 * MIN, 15 * MIN, 30 * MIN,
+  HOUR, 2 * HOUR, 3 * HOUR, 6 * HOUR, 12 * HOUR, 24 * HOUR, 48 * HOUR, 96 * HOUR, 168 * HOUR, 336 * HOUR,
+];
+
+/**
+ * A zero-based scale of milliseconds with three or four ticks on round
+ * durations. Above a minute the step is whole minutes, above an hour whole
+ * hours, so no tick needs two units ("1 时 30 分") and the labels stay short.
+ */
+export function durationScale(maxMs: number): FitScale {
+  const max = maxMs > 0 && Number.isFinite(maxMs) ? maxMs : MIN;
+  const least = max > HOUR ? HOUR : max > MIN ? MIN : 0;
+  const step = DURATION_STEPS.find(s => s >= least && max / s <= 4) ?? Math.ceil(max / 4 / (168 * HOUR)) * 168 * HOUR;
+  const top = Math.ceil(+(max / step).toPrecision(9)) * step;
+  const ticks: number[] = [];
+  for (let v = 0; v <= top + step / 2; v += step) ticks.push(v);
+  return { lo: 0, top, ticks };
+}
+
 /**
  * A logarithmic scale from the power of ten at or below the smallest value to
  * the one at or above the largest, with a tick on each power between. For

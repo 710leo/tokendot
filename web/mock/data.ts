@@ -33,9 +33,17 @@ import type {
   TurnRow,
   TurnTexts,
 } from '../src/lib/api-types';
+import { hash } from './hash';
+import { requestTiming, spanTtft } from './timing';
+import { failedTool, loopOn, toolDef } from './tools';
 import { addDays, startOfDay, startOfWeek } from './tz';
 
+export { hash };
+
 export const DAYS = 180;
+
+/** Failed tool calls per model request at most; a row draws its share at random. */
+const TOOL_FAILURES_PER_REQUEST = 0.09;
 
 function rng(seed: number): () => number {
   let a = seed >>> 0;
@@ -52,26 +60,36 @@ interface ModelDef {
   id: string;
   agent: Agent;
   w: number;
-  /** $/M tokens: input, output, cache read, cache write. null = no price. */
+  /** $/M tokens: input, output, cache read, cache write (one-hour writes, as Claude Code makes them). null = no price. */
   p: [number, number, number, number] | null;
+  /** Cache read tokens per request. With the cache misses it is the request's input side. */
   cr: number;
+  /** Output tokens per request. */
+  out: number;
   durS: number;
   ttftS?: number;
   since: number;
   org: [number, number, number];
+  /** Reasoning effort weights: xhigh, high, medium, low, none recorded. */
+  effort: [number, number, number, number, number];
 }
 
+// Sized so the cost splits by token class roughly as observed on real data:
+// Claude Code about 41% cache read, 35% cache write, 24% output, under 1% input;
+// Codex about 55% cache read, 25% input, 20% output. Input per request has a
+// median near 180K tokens.
 const MODELS: ModelDef[] = [
-  { id: 'claude-opus-5-5', agent: 'claude-code', w: 1.0, p: [5, 25, 0.5, 6.25], cr: 72000, durS: 46, since: 999, org: [0.6, 0.15, 0.25] },
-  { id: 'claude-fable-5-2', agent: 'claude-code', w: 0.42, p: [8, 40, 0.8, 10], cr: 68000, durS: 58, since: 38, org: [0.85, 0.15, 0] },
-  { id: 'claude-haiku-5-5', agent: 'claude-code', w: 0.38, p: [1, 5, 0.1, 1.25], cr: 14000, durS: 9, since: 999, org: [0.05, 0.15, 0.8] },
-  { id: 'gpt-6.1-sol', agent: 'codex', w: 0.4, p: [2, 12, 0.2, 0], cr: 30000, durS: 34, ttftS: 5.2, since: 999, org: [0.5, 0.5, 0] },
+  { id: 'claude-opus-5-5', agent: 'claude-code', w: 1.0, p: [5, 25, 0.5, 10], cr: 240_000, out: 2600, durS: 46, since: 999, org: [0.6, 0.15, 0.25], effort: [0.5, 0.25, 0.12, 0.05, 0.08] },
+  { id: 'claude-fable-5-2', agent: 'claude-code', w: 0.42, p: [8, 40, 0.8, 16], cr: 230_000, out: 2400, durS: 58, since: 38, org: [0.85, 0.15, 0], effort: [0.4, 0.35, 0.15, 0, 0.1] },
+  { id: 'claude-haiku-5-5', agent: 'claude-code', w: 0.38, p: [1, 5, 0.1, 2], cr: 130_000, out: 900, durS: 9, since: 999, org: [0.05, 0.15, 0.8], effort: [0, 0, 0.1, 0.3, 0.6] },
+  { id: 'gpt-6.1-sol', agent: 'codex', w: 0.4, p: [2, 12, 0.2, 0], cr: 230_000, out: 1300, durS: 34, ttftS: 5.2, since: 999, org: [0.5, 0.5, 0], effort: [0.3, 0.35, 0.25, 0.1, 0] },
   // Two small models so today's list in the tray panel has more than five entries.
-  { id: 'claude-sonnet-5', agent: 'claude-code', w: 0.06, p: [3, 15, 0.3, 3.75], cr: 40000, durS: 31, since: 999, org: [0.7, 0.3, 0] },
-  { id: 'gpt-6.1-mini', agent: 'codex', w: 0.08, p: [0.4, 1.6, 0.04, 0], cr: 20000, durS: 18, ttftS: 2.4, since: 999, org: [0.4, 0.6, 0] },
+  { id: 'claude-sonnet-5', agent: 'claude-code', w: 0.06, p: [3, 15, 0.3, 6], cr: 180_000, out: 1500, durS: 31, since: 999, org: [0.7, 0.3, 0], effort: [0, 0.4, 0.4, 0, 0.2] },
+  { id: 'gpt-6.1-mini', agent: 'codex', w: 0.08, p: [0.4, 1.6, 0.04, 0], cr: 140_000, out: 700, durS: 18, ttftS: 2.4, since: 999, org: [0.4, 0.6, 0], effort: [0, 0, 0.5, 0.4, 0.1] },
   // No price in the table: exercises unpriced_requests.
-  { id: 'gpt-6.2-preview', agent: 'codex', w: 0.05, p: null, cr: 26000, durS: 29, ttftS: 4.1, since: 12, org: [1, 0, 0] },
+  { id: 'gpt-6.2-preview', agent: 'codex', w: 0.05, p: null, cr: 180_000, out: 900, durS: 29, ttftS: 4.1, since: 12, org: [1, 0, 0], effort: [0, 0.6, 0, 0, 0.4] },
 ];
+const EFFORTS = ['xhigh', 'high', 'medium', 'low', ''];
 const ORIGINS: Origin[] = ['human', 'automation', 'subagent'];
 /** Eleven projects plus "no project", so grouping by project folds into "other". */
 export const PROJECTS: { id: number; name: string; root: string; w: number }[] = [
@@ -93,15 +111,50 @@ export interface Row {
   apiErrors: number;
   toolFailures: number;
   tokens: Tokens;
+  /** What each token class cost; they add up to `cost`. */
+  costs: Tokens;
   cost: number;
   turns: number;
   turnMs: number;
   ttftMs: number | null;
+  /** Reasoning effort of the row's requests; "" when none is recorded. */
+  effort: string;
+  /** Days before today. */
+  ago: number;
+  /** A failure loop among the row's failed calls: the same call of one tool failing again and again. */
+  loop?: { tool: string; failures: number };
 }
 
-function price(m: ModelDef, t: Tokens): number {
-  if (!m.p) return 0;
-  return (t.input * m.p[0] + t.output * m.p[1] + t.cache_read * m.p[2] + t.cache_write * m.p[3]) / 1e6;
+/** The cost of each token class. Pricing is linear per class, so they add up to the request's cost. */
+function classCosts(m: ModelDef | undefined, t: Tokens): Tokens {
+  if (!m?.p) return { input: 0, output: 0, cache_read: 0, cache_write: 0 };
+  return { input: (t.input * m.p[0]) / 1e6, output: (t.output * m.p[1]) / 1e6, cache_read: (t.cache_read * m.p[2]) / 1e6, cache_write: (t.cache_write * m.p[3]) / 1e6 };
+}
+
+function sumCosts(c: Tokens): number {
+  return c.input + c.output + c.cache_read + c.cache_write;
+}
+
+/** $/M tokens a model charges for a cache read; 0 without a price. */
+export function cacheReadPrice(model: string): number {
+  return MODELS.find(m => m.id === model)?.p?.[2] ?? 0;
+}
+
+/**
+ * The share of a Claude Code day's input side that misses the cache and is
+ * written to it: 1.5% to 6%, so the hit rate moves between 94% and 98.5%, with
+ * a dip on some weekdays where many sessions were rebuilt. Drawn from the day
+ * number, not from the random sequence, which would shift everything after it.
+ */
+function cacheWriteShare(ago: number): number {
+  if (ago % 11 === 4) return 0.12;
+  return 0.015 + 0.045 * ((hash('cw' + ago) % 1000) / 1000);
+}
+
+function effortOf(m: ModelDef, seed: number): string {
+  let x = (seed % 1000) / 1000;
+  for (let i = 0; i < EFFORTS.length; i++) if ((x -= m.effort[i]!) < 0) return EFFORTS[i]!;
+  return '';
 }
 
 function generateRows(now: number, tz: string): Row[] {
@@ -119,6 +172,7 @@ function generateRows(now: number, tz: string): Row[] {
     // Today only has data up to now.
     const span = ago === 0 ? Math.max(60_000, now - dayStart) : 86_400_000;
     const at = () => (ago === 0 ? dayStart + Math.floor(R() * (span - 1000)) : dayStart + Math.floor((8 + R() * 13) * 3600_000));
+    const first = rows.length;
     MODELS.forEach((m, mi) => {
       if (ago > m.since) return;
       let reqM = base * m.w * (0.7 + 0.6 * R());
@@ -129,21 +183,25 @@ function generateRows(now: number, tz: string): Row[] {
         ALL_PROJECTS.forEach((proj, pi) => {
           const req = Math.round((reqM * os * ps[pi]!) / psum);
           if (!req) return;
+          // Codex sends what missed the cache as plain input; Claude Code writes it to the cache.
+          const codex = m.agent === 'codex';
           const tokens: Tokens = {
-            input: Math.round(req * (30 + 40 * R())),
-            output: Math.round(req * (250 + 300 * R())),
+            input: Math.round(req * (codex ? m.cr * 0.045 : 50) * (0.75 + 0.5 * R())),
+            output: Math.round(req * m.out * (0.7 + 0.6 * R())),
             cache_read: Math.round(req * m.cr * (0.7 + 0.6 * R())),
             cache_write: 0,
           };
-          if (m.p && m.p[3]) tokens.cache_write = Math.round(tokens.cache_read * 0.07);
+          if (!codex) tokens.cache_write = Math.round(tokens.cache_read * cacheWriteShare(ago));
           crDay += tokens.cache_read;
           let err = 0;
           for (let k = 0; k < 3; k++) if (R() < req * 0.0011) err++;
           if (mi === 0 && ago === 9 && oi === 0 && pi < 2) err += 7;
-          const tf = Math.round(req * 0.03 * R());
+          const tf = Math.round(req * TOOL_FAILURES_PER_REQUEST * R());
           const turns = Math.max(1, Math.round(req / (5 + 3 * R())));
+          const costs = classCosts(m, tokens);
+          const ts = at();
           rows.push({
-            ts: at(),
+            ts,
             agent: m.agent,
             model: m.id,
             origin: ORIGINS[oi]!,
@@ -154,24 +212,27 @@ function generateRows(now: number, tz: string): Row[] {
             apiErrors: m.agent === 'claude-code' ? err : 0,
             toolFailures: tf,
             tokens,
-            cost: price(m, tokens),
+            costs,
+            cost: sumCosts(costs),
+            effort: effortOf(m, hash(`${ts}:${m.id}:${oi}:${proj.id}`)),
             turns,
             turnMs: Math.round(m.durS * 1000 * (0.85 + 0.3 * R()) * [1, 1.14, 0.9, 1.06][pi % 4]!),
             ttftMs: m.ttftS ? Math.round(m.ttftS * 1000 * (0.85 + 0.3 * R())) : null,
+            ago,
           });
         });
       });
       if (m.agent !== 'claude-code' || !crDay) return;
       // Advisor calls: whole conversations sent to opus, uncached.
       if (mi === 0) {
-        const calls = Math.round((base / 640) * 8 * R());
+        const calls = Math.round((base / 640) * 3 * R());
         if (calls > 0) {
           const tk: Tokens = { input: Math.round(calls * 190_000 * (0.8 + 0.4 * R())), output: Math.round(calls * 9500 * (0.8 + 0.4 * R())), cache_read: 0, cache_write: 0 };
           rows.push(derived(at(), m, 'advisor', 1 + Math.floor(R() * 3), tk, calls));
         }
       }
       // Reconciliation gap: what the agent reported beyond the parsed requests.
-      const gap: Tokens = { input: Math.round(crDay * 0.002), output: Math.round(crDay * 0.0006), cache_read: Math.round(crDay * 0.1), cache_write: Math.round(crDay * 0.004) };
+      const gap: Tokens = { input: Math.round(crDay * 0.0008), output: Math.round(crDay * 0.0006), cache_read: Math.round(crDay * 0.1), cache_write: Math.round(crDay * 0.004) };
       rows.push(derived(at(), m, 'unrecorded', 1 + Math.floor(R() * 4), gap, 0));
     });
     // API errors that arrive before a model is known: zero tokens, zero cost, model "unknown".
@@ -180,14 +241,24 @@ function generateRows(now: number, tz: string): Row[] {
     // It draws nothing from R, which would shift all the data generated after it.
     const fixed = ago === 0 ? dayStart + Math.floor(span / 2) : dayStart + 14 * 3600_000;
     rows.push({ ...derived(fixed, MODELS[0]!, 'message', 2, { input: 0, output: 0, cache_read: 0, cache_write: 0 }, 0), toolFailures: 1 });
+    const day = rows.slice(first);
+    for (const r of day) r.ago = ago;
+    // A failure loop lands in the agent's busiest row of the day; its failures come on top of the row's own.
+    const loop = loopOn(ago);
+    const host = loop && day.filter(r => r.agent === loop.agent && r.kind === 'message' && r.requests > 0).sort((a, b) => b.requests - a.requests)[0];
+    if (loop && host) {
+      host.loop = { tool: loop.tool, failures: loop.failures };
+      host.toolFailures += loop.failures;
+    }
   }
   return rows;
 }
 
 function derived(ts: number, m: ModelDef, kind: RequestKind, project: number, tokens: Tokens, requests: number): Row {
+  const costs = classCosts(m, tokens);
   return {
     ts, agent: m.agent, model: m.id, origin: 'human', project, kind, requests, unpriced: 0,
-    apiErrors: 0, toolFailures: 0, tokens, cost: price(m, tokens), turns: 0, turnMs: 0, ttftMs: null,
+    apiErrors: 0, toolFailures: 0, tokens, costs, cost: sumCosts(costs), turns: 0, turnMs: 0, ttftMs: null, effort: '', ago: 0,
   };
 }
 
@@ -269,8 +340,11 @@ const TOOL_INPUTS: Record<string, string> = {
   Glob: JSON.stringify({ pattern: '**/*_test.go' }, null, 2),
   Edit: JSON.stringify({ file_path: 'internal/store/query.go', old_string: 'a.ID > b.ID', new_string: 'cmp.Compare(a.ID, b.ID) > 0' }, null, 2),
   Bash: JSON.stringify({ command: 'go test ./internal/store/', timeout: 120000 }, null, 2),
-  shell: JSON.stringify({ command: ['bash', '-lc', 'go test ./...'] }, null, 2),
+  exec: JSON.stringify({ command: ['bash', '-lc', 'go test ./...'] }, null, 2),
   apply_patch: '*** Begin Patch\n*** Update File: internal/store/query.go\n@@\n-\treturn a.ID > b.ID\n+\treturn cmp.Compare(a.ID, b.ID) > 0\n*** End Patch',
+  WebFetch: JSON.stringify({ url: 'https://example.com/docs', prompt: 'List the retry options' }, null, 2),
+  mcp__github__create_pull_request: JSON.stringify({ owner: 'acme', repo: 'api-server', head: 'feature/retry', base: 'main' }, null, 2),
+  mcp__github__get_issue: JSON.stringify({ owner: 'acme', repo: 'api-server', issue_number: 4812 }, null, 2),
 };
 interface Failure {
   name: string;
@@ -279,24 +353,12 @@ interface Failure {
   w: number;
   text: (seq: number) => string;
 }
-/** API errors by type and failed tools, weighted. All text is made up. */
+/** API errors by type, weighted; failed tools are in tools.ts. All text is made up. */
 const API_FAILURES: Failure[] = [
   { name: 'rate_limit', kind: '', status: 429, w: 0.6, text: () => "You've hit your limit · resets 3am" },
   { name: 'server_error', kind: '', status: 529, w: 0.25, text: () => 'API Error: 529 {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}' },
   { name: 'other', kind: '', status: 0, w: 0.1, text: () => 'API Error: Request timed out.' },
   { name: 'auth', kind: '', status: 401, w: 0.05, text: () => 'OAuth token has expired. Please run /login.' },
-];
-const TOOL_FAILURES: Failure[] = [
-  {
-    name: 'Bash', kind: 'exec', w: 0.45,
-    text: seq => seq % 4 === 0
-      ? 'Exit code 128\nfatal: could not read from remote: token eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9' + 'eyJzdWIiOiJtb2NrLXVzZXIiLCJleHAiOjE3OTUxOTAwMDB9'.repeat(6) + ' rejected'
-      : 'Exit code 1\n--- FAIL: TestSessions (0.02s)\n    query_test.go:214: expected 3 rows, got 2\nFAIL\tgithub.com/acme/api-server/internal/store\t0.412s',
-  },
-  { name: 'Edit', kind: 'edit', w: 0.2, text: () => '<tool_use_error>String to replace not found in file.\nString: return a.ID > b.ID</tool_use_error>' },
-  { name: 'Read', kind: 'read', w: 0.15, text: () => 'File does not exist. Current working directory: /Users/dev/src/api-server' },
-  { name: 'mcp__github__create_pull_request', kind: 'mcp', w: 0.1, text: () => 'MCP error -32603: Validation Failed: a pull request already exists for acme:feature/retry' },
-  { name: 'WebFetch', kind: 'web', w: 0.1, text: () => 'Request failed with status code 403' },
 ];
 function pick(list: Failure[], seq: number): Failure {
   let x = (seq % 1000) / 1000;
@@ -313,16 +375,10 @@ function errorTurn(s: SessionSeed, i: number): boolean {
   return false;
 }
 
-/** A stable seed from a string. */
-function hash(s: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
-  return h >>> 0;
-}
 
 /** Tool span groups: calls per model request, median duration, share that fail, and the tools behind the kind. */
 const SPAN_TOOLS: { kind: ToolKind; per: number; p50: number; fail: number; names: string[] }[] = [
-  { kind: 'exec', per: 0.62, p50: 420, fail: 0.06, names: ['Bash', 'shell'] },
+  { kind: 'exec', per: 0.62, p50: 420, fail: 0.06, names: ['Bash', 'exec'] },
   { kind: 'read', per: 0.38, p50: 34, fail: 0.01, names: ['Read'] },
   { kind: 'edit', per: 0.21, p50: 41, fail: 0.02, names: ['Edit', 'apply_patch'] },
   { kind: 'search', per: 0.17, p50: 95, fail: 0.01, names: ['Grep', 'Glob'] },
@@ -365,17 +421,19 @@ function spanGroups(by: string, byModel: Map<string, number>, requests: number):
 
 function spanNumbers(count: number, p50: number, fail: number, timedShare: number): Omit<SpanRow, 'key' | 'type' | 'kind' | 'name'> {
   const timed = Math.round(count * timedShare);
-  if (!timed) return { count, timed: 0, failures: Math.round(count * fail), p50_ms: null, p90_ms: null, p99_ms: null, max_ms: null, total_ms: 0 };
+  const none = { ttft_timed: 0, ttft_p50_ms: null, gen_timed: 0, gen_tps: null };
+  if (!timed) return { count, timed: 0, failures: Math.round(count * fail), p50_ms: null, p90_ms: null, p99_ms: null, max_ms: null, total_ms: 0, ...none };
   return {
     count, timed, failures: Math.round(count * fail),
     p50_ms: p50, p90_ms: Math.round(p50 * 2.7), p99_ms: Math.round(p50 * 7), max_ms: Math.round(p50 * 15), total_ms: Math.round(timed * p50 * 1.6),
+    ...none,
   };
 }
 
 const TOOLS: [string, ToolSummary['kind']][] = [
   ['Read', 'read'], ['Grep', 'search'], ['Glob', 'search'], ['Edit', 'edit'], ['Bash', 'exec'], ['WebFetch', 'web'], ['Task', 'agent'], ['mcp__github__get_issue', 'mcp'],
 ];
-const CODEX_TOOLS: [string, ToolSummary['kind']][] = [['shell', 'exec'], ['apply_patch', 'edit'], ['web_search', 'web']];
+const CODEX_TOOLS: [string, ToolSummary['kind']][] = [['exec', 'exec'], ['apply_patch', 'edit'], ['web_search', 'web']];
 
 function detail(s: SessionSeed, now: number): SessionDetail {
   const r = rng(s.seed);
@@ -509,10 +567,21 @@ export function emptyTotals(): Totals {
 }
 
 /** A model request's median as a share of its turn's: a turn holds several requests and tool calls. */
-const REQUEST_SHARE = 0.22;
+export const REQUEST_SHARE = 0.22;
 
 function inScope(r: { ts: number; agent: string; origin: string; model: string; project: number }, q: Query): boolean {
   return r.ts >= q.from && r.ts < q.to && (!q.agent || r.agent === q.agent) && (!q.origin || r.origin === q.origin) && (!q.model || r.model === q.model) && (q.project_id == null || r.project === q.project_id);
+}
+
+/** The bucket that holds ts: the last one starting at or before it. */
+export function bucketIndex(buckets: number[], ts: number): number {
+  let lo = 0, hi = buckets.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (buckets[mid]! <= ts) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo;
 }
 
 export function totals(rows: Row[]): Totals {
@@ -547,6 +616,10 @@ export function totals(rows: Row[]): Totals {
   return t;
 }
 
+function tokensSum(t: Tokens): number {
+  return t.input + t.output + t.cache_read + t.cache_write;
+}
+
 export const AGENT_NAMES: Record<Agent, string> = { 'claude-code': 'Claude Code', codex: 'Codex' };
 
 type GroupFn = (r: Row) => [string, string];
@@ -559,7 +632,13 @@ export const GROUP_FNS: Record<string, GroupFn> = {
   },
   origin: r => [r.origin, r.origin],
   kind: r => [r.kind, r.kind],
+  effort: r => [r.effort, r.effort],
 };
+
+/** The four token classes, in the order the token_type group lists them before sorting. */
+export const TOKEN_CLASSES: (keyof Tokens)[] = ['input', 'output', 'cache_read', 'cache_write'];
+/** Measures each detail-only group supports (implementation-plan.md §16.2). */
+export const GROUP_MEASURES: Record<string, string[]> = { token_type: ['cost', 'tokens'], effort: ['cost', 'tokens', 'requests'] };
 
 const UNITS: Record<string, Series['unit']> = {
   cost: 'usd', tokens: 'tokens', requests: 'count', errors: 'count', api_errors: 'count', tool_failures: 'count', turn_p50: 'ms', ttft_p50: 'ms',
@@ -570,7 +649,7 @@ export const MEASURES = Object.keys(UNITS);
 const SLOT_MS: Record<string, number> = { '5m': 300_000, '15m': 900_000, hour: 3600_000 };
 export const BUCKETS = ['5m', '15m', 'hour', 'day', 'week'];
 
-function bucketStarts(from: number, to: number, bucket: string, tz: string): number[] {
+export function bucketStarts(from: number, to: number, bucket: string, tz: string): number[] {
   const out: number[] = [];
   const step = SLOT_MS[bucket];
   if (step) {
@@ -611,6 +690,8 @@ export class MockStore {
   private day = '';
   private allRows: Row[] = [];
   private allSessions: SessionSeed[] = [];
+  /** Sessions by agent and days before today, "codex:3". */
+  private byDay = new Map<string, SessionSeed[]>();
   /**
    * Nothing before this timestamp exists, as when the agent has deleted older
    * session files. Set per request (handlers run synchronously); 0 = no floor.
@@ -634,6 +715,12 @@ export class MockStore {
     this.tz = tz;
     this.allRows = generateRows(now, tz);
     this.allSessions = generateSessions(now, tz);
+    this.byDay.clear();
+    const today = startOfDay(now, tz);
+    for (const s of this.allSessions) {
+      const k = `${s.agent}:${Math.round((today - startOfDay(s.started_at, tz)) / 86_400_000)}`;
+      this.byDay.set(k, [...(this.byDay.get(k) ?? []), s]);
+    }
   }
 
   private scoped(q: Query, tz: string): Row[] {
@@ -647,6 +734,7 @@ export class MockStore {
   }
 
   series(q: Query, measure: string, group: string, bucket: string, tokenType: string, tz: string): Series {
+    if (group === 'token_type') return this.tokenTypeSeries(q, measure, bucket, tz);
     const rows = this.scoped(q, tz);
     const buckets = bucketStarts(q.from, q.to, bucket, tz);
     const isMedian = measure === 'turn_p50' || measure === 'ttft_p50';
@@ -678,6 +766,22 @@ export class MockStore {
     return other ? { buckets, unit: UNITS[measure]!, series, other } : { buckets, unit: UNITS[measure]!, series };
   }
 
+  /** Cost or tokens by token class: each row's classes, so they add up to the row's cost. */
+  private tokenTypeSeries(q: Query, measure: string, bucket: string, tz: string): Series {
+    const rows = this.scoped(q, tz);
+    const buckets = bucketStarts(q.from, q.to, bucket, tz);
+    const per = new Map(TOKEN_CLASSES.map(k => [k, buckets.map(() => 0)]));
+    for (const r of rows) {
+      const i = bucketIndex(buckets, r.ts);
+      for (const k of TOKEN_CLASSES) per.get(k)![i]! += measure === 'cost' ? r.costs[k] : r.tokens[k];
+    }
+    const sum = (v: number[]) => v.reduce((a, x) => a + x, 0);
+    const series = TOKEN_CLASSES.map(k => ({ key: k, name: k, values: per.get(k)! }))
+      .filter(x => sum(x.values) > 0)
+      .sort((a, b) => sum(b.values) - sum(a.values));
+    return { buckets, unit: measure === 'cost' ? 'usd' : 'tokens', series };
+  }
+
   /** Latency by span group, derived from the request counts in scope. */
   spans(q: Query, by: string, tz: string): SpanStats {
     const rows = this.scoped(q, tz);
@@ -687,7 +791,12 @@ export class MockStore {
     const byModel = new Map<string, number>();
     for (const r of rows) if (r.kind === 'message') byModel.set(r.model, (byModel.get(r.model) ?? 0) + r.requests);
     const out: SpanRow[] = [];
-    for (const d of spanGroups(by, byModel, t.requests)) out.push({ key: d.key, type: d.type, kind: d.kind, name: d.name, ...spanNumbers(d.count, d.p50, d.fail, 0.97) });
+    for (const d of spanGroups(by, byModel, t.requests)) {
+      const row: SpanRow = { key: d.key, type: d.type, kind: d.kind, name: d.name, ...spanNumbers(d.count, d.p50, d.fail, 0.97) };
+      // Time to first token and generation speed from the same slices as the context bands, so the two agree.
+      if (d.type === 'llm') Object.assign(row, requestTiming(rows.filter(r => r.kind === 'message' && r.requests > 0 && (!d.name || r.model === d.name))));
+      out.push(row);
+    }
     return { turn, spans: out.filter(r => r.count > 0).sort((a, b) => b.total_ms - a.total_ms) };
   }
 
@@ -730,11 +839,15 @@ export class MockStore {
       const input = Math.round(turn.context_tokens * (0.6 + 0.4 * r()));
       // In a turn with an API error, the first request is the one that failed.
       const apiError = turn.api_errors > 0 && i === 0;
+      const id = `${turnId}:r${i + 1}`;
+      // Drawn from the span's ID, not from r, so the tools and failures after it stay as they were.
+      const ttft = spanTtft(turn.model, input, id, apiError ? null : dur);
       out.push({
-        id: `${turnId}:r${i + 1}`, type: 'llm', kind: '', name: turn.model, started_at: Math.round(start), duration_ms: apiError ? null : dur, ok: !apiError,
+        id, type: 'llm', kind: '', name: turn.model, started_at: Math.round(start), duration_ms: apiError ? null : dur, ok: !apiError,
         ...(apiError ? { error_type: 'rate_limit' } : {}),
         tokens: { input: Math.round(input * 0.02), output: Math.round(200 + 900 * r()), cache_read: Math.round(input * 0.92), cache_write: Math.round(input * 0.06) },
         cost_usd: turn.cost_usd / Math.max(1, turn.requests),
+        ...(ttft != null ? { ttft_ms: ttft } : {}),
       });
       const calls = i === turn.requests - 1 ? left : Math.min(left, Math.floor(r() * 3));
       left -= calls;
@@ -781,11 +894,16 @@ export class MockStore {
   spanText(spanId: string, tz: string): SpanText {
     this.ensure(Date.now(), tz);
     const none: SpanText = { available: false, input: '', output: '', calls: [], redacted: 0 };
-    if (spanId.startsWith('mockerr:')) {
-      const [, type, name, seq] = spanId.split(':');
-      const f = (type === 'llm' ? API_FAILURES : TOOL_FAILURES).find(x => x.name === name);
-      if (!f) return none;
-      return { available: true, input: type === 'tool' ? (TOOL_INPUTS[name!] ?? JSON.stringify({ url: 'https://example.com/docs' }, null, 2)) : '', output: f.text(Number(seq)), calls: [], redacted: 0 };
+    if (spanId.startsWith('mockerr:llm:')) {
+      const [, , name, seq] = spanId.split(':');
+      const f = API_FAILURES.find(x => x.name === name);
+      return f ? { available: true, input: '', output: f.text(Number(seq)), calls: [], redacted: 0 } : none;
+    }
+    if (spanId.startsWith('mockerr:tool:')) {
+      const [, , agent, name, seq] = spanId.split(':');
+      const d = toolDef(agent as Agent, name!);
+      if (!d) return none;
+      return { available: true, input: TOOL_INPUTS[name!] ?? JSON.stringify({ query: 'retry policy' }, null, 2), output: d.text(Number(seq)), calls: [], redacted: 0 };
     }
     const turnId = spanId.replace(/:[rc]\d+$/, '');
     const s = this.sessions.find(x => turnId.startsWith(x.id + ':t'));
@@ -828,38 +946,75 @@ export class MockStore {
     return { total: all.length, spans: all.slice(0, limit), redacted: 0 };
   }
 
-  /** One failure per error the rows count, newest first. Only Claude Code records API errors. */
-  private failures(q: Query, tz: string): ErrorSpan[] {
+  /**
+   * One failure per error the rows count, newest first. Only Claude Code
+   * records API errors. A row's failed calls are its loop first, if it has
+   * one, then tools picked by how often each fails. Each failure belongs to a
+   * real session of the same agent on the same day, so its link opens.
+   */
+  failures(q: Query, tz: string): ErrorSpan[] {
     const out: ErrorSpan[] = [];
     for (const r of this.scoped(q, tz)) {
-      const n = (r.agent === 'claude-code' ? r.apiErrors : 0) + r.toolFailures;
+      const apiN = r.agent === 'claude-code' ? r.apiErrors : 0;
+      const n = apiN + r.toolFailures;
       for (let i = 0; i < n; i++) {
         const seq = hash(`${r.ts}:${r.model}:${r.origin}:${r.project}:${r.kind}:${i}`);
-        const api = i < (r.agent === 'claude-code' ? r.apiErrors : 0);
-        const what = api ? pick(API_FAILURES, seq) : pick(TOOL_FAILURES, seq);
-        const p = ALL_PROJECTS.find(x => x.id === r.project);
+        const api = i < apiN;
+        const inLoop = !api && !!r.loop && i - apiN < r.loop.failures;
+        const tool = api ? null : inLoop ? toolDef(r.agent, r.loop!.tool)! : failedTool(r.agent, seq);
+        const what = api ? pick(API_FAILURES, seq) : null;
+        const s = this.sessionFor(r, seq);
+        const ok = i === 0 || seq % 23 !== 0;
         out.push({
-          id: `mockerr:${api ? 'llm' : 'tool'}:${what.name}:${seq}`,
+          id: api ? `mockerr:llm:${what!.name}:${seq}` : `mockerr:tool:${r.agent}:${tool!.name}:${seq}`,
           type: api ? 'llm' : 'tool',
-          kind: api ? '' : what.kind,
-          name: api ? r.model : what.name,
-          ...(api ? { error_type: what.name, error_status: what.status } : {}),
+          kind: api ? '' : tool!.kind,
+          name: api ? r.model : tool!.name,
+          ...(api ? { error_type: what!.name, error_status: what!.status } : {}),
           ts: r.ts + (seq % 3000) * 1000 > q.to - 1 ? r.ts : r.ts + (seq % 3000) * 1000,
           agent: r.agent,
-          session_id: 'cc-mock-' + (seq % 97),
+          session_id: s?.id ?? 'cc-mock-' + (seq % 97),
           turn_id: '',
-          session_title: TASKS[seq % TASKS.length]!,
-          project_name: p?.name ?? '',
+          session_title: s ? s.title : TASKS[seq % TASKS.length]!,
+          project_name: s ? s.project : (ALL_PROJECTS.find(x => x.id === r.project)?.name ?? ''),
           // Now and then the session file is gone; never for a row's first failure, so each day has some to open.
-          available: i === 0 || seq % 23 !== 0,
-          text: i === 0 || seq % 23 !== 0 ? what.text(seq) : '',
+          available: ok,
+          text: ok ? (api ? what!.text(seq) : tool!.text(seq)) : '',
         });
       }
     }
     return out.sort((a, b) => b.ts - a.ts || (a.id < b.id ? -1 : 1));
   }
 
+  /**
+   * A session a row's failure can belong to: the same agent on the same day,
+   * the same project when there is one; on a day without such a session, the
+   * nearest day before or after that has one.
+   */
+  private sessionFor(r: Row, seq: number): SessionSeed | undefined {
+    const on = (ago: number) => this.byDay.get(`${r.agent}:${ago}`)?.filter(s => !this.floor || s.started_at >= this.floor) ?? [];
+    let day = on(r.ago);
+    for (let k = 1; !day.length && k <= 30; k++) day = on(r.ago + k).length ? on(r.ago + k) : on(r.ago - k);
+    const same = day.filter(s => s.project_id === r.project);
+    const pool = same.length ? same : day;
+    return pool.length ? pool[seq % pool.length] : undefined;
+  }
+
   table(q: Query, group: string, tz: string): TableRow[] {
+    if (group === 'token_type') {
+      // At most four rows, each with its cost and its own class of tokens only.
+      const rows = this.scoped(q, tz);
+      return TOKEN_CLASSES.map(k => {
+        const row: TableRow = { key: k, name: k, ...emptyTotals() };
+        for (const r of rows) {
+          row.cost_usd += r.costs[k];
+          row.tokens[k] += r.tokens[k];
+        }
+        return row;
+      })
+        .filter(r => r.cost_usd > 0 || tokensSum(r.tokens) > 0)
+        .sort((a, b) => b.cost_usd - a.cost_usd);
+    }
     const groups = new Map<string, { key: string; name: string; rows: Row[] }>();
     for (const r of this.scoped(q, tz)) {
       const [key, name] = GROUP_FNS[group]!(r);
@@ -867,7 +1022,26 @@ export class MockStore {
       if (!g) groups.set(key, (g = { key, name, rows: [] }));
       g.rows.push(r);
     }
-    return [...groups.values()].map(g => ({ key: g.key, name: g.name, ...totals(g.rows) })).sort((a, b) => b.cost_usd - a.cost_usd);
+    const out = [...groups.values()].map(g => ({ key: g.key, name: g.name, ...totals(g.rows) })).sort((a, b) => b.cost_usd - a.cost_usd);
+    // Efforts are a property of requests: their rows carry no tool or turn numbers.
+    if (group === 'effort') for (const r of out) Object.assign(r, { tool_failures: 0, turns: 0, turn_p50_ms: null, ttft_p50_ms: null });
+    return out;
+  }
+
+  /** The rows a query covers: for the statistics endpoints. */
+  scopedRows(q: Query, tz: string): Row[] {
+    return this.scoped(q, tz);
+  }
+
+  /** Top-level sessions started within the query's range that match its filters, newest first. */
+  sessionsIn(q: Query, tz: string): SessionRow[] {
+    this.ensure(Date.now(), tz);
+    return this.sessions
+      .filter(s => inScope({ ts: s.started_at, agent: s.agent, origin: s.origin, model: s.model, project: s.project_id }, q))
+      .map(({ seed: _s, ...row }) => {
+        void _s;
+        return row;
+      });
   }
 
   sessionList(q: Query, limit: number, cursor: string, tz: string): SessionPage {

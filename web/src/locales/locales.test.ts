@@ -3,7 +3,8 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import en from './en.json';
 import zh from './zh.json';
-import { AGENTS, GROUPS, MEASURES, ORIGINS } from '../lib/hash';
+import { MISS_CAUSES, TIME_PARTS } from '../lib/api-types';
+import { AGENTS, GROUPS, ORIGINS, SECTIONS } from '../lib/hash';
 
 const placeholders = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map(m => m[1]).sort();
 
@@ -48,8 +49,14 @@ describe('locale files', () => {
       ...AGENTS.map(a => 'agent.' + a),
       ...ORIGINS.map(o => 'origin.' + o),
       ...GROUPS.flatMap(g => ['group.' + g, 'groupBy.' + g]),
-      ...MEASURES.flatMap(m => ['measure.' + m, 'axis.' + m, 'empty.measure.' + m]),
-      ...['input', 'output', 'cache_read', 'cache_write'].map(x => 'ttype.' + x),
+      ...['cost', 'tokens', 'errors', 'latency'].flatMap(m => ['measure.' + m, 'axis.' + m, 'empty.measure.' + m]),
+      ...['input', 'output', 'cache_read', 'cache_write'].flatMap(x => ['ttype.' + x, 'tokenType.' + x]),
+      ...SECTIONS.flatMap(s => ['section.' + s, `heads.${s}.main`]),
+      ...MISS_CAUSES.map(c => 'cause.' + c),
+      ...TIME_PARTS.map(p => 'part.' + p),
+      ...['agent', 'edit', 'exec', 'mcp', 'other', 'read', 'search', 'web'].map(k => 'toolKind.' + k),
+      ...['output', 'context', 'cache'].map(x => 'stats.composition.look.' + x),
+      ...['cost', 'tokens'].map(u => 'stats.spend.note.' + u),
       ...['compaction', 'interrupt', 'mode_change'].map(x => 'event.' + x),
       'event.trigger.auto', 'event.trigger.manual', 'nav.usage', 'nav.sessions', 'nav.status', 'nav.findings', 'nav.report', 'nav.settings',
       ...['prompting', 'context', 'tooling', 'iteration', 'workflow', 'quality', 'knowledge', 'autonomy'].map(x => 'dimension.' + x),

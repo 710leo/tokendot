@@ -1,5 +1,27 @@
 import { describe, expect, it } from 'vitest';
-import { logScale, niceScale, xTickIndexes } from './scale';
+import { durationScale, fitScale, logScale, niceScale, xTickIndexes } from './scale';
+
+describe('fitScale', () => {
+  it('fits a narrow band of rates without starting at zero', () => {
+    expect(fitScale([93.2, 97.1, null, 99.1], 5, 0, 100)).toEqual({ lo: 92, top: 100, ticks: [92, 94, 96, 98, 100] });
+  });
+  it('spans at least the minimum and stays under the ceiling', () => {
+    const s = fitScale([97.8, 98.6], 5, 0, 100);
+    expect(s.top).toBe(100);
+    expect(s.top - s.lo).toBeGreaterThanOrEqual(5);
+    expect(s.lo).toBeLessThanOrEqual(97.8);
+  });
+  it('stays above the floor', () => {
+    const s = fitScale([0.4, 1.2], 5, 0, 100);
+    expect(s.lo).toBe(0);
+    expect(s.top).toBeGreaterThanOrEqual(5);
+  });
+  it('has a scale with no values at all', () => {
+    const s = fitScale([null, null], 5, 0, 100);
+    expect(s.top).toBe(100);
+    expect(s.lo).toBeLessThan(100);
+  });
+});
 
 describe('niceScale', () => {
   it('starts at zero with three or four steps above it', () => {
@@ -73,5 +95,20 @@ describe('xTickIndexes', () => {
     for (let i = 1; i < a.length; i++) expect(Math.round((a[i]! - a[i - 1]!) / 86_400_000)).toBe(14);
     // Moving the range by a day keeps the same Mondays labelled.
     expect(b.filter(x => a.includes(x)).length).toBeGreaterThanOrEqual(a.length - 1);
+  });
+});
+
+describe('durationScale', () => {
+  const S = 1000, M = 60 * S, H = 60 * M;
+  it('puts three or four ticks on round durations from zero', () => {
+    expect(durationScale(42 * S).ticks).toEqual([0, 15 * S, 30 * S, 45 * S]);
+    expect(durationScale(4 * M).ticks).toEqual([0, M, 2 * M, 3 * M, 4 * M]);
+    expect(durationScale(0).ticks).toEqual([0, 15 * S, 30 * S, 45 * S, M]);
+  });
+  it('steps in whole minutes above a minute and whole hours above an hour', () => {
+    expect(durationScale(90 * S).ticks).toEqual([0, M, 2 * M]);
+    const h = durationScale(1.8 * H);
+    expect(h.ticks).toEqual([0, H, 2 * H]);
+    expect(durationScale(9 * H).ticks.every(v => v % H === 0)).toBe(true);
   });
 });

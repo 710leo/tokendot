@@ -18,6 +18,13 @@
   --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100;
   --s5: #e87ba4; --s6: #008300; --s7: #6250d6; --s8: #e34948;
   --s-other: #b3b1a8;
+  /* Added: causes of cache misses that cannot be avoided, two quiet grays;
+     and a one-hue ramp for ordered bands (dataviz ordinal steps 250–650). */
+  --miss-append: #bdbbb3; --miss-start: #8a8881;
+  --band-1: #86b6ef; --band-2: #5598e7; --band-3: #2a78d6; --band-4: #1c5cab; --band-5: #104281;
+  /* Waiting for the first token: the ramp step before --s1, the model's
+     generating, so the two read as one request (validated as an ordinal pair). */
+  --part-wait: #86b6ef;
   --good-text: #006300;
   --bad-text: #d03b3b;
   --warn: #fab219;
@@ -46,6 +53,10 @@
   --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500;
   --s5: #d55181; --s6: #008300; --s7: #9085e9; --s8: #e66767;
   --s-other: #6a6963;
+  /* The ramp runs from the surface up: small bands recede, large ones stand out. */
+  --miss-append: #55544f; --miss-start: #8f8e86;
+  --band-1: #184f95; --band-2: #256abf; --band-3: #3987e5; --band-4: #6da7ec; --band-5: #9ec5f4;
+  --part-wait: #184f95;
   --good-text: #0ca30c;
   --bad-text: #e66767;
   --skeleton: rgba(255, 255, 255, 0.07);
@@ -63,6 +74,9 @@
     --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500;
     --s5: #d55181; --s6: #008300; --s7: #9085e9; --s8: #e66767;
     --s-other: #6a6963;
+    --miss-append: #55544f; --miss-start: #8f8e86;
+    --band-1: #184f95; --band-2: #256abf; --band-3: #3987e5; --band-4: #6da7ec; --band-5: #9ec5f4;
+    --part-wait: #184f95;
     --good-text: #0ca30c; --bad-text: #e66767;
     --skeleton: rgba(255, 255, 255, 0.07);
     --backdrop: rgba(0, 0, 0, 0.5);

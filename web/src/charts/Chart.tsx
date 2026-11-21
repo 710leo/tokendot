@@ -2,10 +2,10 @@
 // percentiles. Geometry, hover, keyboard and click-through follow the
 // mockup's drawChart (ui-design.md §2.4). A bucket is a day, or a shorter
 // slot when the range is hours.
-import { useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react';
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import type { Bucket } from '../lib/api-types';
 import { fmtDay, fmtDayWeek, fmtSlot, fmtTime, type Lang, type Translate } from '../lib/format';
-import { logScale, niceScale, xTickIndexes } from '../lib/scale';
+import { logScale, niceScale, xTickIndexes, type FitScale } from '../lib/scale';
 import { BUCKET_MS } from '../lib/time';
 
 export interface ChartSeries {
@@ -13,6 +13,8 @@ export interface ChartSeries {
   name: string;
   color: string;
   values: (number | null)[];
+  /** A dashed line: a second statistic of the same thing, such as a P90 beside its P50. */
+  dash?: boolean;
 }
 
 interface Props {
@@ -24,17 +26,38 @@ interface Props {
   log?: boolean;
   /** Counts get whole-number ticks. */
   integer: boolean;
+  /** Height in px; the axes keep their size. */
+  height?: number;
+  /** Room right of the plot for line-end labels, sized to the longest name. */
+  endRoom?: number;
+  /** False leaves line ends unlabelled, when the title or the legend already names the lines. */
+  endLabels?: boolean;
   fmt: (v: number) => string;
   tick: (v: number) => string;
+  /**
+   * The y axis for a linear chart, given the largest value (the tallest stack
+   * for columns) and every value: durations get round minutes, a rate an axis
+   * fitted to its range. Without it the axis starts at 0 with round numbers.
+   */
+  scale?: (max: number, values: number[]) => FitScale;
+  /** Which buckets get an x label, when the buckets are not days or slots (7-day windows). */
+  xTicks?: number[];
+  /** The tooltip's heading for a bucket; the date or slot by default. */
+  tipTitle?: (index: number) => string;
+  /** More lines at the bottom of the tooltip, such as the denominators of a rate. */
+  tipExtra?: (index: number) => ReactNode;
+  /** The tooltip of a bucket with no value, such as one with too few samples for a rate. */
+  gapTip?: string;
   ariaLabel: string;
-  onPick: (index: number) => void;
+  /** Opens a bucket, usually its sessions; without it the chart only shows. */
+  onPick?: (index: number) => void;
   lang: Lang;
   t: Translate;
 }
 
-const H = 248, MT = 8, MB = 22;
+const MT = 8, MB = 22;
 
-function useWidth() {
+export function useWidth() {
   const ref = useRef<HTMLDivElement>(null);
   const [w, setW] = useState(0);
   useLayoutEffect(() => {
@@ -48,7 +71,7 @@ function useWidth() {
   return [ref, w] as const;
 }
 
-export function Chart({ buckets, bucket, series, line, log = false, integer, fmt, tick, ariaLabel, onPick, lang, t }: Props) {
+export function Chart({ buckets, bucket, series, line, log = false, integer, height: H = 248, endRoom = 118, endLabels = true, fmt, tick, scale: fit, xTicks, tipTitle, tipExtra, gapTip, ariaLabel, onPick, lang, t }: Props) {
   const [box, width] = useWidth();
   const ML = log ? 64 : 42;
   // 0 for day buckets, which are labelled by date, not by time of day.
@@ -65,15 +88,21 @@ export function Chart({ buckets, bucket, series, line, log = false, integer, fmt
   const n = buckets.length;
   const W = Math.max(width, 480);
 
-  const stackMax = Math.max(0, ...buckets.map((_, i) => series.reduce((a, x) => a + (x.values[i] ?? 0), 0)));
-  const lineMax = Math.max(0, ...series.flatMap(x => x.values.filter((v): v is number => v != null)));
+  const stacks = buckets.map((_, i) => series.reduce((a, x) => a + (x.values[i] ?? 0), 0));
+  const points = series.flatMap(x => x.values.filter((v): v is number => v != null));
+  const stackMax = Math.max(0, ...stacks);
+  const lineMax = Math.max(0, ...points);
   const ih = H - MT - MB;
-  const lg = logScale(log ? series.flatMap(x => x.values.filter((v): v is number => v != null)) : []);
-  const scale = log ? { ticks: lg.ticks, top: lg.hi } : niceScale(line ? lineMax : stackMax, integer);
+  const lg = logScale(log ? points : []);
+  const scale: FitScale = log
+    ? { lo: lg.lo, top: lg.hi, ticks: lg.ticks }
+    : fit
+      ? fit(line ? lineMax : stackMax, line ? points : stacks)
+      : { lo: 0, ...niceScale(line ? lineMax : stackMax, integer) };
   // On the log axis a value below the lowest tick, such as 0 ms, sits on it.
   const Y = log
     ? (v: number) => MT + ih - (Math.log10(Math.max(v, lg.lo) / lg.lo) / Math.log10(lg.hi / lg.lo)) * ih
-    : (v: number) => MT + ih - (v / scale.top) * ih;
+    : (v: number) => MT + ih - ((v - scale.lo) / (scale.top - scale.lo)) * ih;
 
   // End labels on lines only when they do not crowd each other; otherwise the legend carries identity.
   const ends = line
@@ -87,12 +116,13 @@ export function Chart({ buckets, bucket, series, line, log = false, integer, fmt
     : [];
   const labelOK =
     line &&
+    endLabels &&
     ends.length <= 4 &&
     ends
       .map(e => Y(e.x.values[e.i]!))
       .sort((a, b) => a - b)
       .every((y, i, a) => i === 0 || y - a[i - 1]! >= 13);
-  const MR = labelOK ? 118 : line ? 10 : 4;
+  const MR = labelOK ? endRoom : line ? 10 : 4;
   const iw = W - ML - MR;
   const band = iw / Math.max(1, n);
   const X = (i: number) => ML + band * i + band / 2;
@@ -114,7 +144,7 @@ export function Chart({ buckets, bucket, series, line, log = false, integer, fmt
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
       e.preventDefault();
       setActive(a => (a < 0 ? n - 1 : Math.max(0, Math.min(n - 1, a + (e.key === 'ArrowRight' ? 1 : -1)))));
-    } else if (e.key === 'Enter' && active >= 0) {
+    } else if (e.key === 'Enter' && active >= 0 && onPick) {
       onPick(active);
     } else if (e.key === 'Escape') {
       setActive(-1);
@@ -129,7 +159,7 @@ export function Chart({ buckets, bucket, series, line, log = false, integer, fmt
           .sort((a, b) => b.values[active]! - a.values[active]!);
 
   return (
-    <div className="chart" ref={box}>
+    <div className="chart" ref={box} style={H !== 248 ? { minHeight: H } : undefined}>
       {width > 0 && (
         <svg
           viewBox={`0 0 ${W} ${H}`}
@@ -142,13 +172,13 @@ export function Chart({ buckets, bucket, series, line, log = false, integer, fmt
         >
           {scale.ticks.map(v => (
             <g key={v}>
-              <line x1={ML} x2={ML + iw} y1={Y(v)} y2={Y(v)} stroke={v === scale.ticks[0] ? 'var(--axis)' : 'var(--grid)'} strokeWidth={1} />
+              <line x1={ML} x2={ML + iw} y1={Y(v)} y2={Y(v)} stroke={v === scale.ticks[0] && (log || v === 0) ? 'var(--axis)' : 'var(--grid)'} strokeWidth={1} />
               <text x={ML - 8} y={Y(v) + 4} textAnchor="end" className="axis-text">
                 {tick(v)}
               </text>
             </g>
           ))}
-          {xTickIndexes(buckets, slotMs).map(i => (
+          {(xTicks ?? xTickIndexes(buckets, slotMs)).map(i => (
             <text key={i} x={X(i)} y={H - 6} textAnchor="middle" className="axis-text">
               {xLabel(buckets[i]!)}
             </text>
@@ -170,7 +200,7 @@ export function Chart({ buckets, bucket, series, line, log = false, integer, fmt
                 const alone = x.values.flatMap((v, i) => (v != null && x.values[i - 1] == null && x.values[i + 1] == null ? [i] : []));
                 return (
                   <g key={x.key}>
-                    <path d={d} fill="none" stroke={x.color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+                    <path d={d} fill="none" stroke={x.color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" strokeDasharray={x.dash ? '5 4' : undefined} />
                     {alone.map(i => (
                       <circle key={i} cx={X(i)} cy={Y(x.values[i]!)} r={2.5} fill={x.color} />
                     ))}
@@ -201,25 +231,25 @@ export function Chart({ buckets, bucket, series, line, log = false, integer, fmt
             width={iw}
             height={ih}
             fill="transparent"
-            style={{ cursor: 'pointer' }}
+            style={onPick ? { cursor: 'pointer' } : undefined}
             onPointerMove={e => setActive(at(e))}
             onPointerLeave={() => setActive(-1)}
-            onClick={e => onPick(at(e))}
+            onClick={onPick && (e => onPick(at(e)))}
           />
         </svg>
       )}
       {active >= 0 && (
         <div className="tip" role="status" ref={tipRef} style={{ left: tipLeft, top: 12 }}>
-          <div className="tip-date">{slotMs ? fmtSlot(buckets[active]!, slotMs, lang) : fmtDayWeek(buckets[active]!, lang)}</div>
+          <div className="tip-date">{tipTitle ? tipTitle(active) : slotMs ? fmtSlot(buckets[active]!, slotMs, lang) : fmtDayWeek(buckets[active]!, lang)}</div>
           {tipList.map(x => (
             <div className="tip-row" key={x.key}>
-              <i className="tip-key" style={{ background: x.color }} />
+              <i className={x.dash ? 'tip-key dash' : 'tip-key'} style={{ color: x.color, background: x.dash ? undefined : x.color }} />
               <span className="tip-name">{x.name}</span>
               <span className="tip-val">{fmt(x.values[active]!)}</span>
             </div>
           ))}
           {tipList.length === 0 ? (
-            <div className="tip-name">{t(slotMs ? 'chart.noUsageSlot' : 'chart.noUsageDay')}</div>
+            <div className="tip-name">{gapTip ?? t(slotMs ? 'chart.noUsageSlot' : 'chart.noUsageDay')}</div>
           ) : (
             !line &&
             tipList.length > 1 && (
@@ -229,7 +259,8 @@ export function Chart({ buckets, bucket, series, line, log = false, integer, fmt
               </div>
             )
           )}
-          <div className="tip-hint">{t('chart.clickHint')}</div>
+          {tipExtra?.(active)}
+          {onPick && <div className="tip-hint">{t('chart.clickHint')}</div>}
         </div>
       )}
     </div>
@@ -237,7 +268,7 @@ export function Chart({ buckets, bucket, series, line, log = false, integer, fmt
 }
 
 /** One day's stack: 2px surface gaps between segments, only the top one rounded. */
-function Column({ i, series, x0, bw, Y, dim }: { i: number; series: ChartSeries[]; x0: number; bw: number; Y: (v: number) => number; dim: boolean }) {
+export function Column({ i, series, x0, bw, Y, dim }: { i: number; series: ChartSeries[]; x0: number; bw: number; Y: (v: number) => number; dim: boolean }) {
   const live = series.filter(x => (x.values[i] ?? 0) > 0);
   let acc = 0;
   return (

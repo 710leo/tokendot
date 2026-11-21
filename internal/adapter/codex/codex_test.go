@@ -83,6 +83,11 @@ type summary struct {
 	} `json:"requests"`
 	RequestDurationMSSum int64             `json:"request_duration_ms_sum"`
 	RequestsWithDuration int               `json:"requests_with_duration"`
+	RequestsWithTTFT     int               `json:"requests_with_ttft"`
+	RequestsWithThinking int               `json:"requests_with_thinking"`
+	GenTokensSum         int64             `json:"request_gen_tokens_sum"`
+	GenMSSum             int64             `json:"request_gen_ms_sum"`
+	RequestsWithGen      int               `json:"requests_with_gen"`
 	Tokens               map[string]tokens `json:"tokens"`
 	Turns                struct {
 		Count         int   `json:"count"`
@@ -94,15 +99,20 @@ type summary struct {
 		WithTTFT      int   `json:"with_ttft"`
 	} `json:"turns"`
 	ToolCalls struct {
-		Count          int            `json:"count"`
-		OK             int            `json:"ok"`
-		Failed         int            `json:"failed"`
-		Unknown        int            `json:"unknown"`
-		ResultCharsSum int            `json:"result_chars_sum"`
-		DurationMSSum  int64          `json:"duration_ms_sum"`
-		WithDuration   int            `json:"with_duration"`
-		ByKind         map[string]int `json:"by_kind"`
-		Names          map[string]int `json:"names"`
+		Count           int            `json:"count"`
+		OK              int            `json:"ok"`
+		Failed          int            `json:"failed"`
+		Unknown         int            `json:"unknown"`
+		ResultCharsSum  int            `json:"result_chars_sum"`
+		DurationMSSum   int64          `json:"duration_ms_sum"`
+		WithDuration    int            `json:"with_duration"`
+		ByKind          map[string]int `json:"by_kind"`
+		Names           map[string]int `json:"names"`
+		LinesAddedSum   int            `json:"lines_added_sum"`
+		LinesRemovedSum int            `json:"lines_removed_sum"`
+		WithLines       int            `json:"with_lines"`
+		GitCommit       int            `json:"git_commit"`
+		PRCreate        int            `json:"pr_create"`
 	} `json:"tool_calls"`
 	Events     map[string]int       `json:"events"`
 	RateLimits map[string]rateLimit `json:"rate_limits"`
@@ -147,6 +157,20 @@ func summarize(t *testing.T, recs []model.Record) summary {
 					t.Errorf("request %s: started %d + duration %d != ts %d", r.ID, r.StartedAt, *r.DurationMS, r.TS)
 				}
 			}
+			if r.TTFTMS != nil {
+				s.RequestsWithTTFT++
+			}
+			if r.ThinkingMS != nil {
+				s.RequestsWithThinking++
+			}
+			if (r.GenTokens == nil) != (r.GenMS == nil) {
+				t.Errorf("request %s: gen tokens %v, gen ms %v", r.ID, r.GenTokens, r.GenMS)
+			}
+			if r.GenTokens != nil && r.GenMS != nil {
+				s.GenTokensSum += *r.GenTokens
+				s.GenMSSum += *r.GenMS
+				s.RequestsWithGen++
+			}
 			tk := s.Tokens[r.Model]
 			tk.Input += r.InputTokens
 			tk.Output += r.OutputTokens
@@ -189,6 +213,20 @@ func summarize(t *testing.T, recs []model.Record) summary {
 			}
 			s.ToolCalls.ByKind[r.Kind]++
 			s.ToolCalls.Names[r.Name]++
+			if (r.LinesAdded == nil) != (r.LinesRemoved == nil) {
+				t.Errorf("tool call %s: lines added %v, removed %v", r.ID, r.LinesAdded, r.LinesRemoved)
+			}
+			if r.LinesAdded != nil && r.LinesRemoved != nil {
+				s.ToolCalls.LinesAddedSum += *r.LinesAdded
+				s.ToolCalls.LinesRemovedSum += *r.LinesRemoved
+				s.ToolCalls.WithLines++
+			}
+			if r.GitCommit {
+				s.ToolCalls.GitCommit++
+			}
+			if r.PRCreate {
+				s.ToolCalls.PRCreate++
+			}
 		case model.SessionEvent:
 			s.Events[r.Kind]++
 		case model.RateLimit:
@@ -487,6 +525,111 @@ func TestRobustness(t *testing.T) {
 	}
 }
 
+// itemLine is an item_completed event whose item streamed from start to end,
+// in milliseconds after 10:00:01. tokens is the raw JSON of
+// content_token_count, "" to leave it out.
+func itemLine(ord int, typ string, start, end int64, tokens string) string {
+	const t0 = 1793527201000
+	l := fmt.Sprintf(`{"timestamp":"2026-11-01T10:00:20.000Z","ordinal":%d,"type":"event_msg","payload":{"type":"item_completed",`+
+		`"thread_id":"sess-1","turn_id":"t1","item":{"type":"%s","id":"item-%d","content":[{"type":"text","text":"x"}]},`+
+		`"started_at_ms":%d,"completed_at_ms":%d`, ord, typ, ord, t0+start, t0+end)
+	if tokens != "" {
+		l += `,"content_token_count":` + tokens
+	}
+	return l + `}}`
+}
+
+// recordLine is a token_usage_record for the response resp of turn.
+func recordLine(ord int, turn, resp string) string {
+	return fmt.Sprintf(`{"timestamp":"2026-11-01T10:00:20.000Z","ordinal":%d,"type":"token_usage_record","payload":{"turn_id":"%s",`+
+		`"response_id":"%s","usage":{"input_tokens":10,"output_tokens":400}}}`, ord, turn, resp)
+}
+
+func TestGenStretch(t *testing.T) {
+	type stretch struct{ tokens, ms int64 }
+	gens := func(recs []model.Record) map[string]*stretch {
+		out := map[string]*stretch{}
+		for _, r := range byType[model.Request](recs) {
+			if (r.GenTokens == nil) != (r.GenMS == nil) {
+				t.Errorf("request %s: gen tokens %v, gen ms %v", r.ID, r.GenTokens, r.GenMS)
+			}
+			out[r.ID] = nil
+			if r.GenTokens != nil && r.GenMS != nil {
+				out[r.ID] = &stretch{*r.GenTokens, *r.GenMS}
+			}
+		}
+		return out
+	}
+	start2 := `{"timestamp":"2026-11-01T10:00:30.000Z","ordinal":40,"type":"event_msg","payload":{"type":"task_started","turn_id":"t2"}}`
+	data := joinLines(lMeta, lStart, lCtx,
+		// r1: two replies summed; the rest is left out.
+		itemLine(20, "AgentMessage", 1000, 3000, "120"),
+		itemLine(21, "Reasoning", 3000, 3002, "500"), // thinking is written in one go
+		itemLine(22, "AgentMessage", 3000, 4000, "80"),
+		itemLine(23, "AgentMessage", 4000, 4100, "49"),   // too short to time
+		itemLine(24, "AgentMessage", 4100, 4100, "300"),  // no time
+		itemLine(25, "AgentMessage", 4100, 4000, "300"),  // ends before it starts
+		itemLine(26, "AgentMessage", 4100, 5100, ""),     // no token count
+		itemLine(27, "AgentMessage", 4100, 5100, "60.5"), // not a whole number
+		itemLine(28, "UserMessage", 4100, 5100, "300"),
+		recordLine(29, "t1", "r1"),
+		// r2: what completes after r1's record is r2's.
+		itemLine(30, "AgentMessage", 6000, 6500, "50"),
+		recordLine(31, "t1", "r2"),
+		// r3: a response without replies.
+		itemLine(32, "Reasoning", 7000, 7001, "900"),
+		recordLine(33, "t1", "r3"),
+		// A repeated record takes the replies before it along, so they
+		// reach neither r1 nor r4.
+		itemLine(34, "AgentMessage", 8000, 9000, "500"),
+		recordLine(35, "t1", "r1"),
+		recordLine(36, "t1", "r4"),
+		// A new turn starts afresh: the reply before it belongs to no
+		// response, as at the top of a forked thread.
+		itemLine(37, "AgentMessage", 9000, 10000, "500"),
+		start2,
+		itemLine(41, "AgentMessage", 30000, 31500, "90"),
+		recordLine(42, "t2", "r5"),
+		// A reply after the last record has no response yet.
+		itemLine(43, "AgentMessage", 32000, 33000, "500"),
+	)
+	p := parseBytes(t, syntheticFn, data, 0)
+	if len(p.res.UnknownTypes) != 0 {
+		t.Errorf("UnknownTypes = %v", p.res.UnknownTypes)
+	}
+	want := map[string]*stretch{
+		"cx:r1": {200, 3000},
+		"cx:r2": {50, 500},
+		"cx:r3": nil,
+		"cx:r4": nil,
+		"cx:r5": {90, 1500},
+	}
+	if got := gens(p.records); !reflect.DeepEqual(got, want) {
+		for id, w := range want {
+			if g := got[id]; !reflect.DeepEqual(g, w) {
+				t.Errorf("%s: got %+v, want %+v", id, g, w)
+			}
+		}
+		t.Errorf("requests %v", keys(got))
+	}
+
+	// Files without token_usage_record lines fall back to token_count,
+	// which cannot be tied to replies.
+	data = joinLines(lMeta, lStart, lCtx, itemLine(20, "AgentMessage", 1000, 3000, "120"), lCount)
+	if got := gens(parseBytes(t, syntheticFn, data, 0).records); !reflect.DeepEqual(got, map[string]*stretch{"cx:sess-1:12": nil}) {
+		t.Errorf("fallback requests = %v", got)
+	}
+}
+
+func keys[V any](m map[string]V) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
 func TestFallbackWithoutRecords(t *testing.T) {
 	data := joinLines(lMeta, lStart, lCtx, lNullInfo, lCount, lCount)
 	p := parseBytes(t, syntheticFn, data, 0)
@@ -574,7 +717,7 @@ func TestMatchAndRoots(t *testing.T) {
 			t.Errorf("Match(%s) = %v, want %v", path, got, want)
 		}
 	}
-	if a.Name() != model.AgentCodex || a.Version() != 4 {
+	if a.Name() != model.AgentCodex || a.Version() != 6 {
 		t.Errorf("Name/Version = %s/%d", a.Name(), a.Version())
 	}
 }

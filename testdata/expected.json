@@ -31,6 +31,13 @@
   "errors": {},
   "request_duration_ms_sum": 11423,
   "requests_with_duration": 2,
+  "request_ttft_ms_sum": 3445,
+  "requests_with_ttft": 2,
+  "request_thinking_ms_sum": 6401,
+  "requests_with_thinking": 2,
+  "request_gen_tokens_sum": 889,
+  "request_gen_ms_sum": 7978,
+  "requests_with_gen": 2,
   "turns": {
    "count": 1,
    "completed": 1,
@@ -52,7 +59,12 @@
    "with_duration": 1,
    "by_kind": {
     "exec": 1
-   }
+   },
+   "lines_added_sum": 0,
+   "lines_removed_sum": 0,
+   "with_lines": 0,
+   "git_commit": 0,
+   "pr_create": 0
   },
   "events": {},
   "reported": [],
@@ -81,6 +93,13 @@
   },
   "request_duration_ms_sum": 0,
   "requests_with_duration": 0,
+  "request_ttft_ms_sum": 0,
+  "requests_with_ttft": 0,
+  "request_thinking_ms_sum": 0,
+  "requests_with_thinking": 0,
+  "request_gen_tokens_sum": 0,
+  "request_gen_ms_sum": 0,
+  "requests_with_gen": 0,
   "turns": {
    "count": 1,
    "completed": 1,
@@ -100,7 +119,12 @@
    "result_chars_sum": 0,
    "duration_ms_sum": 0,
    "with_duration": 0,
-   "by_kind": {}
+   "by_kind": {},
+   "lines_added_sum": 0,
+   "lines_removed_sum": 0,
+   "with_lines": 0,
+   "git_commit": 0,
+   "pr_create": 0
   },
   "events": {
    "mode_change": 1
@@ -148,6 +172,13 @@
   "errors": {},
   "request_duration_ms_sum": 171596,
   "requests_with_duration": 31,
+  "request_ttft_ms_sum": 27295,
+  "requests_with_ttft": 18,
+  "request_thinking_ms_sum": 34288,
+  "requests_with_thinking": 18,
+  "request_gen_tokens_sum": 10243,
+  "request_gen_ms_sum": 82579,
+  "requests_with_gen": 15,
   "turns": {
    "count": 4,
    "completed": 4,
@@ -174,7 +205,12 @@
     "exec": 24,
     "other": 1,
     "read": 1
-   }
+   },
+   "lines_added_sum": 0,
+   "lines_removed_sum": 0,
+   "with_lines": 0,
+   "git_commit": 0,
+   "pr_create": 0
   },
   "events": {},
   "reported": [
@@ -230,6 +266,13 @@
   "errors": {},
   "request_duration_ms_sum": 301563,
   "requests_with_duration": 40,
+  "request_ttft_ms_sum": 47802,
+  "requests_with_ttft": 33,
+  "request_thinking_ms_sum": 101194,
+  "requests_with_thinking": 33,
+  "request_gen_tokens_sum": 16295,
+  "request_gen_ms_sum": 228474,
+  "requests_with_gen": 29,
   "turns": {
    "count": 1,
    "completed": 1,
@@ -252,7 +295,12 @@
    "by_kind": {
     "exec": 41,
     "read": 3
-   }
+   },
+   "lines_added_sum": 0,
+   "lines_removed_sum": 0,
+   "with_lines": 0,
+   "git_commit": 0,
+   "pr_create": 0
   },
   "events": {},
   "reported": [],
@@ -299,6 +347,13 @@
   "errors": {},
   "request_duration_ms_sum": 288166,
   "requests_with_duration": 28,
+  "request_ttft_ms_sum": 33354,
+  "requests_with_ttft": 25,
+  "request_thinking_ms_sum": 82466,
+  "requests_with_thinking": 25,
+  "request_gen_tokens_sum": 12502,
+  "request_gen_ms_sum": 242205,
+  "requests_with_gen": 21,
   "turns": {
    "count": 1,
    "completed": 1,
@@ -321,7 +376,12 @@
    "by_kind": {
     "exec": 27,
     "read": 3
-   }
+   },
+   "lines_added_sum": 0,
+   "lines_removed_sum": 0,
+   "with_lines": 0,
+   "git_commit": 0,
+   "pr_create": 0
   },
   "events": {},
   "reported": [],
@@ -368,6 +428,13 @@
   "errors": {},
   "request_duration_ms_sum": 155268,
   "requests_with_duration": 19,
+  "request_ttft_ms_sum": 22716,
+  "requests_with_ttft": 11,
+  "request_thinking_ms_sum": 36751,
+  "requests_with_thinking": 12,
+  "request_gen_tokens_sum": 7146,
+  "request_gen_ms_sum": 57682,
+  "requests_with_gen": 9,
   "turns": {
    "count": 3,
    "completed": 2,
@@ -389,7 +456,12 @@
    "with_duration": 17,
    "by_kind": {
     "exec": 17
-   }
+   },
+   "lines_added_sum": 0,
+   "lines_removed_sum": 0,
+   "with_lines": 0,
+   "git_commit": 0,
+   "pr_create": 0
   },
   "events": {
    "interrupt": 1,
@@ -447,6 +519,13 @@
   "errors": {},
   "request_duration_ms_sum": 809798,
   "requests_with_duration": 35,
+  "request_ttft_ms_sum": 24168,
+  "requests_with_ttft": 29,
+  "request_thinking_ms_sum": 313479,
+  "requests_with_thinking": 29,
+  "request_gen_tokens_sum": 77940,
+  "request_gen_ms_sum": 735990,
+  "requests_with_gen": 29,
   "turns": {
    "count": 2,
    "completed": 2,
@@ -470,7 +549,12 @@
     "edit": 4,
     "exec": 30,
     "read": 5
-   }
+   },
+   "lines_added_sum": 0,
+   "lines_removed_sum": 0,
+   "with_lines": 0,
+   "git_commit": 0,
+   "pr_create": 0
   },
   "events": {
    "compaction": 1,
@@ -513,6 +597,11 @@
   },
   "request_duration_ms_sum": 0,
   "requests_with_duration": 0,
+  "requests_with_ttft": 0,
+  "requests_with_thinking": 0,
+  "request_gen_tokens_sum": 0,
+  "request_gen_ms_sum": 0,
+  "requests_with_gen": 0,
   "tokens": {
    "gpt-6.1-sol": {
     "input": 34603,
@@ -545,7 +634,12 @@
    },
    "names": {
     "exec": 9
-   }
+   },
+   "lines_added_sum": 0,
+   "lines_removed_sum": 0,
+   "with_lines": 0,
+   "git_commit": 0,
+   "pr_create": 0
   },
   "events": {},
   "rate_limits": {
@@ -575,6 +669,11 @@
   },
   "request_duration_ms_sum": 78873,
   "requests_with_duration": 10,
+  "requests_with_ttft": 0,
+  "requests_with_thinking": 0,
+  "request_gen_tokens_sum": 0,
+  "request_gen_ms_sum": 0,
+  "requests_with_gen": 0,
   "tokens": {
    "gpt-6.1-sol": {
     "input": 34603,
@@ -607,7 +706,12 @@
    },
    "names": {
     "exec": 9
-   }
+   },
+   "lines_added_sum": 0,
+   "lines_removed_sum": 0,
+   "with_lines": 0,
+   "git_commit": 0,
+   "pr_create": 0
   },
   "events": {},
   "rate_limits": {
@@ -637,6 +741,11 @@
   },
   "request_duration_ms_sum": 163107,
   "requests_with_duration": 20,
+  "requests_with_ttft": 0,
+  "requests_with_thinking": 0,
+  "request_gen_tokens_sum": 0,
+  "request_gen_ms_sum": 0,
+  "requests_with_gen": 0,
   "tokens": {
    "gpt-6.1-sol": {
     "input": 28216,
@@ -669,7 +778,12 @@
    },
    "names": {
     "exec": 17
-   }
+   },
+   "lines_added_sum": 0,
+   "lines_removed_sum": 0,
+   "with_lines": 0,
+   "git_commit": 0,
+   "pr_create": 0
   },
   "events": {
    "interrupt": 1
@@ -701,6 +815,11 @@
   },
   "request_duration_ms_sum": 121197,
   "requests_with_duration": 9,
+  "requests_with_ttft": 0,
+  "requests_with_thinking": 0,
+  "request_gen_tokens_sum": 0,
+  "request_gen_ms_sum": 0,
+  "requests_with_gen": 0,
   "tokens": {
    "gpt-6.1-sol": {
     "input": 28511,
@@ -735,7 +854,12 @@
    "names": {
     "custom_tool": 2,
     "exec": 6
-   }
+   },
+   "lines_added_sum": 0,
+   "lines_removed_sum": 0,
+   "with_lines": 0,
+   "git_commit": 0,
+   "pr_create": 0
   },
   "events": {},
   "rate_limits": {
@@ -765,6 +889,11 @@
   },
   "request_duration_ms_sum": 793180,
   "requests_with_duration": 35,
+  "requests_with_ttft": 0,
+  "requests_with_thinking": 0,
+  "request_gen_tokens_sum": 0,
+  "request_gen_ms_sum": 0,
+  "requests_with_gen": 0,
   "tokens": {
    "gpt-6.1-sol": {
     "input": 78731,
@@ -807,7 +936,12 @@
    "names": {
     "custom_tool": 12,
     "exec": 19
-   }
+   },
+   "lines_added_sum": 0,
+   "lines_removed_sum": 0,
+   "with_lines": 0,
+   "git_commit": 0,
+   "pr_create": 0
   },
   "events": {
    "compaction": 1

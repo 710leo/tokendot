@@ -13,6 +13,9 @@ import (
 type Findings interface {
 	Findings(ctx context.Context, q detect.Query) (detect.Result, error)
 	SetState(ctx context.Context, id, state, reason string, q detect.Query) (detect.Result, error)
+	// Habits serves GET /stats/habits: the statistics page's habit block is
+	// computed by the detectors, so the two pages agree.
+	Habits(ctx context.Context, q detect.HabitQuery) (detect.Habits, error)
 }
 
 // maxReasonLen is the longest reason accepted, in characters.
@@ -38,6 +41,34 @@ func (s *server) findings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, normalizeResult(res))
+}
+
+// statsHabits takes the statistics page's filter, of which only the period,
+// the agent and the project apply: the four metrics are defined per session
+// or per human turn, so the model and origin filters are ignored.
+func (s *server) statsHabits(w http.ResponseWriter, r *http.Request) {
+	if s.Findings == nil {
+		writeError(w, http.StatusNotImplemented, codeNotImplemented, "findings are not available")
+		return
+	}
+	q := r.URL.Query()
+	f, err := parseFilter(q, true)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	tz, err := tzParam(q)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	res, err := s.Findings.Habits(r.Context(), detect.HabitQuery{From: f.From, To: f.To, TZ: tz, Agent: f.Agent, ProjectID: f.ProjectID})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	res.Windows = nonNil(res.Windows)
+	writeJSON(w, http.StatusOK, res)
 }
 
 type findingStateBody struct {

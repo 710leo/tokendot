@@ -42,6 +42,20 @@ describe('delta', () => {
     expect(delta(30_020, 30_000, dur, t)).toEqual({ text: '持平', tone: '' });
     expect(delta(30_000, null, dur, t)).toEqual({ text: '新增', tone: 'bad' });
   });
+  it('compares rates in percentage points', () => {
+    const rate: DeltaRule = { polarity: true, kind: 'points' };
+    expect(delta(7.7, 6.5, rate, t)).toEqual({ text: '+1.2 个百分点', tone: 'bad' });
+    expect(delta(5.0, 6.5, rate, t)).toEqual({ text: '−1.5 个百分点', tone: 'good' });
+    expect(delta(6.52, 6.5, rate, t)).toEqual({ text: '持平', tone: '' });
+    expect(delta(6.5, null, rate, t)).toEqual({ text: '–', tone: '' });
+    expect(delta(7.7, 6.5, rate, makeT('en')).text).toBe('+1.2 pts');
+  });
+  it('colors a drop as bad where up is good', () => {
+    const hit: DeltaRule = { polarity: true, upGood: true, kind: 'points' };
+    expect(delta(96.1, 97.3, hit, t)).toEqual({ text: '−1.2 个百分点', tone: 'bad' });
+    expect(delta(98.0, 97.3, hit, t).tone).toBe('good');
+    expect(delta(120, 100, { polarity: true, upGood: true, kind: 'ratio' }, t).tone).toBe('good');
+  });
   it('speaks English too', () => {
     expect(delta(5, 0, cost, makeT('en')).text).toBe('new');
   });

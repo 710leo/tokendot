@@ -1,31 +1,36 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ChangeEvent } from 'react';
 import { useI18n } from '../../app/i18n';
 import { useLive } from '../../app/live';
 import type { Update } from '../../app/route';
 import { useResource } from '../../app/useResource';
-import { Chart, type ChartSeries } from '../../charts/Chart';
-import { Block, ErrorBlock } from '../../components/Block';
-import { Dot, Field, Segmented, Select } from '../../components/controls';
-import { ChartSkeleton, TableSkeleton } from '../../components/Skeleton';
+import { useScrollTo } from '../../app/useScrollTo';
+import { ErrorBlock } from '../../components/Block';
+import { Field, Segmented, Select } from '../../components/controls';
 import { apiGet, type Params } from '../../lib/api';
-import type { Bucket, Series, SpanStats, Summary, TableRow, TokenType, Totals } from '../../lib/api-types';
-import { OTHER_KEY, slotColor, slotsFor } from '../../lib/colors';
-import { fmtDay, fmtDayTime, fmtPct, fmtUSD } from '../../lib/format';
-import { AGENTS, GROUPS, ORIGINS, RANGES, SPAN_BYS, SPAN_STATS, TOKEN_TYPES, type HashState, type UsageGroup } from '../../lib/hash';
-import { hasUsage, isAdditive } from '../../lib/metrics';
+import type { Habits, HeadSummary, Project, Summary, TableRow, Totals, TurnStats } from '../../lib/api-types';
+import { fmtDay, fmtDayTime, fmtPct, fmtUSD, type Translate } from '../../lib/format';
+import { AGENTS, GROUPS, ORIGINS, RANGES, UNITS, type HashState, type Range } from '../../lib/hash';
+import { hasUsage } from '../../lib/metrics';
 import { comparable, earliestData, previousFrom } from '../../lib/compare';
-import { BUCKET_MS, dayKey, rangeHours, rangeSpan, timeZone } from '../../lib/time';
+import { BUCKET_MS, dayKey, rangeHours, spanOf, timeZone } from '../../lib/time';
 import { EmptyState, scopeEmptyText } from '../EmptyState';
-import { dimName, measureView, rangeLabel, type Dim } from './measures';
-import { SpanTable } from './SpanTable';
-import { Tiles } from './Tiles';
-import { UsageTable } from './UsageTable';
-
-/** A result with the dimension it was fetched for. */
-interface Split<T> {
-  dim: Dim;
-  data: T;
-}
+import { SessionHost } from '../sessions/SessionView';
+import { useSessionReturn } from '../sessions/useSessionReturn';
+import { CacheBlock } from './CacheBlock';
+import { CompositionBlock } from './CompositionBlock';
+import { ContextBlock } from './ContextBlock';
+import { ErrorsBlock } from './ErrorsBlock';
+import { HabitsBlock, PressureBlock } from './HabitBlocks';
+import { Heads } from './Heads';
+import { LatencyBlock } from './LatencyBlock';
+import { groupName, periodLabel, rangeLabel } from './measures';
+import { ModelSpeedBlock } from './ModelSpeedBlock';
+import { ModelsBlock } from './ModelsBlock';
+import { OutputBlock } from './OutputBlock';
+import { GroupSelect, SpendBlock } from './SpendBlock';
+import { ToolHealthBlock } from './ToolHealthBlock';
+import { ToolResultsBlock, useToolRows } from './ToolResultsBlock';
+import { InterruptsBlock, TimePartsBlock, TurnsBlock, type TurnsData } from './TurnBlocks';
 
 /**
  * Renders again each time the clock passes a multiple of `step`, so a range
@@ -40,118 +45,81 @@ function useClock(step: number): void {
   });
 }
 
-function colorsFor(dim: Dim, keys: string[]): (key: string) => string {
-  const slots = slotsFor(dim, keys);
-  return key => slotColor(slots.has(key) ? slots.get(key) : -1);
-}
-
+/**
+ * The statistics page (usage-redesign.md §5): the range and filters apply to
+ * everything; three section heads pick cost, speed or quality; the selected
+ * section's blocks are the only ones that load.
+ */
 export function UsagePage({ state, update }: { state: HashState; update: Update }) {
   const { t, lang } = useI18n();
   const { status } = useLive();
-  const { from, to, bucket } = rangeSpan(state.range);
+  const { from, to, bucket } = spanOf(state);
   const hours = rangeHours(state.range);
   useClock(hours ? BUCKET_MS[bucket] : 0);
-  const scope: Params = { from, to, agent: state.agent, origin: state.origin };
+  const scope: Params = { from, to, agent: state.agent, origin: state.origin, model: state.model, project_id: state.project };
   const scopeKey = JSON.stringify(scope);
-  const ttype: TokenType = state.measure === 'tokens' ? state.ttype : '';
-  // The latency view is about spans: its chart and table come from the span
-  // endpoints and are split by span type or name, not by a usage group.
-  const latency = state.measure === 'latency';
-  const dim: Dim = latency ? `span:${state.by}` : state.group;
-  const seriesPath = latency ? '/usage/spans/series' : '/usage/series';
-  const seriesParams: Params = latency
-    ? { ...scope, by: state.by, stat: state.stat, bucket, tz: timeZone() }
-    : { ...scope, measure: state.measure, group: state.group, bucket, token_type: ttype, tz: timeZone() };
+  const openSession = useSessionReturn(state.session, update, id =>
+    document.querySelector<HTMLElement>(`[data-rebuild-session="${CSS.escape(id)}"], [data-error-session="${CSS.escape(id)}"]`),
+  );
+  // A link from a finding names the block to show.
+  useScrollTo(state.block ? `[data-block="${CSS.escape(state.block)}"]` : null);
 
+  // The summary decides whether the scope holds anything, and carries what the cost includes.
   const summary = useResource<Summary>('summary' + scopeKey, s => apiGet('/usage/summary', scope, s));
-  // Each result carries the dimension it was fetched for. While a new one
-  // loads, the previous result stays on screen, and its keys must be named and
-  // colored as what they are, not as keys of the newly selected dimension.
-  const series = useResource<Split<Series> & { bucket: Bucket }>('series' + seriesPath + JSON.stringify(seriesParams), s =>
-    apiGet<Series>(seriesPath, seriesParams, s).then(data => ({ dim, bucket, data })),
+  const heads = useResource<HeadSummary>('heads' + scopeKey, s => apiGet('/stats/heads', scope, s));
+
+  // A filter lists what the scope holds under the other filters, not under
+  // itself, or picking a value would leave it the only choice.
+  const modelScope: Params = { ...scope, model: '' };
+  const projectScope: Params = { ...scope, project_id: '' };
+  const models = useResource<TableRow[]>('models' + JSON.stringify(modelScope), s => apiGet('/usage/table', { ...modelScope, group: 'model' }, s));
+  const projects = useResource<TableRow[]>('projects' + JSON.stringify(projectScope), s => apiGet('/usage/table', { ...projectScope, group: 'project' }, s));
+  // Names a selected project the scope no longer holds.
+  const allProjects = useResource<Project[]>(state.project ? 'all-projects' : null, s => apiGet('/projects', undefined, s), { live: false });
+
+  // Data more than one block of a section draws, fetched once for the section.
+  const section = state.section;
+  const turnParams: Params = { ...scope, bucket, tz: timeZone() };
+  const turns = useResource<TurnsData>(section !== 'cost' ? 'turns' + JSON.stringify(turnParams) : null, s =>
+    apiGet<TurnStats>('/stats/turns', turnParams, s).then(d => ({ ...d, bucket })),
   );
-  const group = state.group;
-  const table = useResource<Split<TableRow[]>>(latency ? null : 'table' + scopeKey + group, s =>
-    apiGet<TableRow[]>('/usage/table', { ...scope, group }, s).then(data => ({ dim: group, data })),
-  );
-  const spans = useResource<Split<SpanStats>>(latency ? 'spans' + scopeKey + state.by : null, s =>
-    apiGet<SpanStats>('/usage/spans', { ...scope, by: state.by }, s).then(data => ({ dim, data })),
-  );
+  const tools = useToolRows(scope, section !== 'speed');
+  // The habits follow only the Agent and project filters (implementation-plan.md §16.12).
+  const habitParams: Params = { from, to, agent: state.agent, project_id: state.project, tz: timeZone() };
+  const habits = useResource<Habits>(section === 'quality' ? 'habits' + JSON.stringify(habitParams) : null, s => apiGet('/stats/habits', habitParams, s));
 
   // Comparing with a period the agents' files no longer cover would only show a huge, meaningless ratio.
   const canCompare = comparable(previousFrom(from, to), earliestData(status?.overview.agents, state.agent));
+  const range = periodLabel(state, t);
+  const filtered = !!(state.agent || state.origin || state.model || state.project);
+  const scopeEmpty = !!summary.data && !hasUsage(summary.data.current);
 
-  const view = measureView(state.measure, t);
-  const filtered = !!(state.agent || state.origin);
-
-  // Colors follow the chart's groups. Table rows the chart does not draw (its
-  // "other", or the spans beyond its eight lines) get gray, so a color never
-  // means two different things.
-  const chartColor = series.data && colorsFor(series.data.dim, series.data.data.series.map(x => x.key));
-  const colorLike = (res: Split<unknown>, keys: string[]) => (series.data?.dim === res.dim ? chartColor! : colorsFor(res.dim, keys.slice(0, 8)));
-  const tableColor = table.data && colorLike(table.data, table.data.data.map(r => r.key));
-  const spanColor = spans.data && colorLike(spans.data, spans.data.data.spans.map(r => r.key));
-
-  const chartSeries: ChartSeries[] = series.data
-    ? series.data.data.series.map(x => ({
-        key: x.key,
-        name: dimName(series.data!.dim, x.key, x.name, t),
-        color: chartColor!(x.key),
-        values: x.values,
-      }))
-    : [];
-  // A scope with usage can still have no span with a known duration, so the
-  // latency chart is empty by its measure, not by its scope.
-  const scopeEmpty = (!latency && series.data && series.data.data.series.length === 0) || (summary.data && !hasUsage(summary.data.current));
-  const measureEmpty = chartSeries.every(x => x.values.every(v => v == null || v === 0));
-
-  const pickDay = (i: number) => {
-    const ts = series.data?.data.buckets[i];
-    if (ts != null) update({ page: 'sessions', day: dayKey(ts), session: '' }, { push: true });
+  const pickRange = (r: Range) => {
+    if (r !== 'custom') update({ range: r });
+    // Custom days start as the period on screen, so the chart does not jump.
+    else if (state.range !== 'custom') update({ range: 'custom', from: dayKey(from), to: dayKey(to - 1) });
   };
 
-  const chartTitle = latency
-    ? t('usage.chartTitle', { measure: t('axis.latency', { stat: t('stat.' + state.stat) }), by: t('spanBy.' + state.by) })
-    : t('usage.chartTitle', { measure: t('axis.' + state.measure), by: t('groupBy.' + state.group) });
+  const modelOptions = filterOptions(t, models.data, state.model, r => r.key, () => state.model);
+  // "No project" cannot be a filter: the API reads project 0 as none.
+  const projectOptions = filterOptions(
+    t,
+    projects.data?.filter(r => r.key !== '0'),
+    state.project,
+    r => groupName('project', r.key, r.name, t),
+    () => allProjects.data?.find(p => String(p.id) === state.project)?.name || state.project,
+  );
+
+  const shared = { state, update, scope, bucket, summary: summary.data, canCompare, range };
+  const turnShared = { res: turns, canCompare, range, update };
 
   return (
-    <>
+    <SessionHost state={state} update={update}>
       <div className="head">
         <h1 tabIndex={-1}>{t('nav.usage')}</h1>
         <div className="tools">
-          <div className="tool-group">
-            <Field label={t('filter.agent')}>
-              <Select
-                testId="filter-agent"
-                value={state.agent}
-                onChange={v => update({ agent: v })}
-                options={[{ value: '' as const, label: t('filter.all') }, ...AGENTS.map(a => ({ value: a, label: t('agent.' + a) }))]}
-              />
-            </Field>
-            <Field label={t('filter.origin')}>
-              <Select
-                testId="filter-origin"
-                value={state.origin}
-                onChange={v => update({ origin: v })}
-                options={[{ value: '' as const, label: t('filter.all') }, ...ORIGINS.map(o => ({ value: o, label: t('origin.' + o) }))]}
-              />
-            </Field>
-          </div>
-          <div className="tool-group">
-            <Field label={t('filter.group')}>
-              {latency ? (
-                <Select testId="span-by" value={state.by} onChange={v => update({ by: v })} options={SPAN_BYS.map(b => ({ value: b, label: t('spanLevel.' + b) }))} />
-              ) : (
-                <Select testId="group" value={state.group} onChange={v => update({ group: v })} options={GROUPS.map(g => ({ value: g, label: t('group.' + g) }))} />
-              )}
-            </Field>
-            <Segmented
-              label={t('usage.range')}
-              value={state.range}
-              onChange={v => update({ range: v })}
-              options={RANGES.map(r => ({ value: r, label: rangeLabel(r, t) }))}
-            />
-          </div>
+          <Segmented label={t('usage.range')} value={state.range} onChange={pickRange} options={RANGES.map(r => ({ value: r, label: rangeLabel(r, t) }))} />
+          {state.range === 'custom' && <CustomRange from={state.from} to={state.to} onChange={(first, last) => update({ from: first, to: last })} />}
         </div>
       </div>
       <p className="sub" data-testid="range-sub">
@@ -159,82 +127,97 @@ export function UsagePage({ state, update }: { state: HashState; update: Update 
           ? t('usage.rangeSub', { from: fmtDayTime(from, lang), to: fmtDayTime(to, lang) })
           : t('usage.rangeSub', { from: fmtDay(from, lang), to: fmtDay(to - 1, lang) })}
       </p>
-      {summary.data && <ScopeNote total={summary.data.current} stale={summary.stale} />}
 
-      <Tiles comparable={canCompare} stale={summary.stale} summary={summary.data} loading={summary.skeleton} range={rangeLabel(state.range, t)} measure={state.measure} onPick={m => update({ measure: m })} />
-      {summary.error && <ErrorBlock what={t('block.summary')} error={summary.error} onRetry={summary.retry} />}
-
-      <div className="chart-head">
+      <div className="filters" role="group" aria-label={t('filter.label')}>
         <div className="tool-group">
-          <span className="chart-title">{chartTitle}</span>
-          {state.measure === 'tokens' && (
+          <Field label={t('filter.agent')}>
             <Select
-              label={t('usage.tokenType')}
-              testId="token-type"
-              value={state.ttype}
-              onChange={v => update({ ttype: v })}
-              options={TOKEN_TYPES.map(tt => ({ value: tt, label: tt ? t('ttype.' + tt) : t('ttype.all') }))}
+              testId="filter-agent"
+              active={!!state.agent}
+              value={state.agent}
+              onChange={v => update({ agent: v })}
+              options={[{ value: '' as const, label: t('filter.all') }, ...AGENTS.map(a => ({ value: a, label: t('agent.' + a) }))]}
             />
-          )}
-          {latency && (
+          </Field>
+          <Field label={t('filter.origin')}>
             <Select
-              label={t('usage.stat')}
-              testId="span-stat"
-              value={state.stat}
-              onChange={v => update({ stat: v })}
-              options={SPAN_STATS.map(x => ({ value: x, label: t('stat.' + x) }))}
+              testId="filter-origin"
+              active={!!state.origin}
+              value={state.origin}
+              onChange={v => update({ origin: v })}
+              options={[{ value: '' as const, label: t('filter.all') }, ...ORIGINS.map(o => ({ value: o, label: t('origin.' + o) }))]}
             />
+          </Field>
+          <Field label={t('filter.model')}>
+            <Select testId="filter-model" active={!!state.model} value={state.model} onChange={v => update({ model: v })} options={modelOptions} />
+          </Field>
+          <Field label={t('filter.project')}>
+            <Select testId="filter-project" active={!!state.project} value={state.project} onChange={v => update({ project: v })} options={projectOptions} />
+          </Field>
+          {filtered && (
+            <button type="button" className="btn plain" data-testid="clear-filters" onClick={() => update({ agent: '', origin: '', model: '', project: '' })}>
+              {t('filter.clear')}
+            </button>
           )}
         </div>
-        {chartSeries.length > 1 && !scopeEmpty && (
-          <div className={series.stale ? 'legend stale' : 'legend'}>
-            {chartSeries.map(x => (
-              <span key={x.key} title={x.key === OTHER_KEY ? series.data?.data.other?.map(n => dimName(series.data!.dim, '', n, t)).join(', ') : undefined}>
-                <Dot color={x.color} />
-                {x.name}
-              </span>
-            ))}
-          </div>
-        )}
       </div>
 
-      <Block res={series} what={t('block.chart')} skeleton={<ChartSkeleton />} minHeight={254}>
-        {({ data, bucket: drawn }) =>
-          scopeEmpty ? (
-            <EmptyState>{scopeEmptyText(t, status, filtered)}</EmptyState>
-          ) : measureEmpty ? (
-            <EmptyState>{t('empty.measure.' + state.measure)}</EmptyState>
-          ) : (
-            <Chart
-              buckets={data.buckets}
-              bucket={drawn}
-              series={chartSeries}
-              line={!isAdditive(state.measure)}
-              log={latency}
-              integer={view.integer}
-              fmt={view.fmt}
-              tick={view.tick}
-              ariaLabel={t(drawn === 'day' ? 'chart.aria' : 'chart.ariaSlots', { title: chartTitle, n: data.buckets.length })}
-              onPick={pickDay}
-              lang={lang}
-              t={t}
-            />
-          )
-        }
-      </Block>
+      <Heads comparable={canCompare} stale={heads.stale} heads={heads.data} loading={heads.skeleton} range={range} section={state.section} onPick={s => update({ section: s })} />
+      {heads.error && <ErrorBlock what={t('block.summary')} error={heads.error} onRetry={heads.retry} />}
 
-      {latency ? (
-        <Block res={spans} what={t('block.table')} skeleton={<TableSkeleton />}>
-          {({ dim: d, data }) => (data.spans.length === 0 ? null : <SpanTable stats={data} byName={d === 'span:name'} colorOf={spanColor!} />)}
-        </Block>
+      {scopeEmpty ? (
+        <EmptyState>{scopeEmptyText(t, status, filtered)}</EmptyState>
+      ) : state.section === 'cost' ? (
+        <>
+          {summary.data && <ScopeNote total={summary.data.current} stale={summary.stale} />}
+          <div className="stat-grid" data-section-blocks="cost">
+            <SpendBlock
+              {...shared}
+              id="spend"
+              title={t('measure.' + state.unit)}
+              measure={state.unit}
+              group={state.group}
+              note={t('stats.spend.note.' + state.unit)}
+              tools={
+                <>
+                  <Segmented label={t('stats.unit')} value={state.unit} onChange={v => update({ unit: v })} options={UNITS.map(u => ({ value: u, label: t('measure.' + u) }))} />
+                  <GroupSelect groups={GROUPS} value={state.group} onChange={g => update({ group: g })} />
+                </>
+              }
+            />
+            <CompositionBlock scope={scope} />
+            <CacheBlock scope={scope} bucket={bucket} cost={heads.data?.current.cost_usd} canCompare={canCompare} range={range} update={update} onOpenSession={openSession} />
+            <ContextBlock scope={scope} bucket={bucket} canCompare={canCompare} range={range} update={update} />
+            <ModelsBlock scope={scope} update={update} />
+            <OutputBlock
+              scope={scope}
+              bucket={bucket}
+              cost={heads.data?.current.cost_usd}
+              prevCost={heads.data?.previous.cost_usd}
+              canCompare={canCompare}
+              range={range}
+              update={update}
+            />
+            <ToolResultsBlock res={tools} update={update} />
+          </div>
+        </>
+      ) : state.section === 'speed' ? (
+        <div className="stat-grid" data-section-blocks="speed">
+          <TurnsBlock {...turnShared} />
+          <TimePartsBlock {...turnShared} />
+          <ModelSpeedBlock scope={scope} />
+          <LatencyBlock state={state} update={update} scope={scope} bucket={bucket} />
+        </div>
       ) : (
-        <Block res={table} what={t('block.table')} skeleton={<TableSkeleton />}>
-          {({ dim: g, data: rows }) =>
-            rows.length === 0 ? null : <UsageTable rows={rows} total={summary.data?.current} group={g as UsageGroup} measure={state.measure} ttype={ttype} colorOf={tableColor!} />
-          }
-        </Block>
+        <div className="stat-grid" data-section-blocks="quality">
+          <InterruptsBlock {...turnShared} />
+          <ErrorsBlock scope={scope} bucket={bucket} canCompare={canCompare} range={range} update={update} onOpenSession={openSession} />
+          <ToolHealthBlock res={tools} update={update} />
+          <HabitsBlock res={habits} ignored={!!(state.model || state.origin)} update={update} />
+          <PressureBlock res={habits} ignored={!!(state.model || state.origin)} update={update} />
+        </div>
       )}
-    </>
+    </SessionHost>
   );
 }
 
@@ -255,5 +238,67 @@ function ScopeNote({ total, stale }: { total: Totals; stale: boolean }) {
     <p className={stale ? 'sub scope-note stale' : 'sub scope-note'} data-testid="scope-note">
       {sentences.join(t('scope.sentenceSep'))}
     </p>
+  );
+}
+
+/**
+ * The options of a filter: "all", then the values the scope holds, largest
+ * cost first. A selected value the scope no longer holds stays listed, or the
+ * select would show "all" while the filter still applies.
+ */
+function filterOptions(
+  t: Translate,
+  rows: TableRow[] | undefined,
+  selected: string,
+  name: (r: TableRow) => string,
+  selectedName: () => string,
+): { value: string; label: string }[] {
+  const opts = (rows ?? []).map(r => ({ value: r.key, label: name(r) }));
+  if (selected && !opts.some(o => o.value === selected)) opts.push({ value: selected, label: selectedName() });
+  return [{ value: '', label: t('filter.all') }, ...opts];
+}
+
+/** Earliest day the pickers accept; anything before is a year still being typed. */
+const MIN_DAY = '2000-01-01';
+
+/** The first and last day of a custom range. Picking one past the other moves both. */
+function CustomRange({ from, to, onChange }: { from: string; to: string; onChange: (from: string, to: string) => void }) {
+  const { t } = useI18n();
+  const today = dayKey(Date.now());
+  return (
+    <div className="range-custom">
+      <DayInput label={t('usage.customFrom')} testId="range-from" value={from} max={today} onChange={v => onChange(v, v > to ? v : to)} />
+      <span aria-hidden="true">–</span>
+      <DayInput label={t('usage.customTo')} testId="range-to" value={to} max={today} onChange={v => onChange(v < from ? v : from, v)} />
+    </div>
+  );
+}
+
+/**
+ * A date field that reports only whole days between MIN_DAY and `max`. While
+ * a year is typed digit by digit the field passes through years like 0002,
+ * which it keeps to itself instead of loading.
+ */
+function DayInput({ value, max, label, testId, onChange }: { value: string; max: string; label: string; testId: string; onChange: (v: string) => void }) {
+  const [draft, setDraft] = useState(value);
+  useEffect(() => {
+    setDraft(value);
+  }, [value]);
+  const change = (e: ChangeEvent<HTMLInputElement>) => {
+    setDraft(e.target.value);
+    if (e.target.value && e.target.validity.valid) onChange(e.target.value);
+  };
+  return (
+    <input
+      type="date"
+      aria-label={label}
+      data-testid={testId}
+      value={draft}
+      min={MIN_DAY}
+      max={max}
+      required
+      onChange={change}
+      onBlur={() => setDraft(value)}
+    />
   );
 }

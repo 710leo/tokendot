@@ -20,6 +20,7 @@ const minute = int64(60 * 1000)
 
 func f64(v float64) *float64 { return &v }
 func i64(v int64) *int64     { return &v }
+func intp(v int) *int        { return &v }
 func bptr(v bool) *bool      { return &v }
 
 // testPricer charges flat per-million rates so derived costs can be checked

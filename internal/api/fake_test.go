@@ -39,23 +39,32 @@ type fakeStore struct {
 	gotToday      store.TodayQuery
 	gotReconcile  store.Filter
 	gotErrors     store.ErrorQuery
+	gotStats      store.StatsQuery
 
-	summary   store.Summary
-	series    store.Series
-	spanStats store.SpanStats
-	turnSpans []store.Span
-	files     []store.SessionFile
-	sources   map[string]store.SpanSource
-	table     []store.TableRow
-	page      store.SessionPage
-	detail    store.SessionDetail
-	todayRes  store.Today
-	projects  []store.Project
-	models    []string
-	overview  store.Overview
-	reconcile []store.ReconcileRow
-	errGroups []store.ErrorGroup
-	errList   store.ErrorList
+	summary    store.Summary
+	series     store.Series
+	spanStats  store.SpanStats
+	turnSpans  []store.Span
+	files      []store.SessionFile
+	sources    map[string]store.SpanSource
+	table      []store.TableRow
+	page       store.SessionPage
+	detail     store.SessionDetail
+	todayRes   store.Today
+	projects   []store.Project
+	models     []string
+	overview   store.Overview
+	reconcile  []store.ReconcileRow
+	errGroups  []store.ErrorGroup
+	errList    store.ErrorList
+	headsRes   store.HeadSummary
+	cacheRes   store.CacheStats
+	contextRes store.ContextStats
+	modelRows  []store.ModelEffortRow
+	toolRows   []store.ToolRow
+	turnsRes   store.TurnStats
+	errorsRes  store.ErrorStats
+	outputRes  store.OutputStats
 
 	panicOnProjects bool
 
@@ -136,6 +145,54 @@ func (f *fakeStore) SpanSeries(_ context.Context, q store.SpanSeriesQuery) (stor
 	defer f.lock()()
 	f.gotSpanSeries = q
 	return f.series, f.err
+}
+
+func (f *fakeStore) Heads(_ context.Context, q store.Filter) (store.HeadSummary, error) {
+	defer f.lock()()
+	f.gotFilter = q
+	return f.headsRes, f.err
+}
+
+func (f *fakeStore) CacheStats(_ context.Context, q store.StatsQuery) (store.CacheStats, error) {
+	defer f.lock()()
+	f.gotStats = q
+	return f.cacheRes, f.err
+}
+
+func (f *fakeStore) ContextStats(_ context.Context, q store.StatsQuery) (store.ContextStats, error) {
+	defer f.lock()()
+	f.gotStats = q
+	return f.contextRes, f.err
+}
+
+func (f *fakeStore) ModelStats(_ context.Context, q store.Filter) ([]store.ModelEffortRow, error) {
+	defer f.lock()()
+	f.gotFilter = q
+	return f.modelRows, f.err
+}
+
+func (f *fakeStore) ToolStats(_ context.Context, q store.Filter) ([]store.ToolRow, error) {
+	defer f.lock()()
+	f.gotFilter = q
+	return f.toolRows, f.err
+}
+
+func (f *fakeStore) TurnStats(_ context.Context, q store.StatsQuery) (store.TurnStats, error) {
+	defer f.lock()()
+	f.gotStats = q
+	return f.turnsRes, f.err
+}
+
+func (f *fakeStore) ErrorStats(_ context.Context, q store.StatsQuery) (store.ErrorStats, error) {
+	defer f.lock()()
+	f.gotStats = q
+	return f.errorsRes, f.err
+}
+
+func (f *fakeStore) OutputStats(_ context.Context, q store.StatsQuery) (store.OutputStats, error) {
+	defer f.lock()()
+	f.gotStats = q
+	return f.outputRes, f.err
 }
 
 func (f *fakeStore) TurnSpans(_ context.Context, turnID string) ([]store.Span, error) {

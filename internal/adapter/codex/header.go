@@ -186,6 +186,13 @@ func stringValue(val []byte) string {
 	return unquote(val)
 }
 
+// intValue returns the integer a raw JSON value holds. Like decoding into an
+// int64, it rejects fractions, exponents and any other type.
+func intValue(val []byte) (int64, bool) {
+	n, err := strconv.ParseInt(string(val), 10, 64)
+	return n, err == nil
+}
+
 // unquote decodes a JSON string token that valid accepted. Invalid surrogates
 // and invalid UTF-8 become U+FFFD, as encoding/json does.
 func unquote(tok []byte) string {

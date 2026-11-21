@@ -15,6 +15,10 @@ type topFields struct {
 	Cwd        string
 	Entrypoint string
 	Version    string
+	// ToolUseResult is the raw value of a user line's toolUseResult. It points
+	// into the line, so it is only valid while the line is handled; reading it
+	// from here saves copying a Read result of megabytes for every line.
+	ToolUseResult []byte
 }
 
 func (f *topFields) slot(key []byte) *string {
@@ -67,6 +71,8 @@ func scanTop(b []byte) (topFields, bool) {
 		}
 		if s := f.slot(key); s != nil && b[start] == '"' {
 			*s = unquote(b[start:i])
+		} else if string(key) == "toolUseResult" {
+			f.ToolUseResult = b[start:i]
 		}
 		i = skipWS(b, i)
 		if i >= len(b) {

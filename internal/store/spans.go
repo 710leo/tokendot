@@ -17,6 +17,10 @@ type spanSample struct {
 	name   string // model or tool name
 	dur    sql.NullInt64
 	failed bool
+	// ttft is the time to first token of a successful request, and gen the
+	// speed of its timed generation stretch, in tokens per second.
+	ttft sql.NullInt64
+	gen  sql.NullFloat64
 }
 
 // key returns the group of a sample at the given level, and the kind and
@@ -43,16 +47,23 @@ func validSpanBy(by string) error {
 // the request that carries it.
 func (s *Store) spanSamples(ctx context.Context, sc scope) ([]spanSample, error) {
 	var out []spanSample
+	// The generation speed comes from the stretch of output whose tokens and
+	// timing the adapter knows (§16.17). It decides whether the stretch is
+	// long enough to measure, so every stretch with a duration counts here.
 	w, args := where(sc, requestFilter, "r.kind = 'message'")
-	err := s.each(ctx, `SELECT r.ts, r.model, r.duration_ms, r.error_type IS NOT NULL
-		FROM requests r`+sessionJoin(sc, "", "r")+w, args, func(scan func(...any) error) error {
-		sp := spanSample{typ: SpanLLM}
-		if err := scan(&sp.ts, &sp.name, &sp.dur, &sp.failed); err != nil {
-			return err
-		}
-		out = append(out, sp)
-		return nil
-	})
+	err := s.each(ctx, `SELECT r.ts, r.model, r.duration_ms, r.error_type IS NOT NULL,
+			CASE WHEN r.error_type IS NULL THEN r.ttft_ms END,
+			CASE WHEN r.error_type IS NULL AND r.gen_tokens IS NOT NULL AND r.gen_ms > 0
+				THEN r.gen_tokens * 1000.0 / r.gen_ms END
+		FROM requests r`+sessionJoin(sc, "", "r")+w, args,
+		func(scan func(...any) error) error {
+			sp := spanSample{typ: SpanLLM}
+			if err := scan(&sp.ts, &sp.name, &sp.dur, &sp.failed, &sp.ttft, &sp.gen); err != nil {
+				return err
+			}
+			out = append(out, sp)
+			return nil
+		})
 	if err != nil {
 		return nil, err
 	}
@@ -67,6 +78,21 @@ func (s *Store) spanSamples(ctx context.Context, sc scope) ([]spanSample, error)
 		return nil
 	})
 	return out, err
+}
+
+// medianFloat is the median of xs, which it sorts; an even count averages
+// the middle two. Nil when xs is empty.
+func medianFloat(xs []float64) *float64 {
+	if len(xs) == 0 {
+		return nil
+	}
+	slices.Sort(xs)
+	n := len(xs)
+	m := xs[n/2]
+	if n%2 == 0 {
+		m = (xs[n/2-1] + xs[n/2]) / 2
+	}
+	return &m
 }
 
 // percentile is the nearest-rank percentile of sorted, which must not be empty.
@@ -121,6 +147,8 @@ func (s *Store) Spans(ctx context.Context, q SpanQuery) (SpanStats, error) {
 	}
 	rows := map[string]*SpanRow{}
 	durs := map[string][]int64{}
+	ttfts := map[string][]int64{}
+	gens := map[string][]float64{}
 	for _, sp := range samples {
 		k, kind, name := sp.key(q.By)
 		row := rows[k]
@@ -135,10 +163,21 @@ func (s *Store) Spans(ctx context.Context, q SpanQuery) (SpanStats, error) {
 		if sp.dur.Valid {
 			durs[k] = append(durs[k], sp.dur.Int64)
 		}
+		if sp.ttft.Valid {
+			ttfts[k] = append(ttfts[k], sp.ttft.Int64)
+		}
+		if sp.gen.Valid {
+			gens[k] = append(gens[k], sp.gen.Float64)
+		}
 	}
 	out := SpanStats{Turn: SpanRow{Key: SpanTurn, Type: SpanTurn}, Spans: make([]SpanRow, 0, len(rows))}
 	for k, row := range rows {
 		row.fill(durs[k])
+		// Only request samples carry these, so tool rows keep 0 and nil.
+		row.TTFTTimed = int64(len(ttfts[k]))
+		row.TTFTP50MS = median(ttfts[k])
+		row.GenTimed = int64(len(gens[k]))
+		row.GenTPS = medianFloat(gens[k])
 		out.Spans = append(out.Spans, *row)
 	}
 	slices.SortFunc(out.Spans, func(a, b SpanRow) int {
@@ -248,18 +287,21 @@ func (s *Store) TurnSpans(ctx context.Context, turnID string) ([]Span, error) {
 		return nil, err
 	}
 	args := []any{sid, turnID}
-	err = s.each(ctx, `SELECT id, model, COALESCE(started_at, ts), duration_ms, COALESCE(error_type, ''),
+	err = s.each(ctx, `SELECT id, model, COALESCE(started_at, ts), duration_ms, ttft_ms, COALESCE(error_type, ''),
 			input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd
 		FROM requests WHERE session_id = ? AND turn_id = ? AND kind = 'message'`, args, func(scan func(...any) error) error {
 		sp := Span{Type: SpanLLM, Tokens: &Tokens{}}
-		var dur sql.NullInt64
+		var dur, ttft sql.NullInt64
 		var cost sql.NullFloat64
-		if err := scan(&sp.ID, &sp.Name, &sp.StartedAt, &dur, &sp.ErrorType, &sp.Tokens.Input, &sp.Tokens.Output,
+		if err := scan(&sp.ID, &sp.Name, &sp.StartedAt, &dur, &ttft, &sp.ErrorType, &sp.Tokens.Input, &sp.Tokens.Output,
 			&sp.Tokens.CacheRead, &sp.Tokens.CacheWrite, &cost); err != nil {
 			return err
 		}
 		if dur.Valid {
 			sp.DurationMS = &dur.Int64
+		}
+		if ttft.Valid {
+			sp.TTFTMS = &ttft.Int64
 		}
 		if cost.Valid {
 			sp.CostUSD = &cost.Float64

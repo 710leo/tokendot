@@ -115,10 +115,27 @@ func genDataset(seed uint64) *dataset {
 			if n%7 != 0 {
 				d := int64(300 + n*7919%60000)
 				r.StartedAt, r.DurationMS = ts-d, &d
+				// Two Claude Code requests in three also know their first
+				// token, which can come after the duration.
+				if !codex && n%3 != 0 {
+					ttft := int64(n * 104729 % 6000)
+					r.TTFTMS = &ttft
+				}
 			}
 			if !codex && rng.IntN(20) == 0 {
 				r = model.Request{ID: r.ID, SessionID: s.ID, TurnID: r.TurnID, Agent: s.Agent, TS: ts, Model: m, Origin: r.Origin,
 					Kind: model.KindMessage, ErrorType: model.ErrServerError, ErrorStatus: 529}
+			}
+			// Three requests in four, of both agents, have a timed generation
+			// stretch, from the counter too; one in eleven took no time and
+			// gives no speed. Failed requests and advisor calls keep theirs,
+			// which the speed must leave out.
+			if n%4 != 0 {
+				gen := int64(n * 6151 % 20000)
+				if n%11 == 0 {
+					gen = 0
+				}
+				r.GenTokens, r.GenMS = i64(int64(50+n*7907%3000)), &gen
 			}
 			b.Requests = append(b.Requests, r)
 			s.LastAt = max(s.LastAt, ts)
@@ -138,6 +155,18 @@ func genDataset(seed uint64) *dataset {
 			c.Name, c.Kind = tool[0], tool[1]
 			if c.OK != nil {
 				c.DurationMS = i64(int64(n * 104729 % 20000))
+			}
+			// So do the changed lines and the commit and pull request flags.
+			switch c.Kind {
+			case model.ToolEdit:
+				if n%3 != 0 {
+					c.LinesAdded, c.LinesRemoved = intp(n%50), intp(n%13)
+				}
+			case model.ToolExec:
+				c.GitCommit, c.PRCreate = n%3 == 0, n%7 == 0
+				if n%2 == 0 {
+					c.LinesAdded = intp(n % 9) // a command that edited files
+				}
 			}
 			b.ToolCalls = append(b.ToolCalls, c)
 		}

@@ -2,20 +2,26 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useI18n } from '../../app/i18n';
 import { ApiFailure, apiPost } from '../../lib/api';
 import type { Finding, FindingEvidence, FindingsResult, GoodPattern } from '../../lib/api-types';
-import { fmtMetric, fmtUSD2 } from '../../lib/findings';
+import { fmtMetric, fmtUSD2, TREND_BLOCK } from '../../lib/findings';
 import { fmtDay, fmtDayTime, fmtUSD, type Translate } from '../../lib/format';
 import { Snippet } from '../../components/Snippet';
 import { evidenceDetail, findingText, goodText } from './text';
 import { timeZone } from '../../lib/time';
 
-/** A finding: the observation on the left, impact, recheck metric and decision on the right. */
-export function FindingCard({ f, onResult, onOpenSession }: {
+/**
+ * A finding: the observation on the left, impact, recheck metric and
+ * decision on the right, and a link to the statistics block that shows its
+ * topic over time.
+ */
+export function FindingCard({ f, onResult, onOpenSession, onTrend }: {
   f: Finding;
   onResult: (r: FindingsResult) => void;
   onOpenSession: (id: string) => void;
+  onTrend: (f: Finding) => void;
 }) {
   const { t } = useI18n();
   const text = findingText(f, t);
+  const trend = TREND_BLOCK[f.id];
   return (
     <article className="finding" data-finding={f.id} data-state={f.state}>
       <div>
@@ -45,6 +51,19 @@ export function FindingCard({ f, onResult, onOpenSession }: {
           <MiniColumns f={f} label={text.metric} />
           <div className="k">{t('findings.weeks')}</div>
           {f.state !== 'new' && f.state !== 'ignored' && f.adopted_at > 0 && <Baseline f={f} />}
+          {trend && (
+            <a
+              className="trend-link"
+              href={`#/?section=${trend.section}&block=${trend.block}`}
+              data-trend={f.id}
+              onClick={e => {
+                e.preventDefault();
+                onTrend(f);
+              }}
+            >
+              {t('findings.trend')} →
+            </a>
+          )}
         </div>
         <Decision f={f} onResult={onResult} />
       </div>

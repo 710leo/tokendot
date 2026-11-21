@@ -1,0 +1,85 @@
+package codex
+
+import (
+	"encoding/json"
+	"regexp"
+	"strings"
+)
+
+// The output rules of docs/implementation-plan.md §16.14: the lines an
+// apply_patch call changes, and whether a command commits or opens a pull
+// request.
+//
+// The boundaries are written out instead of \b, which in Go only knows ASCII:
+// with \b, "Git commit" right after a Chinese word in a script's prose counts
+// as a command.
+var (
+	gitCommitRe = regexp.MustCompile(`(?i)(?:^|[^\p{L}\p{N}_])git\s+(?:-[cC]\s+\S+\s+)*commit(?:$|[^\p{L}\p{N}_])`)
+	prCreateRe  = regexp.MustCompile(`(?i)(?:^|[^\p{L}\p{N}_])gh\s+pr\s+create(?:$|[^\p{L}\p{N}_])`)
+)
+
+// commandFlags reports whether an exec call's input commits or opens a pull
+// request. It reads the same text as isVerify, for the same reason.
+func commandFlags(input string) (commit, pr bool) {
+	// Every match contains "commit" or "create", whose letters have no case
+	// variants outside ASCII, so checking for them first skips the copy and
+	// the regex for most inputs.
+	mayCommit, mayPR := containsFoldASCII(input, "commit"), containsFoldASCII(input, "create")
+	if !mayCommit && !mayPR {
+		return false, false
+	}
+	text := escapedSpace.Replace(input)
+	return mayCommit && gitCommitRe.MatchString(text), mayPR && prCreateRe.MatchString(text)
+}
+
+const beginPatch = "*** Begin Patch"
+
+// patchText returns the patch an apply_patch call carries. A custom tool call
+// gives it as is; a function call gives JSON arguments, whose string member
+// holding the patch is taken without guessing its name. ok is false when the
+// input holds no patch.
+func patchText(input string) (string, bool) {
+	if t := strings.TrimSpace(input); strings.HasPrefix(t, "{") {
+		if b := []byte(t); json.Valid(b) {
+			var patch string
+			members(b, func(key, val []byte) {
+				if patch == "" {
+					if s := stringValue(val); strings.Contains(s, beginPatch) {
+						patch = s
+					}
+				}
+			})
+			return patch, patch != ""
+		}
+	}
+	return input, strings.Contains(input, beginPatch)
+}
+
+// patchLines counts the lines a patch adds and removes. Lines of an added
+// file and changed lines of an updated one start with "+" or "-"; the
+// "***" headers and "@@" lines do not. A deleted file lists none of its
+// lines, so it adds nothing.
+func patchLines(patch string) (added, removed int) {
+	deleting := false
+	for len(patch) > 0 {
+		line := patch
+		if i := strings.IndexByte(patch, '\n'); i >= 0 {
+			line, patch = patch[:i], patch[i+1:]
+		} else {
+			patch = ""
+		}
+		switch {
+		case strings.HasPrefix(line, "***"):
+			if strings.HasPrefix(line, "*** End Patch") {
+				return added, removed
+			}
+			deleting = strings.HasPrefix(line, "*** Delete File:")
+		case deleting:
+		case strings.HasPrefix(line, "+"):
+			added++
+		case strings.HasPrefix(line, "-"):
+			removed++
+		}
+	}
+	return added, removed
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DASH, fmtDay, fmtDayWeek, fmtDuration, fmtInt, fmtLatency, fmtPct, fmtSlot, fmtSpan, fmtTok, fmtTokTick, fmtUSD, fmtUSDTick, fmtTime } from './format';
+import { DASH, fmtDay, fmtDayWeek, fmtDuration, fmtDurationTick, fmtInt, fmtLatency, fmtPct, fmtSlot, fmtSpan, fmtTok, fmtTokTick, fmtUSD, fmtUSDTick, fmtTime, roundShares } from './format';
 import { makeT } from './i18n';
 
 const zh = makeT('zh');
@@ -39,6 +39,18 @@ describe('numbers', () => {
     expect(fmtPct(237, 2600)).toBe('9%');
     expect(fmtPct(1, 400)).toBe('0.3%');
     expect(fmtPct(1, 0)).toBe(DASH);
+  });
+});
+
+describe('roundShares', () => {
+  it('adds up to exactly 100', () => {
+    const s = roundShares([41.04, 34.96, 23.71, 0.29]);
+    expect(s).toEqual([41, 35, 23.7, 0.3]);
+    expect(Math.round(s.reduce((a, v) => a + v, 0) * 10)).toBe(1000);
+    for (const v of [[1, 1, 1], [2, 2, 2, 1], [0.001, 5, 7]]) expect(Math.round(roundShares(v).reduce((a, x) => a + x, 0) * 10)).toBe(1000);
+  });
+  it('gives zeros for nothing', () => {
+    expect(roundShares([0, 0])).toEqual([0, 0]);
   });
 });
 
@@ -84,5 +96,15 @@ describe('dates', () => {
     expect(fmtDayWeek(ts, 'zh')).toBe('11月18日 周三');
     expect(fmtDayWeek(ts, 'en')).toBe('Wed, Nov 18');
     expect(fmtTime(ts)).toBe('09:05');
+  });
+});
+
+describe('duration ticks', () => {
+  it('writes one unit when the tick is whole, two when it is not', () => {
+    expect(fmtDurationTick(0, zh)).toBe('0 秒');
+    expect(fmtDurationTick(45_000, zh)).toBe('45 秒');
+    expect(fmtDurationTick(120_000, zh)).toBe('2 分');
+    expect(fmtDurationTick(90_000, en)).toBe('1 min 30 s');
+    expect(fmtDurationTick(7_200_000, en)).toBe('2 h');
   });
 });

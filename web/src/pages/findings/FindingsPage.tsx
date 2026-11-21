@@ -2,9 +2,11 @@ import { useFindings } from '../../app/findings';
 import { useI18n } from '../../app/i18n';
 import { useLive } from '../../app/live';
 import type { Update } from '../../app/route';
+import { useScrollTo } from '../../app/useScrollTo';
 import { Block } from '../../components/Block';
 import { LinesSkeleton } from '../../components/Skeleton';
-import { groupFindings } from '../../lib/findings';
+import { groupFindings, TREND_BLOCK } from '../../lib/findings';
+import type { Finding } from '../../lib/api-types';
 import { fmtDay } from '../../lib/format';
 import type { HashState } from '../../lib/hash';
 import { EmptyState, scopeEmptyText } from '../EmptyState';
@@ -17,6 +19,9 @@ export function FindingsPage({ state, update }: { state: HashState; update: Upda
   const { status } = useLive();
   const res = useFindings();
   const openSession = useSessionReturn(state.session, update, id => document.querySelector<HTMLElement>(`[data-evidence-session="${CSS.escape(id)}"]`));
+  // A link from a statistics block names the card to show.
+  useScrollTo(state.finding ? `article[data-finding="${CSS.escape(state.finding)}"]` : null);
+  const openTrend = (f: Finding) => update({ page: 'usage', ...TREND_BLOCK[f.id], session: '' }, { push: true });
 
   return (
     <SessionHost state={state} update={update}>
@@ -40,7 +45,7 @@ export function FindingsPage({ state, update }: { state: HashState; update: Upda
                 </h2>
                 {g.group === 'good'
                   ? g.good.map(x => <GoodCard key={x.id} g={x} />)
-                  : g.findings.map(f => <FindingCard key={f.id} f={f} onResult={res.set} onOpenSession={openSession} />)}
+                  : g.findings.map(f => <FindingCard key={f.id} f={f} onResult={res.set} onOpenSession={openSession} onTrend={openTrend} />)}
               </section>
             );
           });
