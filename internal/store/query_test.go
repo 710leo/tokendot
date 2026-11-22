@@ -666,8 +666,8 @@ func TestToday(t *testing.T) {
 	if today.DayStart != time.Date(2026, 3, 9, 16, 0, 0, 0, time.UTC).UnixMilli() || today.Now != now {
 		t.Fatalf("day start = %d", today.DayStart)
 	}
-	if today.Totals.Requests != 2 || !near(today.Totals.CostUSD, 0.003) || today.BaselineCostUSD != nil {
-		t.Fatalf("today = %s baseline %v", fmtTotals(today.Totals), today.BaselineCostUSD)
+	if today.Totals.Requests != 2 || !near(today.Totals.CostUSD, 0.003) || today.BaselineCostUSD != nil || today.BaselineTokens != nil {
+		t.Fatalf("today = %s baseline %v %v", fmtTotals(today.Totals), today.BaselineCostUSD, today.BaselineTokens)
 	}
 	if len(today.ByModel) != 2 || today.ByModel[0].Key != "haiku" || len(today.RateLimits) != 0 {
 		t.Fatalf("by model = %+v", today.ByModel)
@@ -687,6 +687,9 @@ func TestToday(t *testing.T) {
 	}
 	if today.BaselineCostUSD == nil || !near(*today.BaselineCostUSD, (0.002+0+0.004)/3) {
 		t.Fatalf("baseline = %v", deref(today.BaselineCostUSD))
+	}
+	if today.BaselineTokens == nil || !near(*today.BaselineTokens, (2000+0+4000)/3.0) {
+		t.Fatalf("baseline tokens = %v", deref(today.BaselineTokens))
 	}
 	// UTC is the default zone.
 	utc, _ := s.Today(ctx, TodayQuery{Now: now})

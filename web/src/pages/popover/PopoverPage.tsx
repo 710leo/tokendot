@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react';
 import { useI18n } from '../../app/i18n';
 import { shell } from '../../app/shellBridge';
 import { useResource } from '../../app/useResource';
@@ -6,17 +5,14 @@ import { Block } from '../../components/Block';
 import { Dot } from '../../components/controls';
 import { LinesSkeleton } from '../../components/Skeleton';
 import { apiGet } from '../../lib/api';
-import type { ErrorGroup, RateLimitRow, Today } from '../../lib/api-types';
+import type { RateLimitRow, Today } from '../../lib/api-types';
 import { OTHER, OTHER_KEY, slotColor, slotsFor } from '../../lib/colors';
 import { comparable, daysBefore, earliestData } from '../../lib/compare';
 import { useLive } from '../../app/live';
 import { fmtInt, fmtTime, fmtTok, fmtUSD, type Translate } from '../../lib/format';
 import { errorsOf, tokensOf } from '../../lib/metrics';
-import { timeZone } from '../../lib/time';
-import { ErrorGroupsView, ErrorSpansView } from './ErrorsView';
-
-/** What the panel shows: today, or today's errors drilled down. */
-type View = { kind: 'today' } | { kind: 'errors' } | { kind: 'group'; group: ErrorGroup };
+import { DEFAULTS, encodeHash } from '../../lib/hash';
+import { dayKey, timeZone } from '../../lib/time';
 
 /**
  * The tray panel (ui-design.md §3.1): today at a glance, like a system menu.
@@ -26,29 +22,18 @@ export function PopoverPage() {
   const { t } = useI18n();
   const res = useResource<Today>('today', s => apiGet('/today', { tz: timeZone() }, s));
   const sh = shell();
-  const [view, setView] = useState<View>({ kind: 'today' });
-  // The panel hides when it loses focus; it opens again on today, like a menu.
-  useEffect(() => {
-    const reset = () => setView({ kind: 'today' });
-    window.addEventListener('blur', reset);
-    return () => window.removeEventListener('blur', reset);
-  }, []);
-  // A block body: scrollTo returns a promise in newer browsers, which React would take for a cleanup.
-  useEffect(() => {
-    window.scrollTo(0, 0);
-  }, [view]);
+  // Today's errors open in the main window, on the statistics page's errors block.
+  // Without the shell (a plain browser) this window goes there itself.
+  const openErrors = (d: Today) => {
+    const day = dayKey(d.now);
+    const hash = encodeHash({ ...DEFAULTS, section: 'quality', range: 'custom', from: day, to: day, block: 'errors' });
+    if (sh) sh.open(hash);
+    else location.hash = hash;
+  };
   return (
     <main className="pop" aria-label="TokenDot" data-testid="popover">
       <Block res={res} what={t('block.today')} skeleton={<section><LinesSkeleton lines={5} /></section>} minHeight={160}>
-        {d =>
-          view.kind === 'errors' ? (
-            <ErrorGroupsView d={d} onBack={() => setView({ kind: 'today' })} onGroup={group => setView({ kind: 'group', group })} />
-          ) : view.kind === 'group' ? (
-            <ErrorSpansView d={d} group={view.group} onBack={() => setView({ kind: 'errors' })} />
-          ) : (
-            <TodayView d={d} onErrors={() => setView({ kind: 'errors' })} />
-          )
-        }
+        {d => <TodayView d={d} onErrors={() => openErrors(d)} />}
       </Block>
       {sh && (
         <section className="pop-menu">
@@ -73,15 +58,15 @@ const MAX_MODELS = 5;
 function TodayView({ d, onErrors }: { d: Today; onErrors: () => void }) {
   const { t } = useI18n();
   const { status } = useLive();
-  const cost = d.totals.cost_usd;
+  // Tokens lead and cost follows: what was used matters more than its API price.
+  const tokens = tokensOf(d.totals.tokens);
   const errors = errorsOf(d.totals);
-  // A $0.00 row (error-only models such as "unknown") says nothing. Unpriced
-  // models stay: "no price" is information, not zero.
-  const models = d.by_model.filter(m => m.cost_usd > 0 || m.unpriced_requests > 0);
+  // A row without tokens (error-only models such as "unknown") says nothing.
+  const models = d.by_model.filter(m => tokensOf(m.tokens) > 0).sort((a, b) => tokensOf(b.tokens) - tokensOf(a.tokens));
   const shown = models.slice(0, MAX_MODELS);
   const rest = models.slice(MAX_MODELS);
   const slots = slotsFor('model', shown.map(m => m.key));
-  const top = shown[0]?.cost_usd ?? 0;
+  const top = shown[0] ? tokensOf(shown[0].tokens) : 0;
   const rows = shown.map(m => ({
     key: m.key,
     name: m.name,
@@ -102,7 +87,7 @@ function TodayView({ d, onErrors }: { d: Today; onErrors: () => void }) {
       title: rest.map(m => m.name).join(', '),
     });
   // The baseline needs all 7 previous days on record; otherwise it compares with gaps.
-  const baselineOk = d.baseline_cost_usd != null && comparable(daysBefore(d.day_start, 7), earliestData(status?.overview.agents));
+  const baselineOk = d.baseline_tokens != null && comparable(daysBefore(d.day_start, 7), earliestData(status?.overview.agents));
   const limits = (agent: string) => d.rate_limits.filter(r => r.agent === agent).sort((a, b) => a.window_minutes - b.window_minutes);
   const codex = limits('codex');
   const claude = limits('claude-code');
@@ -111,12 +96,15 @@ function TodayView({ d, onErrors }: { d: Today; onErrors: () => void }) {
       <section>
         <div className="pop-row">
           <span className="l">{t('popover.todayAt', { time: fmtTime(d.now) })}</span>
-          {baselineOk && <span className="l" data-testid="baseline">{baselineText(cost, d.baseline_cost_usd!, t)}</span>}
+          {baselineOk && <span className="l" data-testid="baseline">{baselineText(tokens, d.baseline_tokens!, t)}</span>}
         </div>
-        <div className="pop-today">{fmtUSD(cost)}</div>
+        <div className="pop-today">
+          {fmtTok(tokens)}
+          <span className="pop-unit">{t('measure.tokens')}</span>
+        </div>
         <div className="pop-row">
-          <span className="l">{t('measure.tokens')}</span>
-          <span className="r">{fmtTok(tokensOf(d.totals.tokens))}</span>
+          <span className="l">{t('measure.cost')}</span>
+          <span className="r">{fmtUSD(d.totals.cost_usd)}</span>
         </div>
         <div className="pop-row">
           <span className="l">{t('popover.requests')}</span>
@@ -153,10 +141,10 @@ function TodayView({ d, onErrors }: { d: Today; onErrors: () => void }) {
                 <span className="pop-name">{m.name}</span>
               </span>
               <span className="bar" aria-hidden="true">
-                <i style={{ width: Math.min(100, Math.max(2, top ? (m.cost / top) * 100 : 0)) + '%', background: m.color }} />
+                <i style={{ width: Math.min(100, Math.max(2, top ? (m.tokens / top) * 100 : 0)) + '%', background: m.color }} />
               </span>
-              <span className="tok">{fmtTok(m.tokens)}</span>
-              <span className="r">{m.noPrice ? t('popover.noPrice') : fmtUSD(m.cost)}</span>
+              <span className="cost">{m.noPrice ? t('popover.noPrice') : fmtUSD(m.cost)}</span>
+              <span className="r">{fmtTok(m.tokens)}</span>
             </div>
           ))
         )}
@@ -226,9 +214,9 @@ export function countdown(ms: number, t: Translate): string {
 }
 
 /** Compared with the same time of day on the previous seven days, never with whole days. */
-function baselineText(cost: number, baseline: number, t: Translate): string {
-  if (baseline <= 0) return cost > 0 ? t('popover.vsBaselineNone') : t('popover.vsBaselineFlat');
-  const r = cost / baseline - 1;
+function baselineText(tokens: number, baseline: number, t: Translate): string {
+  if (baseline <= 0) return tokens > 0 ? t('popover.vsBaselineNone') : t('popover.vsBaselineFlat');
+  const r = tokens / baseline - 1;
   if (Math.abs(r) < 0.005) return t('popover.vsBaselineFlat');
   return t(r > 0 ? 'popover.vsBaselineUp' : 'popover.vsBaselineDown', { pct: Math.round(Math.abs(r) * 100) });
 }

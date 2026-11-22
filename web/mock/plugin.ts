@@ -212,7 +212,7 @@ function handle(req: IncomingMessage, res: ServerResponse, next: Connect.NextFun
     case '/today': {
       if (noData) {
         const t = store.today(now, tz);
-        return send(res, 200, { ...t, totals: emptyTotals(), baseline_cost_usd: null, by_model: [], rate_limits: [] });
+        return send(res, 200, { ...t, totals: emptyTotals(), baseline_cost_usd: null, baseline_tokens: null, by_model: [], rate_limits: [] });
       }
       return send(res, 200, store.today(now, tz));
     }

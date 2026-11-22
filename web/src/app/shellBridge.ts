@@ -2,7 +2,8 @@
 // plain browser, where the menu rows that need them are not rendered.
 
 export interface ShellBridge {
-  open(): void;
+  /** Shows the main window; with a hash such as "#/?section=quality", on that page. */
+  open(hash?: string): void;
   settings(): void;
   quit(): void;
 }

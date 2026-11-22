@@ -12,7 +12,7 @@ import { OTHER_KEY } from '../../lib/colors';
 import { delta } from '../../lib/delta';
 import { fmtCountTick, fmtInt, fmtPct, fmtRate } from '../../lib/format';
 import { dayKey, timeZone } from '../../lib/time';
-import { ErrorList, groupLabel } from '../popover/ErrorsView';
+import { ErrorList, groupLabel } from './ErrorList';
 import { EmptyState } from '../EmptyState';
 import { colorsFor } from './colors';
 import { FindingLinks } from './FindingLinks';

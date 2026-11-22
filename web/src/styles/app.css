@@ -626,9 +626,11 @@ body.popover-route { background: transparent; }
 .pop-row .l { color: var(--ink-2); }
 .pop-row .r { font-variant-numeric: tabular-nums; }
 .pop-today { font-size: 22px; font-weight: 600; line-height: 1.3; }
+/* Added: the unit after today's token count. */
+.pop-unit { margin-left: 6px; font-size: 13px; font-weight: 400; color: var(--ink-2); }
 .pop-h { font-size: 12px; color: var(--ink-3); margin-bottom: 2px; }
-.pop-model { display: grid; grid-template-columns: minmax(0, 1fr) 36px 46px 58px; align-items: center; gap: 8px; min-height: 22px; }
-.pop-model .tok { text-align: right; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pop-model { display: grid; grid-template-columns: minmax(0, 1fr) 36px 58px 50px; align-items: center; gap: 8px; min-height: 22px; }
+.pop-model .cost { text-align: right; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pop-model .ident { min-width: 0; }
 .pop-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pop-model .bar i { display: block; height: 4px; border-radius: 2px; }
@@ -643,7 +645,7 @@ body.popover-route { background: transparent; }
 }
 .pop-item:hover { background: var(--hover); }
 
-/* Tray panel: today's errors drilled down. Error text wraps anywhere, so a long path or token never widens the panel. */
+/* The tray panel's errors row, and the failure list of the errors block. Error text wraps anywhere, so a long path or token never widens its column. */
 .pop-link {
   display: flex; align-items: center; gap: 8px; width: calc(100% + 12px); margin: 0 -6px; padding: 0 6px;
   border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; text-align: left;
@@ -652,13 +654,6 @@ body.popover-route { background: transparent; }
 .pop-link.pop-row { align-items: baseline; justify-content: space-between; }
 .chev { display: inline-block; margin-left: 6px; color: var(--ink-3); }
 .chev.down { transform: rotate(90deg); }
-.pop-back { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 24px; }
-.pop-back .pop-link { flex: 1; width: auto; min-width: 0; margin-right: 0; font-weight: 600; }
-.pop-back .r { font-variant-numeric: tabular-nums; }
-.pop-group { display: grid; grid-template-columns: minmax(0, 1fr) 60px 40px 10px; min-height: 24px; }
-.pop-group .bar i { display: block; height: 4px; border-radius: 2px; background: var(--ink-3); }
-.pop-group .r { text-align: right; font-variant-numeric: tabular-nums; }
-.pop-group .chev { margin-left: 0; }
 .pop-errs { list-style: none; margin: 0; padding: 0; }
 .pop-err { padding: 6px 0 8px; border-bottom: 1px solid var(--line); }
 .pop-err:last-child { border-bottom: 0; }

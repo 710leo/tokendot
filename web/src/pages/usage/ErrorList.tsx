@@ -1,14 +1,9 @@
 import { useState } from 'react';
 import { useI18n } from '../../app/i18n';
 import { useResource } from '../../app/useResource';
-import { Block } from '../../components/Block';
-import { LinesSkeleton } from '../../components/Skeleton';
 import { apiGet } from '../../lib/api';
-import type { ErrorGroup, ErrorGroups, ErrorSpan, ErrorSpans, SpanText, Today } from '../../lib/api-types';
-import { fmtDayTime, fmtInt, fmtTime, type Translate } from '../../lib/format';
-
-/** Failures listed for one group; the rest are counted, not shown. */
-export const ERROR_LIMIT = 50;
+import type { ErrorSpan, ErrorSpans, SpanText } from '../../lib/api-types';
+import { fmtDayTime, fmtTime, type Translate } from '../../lib/format';
 
 const ERROR_TYPES = ['rate_limit', 'server_error', 'auth', 'other'];
 
@@ -19,89 +14,8 @@ export function groupLabel(g: { type: string; name: string }, t: Translate): str
 }
 
 /**
- * Today's error count split up: API errors by type and failed tool calls by
- * tool. The range is the one the count was taken over, so the groups add up
- * to the number that was clicked, and both refresh together.
- */
-export function ErrorGroupsView({ d, onBack, onGroup }: { d: Today; onBack: () => void; onGroup: (g: ErrorGroup) => void }) {
-  const { t } = useI18n();
-  const res = useResource<ErrorGroups>(`errors:${d.day_start}:${d.now}`, s => apiGet('/errors', { from: d.day_start, to: d.now }, s));
-  return (
-    <>
-      <section>
-        <BackRow title={t('popover.errors.title')} count={res.data?.total} onBack={onBack} />
-      </section>
-      <Block res={res} what={t('block.errors')} skeleton={<section><LinesSkeleton lines={4} /></section>} minHeight={120}>
-        {data => <GroupList data={data} onGroup={onGroup} />}
-      </Block>
-    </>
-  );
-}
-
-function GroupList({ data, onGroup }: { data: ErrorGroups; onGroup: (g: ErrorGroup) => void }) {
-  const { t } = useI18n();
-  if (data.groups.length === 0)
-    return (
-      <section>
-        <div className="pop-row">
-          <span className="l">{t('popover.errors.none')}</span>
-        </div>
-      </section>
-    );
-  const top = Math.max(...data.groups.map(g => g.count));
-  const parts = [
-    { type: 'llm', title: t('popover.errors.api') },
-    { type: 'tool', title: t('popover.errors.tools') },
-  ] as const;
-  return (
-    <>
-      {parts.map(p => {
-        const groups = data.groups.filter(g => g.type === p.type);
-        if (!groups.length) return null;
-        return (
-          <section key={p.type} data-testid={`error-groups-${p.type}`}>
-            <div className="pop-h">{p.title}</div>
-            {groups.map(g => (
-              <button type="button" className="pop-link pop-group" key={g.key} data-key={g.key} onClick={() => onGroup(g)}
-                title={g.type === 'tool' ? t(`toolKind.${g.kind}`) : undefined}>
-                <span className="pop-name">{groupLabel(g, t)}</span>
-                <span className="bar" aria-hidden="true">
-                  <i style={{ width: Math.max(2, (g.count / top) * 100) + '%' }} />
-                </span>
-                <span className="r">{fmtInt(g.count)}</span>
-                <Chevron />
-              </button>
-            ))}
-          </section>
-        );
-      })}
-    </>
-  );
-}
-
-/** The newest failures of one group, each with what it said. */
-export function ErrorSpansView({ d, group, onBack }: { d: Today; group: ErrorGroup; onBack: () => void }) {
-  const { t } = useI18n();
-  const res = useResource<ErrorSpans>(`errors:${group.key}:${d.day_start}:${d.now}`, s =>
-    apiGet('/errors/spans', { from: d.day_start, to: d.now, key: group.key, limit: ERROR_LIMIT }, s),
-  );
-  const what = group.type === 'llm' ? t('popover.errors.apiOf', { type: groupLabel(group, t) }) : t('popover.errors.toolOf', { tool: group.name });
-  return (
-    <>
-      <section>
-        <BackRow title={what} count={res.data?.total ?? group.count} onBack={onBack} />
-      </section>
-      <Block res={res} what={t('block.errors')} skeleton={<section><LinesSkeleton lines={6} /></section>} minHeight={160}>
-        {data => <ErrorList data={data} />}
-      </Block>
-    </>
-  );
-}
-
-/**
  * The failures of one group, newest first: time, model or tool, session and
- * project, three lines of what it said; a click shows all of it. The main
- * window's errors block uses it too, with dates and the session as a link.
+ * project, three lines of what it said; a click shows all of it.
  */
 export function ErrorList({ data, days, empty, onOpenSession }: {
   data: ErrorSpans;
@@ -209,19 +123,6 @@ function ErrorDetail({ sp }: { sp: ErrorSpan }) {
       {tool && <div className="pop-h">{t('popover.errors.output')}</div>}
       <pre className="pop-err-text">{output || t('popover.errors.empty')}</pre>
       {cut && <p className="pop-note">{t('popover.errors.cut')}</p>}
-    </div>
-  );
-}
-
-function BackRow({ title, count, onBack }: { title: string; count?: number; onBack: () => void }) {
-  const { t } = useI18n();
-  return (
-    <div className="pop-back">
-      <button type="button" className="pop-link" onClick={onBack} aria-label={t('popover.errors.back')} data-testid="errors-back">
-        <span aria-hidden="true">‹</span>
-        <span className="pop-name">{title}</span>
-      </button>
-      {count != null && <span className="r">{fmtInt(count)}</span>}
     </div>
   );
 }

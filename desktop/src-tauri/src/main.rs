@@ -48,9 +48,13 @@ const LOCAL_ORIGIN: &str = "tauri://localhost";
 #[cfg(not(target_os = "linux"))]
 const SHELL_BRIDGE: &str = r#"
 if (location.protocol === "http:" && location.hostname === "127.0.0.1") {
-  const call = (cmd) => window.__TAURI_INTERNALS__.invoke(cmd);
+  const call = (cmd, args) => window.__TAURI_INTERNALS__.invoke(cmd, args);
   Object.defineProperty(window, "__TOKENDOT_SHELL__", {
-    value: Object.freeze({ open: () => call("open"), settings: () => call("settings"), quit: () => call("quit") }),
+    value: Object.freeze({
+      open: (hash) => call("open", hash ? { hash } : {}),
+      settings: () => call("settings"),
+      quit: () => call("quit"),
+    }),
   });
 }
 "#;
@@ -328,28 +332,31 @@ fn show_status(app: &AppHandle, error: Option<&str>) {
 #[cfg(target_os = "macos")]
 fn refresh_title(app: &AppHandle) {
     let core = app.state::<Arc<Core>>();
-    let title = core.port().and_then(|port| core::today_cost(port, &core.token)).map(format_cost);
+    let title = core.port().and_then(|port| core::today_tokens(port, &core.token)).map(format_tokens);
     if let Some(tray) = app.tray_by_id(TRAY) {
         let _ = tray.set_title(title);
     }
 }
 
-/// "$38.42" below $1,000, then whole dollars with separators: "$1,234".
+/// Mirrors fmtTok in web/src/lib/format.ts, so the menu bar and the tray
+/// panel print the same number: "950", "12.3K", "48.2M", "1.23B". Rounding
+/// is half up, like JavaScript's toFixed.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-fn format_cost(usd: f64) -> String {
-    let cents = (usd * 100.0).round() as u64; // negative and NaN saturate to 0
-    if cents < 100_000 {
-        return format!("${}.{:02}", cents / 100, cents % 100);
+fn format_tokens(n: f64) -> String {
+    let n = n.max(0.0); // NaN becomes 0 as well
+    let fixed = |unit: f64, places: usize| {
+        let p = 10f64.powi(places as i32);
+        format!("{:.*}", places, (n / unit * p).round() / p)
+    };
+    if n >= 1e9 {
+        fixed(1e9, 2) + "B"
+    } else if n >= 1e6 {
+        fixed(1e6, 1) + "M"
+    } else if n >= 1e3 {
+        fixed(1e3, 1) + "K"
+    } else {
+        fixed(1.0, 0)
     }
-    let digits = (usd.round() as u64).to_string();
-    let mut out = String::from("$");
-    for (i, c) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i) % 3 == 0 {
-            out.push(',');
-        }
-        out.push(c);
-    }
-    out
 }
 
 // How the panel's three commands are restricted to the core's pages:
@@ -375,17 +382,38 @@ fn is_core_url(url: &Url, port: Option<u16>) -> bool {
     port.is_some() && url.scheme() == "http" && url.host_str() == Some("127.0.0.1") && url.port() == port
 }
 
+/// Shows the main window. With `hash` ("#/?section=quality&…") the
+/// interface there first moves to that page, so a panel row can open what it
+/// counts. The hash only changes the interface's route: it is set on the
+/// core's own page and never navigates the window elsewhere.
 #[tauri::command]
-fn open(webview: Webview) -> Result<(), String> {
+fn open(webview: Webview, hash: Option<String>) -> Result<(), String> {
     from_core(&webview)?;
-    show_main(webview.app_handle());
+    let app = webview.app_handle();
+    if let Some(hash) = hash {
+        if !is_route(&hash) {
+            return Err("not an interface route".into());
+        }
+        let port = app.state::<Arc<Core>>().port();
+        // The bundled status page ("starting", or an error) has no routes.
+        if let Some(win) = app.get_webview_window(MAIN).filter(|w| w.url().is_ok_and(|u| is_core_url(&u, port))) {
+            let js = format!("location.hash = {}", serde_json::to_string(&hash).map_err(|e| e.to_string())?);
+            win.eval(&js).map_err(|e| e.to_string())?;
+        }
+    }
+    show_main(app);
     Ok(())
+}
+
+/// A hash route of the interface: "#/" and the rest of it, of a sane length.
+fn is_route(hash: &str) -> bool {
+    hash.starts_with("#/") && hash.len() <= 2048 && !hash.chars().any(char::is_control)
 }
 
 /// The interface has no settings route yet, so this opens the main window too.
 #[tauri::command]
 fn settings(webview: Webview) -> Result<(), String> {
-    open(webview)
+    open(webview, None)
 }
 
 #[tauri::command]
@@ -408,14 +436,26 @@ mod tests {
     use super::*;
 
     #[test]
-    fn cost_format() {
-        assert_eq!(format_cost(0.0), "$0.00");
-        assert_eq!(format_cost(38.42), "$38.42");
-        assert_eq!(format_cost(999.994), "$999.99");
-        assert_eq!(format_cost(999.996), "$1,000");
-        assert_eq!(format_cost(1234.5), "$1,235");
-        assert_eq!(format_cost(1_234_567.0), "$1,234,567");
-        assert_eq!(format_cost(-3.0), "$0.00");
+    fn tokens_format() {
+        assert_eq!(format_tokens(0.0), "0");
+        assert_eq!(format_tokens(949.6), "950");
+        assert_eq!(format_tokens(1_250.0), "1.3K");
+        assert_eq!(format_tokens(12_340.0), "12.3K");
+        assert_eq!(format_tokens(999_960.0), "1000.0K");
+        assert_eq!(format_tokens(48_200_000.0), "48.2M");
+        assert_eq!(format_tokens(1_234_567_890.0), "1.23B");
+        assert_eq!(format_tokens(-3.0), "0");
+        assert_eq!(format_tokens(f64::NAN), "0");
+    }
+
+    #[test]
+    fn route() {
+        assert!(is_route("#/?section=quality&range=custom&from=2026-11-22&to=2026-11-22&block=errors"));
+        assert!(is_route("#/"));
+        assert!(!is_route("/?section=quality"));
+        assert!(!is_route("#section"));
+        assert!(!is_route("#/\nx"));
+        assert!(!is_route(&format!("#/{}", "a".repeat(2047))));
     }
 
     #[test]

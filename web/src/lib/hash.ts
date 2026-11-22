@@ -64,7 +64,7 @@ export const DEFAULTS: HashState = {
   from: '',
   to: '',
   section: 'cost',
-  unit: 'cost',
+  unit: 'tokens',
   group: 'model',
   by: 'type',
   stat: 'p50',
@@ -85,7 +85,7 @@ export const DEFAULTS: HashState = {
 export const PAGES: readonly Page[] = ['usage', 'sessions', 'findings', 'report', 'settings', 'status', 'popover'];
 export const RANGES: readonly Range[] = ['1h', '6h', '24h', 7, 30, 90, 'custom'];
 export const SECTIONS: readonly Section[] = ['cost', 'speed', 'quality'];
-export const UNITS: readonly Unit[] = ['cost', 'tokens'];
+export const UNITS: readonly Unit[] = ['tokens', 'cost'];
 export const FILTER_GROUPS: readonly FilterGroup[] = ['model', 'agent', 'project', 'origin'];
 export const GROUPS: readonly UsageGroup[] = [...FILTER_GROUPS, 'token_type', 'effort'];
 export const SPAN_BYS: readonly SpanBy[] = ['type', 'name'];
@@ -104,7 +104,7 @@ const PARAM_KEYS = [
  * the section that now holds it. `turn_p50` predates the latency view.
  */
 const OLD_MEASURES: Record<string, { section: Section; unit?: Unit }> = {
-  cost: { section: 'cost' },
+  cost: { section: 'cost', unit: 'cost' },
   tokens: { section: 'cost', unit: 'tokens' },
   errors: { section: 'quality' },
   latency: { section: 'speed' },

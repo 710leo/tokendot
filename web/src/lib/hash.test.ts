@@ -12,9 +12,9 @@ describe('hash state', () => {
     const states: HashState[] = [
       DEFAULTS,
       { ...DEFAULTS, page: 'sessions', day: '2026-11-18', session: 'cc-0a1b', agent: 'codex', origin: 'subagent' },
-      { ...DEFAULTS, range: 90, unit: 'tokens', group: 'project' },
+      { ...DEFAULTS, range: 90, unit: 'cost', group: 'project' },
       { ...DEFAULTS, group: 'token_type' },
-      { ...DEFAULTS, section: 'quality', group: 'effort', unit: 'tokens' },
+      { ...DEFAULTS, section: 'quality', group: 'effort', unit: 'cost' },
       { ...DEFAULTS, page: 'status' },
       { ...DEFAULTS, page: 'report', report: 'r-2026-11-13', session: 'cc-1' },
       { ...DEFAULTS, page: 'settings' },
@@ -41,14 +41,14 @@ describe('hash state', () => {
   it('writes ranges of hours and the section', () => {
     expect(encodeHash({ ...DEFAULTS, range: '24h' })).toBe('#/?range=24h');
     expect(decodeHash('#/?range=1h').range).toBe('1h');
-    expect(encodeHash({ ...DEFAULTS, section: 'speed', unit: 'tokens' })).toBe('#/?section=speed&unit=tokens');
+    expect(encodeHash({ ...DEFAULTS, section: 'speed', unit: 'cost' })).toBe('#/?section=speed&unit=cost');
     expect(decodeHash('#/?section=speed&by=name&stat=p90')).toMatchObject({ section: 'speed', by: 'name', stat: 'p90' });
     expect(decodeHash('#/?by=kind&stat=avg')).toMatchObject({ by: 'type', stat: 'p50' });
   });
 
   it('opens links saved with a measure in the section that holds it', () => {
-    expect(decodeHash('#/?measure=cost')).toEqual(DEFAULTS);
-    expect(decodeHash('#/?measure=tokens&ttype=output')).toEqual({ ...DEFAULTS, unit: 'tokens' });
+    expect(decodeHash('#/?measure=cost')).toEqual({ ...DEFAULTS, unit: 'cost' });
+    expect(decodeHash('#/?measure=tokens&ttype=output')).toEqual(DEFAULTS);
     expect(decodeHash('#/?measure=errors&group=project')).toEqual({ ...DEFAULTS, section: 'quality', group: 'project' });
     expect(decodeHash('#/?measure=latency&by=name')).toEqual({ ...DEFAULTS, section: 'speed', by: 'name' });
     expect(decodeHash('#/?measure=turn_p50').section).toBe('speed');
@@ -56,7 +56,7 @@ describe('hash state', () => {
     // A section in the link wins over the old measure.
     expect(decodeHash('#/?measure=errors&section=speed').section).toBe('speed');
     // The old parameters are not written back.
-    expect(encodeHash(decodeHash('#/?measure=tokens&ttype=output'))).toBe('#/?unit=tokens');
+    expect(encodeHash(decodeHash('#/?measure=cost'))).toBe('#/?unit=cost');
   });
 
   it('keeps a custom range only with valid days in order', () => {

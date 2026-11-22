@@ -77,9 +77,9 @@ try {
 
   // The cost block's unit and grouping sit in its own head, not in the filter row.
   const spendSeg = `[...document.querySelectorAll('[data-block="spend"] .block-head .seg button')]`;
-  await ev(`${spendSeg}.find(b=>b.textContent==='Token').click()`);
-  const toTokens = await waitFor(`location.hash.includes('unit=tokens') && document.querySelector('[data-block="spend"] h2')?.textContent === 'Token' && (document.querySelector('[data-testid="usage-table"] th[aria-sort]')?.textContent || '').startsWith('Token') && !document.querySelector('.stale')`);
-  check('费用图块切到 Token 后地址、标题和排序列跟着变', toTokens, `${await ev('location.hash')} ${await ev(`document.querySelector('[data-testid="usage-table"] th[aria-sort]')?.textContent`)}`);
+  await ev(`${spendSeg}.find(b=>b.textContent==='费用').click()`);
+  const toCost = await waitFor(`location.hash.includes('unit=cost') && document.querySelector('[data-block="spend"] h2')?.textContent === '费用' && (document.querySelector('[data-testid="usage-table"] th[aria-sort]')?.textContent || '').startsWith('费用') && !document.querySelector('.stale')`);
+  check('用量图块默认是 Token，切到费用后地址、标题和排序列跟着变', toCost, `${await ev('location.hash')} ${await ev(`document.querySelector('[data-testid="usage-table"] th[aria-sort]')?.textContent`)}`);
   check('分组在费用图块的标题行里，不在筛选行', await ev(`!!document.querySelector('[data-block="spend"] .block-head [data-testid="group"]') && !document.querySelector('.filters [data-testid="group"]') && document.querySelectorAll('[data-block="spend"] [data-testid="group"] option').length === 6`));
   await select('group', 'token_type');
   const byTokenType = `(()=>{const th=[...document.querySelectorAll('[data-testid="usage-table"] thead th')];const rows=[...document.querySelectorAll('[data-testid="usage-table"] tbody tr')];return {th:th.length, rows:rows.map(r=>r.querySelector('td').textContent.trim()), click:rows.some(r=>r.classList.contains('clickable')), legend:[...document.querySelectorAll('[data-block="spend"] .legend span')].length}})()`;
@@ -135,46 +135,35 @@ try {
   check('浏览器里没有壳时不显示菜单行', pop.items === 0, JSON.stringify(pop));
   // The mock's earlier days may hold nothing before this time of day (just after midnight), and then the line is rightly absent.
   const todayApi = await (await fetch(base + '/api/v1/today?tz=' + encodeURIComponent(await ev('Intl.DateTimeFormat().resolvedOptions().timeZone')))).json();
-  check('托盘面板的 7 天同一时刻对比：有基线就显示', (await ev(`!!document.querySelector('[data-testid="baseline"]')`)) === (todayApi.baseline_cost_usd != null), `baseline=${todayApi.baseline_cost_usd}`);
+  check('托盘面板的 7 天同一时刻对比：有基线就显示', (await ev(`!!document.querySelector('[data-testid="baseline"]')`)) === (todayApi.baseline_tokens != null), `baseline=${todayApi.baseline_tokens}`);
   const models = await ev(`[...document.querySelectorAll('.pop-model')].map(r=>({key:r.dataset.key,text:r.innerText.replace(/\\s+/g,' '),dot:getComputedStyle(r.querySelector('.dot')).backgroundColor}))`);
   const otherDot = await ev(`getComputedStyle(document.documentElement).getPropertyValue('--s-other').trim()`);
   const last = models[models.length - 1];
   check(
-    '托盘模型列表：去掉 $0.00，最多 5 个，其余并入灰色“其他”，每行有 Token 数',
-    models.length === 6 && last.key === 'other' && last.text.startsWith('其他') && models.every(m => !m.text.includes('$0.00') && m.key !== 'unknown' && /\d(\.\d)?[KMB]? \$/.test(m.text)) && last.dot === 'rgb(179, 177, 168)' && otherDot === '#b3b1a8',
+    '托盘模型列表：去掉没有 Token 的模型，最多 5 个，其余并入灰色“其他”，每行是金额再 Token 数',
+    models.length === 6 && last.key === 'other' && last.text.startsWith('其他') && models.every(m => m.key !== 'unknown' && /(\$[\d,.]+|无价格) \d+(\.\d+)?[KMB]?$/.test(m.text)) && last.dot === 'rgb(179, 177, 168)' && otherDot === '#b3b1a8',
     JSON.stringify(models),
   );
-  // Errors drill-down: count -> groups -> one group's failures -> one failure in full.
-  const num = sel => `Number((${sel})?.textContent.replace(/[^0-9]/g, '') || NaN)`;
-  const errRow = await ev(`({tag: document.querySelector('[data-testid="errors-row"]')?.tagName, n: ${num(`document.querySelector('[data-testid="errors-row"] .r')`)}})`);
+  // Today's errors open on the statistics page's errors block, not in the panel. Without the shell the panel's own window goes there.
+  const today = await ev(`(()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')})()`);
+  const errorsHash = `#/?range=custom&from=${today}&to=${today}&section=quality&block=errors`;
+  check('有错误时“错误数”可以点', (await ev(`document.querySelector('[data-testid="errors-row"]')?.tagName`)) === 'BUTTON');
   await ev(`document.querySelector('[data-testid="errors-row"]').click()`);
-  const groupsOk = await waitFor(`!!document.querySelector('.pop-group')`);
-  const grp = await ev(`({total: ${num(`document.querySelector('.pop-back .r')`)}, sum: [...document.querySelectorAll('.pop-group .r')].reduce((a, e) => a + Number(e.textContent.replace(/[^0-9]/g, '')), 0), title: document.querySelector('.pop-back').textContent, types: [...document.querySelectorAll('[data-testid^="error-groups-"]')].map(e => e.dataset.testid)})`);
-  check('点错误数进入分类，分类合计等于点的那个数', errRow.tag === 'BUTTON' && groupsOk && grp.title.includes('今天的错误') && grp.total === errRow.n && grp.sum === errRow.n && grp.types.join() === 'error-groups-llm,error-groups-tool', JSON.stringify({ errRow, grp }));
-  const firstGroup = `document.querySelector('[data-testid="error-groups-tool"] .pop-group')`;
-  const groupCount = await ev(num(`${firstGroup}.querySelector('.r')`));
-  await ev(`${firstGroup}.click()`);
-  const spansOk = await waitFor(`document.querySelectorAll('[data-testid="error-spans"] .pop-err').length > 0`);
-  const sp = await ev(`(() => { const items = [...document.querySelectorAll('[data-testid="error-spans"] .pop-err')]; const first = items.find(i => i.querySelector('.pop-err-text')); return {n: items.length, total: ${num(`document.querySelector('.pop-back .r')`)}, head: first?.querySelector('.pop-err-what')?.textContent, where: first?.querySelector('.pop-err-where')?.textContent, clamped: !!first?.querySelector('.pop-err-text.clamp'), text: first?.querySelector('.pop-err-text')?.textContent.length}; })()`);
-  check('点分类列出具体错误：时间、会话、三行摘录', spansOk && sp.total === groupCount && sp.n === Math.min(groupCount, 50) && /^\d\d:\d\d · /.test(sp.head || '') && !!sp.where && sp.clamped && sp.text > 0, JSON.stringify(sp));
-  await ev(`[...document.querySelectorAll('[data-testid="error-spans"] .pop-err')].find(i => i.querySelector('.pop-err-text')).querySelector('.pop-err-head').click()`);
-  const detailOk = await waitFor(`document.querySelectorAll('[data-testid="error-detail"] pre').length === 2 && document.querySelector('[data-testid="error-detail"]').textContent.includes('输入')`);
-  check('展开一条错误显示完整内容，工具还显示输入', detailOk, await ev(`document.querySelector('[data-testid="error-detail"]')?.innerText.slice(0, 200)`));
-  const overflowX = await ev(`[document.documentElement.scrollWidth, document.querySelector('[data-testid="popover"]').scrollWidth, ...[...document.querySelectorAll('.pop-err-text')].map(e => e.scrollWidth - e.clientWidth)]`);
-  check('错误列表在 340 宽里不横向溢出', overflowX[0] <= (await ev('window.innerWidth')) && overflowX[1] <= 340 && overflowX.slice(2).every(x => x <= 0), JSON.stringify(overflowX));
-  await ev(`document.querySelector('[data-testid="errors-back"]').click()`);
-  const backToGroups = await waitFor(`!!document.querySelector('.pop-group')`);
-  await ev(`window.dispatchEvent(new Event('blur'))`);
-  check('返回到分类；面板失焦后回到今天', backToGroups && (await waitFor(`!!document.querySelector('[data-testid="errors-row"]') && !document.querySelector('.pop-back')`)));
+  const errorsOpen = await waitFor(`location.hash === ${JSON.stringify(errorsHash)} && !!document.querySelector('[data-block="errors"]')`, 8000);
+  check('没有壳时点错误数在本窗口打开统计页的错误图块，范围是今天', errorsOpen, await ev('location.hash'));
+  await go('#/popover');
+  await waitFor(`!!document.querySelector('[data-testid="limits"]')`);
 
   const { identifier } = await c.send('Page.addScriptToEvaluateOnNewDocument', {
-    source: `window.__calls=[];window.__TOKENDOT_SHELL__={open(){__calls.push('open')},settings(){__calls.push('settings')},quit(){__calls.push('quit')}};`,
+    source: `window.__calls=[];window.__TOKENDOT_SHELL__={open(h){__calls.push(h?'open:'+h:'open')},settings(){__calls.push('settings')},quit(){__calls.push('quit')}};`,
   });
   // A hash-only navigation keeps the document; reload so the injected script runs.
   await c.send('Page.reload');
   await waitFor(`document.querySelectorAll('.pop-item').length === 3`);
   await ev(`[...document.querySelectorAll('.pop-item')].forEach(b=>b.click())`);
   check('托盘菜单行调用壳的方法', JSON.stringify(await ev('window.__calls')) === '["open","settings","quit"]', JSON.stringify(await ev('window.__calls')));
+  await ev(`window.__calls=[];document.querySelector('[data-testid="errors-row"]').click()`);
+  check('有壳时点错误数让壳打开主窗口的错误图块', JSON.stringify(await ev('window.__calls')) === JSON.stringify(['open:' + errorsHash]) && !!(await ev(`document.querySelector('[data-testid="popover"]')`)), JSON.stringify(await ev('window.__calls')));
   await c.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
 
   // ---- new checks ----
@@ -182,7 +171,7 @@ try {
   await go('');
   await waitFor(chartReady);
   const enOk = await waitFor(`document.querySelector('main h1')?.textContent === 'Stats' && document.documentElement.lang === 'en'`);
-  check('语言切换到英文', enOk && (await ev(`document.querySelector('.tile-label').textContent`)) === 'Cost', await ev(`document.querySelector('main h1')?.textContent`));
+  check('语言切换到英文', enOk && (await ev(`document.querySelector('.tile-label').textContent`)) === 'Usage', await ev(`document.querySelector('main h1')?.textContent`));
 
   await viewport(880, 820);
   await waitFor(`!!document.querySelector('[data-block="context"] [data-testid="bands"]') && !!document.querySelector('[data-block="cache"] .chart svg') && !!document.querySelector('[data-block="output"] .chart svg') && !document.querySelector('[aria-busy="true"]')`);
@@ -331,8 +320,8 @@ try {
   await select('filter-agent', 'codex');
   await waitFor(`(()=>{const k=${tableKeys};return k.length>0&&k.every(x=>x.startsWith('gpt-'))&&!document.querySelector('.stale')})()`);
   const colorAfter = await ev(`getComputedStyle(document.querySelector('tr[data-key="gpt-6.1-sol"] .dot')).backgroundColor`);
-  await ev(`${spendSeg}.find(b=>b.textContent==='Token').click()`);
-  await waitFor(`location.hash.includes('unit=tokens') && !document.querySelector('.stale')`);
+  await ev(`${spendSeg}.find(b=>b.textContent==='费用').click()`);
+  await waitFor(`location.hash.includes('unit=cost') && !document.querySelector('.stale')`);
   const colorSorted = await ev(`getComputedStyle(document.querySelector('tr[data-key="gpt-6.1-sol"] .dot')).backgroundColor`);
   check('筛选和排序不改变分组颜色', colorBefore === colorAfter && colorAfter === colorSorted, `${colorBefore} / ${colorAfter} / ${colorSorted}`);
   await select('filter-agent', '');
@@ -374,7 +363,7 @@ try {
     const unitOk = section !== 'cost' || `document.querySelector('[data-block="spend"] .block-head .seg button[aria-pressed="true"]')?.textContent === '${unit === 'tokens' ? 'Token' : '费用'}'`;
     oldLinks.push([m, await waitFor(`document.querySelector('.tile[data-section="${section}"]')?.getAttribute('aria-pressed') === 'true' && !!document.querySelector('[data-block="${block}"]') && ${unitOk}`)]);
   }
-  check('旧的 measure= 链接打开对应的分区（tokens 打开成本分区的 Token）', oldLinks.every(x => x[1]), JSON.stringify(oldLinks));
+  check('旧的 measure= 链接打开对应的分区（tokens 打开用量分区的 Token，cost 打开费用）', oldLinks.every(x => x[1]), JSON.stringify(oldLinks));
 
   // ---- statistics page: sections, heads and the cost section's blocks ----
   await go('');
@@ -407,9 +396,9 @@ try {
   await waitFor(`[...document.querySelectorAll('.tile .tile-value')].every(e=>e.textContent && !e.classList.contains('sk')) && !!document.querySelector('[data-testid="composition"] li') && !!document.querySelector('[data-block="cache"] .chart svg') && !!document.querySelector('[data-block="context"] [data-testid="bands"]') && !document.querySelector('.stale')`, 8000);
   const heads = await ev(`[...document.querySelectorAll('.tile')].map(t=>({s:t.dataset.section, v:t.querySelector('.tile-value').textContent, d:t.querySelector('.tile-delta').textContent, tone:t.querySelector('.tile-delta b')?.className ?? null, sub:t.querySelector('.tile-sub').textContent}))`);
   check(
-    '三个分区头：主数字带对比，副数字；费用的对比不上色，打断率按百分点',
+    '三个分区头：主数字带对比，副数字；用量的对比不上色，打断率按百分点',
     heads.length === 3 && heads.map(h => h.s).join() === 'cost,speed,quality' &&
-      /^\$[\d,]+$/.test(heads[0].v) && heads[0].d.startsWith('费用，对比前 30 天') && heads[0].tone === '' && /^每回合 \$[\d.]+/.test(heads[0].sub) &&
+      /^\d+(\.\d+)?[KMB]?$/.test(heads[0].v) && heads[0].d.startsWith('Token 用量，对比前 30 天') && heads[0].tone === '' && /^费用 \$[\d,.]+/.test(heads[0].sub) &&
       /秒|分/.test(heads[1].v) && heads[1].sub.startsWith('P90 ') &&
       /^\d+\.\d%$/.test(heads[2].v) && /个百分点|持平/.test(heads[2].d) && /^工具失败 \d+\.\d%$/.test(heads[2].sub),
     JSON.stringify(heads),
@@ -876,7 +865,7 @@ try {
   await ev(`document.querySelector('article[data-finding="cache_rebuild"] [data-trend]').click()`);
   await waitFor(`location.hash.includes('block=cache') && ${costSettled}`, 8000);
   await sleep(800);
-  check('从缓存重建的发现回到成本分区的缓存图块', await ev(inView('[data-block="cache"]')), `top=${await ev(`document.querySelector('[data-block="cache"]').getBoundingClientRect().top`)}`);
+  check('从缓存重建的发现回到用量分区的缓存图块', await ev(inView('[data-block="cache"]')), `top=${await ev(`document.querySelector('[data-block="cache"]').getBoundingClientRect().top`)}`);
 
   // Too few samples: a small model in one project for a week has fewer than 20 finished turns.
   const thin = await ev(`(async()=>{const d=new Date();const to=new Date(d.getFullYear(),d.getMonth(),d.getDate()+1).getTime();const from=new Date(d.getFullYear(),d.getMonth(),d.getDate()-6).getTime();for(const m of ['claude-sonnet-5','gpt-6.1-mini']){for(let p=1;p<=11;p++){const q='from='+from+'&to='+to+'&model='+m+'&project_id='+p;const h=await fetch('/api/v1/stats/heads?'+q).then(r=>r.json());if(h.current.waited_turns>0&&h.current.interrupt_rate===null){const c=await fetch('/api/v1/stats/cache?bucket=day&'+q).then(r=>r.json());return {m,p,turns:h.current.waited_turns,noHit:c.hit_rate.every(v=>v==null)}}}}return null})()`);

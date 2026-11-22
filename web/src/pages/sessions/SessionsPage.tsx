@@ -164,7 +164,7 @@ function SessionTable({ rows, colorOf, onOpen }: { rows: SessionRow[]; colorOf: 
             <th className="text">{t('sessions.col.model')}</th>
             <th>{t('sessions.col.turns')}</th>
             <th>{t('sessions.col.errorTurns')}</th>
-            <th>{t('measure.cost')}</th>
+            <th>{t('measure.tokens')}</th>
             <th className="text">{t('sessions.col.time')}</th>
             <th className="text">{t('sessions.col.flags')}</th>
           </tr>
@@ -205,8 +205,8 @@ function SessionTable({ rows, colorOf, onOpen }: { rows: SessionRow[]; colorOf: 
                 <td>{fmtInt(s.turn_count)}</td>
                 <td className={s.error_turns ? 'bad-text' : 'muted'}>{fmtInt(s.error_turns)}</td>
                 <td>
-                  {fmtUSD(s.cost_usd)}
-                  <span className="cell-sub">{t('sessions.tokens', { v: fmtTok(s.tokens) })}</span>
+                  {fmtTok(s.tokens)}
+                  <span className="cell-sub">{fmtUSD(s.cost_usd)}</span>
                 </td>
                 <td className="text">
                   {fmtDayTime(s.started_at, lang)} – {fmtTime(s.last_at)}

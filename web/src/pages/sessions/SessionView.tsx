@@ -175,12 +175,12 @@ function SessionBody({ d, texts, textsFailed, current, onTurn }: {
           <dd className="stat-note">{t('drawer.active', { span: fmtSpan(d.active_ms, t) })}</dd>
         </div>
         <div>
-          <dt>{t('measure.cost')}</dt>
-          <dd>{fmtUSD(d.cost_usd)}</dd>
-        </div>
-        <div>
           <dt>{t('measure.tokens')}</dt>
           <dd>{fmtTok(d.tokens)}</dd>
+        </div>
+        <div>
+          <dt>{t('measure.cost')}</dt>
+          <dd>{fmtUSD(d.cost_usd)}</dd>
         </div>
         <div>
           <dt>{t('session.stat.requests')}</dt>
@@ -375,8 +375,8 @@ function TurnItem({ n, turn: x, start, text, loading, onOpen }: {
         {x.ended === 'open' && <span className="muted">{t('turn.open')}</span>}
         <span className="turn-nums">
           <span>{fmtLatency(x.duration_ms, t)}</span>
-          <span>{fmtUSD(x.cost_usd)}</span>
           <span>{fmtTok(tokensOf(x.tokens))}</span>
+          <span>{fmtUSD(x.cost_usd)}</span>
           <span>{t('session.nRequests', { n: x.requests })}</span>
           <span>
             {t('session.nTools', { n: x.tool_calls })}

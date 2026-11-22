@@ -499,6 +499,9 @@ func TestHeads(t *testing.T) {
 	if got.From != f.From || got.To != f.To || got.Current.CostUSD != sum.Current.CostUSD || got.Previous.CostUSD != sum.Previous.CostUSD {
 		t.Fatalf("cost = %v / %v, summary %v / %v", got.Current.CostUSD, got.Previous.CostUSD, sum.Current.CostUSD, sum.Previous.CostUSD)
 	}
+	if got.Current.Tokens == 0 || got.Current.Tokens != tokenValue(sum.Current.Tokens, "") || got.Previous.Tokens != tokenValue(sum.Previous.Tokens, "") {
+		t.Fatalf("tokens = %d / %d, summary %+v / %+v", got.Current.Tokens, got.Previous.Tokens, sum.Current.Tokens, sum.Previous.Tokens)
+	}
 	c := got.Current
 	if c.Turns != 29 || c.CostPerTurnUSD == nil || !near(*c.CostPerTurnUSD, c.CostUSD/29) || c.WaitedTurns != 26 || c.TurnTimed != 25 ||
 		!eqPtr(c.TurnP50MS, i64(13_000)) || !eqPtr(c.TurnP90MS, i64(23_000)) || c.InterruptedTurns != 2 ||

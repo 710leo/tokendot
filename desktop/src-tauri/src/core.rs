@@ -325,11 +325,12 @@ pub fn get(port: u16, path: &str, token: &str) -> Option<(u16, String)> {
     Some((status, body.to_string()))
 }
 
-/// Today's estimated cost from /api/v1/today; None on any failure. "Today"
-/// is the local day, as in the tray panel: without a zone the core counts
-/// from midnight UTC, and the two amounts would differ.
+/// Today's tokens from /api/v1/today, the four classes summed as the tray
+/// panel sums them; None on any failure. "Today" is the local day, as in the
+/// panel: without a zone the core counts from midnight UTC, and the two
+/// numbers would differ.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-pub fn today_cost(port: u16, token: &str) -> Option<f64> {
+pub fn today_tokens(port: u16, token: &str) -> Option<f64> {
     let path = match iana_time_zone::get_timezone() {
         Ok(tz) => format!("/api/v1/today?tz={}", query_escape(&tz)),
         Err(_) => "/api/v1/today".to_string(),
@@ -339,7 +340,8 @@ pub fn today_cost(port: u16, token: &str) -> Option<f64> {
         return None;
     }
     let v: serde_json::Value = serde_json::from_str(&body).ok()?;
-    v["totals"]["cost_usd"].as_f64()
+    let tokens = &v["totals"]["tokens"];
+    ["input", "output", "cache_read", "cache_write"].iter().map(|k| tokens[k].as_f64()).sum()
 }
 
 /// Percent-encodes a query value. Zone names are ASCII, but "Etc/GMT+8" has

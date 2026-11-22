@@ -1022,7 +1022,7 @@ func (s *Store) Today(ctx context.Context, q TodayQuery) (Today, error) {
 	// A previous day counts toward the baseline when it has any data at all,
 	// so a day whose usage started later than now's time of day adds $0
 	// rather than being skipped.
-	var sum float64
+	var sum, sumTokens float64
 	var days int
 	for i := 1; i <= 7; i++ {
 		start := time.Date(y, mo, d-i, 0, 0, 0, 0, loc).UnixMilli()
@@ -1030,20 +1030,22 @@ func (s *Store) Today(ctx context.Context, q TodayQuery) (Today, error) {
 		upTo := time.Date(y, mo, d-i, now.Hour(), now.Minute(), now.Second(), now.Nanosecond(), loc).UnixMilli()
 		upTo = min(upTo, end)
 		var cost float64
-		var n int64
+		var tokens, n int64
 		err := s.r.QueryRowContext(ctx, `SELECT COALESCE(SUM(CASE WHEN ts < ? THEN COALESCE(cost_usd, 0) ELSE 0 END), 0),
-			COUNT(*) FROM requests WHERE ts >= ? AND ts < ?`, upTo, start, end).Scan(&cost, &n)
+			COALESCE(SUM(CASE WHEN ts < ? THEN input_tokens + output_tokens + cache_read_tokens + cache_write_tokens ELSE 0 END), 0),
+			COUNT(*) FROM requests WHERE ts >= ? AND ts < ?`, upTo, upTo, start, end).Scan(&cost, &tokens, &n)
 		if err != nil {
 			return Today{}, err
 		}
 		if n > 0 {
 			sum += cost
+			sumTokens += float64(tokens)
 			days++
 		}
 	}
 	if days > 0 {
-		b := sum / float64(days)
-		out.BaselineCostUSD = &b
+		b, bt := sum/float64(days), sumTokens/float64(days)
+		out.BaselineCostUSD, out.BaselineTokens = &b, &bt
 	}
 
 	rows, err := s.r.QueryContext(ctx, `SELECT agent, name, ts, used_percent, window_minutes, resets_at,

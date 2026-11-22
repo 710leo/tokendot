@@ -1085,18 +1085,24 @@ export class MockStore {
     const todays = this.rows.filter(r => r.ts >= dayStart && r.ts < now);
     const elapsed = now - dayStart;
     const days: number[] = [];
+    const dayTokens: number[] = [];
     for (let k = 1; k <= 7; k++) {
       const s = addDays(dayStart, -k, tz);
       const rs = this.rows.filter(r => r.ts >= s && r.ts < s + elapsed);
-      if (rs.length) days.push(totals(rs).cost_usd);
+      if (!rs.length) continue;
+      const t = totals(rs);
+      days.push(t.cost_usd);
+      dayTokens.push(t.tokens.input + t.tokens.output + t.tokens.cache_read + t.tokens.cache_write);
     }
+    const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
     const byModel = new Map<string, Row[]>();
     for (const r of todays) byModel.set(r.model, [...(byModel.get(r.model) ?? []), r]);
     return {
       day_start: dayStart,
       now,
       totals: totals(todays),
-      baseline_cost_usd: days.length ? days.reduce((a, b) => a + b, 0) / days.length : null,
+      baseline_cost_usd: mean(days),
+      baseline_tokens: mean(dayTokens),
       by_model: [...byModel.entries()].map(([k, rs]) => ({ key: k, name: k, ...totals(rs) })).sort((a, b) => b.cost_usd - a.cost_usd),
       rate_limits: rateLimits(now),
     };

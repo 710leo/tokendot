@@ -158,13 +158,14 @@ func (s *Store) Heads(ctx context.Context, f Filter) (HeadSummary, error) {
 func (s *Store) heads(ctx context.Context, f Filter, rollup bool) (Heads, error) {
 	var h Heads
 	sc := scope{Filter: f}
-	// The cost is read exactly as totals reads it for Summary.
+	// The cost and tokens are read exactly as totals reads them for Summary.
 	adds, err := s.additiveRows(ctx, sc, groupExprs[""], 0, rollup)
 	if err != nil {
 		return Heads{}, err
 	}
 	for _, r := range adds {
 		h.CostUSD += r.v.cost
+		h.Tokens += tokenValue(r.v.tokens, "")
 	}
 
 	// Turns leave out subagents unless the filter asks for an origin; the

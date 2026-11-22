@@ -104,6 +104,8 @@ export interface HeadSummary {
 export interface Heads {
   /** Equals Totals.cost_usd for the same filter. */
   cost_usd: number;
+  /** The four token classes summed, as the tokens measure counts them. */
+  tokens: number;
   /** Finished turns that started in the period, without subagent turns; with an origin filter, that origin's turns. */
   turns: number;
   /** cost_usd / turns; null when turns is 0. */
@@ -666,6 +668,8 @@ export interface Today {
   totals: Totals;
   /** Mean cost of the previous 7 days up to the same time of day. null when they have no data. */
   baseline_cost_usd: number | null;
+  /** The same mean for the four token classes summed; null exactly when baseline_cost_usd is. */
+  baseline_tokens: number | null;
   by_model: TableRow[];
   rate_limits: RateLimitRow[];
 }

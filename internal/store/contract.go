@@ -338,6 +338,9 @@ type HeadSummary struct {
 type Heads struct {
 	// CostUSD equals Totals.CostUSD for the same filter.
 	CostUSD float64 `json:"cost_usd"`
+	// Tokens is the sum of the four token classes, as the tokens measure
+	// counts them, for the same filter.
+	Tokens int64 `json:"tokens"`
 	// Turns counts the finished turns that started in the period, leaving out
 	// subagent turns; with an origin filter it counts that origin's turns.
 	Turns int64 `json:"turns"`
@@ -951,9 +954,12 @@ type Today struct {
 	Totals   Totals `json:"totals"`
 	// BaselineCostUSD is the mean cost of the previous 7 days measured up to
 	// the same time of day. Nil when none of those days has data.
-	BaselineCostUSD *float64       `json:"baseline_cost_usd"`
-	ByModel         []TableRow     `json:"by_model"`
-	RateLimits      []RateLimitRow `json:"rate_limits"`
+	BaselineCostUSD *float64 `json:"baseline_cost_usd"`
+	// BaselineTokens is the same mean for the sum of the four token classes.
+	// Nil exactly when BaselineCostUSD is.
+	BaselineTokens *float64       `json:"baseline_tokens"`
+	ByModel        []TableRow     `json:"by_model"`
+	RateLimits     []RateLimitRow `json:"rate_limits"`
 }
 
 // RateLimitRow is one plan-limit window.

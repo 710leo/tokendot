@@ -1,7 +1,7 @@
 import { useI18n } from '../../app/i18n';
 import { MIN_RATE_SAMPLES, type HeadSummary, type Heads as HeadValues } from '../../lib/api-types';
 import { delta, type DeltaRule } from '../../lib/delta';
-import { fmtDuration, fmtRate, fmtUSD, type Translate } from '../../lib/format';
+import { fmtDuration, fmtRate, fmtTok, fmtUSD, type Translate } from '../../lib/format';
 import { SECTIONS, type Section } from '../../lib/hash';
 
 interface Spec {
@@ -16,19 +16,20 @@ interface Spec {
 
 /**
  * Each section's head: one number with its change, one number beside it
- * (usage-redesign.md §5.1). Cost is neutral; slower turns and more
- * interruptions are bad, and a rate changes by percentage points.
+ * (usage-redesign.md §5.1). The usage head leads with tokens and puts the
+ * cost beside them. Usage is neutral; slower turns and more interruptions are
+ * bad, and a rate changes by percentage points.
  */
 const SPECS: Record<Section, Spec> = {
   cost: {
-    value: h => h.cost_usd,
-    fmt: v => fmtUSD(v),
+    value: h => h.tokens,
+    fmt: v => fmtTok(v),
     rule: { polarity: false, kind: 'ratio' },
     why: () => '',
     sub: (h, t) => ({
-      text: t('heads.perTurn', { value: fmtUSD(h.cost_per_turn_usd) }),
-      value: h.cost_per_turn_usd,
-      why: t('heads.why.noTurns'),
+      text: t('heads.cost', { value: fmtUSD(h.cost_usd) }),
+      value: h.cost_usd,
+      why: '',
       rule: { polarity: false, kind: 'ratio' },
     }),
   },
@@ -58,7 +59,7 @@ const SPECS: Record<Section, Spec> = {
 
 /** Whether a period holds anything the heads count. An empty scope shows dashes, not zeros. */
 function anyIn(h: HeadValues): boolean {
-  return h.cost_usd > 0 || h.turns > 0 || h.waited_turns > 0 || h.tool_calls > 0;
+  return h.tokens > 0 || h.cost_usd > 0 || h.turns > 0 || h.waited_turns > 0 || h.tool_calls > 0;
 }
 
 /**

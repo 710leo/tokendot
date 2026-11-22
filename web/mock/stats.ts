@@ -60,7 +60,8 @@ export function headSummary(store: MockStore, q: Query, tz: string): HeadSummary
 /** The heads are the turns and tools endpoints' own totals, so a head and its block never disagree. */
 function heads(store: MockStore, q: Query, tz: string): Heads {
   const rows = store.scopedRows(q, tz);
-  const cost = totals(rows).cost_usd;
+  const sum = totals(rows);
+  const cost = sum.cost_usd;
   let turns = 0;
   // Without an origin filter, every turn but subagents'.
   for (const r of rows) if (r.kind === 'message' && (q.origin || r.origin !== 'subagent')) turns += r.turns;
@@ -68,6 +69,7 @@ function heads(store: MockStore, q: Query, tz: string): Heads {
   const tools = toolTotals(toolRows(store, q, tz));
   return {
     cost_usd: cost,
+    tokens: sum.tokens.input + sum.tokens.output + sum.tokens.cache_read + sum.tokens.cache_write,
     turns,
     cost_per_turn_usd: turns ? cost / turns : null,
     waited_turns: w.turns,
