@@ -858,6 +858,8 @@ try {
   await sleep(800);
   const blockShown = await ev(inView('[data-block="tool-health"]'));
   check('发现卡片的“查看趋势”打开统计页的那个分区并滚到对应的图块', toBlock && blockShown, `${await ev('location.hash')} top=${await ev(`document.querySelector('[data-block="tool-health"]').getBoundingClientRect().top`)} scrollY=${await ev('scrollY')}`);
+  const bar = await ev(`(()=>{const p=document.querySelector('[data-testid="page-bar"]');const b=p.getBoundingClientRect();const f=document.querySelector('[data-testid="filter-project"]').getBoundingClientRect();return {y:scrollY, top:b.top, filters:f.top>=0&&f.bottom<=b.bottom, block:document.querySelector('[data-block="tool-health"]').getBoundingClientRect().top-b.bottom, stuck:p.classList.contains('stuck'), hit:document.elementFromPoint(f.left+f.width/2,f.top+f.height/2)?.dataset.testid}})()`);
+  check('统计页往下滚时时间范围和筛选固定在顶部，滚到的图块停在它下面', bar.y > 0 && bar.top === 0 && bar.filters && bar.stuck && bar.hit === 'filter-project' && bar.block >= 0, JSON.stringify(bar));
   await ev(`document.querySelector('.tile[data-section="speed"]').click()`);
   check('换分区后地址里不留图块', await waitFor(`location.hash.includes('section=speed') && !location.hash.includes('block=')`), await ev('location.hash'));
   const trendHrefs = await (async () => {

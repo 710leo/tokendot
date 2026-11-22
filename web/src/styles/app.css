@@ -78,6 +78,16 @@ input[type="date"] {
 .filters { display: flex; align-items: center; justify-content: space-between; gap: 10px 20px; flex-wrap: wrap; margin-top: 14px; }
 .filters .tool-group { flex-wrap: wrap; row-gap: 8px; }
 .filters select { max-width: 220px; }
+/* Added: the usage page's head, range and filters stay at the top of the window.
+   The margins cancel the main padding, so the bar spans it and covers what
+   scrolls under; the bottom margin keeps the space below as it was. */
+.page-bar {
+  position: sticky; top: 0; z-index: 10;
+  margin: -18px -28px -13px; padding: 18px 28px 12px;
+  background: var(--surface);
+  border-bottom: 1px solid transparent;
+}
+.page-bar.stuck { border-bottom-color: var(--line); }
 .seg { display: inline-flex; padding: 2px; gap: 2px; border: 1px solid var(--line); border-radius: 7px; background: var(--page); }
 .seg button {
   height: 22px; padding: 0 10px;

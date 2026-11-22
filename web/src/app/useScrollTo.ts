@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 
 /** How long the target is kept in view while the content above it loads. */
 const SETTLE_MS = 4000;
-/** Space left above the target, so its title is not flush with the window's edge. */
+/** Space left above the target, so its title is not flush with the window's edge or a bar stuck to it. */
 const ABOVE_PX = 12;
 
 /**
@@ -19,7 +19,9 @@ export function useScrollTo(selector: string | null): void {
       const el = document.querySelector<HTMLElement>(selector);
       // A hidden page (a session open over it) has no layout to scroll to.
       if (!el || !el.offsetParent) return;
-      const top = el.getBoundingClientRect().top + window.scrollY - ABOVE_PX;
+      // The scroll padding is the height of a bar stuck to the top (useStickyBar).
+      const bar = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+      const top = el.getBoundingClientRect().top + window.scrollY - ABOVE_PX - bar;
       if (Math.abs(top - window.scrollY) > 1) window.scrollTo(0, top);
     };
     const ro = new ResizeObserver(() => align());

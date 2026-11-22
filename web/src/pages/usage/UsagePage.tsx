@@ -4,6 +4,7 @@ import { useLive } from '../../app/live';
 import type { Update } from '../../app/route';
 import { useResource } from '../../app/useResource';
 import { useScrollTo } from '../../app/useScrollTo';
+import { useStickyBar } from '../../app/useStickyBar';
 import { ErrorBlock } from '../../components/Block';
 import { Field, Segmented, Select } from '../../components/controls';
 import { apiGet, type Params } from '../../lib/api';
@@ -61,6 +62,8 @@ export function UsagePage({ state, update }: { state: HashState; update: Update 
   const openSession = useSessionReturn(state.session, update, id =>
     document.querySelector<HTMLElement>(`[data-rebuild-session="${CSS.escape(id)}"], [data-error-session="${CSS.escape(id)}"]`),
   );
+  // The range and filters stay in reach while the blocks scroll under them.
+  const bar = useStickyBar<HTMLDivElement>();
   // A link from a finding names the block to show.
   useScrollTo(state.block ? `[data-block="${CSS.escape(state.block)}"]` : null);
 
@@ -115,50 +118,52 @@ export function UsagePage({ state, update }: { state: HashState; update: Update 
 
   return (
     <SessionHost state={state} update={update}>
-      <div className="head">
-        <h1 tabIndex={-1}>{t('nav.usage')}</h1>
-        <div className="tools">
-          <Segmented label={t('usage.range')} value={state.range} onChange={pickRange} options={RANGES.map(r => ({ value: r, label: rangeLabel(r, t) }))} />
-          {state.range === 'custom' && <CustomRange from={state.from} to={state.to} onChange={(first, last) => update({ from: first, to: last })} />}
+      <div ref={bar.ref} className={bar.stuck ? 'page-bar stuck' : 'page-bar'} data-testid="page-bar">
+        <div className="head">
+          <h1 tabIndex={-1}>{t('nav.usage')}</h1>
+          <div className="tools">
+            <Segmented label={t('usage.range')} value={state.range} onChange={pickRange} options={RANGES.map(r => ({ value: r, label: rangeLabel(r, t) }))} />
+            {state.range === 'custom' && <CustomRange from={state.from} to={state.to} onChange={(first, last) => update({ from: first, to: last })} />}
+          </div>
         </div>
-      </div>
-      <p className="sub" data-testid="range-sub">
-        {hours
-          ? t('usage.rangeSub', { from: fmtDayTime(from, lang), to: fmtDayTime(to, lang) })
-          : t('usage.rangeSub', { from: fmtDay(from, lang), to: fmtDay(to - 1, lang) })}
-      </p>
+        <p className="sub" data-testid="range-sub">
+          {hours
+            ? t('usage.rangeSub', { from: fmtDayTime(from, lang), to: fmtDayTime(to, lang) })
+            : t('usage.rangeSub', { from: fmtDay(from, lang), to: fmtDay(to - 1, lang) })}
+        </p>
 
-      <div className="filters" role="group" aria-label={t('filter.label')}>
-        <div className="tool-group">
-          <Field label={t('filter.agent')}>
-            <Select
-              testId="filter-agent"
-              active={!!state.agent}
-              value={state.agent}
-              onChange={v => update({ agent: v })}
-              options={[{ value: '' as const, label: t('filter.all') }, ...AGENTS.map(a => ({ value: a, label: t('agent.' + a) }))]}
-            />
-          </Field>
-          <Field label={t('filter.origin')}>
-            <Select
-              testId="filter-origin"
-              active={!!state.origin}
-              value={state.origin}
-              onChange={v => update({ origin: v })}
-              options={[{ value: '' as const, label: t('filter.all') }, ...ORIGINS.map(o => ({ value: o, label: t('origin.' + o) }))]}
-            />
-          </Field>
-          <Field label={t('filter.model')}>
-            <Select testId="filter-model" active={!!state.model} value={state.model} onChange={v => update({ model: v })} options={modelOptions} />
-          </Field>
-          <Field label={t('filter.project')}>
-            <Select testId="filter-project" active={!!state.project} value={state.project} onChange={v => update({ project: v })} options={projectOptions} />
-          </Field>
-          {filtered && (
-            <button type="button" className="btn plain" data-testid="clear-filters" onClick={() => update({ agent: '', origin: '', model: '', project: '' })}>
-              {t('filter.clear')}
-            </button>
-          )}
+        <div className="filters" role="group" aria-label={t('filter.label')}>
+          <div className="tool-group">
+            <Field label={t('filter.agent')}>
+              <Select
+                testId="filter-agent"
+                active={!!state.agent}
+                value={state.agent}
+                onChange={v => update({ agent: v })}
+                options={[{ value: '' as const, label: t('filter.all') }, ...AGENTS.map(a => ({ value: a, label: t('agent.' + a) }))]}
+              />
+            </Field>
+            <Field label={t('filter.origin')}>
+              <Select
+                testId="filter-origin"
+                active={!!state.origin}
+                value={state.origin}
+                onChange={v => update({ origin: v })}
+                options={[{ value: '' as const, label: t('filter.all') }, ...ORIGINS.map(o => ({ value: o, label: t('origin.' + o) }))]}
+              />
+            </Field>
+            <Field label={t('filter.model')}>
+              <Select testId="filter-model" active={!!state.model} value={state.model} onChange={v => update({ model: v })} options={modelOptions} />
+            </Field>
+            <Field label={t('filter.project')}>
+              <Select testId="filter-project" active={!!state.project} value={state.project} onChange={v => update({ project: v })} options={projectOptions} />
+            </Field>
+            {filtered && (
+              <button type="button" className="btn plain" data-testid="clear-filters" onClick={() => update({ agent: '', origin: '', model: '', project: '' })}>
+                {t('filter.clear')}
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
