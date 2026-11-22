@@ -165,8 +165,8 @@ func (f *fakeFindings) Findings(context.Context, detect.Query) (detect.Result, e
 // ---- fake runner
 
 type fakeCall struct {
-	agent, model, prompt string
-	schema               []byte
+	agent, model, effort, prompt string
+	schema                       []byte
 }
 
 func (c fakeCall) isReview() bool { return bytes.Equal(c.schema, reviewSchema) }
@@ -191,8 +191,8 @@ func (r *fakeRunner) Available(_ context.Context, agent string) AgentCLI {
 	return AgentCLI{Agent: agent}
 }
 
-func (r *fakeRunner) Run(ctx context.Context, agent, mdl, prompt string, schema []byte, timeout time.Duration) (json.RawMessage, CallUsage, error) {
-	c := fakeCall{agent: agent, model: mdl, prompt: prompt, schema: schema}
+func (r *fakeRunner) Run(ctx context.Context, agent string, opts CallOpts, prompt string, schema []byte, timeout time.Duration) (json.RawMessage, CallUsage, error) {
+	c := fakeCall{agent: agent, model: opts.Model, effort: opts.Effort, prompt: prompt, schema: schema}
 	r.mu.Lock()
 	r.calls = append(r.calls, c)
 	respond := r.respond

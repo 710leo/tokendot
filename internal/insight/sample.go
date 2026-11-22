@@ -233,8 +233,11 @@ func (e *Engine) sample(ctx context.Context, now time.Time, loc *time.Location, 
 
 // pick takes up to size sessions: half from those with signals, strongest
 // first, the rest at random with a seed fixed by the window, both halves
-// taking projects in turn.
+// taking projects in turn. A size of 0 takes them all, in the same order.
 func pick(eligible []candidate, size int, seed uint64) []*sessionRow {
+	if size <= 0 {
+		size = len(eligible)
+	}
 	slices.SortFunc(eligible, func(a, b candidate) int { return cmp.Compare(a.s.id, b.s.id) })
 	var signalled []candidate
 	for _, c := range eligible {

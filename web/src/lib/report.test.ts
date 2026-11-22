@@ -59,7 +59,7 @@ describe('rule metrics', () => {
 
 const status = (over: Partial<InsightStatus> = {}): InsightStatus => ({
   enabled: true,
-  clis: [{ agent: 'claude-code', found: true, path: '/bin/claude', version: '2.1.311' }, { agent: 'codex', found: false, path: '', version: '' }],
+  clis: [{ agent: 'claude-code', found: true, path: '/bin/claude', version: '2.1.311', models: [], default_model: '', efforts: [], default_effort: '' }, { agent: 'codex', found: false, path: '', version: '', models: [], default_model: '', efforts: [], default_effort: '' }],
   run: null,
   estimate: { eligible: 32, sampled: 12, cached: 5, calls: 8, input_tokens: 71_600 },
   ...over,
@@ -75,7 +75,7 @@ describe('generate control', () => {
   it('says why a run cannot start', () => {
     expect(generateBlock(status())).toBeNull();
     expect(generateBlock(status({ enabled: false }))).toBe('off');
-    expect(generateBlock(status({ clis: [{ agent: 'claude-code', found: false, path: '', version: '' }] }))).toBe('no_cli');
+    expect(generateBlock(status({ clis: [{ agent: 'claude-code', found: false, path: '', version: '', models: [], default_model: '', efforts: [], default_effort: '' }] }))).toBe('no_cli');
     expect(generateBlock(status({ estimate: { ...status().estimate, sampled: 0 } }))).toBe('nothing');
   });
 });

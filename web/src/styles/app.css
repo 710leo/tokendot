@@ -575,29 +575,41 @@ table.sessions td { height: 48px; padding-top: 4px; padding-bottom: 4px; }
 .auto .p { font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .key { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 22px; font-size: 12px; color: var(--ink-2); }
 .key span { display: inline-flex; align-items: center; gap: 6px; }
-.dim { display: grid; grid-template-columns: 108px 196px minmax(0, 0.8fr) minmax(0, 1.4fr); gap: 20px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+/* A dimension: its name, then one grid for verdict, rule metrics and behaviors.
+   Behaviors and metrics are subgrid rows, so this period's and the previous
+   period's numbers share two columns down the whole page. */
+.dim { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 20px; padding: 16px 0; border-bottom: 1px solid var(--line); }
 .dim-head { padding: 8px 0; margin-top: 8px; font-size: 12px; color: var(--ink-2); font-weight: 500; }
 .dim .name { font-weight: 600; }
-.verdict { display: flex; align-items: baseline; gap: 6px; }
+.dim-body { display: grid; grid-template-columns: minmax(140px, 14em) minmax(0, 1fr) 56px 64px; column-gap: 16px; row-gap: 8px; align-items: start; }
+.dim-wide { grid-column: 1 / -1; }
+.dim-head .dim-wide { grid-column: 1 / 3; }
+.dim-head .num { text-align: right; }
+.verdict { display: flex; align-items: baseline; gap: 6px; font-weight: 500; }
 .verdict .dot { position: relative; top: -1px; }
-.dim .reason { margin-top: 4px; font-size: 12px; color: var(--ink-2); }
-.rows { display: grid; gap: 6px; align-content: start; }
-.metric { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 12px; }
-.metric .cur { font-weight: 600; font-variant-numeric: tabular-nums; }
-.metric .prev { min-width: 64px; text-align: right; color: var(--ink-3); font-variant-numeric: tabular-nums; }
-.behave { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 12px; align-items: center; }
-.strip-cell { display: inline-flex; align-items: center; gap: 10px; }
-.strip { position: relative; display: inline-flex; align-items: center; }
+.dim .reason { max-width: 72ch; margin-top: 4px; font-size: 12px; color: var(--ink-2); }
+.metric, .behave { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; }
+.metric > span:first-child { grid-column: 1 / 3; }
+.behave.first { margin-top: 6px; }
+.metric .cur, .behave .cnt { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.metric .prev, .behave .prev { text-align: right; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+/* In a narrow window the dimension's name goes above its grid, which gets the whole width. */
+@media (max-width: 1100px) {
+  .dim { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .dim-head > div:first-child { display: none; }
+}
+/* A strip wraps onto more lines when there are many sessions; its dots are grouped by mark. */
+.strip { position: relative; display: flex; flex-wrap: wrap; align-self: center; }
 .u { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none; }
 .u.y { background: var(--ink); }
 .u.h { background: linear-gradient(90deg, var(--ink) 50%, transparent 50%); box-shadow: inset 0 0 0 1.5px var(--ink); }
 .u.n { box-shadow: inset 0 0 0 1.5px var(--ink-3); }
 .u.x { height: 2px; border-radius: 1px; background: var(--axis); }
 /* Each dot is a button with a hit area larger than the 8 px mark. */
-.mark-btn { display: inline-grid; place-items: center; width: 11px; height: 18px; padding: 0; border: 0; border-radius: 3px; background: none; }
+.mark-btn { display: inline-grid; place-items: center; width: 11px; height: 15px; padding: 0; border: 0; border-radius: 3px; background: none; }
 .mark-btn:hover { background: var(--hover); }
 .mark-tip {
-  position: absolute; bottom: calc(100% + 6px); z-index: 6; width: max-content; max-width: 280px; pointer-events: none;
+  position: absolute; z-index: 6; width: max-content; max-width: 280px; pointer-events: none;
   display: grid; gap: 2px; padding: 6px 8px;
   border: 1px solid var(--line-strong); border-radius: 6px; background: var(--raised); box-shadow: var(--overlay-shadow);
   font-size: 12px; white-space: normal;
@@ -605,21 +617,15 @@ table.sessions td { height: 48px; padding-top: 4px; padding-bottom: 4px; }
 .mark-tip-title { font-weight: 600; }
 .mark-tip-state { color: var(--ink-3); }
 .mark-tip-quote { color: var(--ink-2); }
-.behave .cnt { min-width: 44px; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
-.behave .prev { min-width: 64px; text-align: right; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .outcomes { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--ink-2); }
 .outcomes b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
 .report-empty { max-width: 640px; margin-top: 24px; display: grid; gap: 10px; color: var(--ink-2); }
-/* Below this width the four columns no longer fit: metrics and behaviors go under the verdict. */
-@media (max-width: 1180px) {
-  .dim { grid-template-columns: 108px minmax(0, 1fr); gap: 10px 20px; }
-  .dim > .rows { grid-column: 2; }
-  .dim-head { display: none; }
-}
 
 /* Settings. */
 .settings-section { margin-top: 22px; padding-bottom: 22px; border-bottom: 1px solid var(--line); max-width: 900px; }
 .settings-section h2 { font-size: 13px; font-weight: 600; margin-bottom: 8px; }
+/* Added: the scope select of model analysis, with the sample size beside it when a sample is chosen. */
+.scope-row { display: flex; align-items: center; gap: 8px; }
 .form-grid { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 10px 16px; align-items: start; margin-top: 12px; }
 .form-grid > label, .form-grid > .label { padding-top: 4px; color: var(--ink-2); }
 .form-grid select { justify-self: start; }

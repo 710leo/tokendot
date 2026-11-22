@@ -14,16 +14,16 @@ import (
 // the check its value must pass on PUT (nil accepts any string). Other keys in
 // the settings table, such as the retention cutoff, belong to the core.
 var settingRules = map[string]func(string) error{
-	"language":                    oneOfValue("", "zh", "en"),
-	"theme":                       oneOfValue("", "light", "dark"),
-	"retention_months":            intRange(1, 120),
-	"codex_human_originators":     nil,
-	"insight_enabled":             oneOfValue("true", "false"),
-	"insight_sample":              intRange(4, 30),
-	"insight_review_model_claude": nil,
-	"insight_review_model_codex":  nil,
-	"insight_cross_vendor":        oneOfValue("true", "false"),
-	"claude_statusline_file":      filePath,
+	"language":                oneOfValue("", "zh", "en"),
+	"theme":                   oneOfValue("", "light", "dark"),
+	"retention_months":        intRange(1, 120),
+	"codex_human_originators": nil,
+	"insight_enabled":         oneOfValue("true", "false"),
+	"insight_sample":          allOr(intRange(4, 30)),
+	"insight_provider":        oneOfValue("", "codex", "claude"),
+	"insight_review_model":    nil,
+	"insight_review_effort":   oneOfValue("", "low", "medium", "high", "xhigh", "max"),
+	"claude_statusline_file":  filePath,
 }
 
 // settingKeys is settingRules' keys in a stable order, for reads and messages.
@@ -55,6 +55,16 @@ func filePath(v string) error {
 		return nil
 	}
 	return errors.New(`must be empty, an absolute path or a path starting with "~/"`)
+}
+
+// allOr accepts "all" or what check accepts.
+func allOr(check func(string) error) func(string) error {
+	return func(v string) error {
+		if v == "all" || check(v) == nil {
+			return nil
+		}
+		return fmt.Errorf(`must be "all" or %s`, strings.TrimPrefix(check(v).Error(), "must be "))
+	}
 }
 
 func intRange(lo, hi int) func(string) error {

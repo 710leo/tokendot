@@ -37,8 +37,10 @@ function enabled(mode: InsightMode): boolean {
   return v != null ? v === 'true' : mode !== 'off';
 }
 
+/** Every eligible session unless a sample size is set (implementation-plan.md §14.2). */
 function sampleSize(): number {
-  return Number(settings.get('insight_sample') ?? 12);
+  const v = settings.get('insight_sample');
+  return v && v !== 'all' ? Number(v) : Infinity;
 }
 
 function windowOf(now: number, tz: string, weeksBack: number): { from: number; to: number } {
@@ -55,8 +57,16 @@ export function insightStatus(store: MockStore, mode: InsightMode, now: number, 
   return {
     enabled: enabled(mode),
     clis: [
-      { agent: 'claude-code', found, path: found ? '/opt/homebrew/bin/claude' : '', version: found ? '2.1.311' : '' },
-      { agent: 'codex', found, path: found ? '/opt/homebrew/bin/codex' : '', version: found ? '0.170.0' : '' },
+      {
+        agent: 'claude-code', found, path: found ? '/opt/homebrew/bin/claude' : '', version: found ? '2.1.311' : '',
+        models: ['haiku', 'sonnet', 'opus', 'fable', 'claude-opus-5-5', 'claude-fable-5-2', 'claude-haiku-5-5'], default_model: 'haiku',
+        efforts: ['low', 'medium', 'high', 'xhigh', 'max'], default_effort: '',
+      },
+      {
+        agent: 'codex', found, path: found ? '/opt/homebrew/bin/codex' : '', version: found ? '0.170.0' : '',
+        models: ['gpt-6.1-sol', 'gpt-6.2-sol'], default_model: 'gpt-6.1-sol',
+        efforts: ['low', 'medium', 'high', 'xhigh'], default_effort: 'high',
+      },
     ],
     run,
     estimate: { eligible, sampled, cached, calls: sampled - cached + 1, input_tokens: (sampled - cached) * 6800 + 24_000 },
@@ -82,7 +92,7 @@ export function insightPreview(store: MockStore, now: number, tz: string) {
     '    agent said last: 已推送到 fix/pagination-bound。',
     'events: none',
   ].join('\n');
-  return { session_id: s?.id ?? '', title, agent: 'claude-code' as const, recipient: 'Anthropic, through claude 2.1.311', digest, redacted: 2 };
+  return { session_id: s?.id ?? '', title, agent: 'claude-code' as const, recipient: settings.get('insight_provider') === 'claude' ? 'claude' : 'codex', digest, redacted: 2 };
 }
 
 const BEHAVIORS: Record<DimensionId, BehaviorId[]> = {
@@ -170,7 +180,7 @@ function buildReport(store: MockStore, now: number, tz: string, weeksBack: numbe
     language,
     eligible: human.length,
     sampled: n,
-    reviewer: 'claude 2.1.311 (haiku for sessions, default model for the report)',
+    reviewer: 'codex/gpt-6.1-sol',
     failed_reviews: weeksBack ? 0 : 1,
     highlights: text.highlights,
     autonomy: {

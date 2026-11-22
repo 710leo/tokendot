@@ -251,7 +251,8 @@ func (r *CLIRunner) resolveInShell(ctx context.Context, agent, name string) reso
 
 // Run makes one call. It runs in a new empty directory so the command line
 // picks up no project context, with the prompt on stdin.
-func (r *CLIRunner) Run(ctx context.Context, agent, mdl, prompt string, schema []byte, timeout time.Duration) (json.RawMessage, CallUsage, error) {
+func (r *CLIRunner) Run(ctx context.Context, agent string, opts CallOpts, prompt string, schema []byte, timeout time.Duration) (json.RawMessage, CallUsage, error) {
+	mdl := opts.Model
 	name := commandName(agent)
 	res := r.resolve(ctx, agent)
 	if !res.cli.Found {
@@ -280,11 +281,17 @@ func (r *CLIRunner) Run(ctx context.Context, agent, mdl, prompt string, schema [
 		if mdl != "" {
 			args = append(args, "-m", mdl)
 		}
+		if opts.Effort != "" {
+			args = append(args, "-c", `model_reasoning_effort="`+opts.Effort+`"`)
+		}
 		args = append(args, "-")
 	default:
 		args = []string{"-p", "--output-format", "json", "--no-session-persistence", "--tools", "", "--json-schema", string(schema)}
 		if mdl != "" {
 			args = append(args, "--model", mdl)
+		}
+		if opts.Effort != "" {
+			args = append(args, "--effort", opts.Effort)
 		}
 		// Even without session persistence, claude creates an empty project
 		// directory (with an empty memory/ inside) named after the working
@@ -331,13 +338,22 @@ func (r *CLIRunner) Run(ctx context.Context, agent, mdl, prompt string, schema [
 	return raw, usage, nil
 }
 
-// codexModelLine is a top-level `model = "..."` line of Codex's config.toml.
-var codexModelLine = regexp.MustCompile(`^model\s*=\s*["']([^"']+)["']`)
+// Top-level keys of Codex's config.toml that TokenDot reads.
+const (
+	codexModelKey  = "model"
+	codexEffortKey = "model_reasoning_effort"
+)
 
-// codexDefaultModel reads the default model from <CODEX_HOME>/config.toml
-// with a line scan: only keys before the first [table] are top-level. It
-// returns "" when the file or the key is not there.
-func codexDefaultModel() string {
+// codexConfigLine is a top-level `key = "value"` line of Codex's config.toml.
+var codexConfigLine = regexp.MustCompile(`^([A-Za-z0-9_]+)\s*=\s*["']([^"']+)["']`)
+
+// codexDefaultModel is Codex's default model, "" when it is not set.
+func codexDefaultModel() string { return codexConfig(codexModelKey) }
+
+// codexConfig reads a top-level string from <CODEX_HOME>/config.toml with a
+// line scan: only keys before the first [table] are top-level. It returns ""
+// when the file or the key is not there.
+func codexConfig(key string) string {
 	home := os.Getenv("CODEX_HOME")
 	if home == "" {
 		h, err := os.UserHomeDir()
@@ -355,8 +371,8 @@ func codexDefaultModel() string {
 		if strings.HasPrefix(line, "[") {
 			return ""
 		}
-		if m := codexModelLine.FindStringSubmatch(line); m != nil {
-			return m[1]
+		if m := codexConfigLine.FindStringSubmatch(line); m != nil && m[1] == key {
+			return m[2]
 		}
 	}
 	return ""

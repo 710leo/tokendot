@@ -44,7 +44,8 @@ export function outcomeCounts(o: Record<string, number>): { first_try: number; m
 /** One sentence on what a run will read and roughly consume. */
 export function estimateSentence(e: InsightEstimate, t: Translate): string {
   if (e.sampled === 0) return t('report.estimate.none');
-  return t('report.estimate', { sampled: fmtInt(e.sampled), eligible: fmtInt(e.eligible), cached: fmtInt(e.cached), calls: fmtInt(e.calls), tokens: fmtTok(e.input_tokens), n: e.sampled });
+  // Reading every eligible session is the default; a sample says what it was taken from.
+  return t(e.sampled === e.eligible ? 'report.estimateAll' : 'report.estimate', { sampled: fmtInt(e.sampled), eligible: fmtInt(e.eligible), cached: fmtInt(e.cached), calls: fmtInt(e.calls), tokens: fmtTok(e.input_tokens), n: e.sampled });
 }
 
 export type GenerateBlock = 'off' | 'no_cli' | 'nothing' | null;

@@ -187,11 +187,11 @@ func TestCLIRunnerClaude(t *testing.T) {
 			t.Fatalf("codex found: %+v", c)
 		}
 		// An argument with shell syntax in it must arrive unchanged.
-		raw, u, err := r.Run(context.Background(), model.AgentClaudeCode, "haiku", "the prompt", []byte(`{"type":"object","x":"$(touch pwned); '\"`+"`"+`"}`), 10*time.Second)
+		raw, u, err := r.Run(context.Background(), model.AgentClaudeCode, CallOpts{Model: "haiku", Effort: "high"}, "the prompt", []byte(`{"type":"object","x":"$(touch pwned); '\"`+"`"+`"}`), 10*time.Second)
 		if err != nil || string(raw) != `{"task":"t","outcome":"first_try"}` || u.Model != "claude-haiku-5-5" {
 			t.Fatalf("run: %s %+v %v", raw, u, err)
 		}
-		wantArgs := "-p\n--output-format\njson\n--no-session-persistence\n--tools\n\n--json-schema\n{\"type\":\"object\",\"x\":\"$(touch pwned); '\\\"`\"}\n--model\nhaiku\n"
+		wantArgs := "-p\n--output-format\njson\n--no-session-persistence\n--tools\n\n--json-schema\n{\"type\":\"object\",\"x\":\"$(touch pwned); '\\\"`\"}\n--model\nhaiku\n--effort\nhigh\n"
 		if got := readFile(t, out+"/args"); got != wantArgs {
 			t.Fatalf("args %q\nwant %q", got, wantArgs)
 		}
@@ -211,9 +211,9 @@ func TestCLIRunnerClaude(t *testing.T) {
 		}
 
 		// Without a model the flag is absent.
-		r.Run(context.Background(), model.AgentClaudeCode, "", "p", []byte(`{}`), 10*time.Second)
-		if strings.Contains(readFile(t, out+"/args"), "--model") {
-			t.Fatal("--model passed for the default model")
+		r.Run(context.Background(), model.AgentClaudeCode, CallOpts{}, "p", []byte(`{}`), 10*time.Second)
+		if a := readFile(t, out+"/args"); strings.Contains(a, "--model") || strings.Contains(a, "--effort") {
+			t.Fatal("--model or --effort passed for the defaults")
 		}
 	})
 }
@@ -223,7 +223,7 @@ func TestCLIRunnerCodex(t *testing.T) {
 		body := `while [ $# -gt 0 ]; do if [ "$1" = "--output-schema" ]; then cp "$2" "$FAKE_OUT/schema"; fi; shift; done` + "\n" +
 			"cat <<'EOF'\n" + codexOK + "EOF\n"
 		r, out := fakeCLI(t, model.AgentCodex, body, viaShell)
-		raw, u, err := r.Run(context.Background(), model.AgentCodex, "gpt-mini", "codex prompt", reviewSchema, 10*time.Second)
+		raw, u, err := r.Run(context.Background(), model.AgentCodex, CallOpts{Model: "gpt-mini", Effort: "low"}, "codex prompt", reviewSchema, 10*time.Second)
 		if err != nil || string(raw) != `{"task":"t","outcome":"rework"}` {
 			t.Fatalf("run: %s %v", raw, err)
 		}
@@ -232,7 +232,7 @@ func TestCLIRunnerCodex(t *testing.T) {
 			t.Fatalf("usage %+v", u)
 		}
 		args := strings.Split(strings.TrimSuffix(readFile(t, out+"/args"), "\n"), "\n")
-		want := []string{"exec", "--json", "--ephemeral", "--sandbox", "read-only", "--skip-git-repo-check", "--output-schema", "", "-m", "gpt-mini", "-"}
+		want := []string{"exec", "--json", "--ephemeral", "--sandbox", "read-only", "--skip-git-repo-check", "--output-schema", "", "-m", "gpt-mini", "-c", `model_reasoning_effort="low"`, "-"}
 		if len(args) != len(want) {
 			t.Fatalf("args %q", args)
 		}
@@ -249,7 +249,7 @@ func TestCLIRunnerCodex(t *testing.T) {
 		home := t.TempDir()
 		t.Setenv("CODEX_HOME", home)
 		os.WriteFile(filepath.Join(home, "config.toml"), []byte("# settings\nmodel_provider = \"x\"\n  model = \"gpt-5\"  # default\n[profiles.a]\nmodel = \"other\"\n"), 0o600)
-		if _, u, _ := r.Run(context.Background(), model.AgentCodex, "", "p", reviewSchema, 10*time.Second); u.Model != "gpt-5" {
+		if _, u, _ := r.Run(context.Background(), model.AgentCodex, CallOpts{}, "p", reviewSchema, 10*time.Second); u.Model != "gpt-5" {
 			t.Fatalf("default model %q", u.Model)
 		}
 	})
@@ -284,7 +284,7 @@ func TestCLIRunnerShellFallback(t *testing.T) {
 		r.shell = filepath.Join(t.TempDir(), "sh")
 		os.WriteFile(r.shell, []byte(fakeShellScript), 0o755) // FAKE_BIN is empty
 		r.avail = map[string]resolved{}
-		if _, _, err := r.Run(context.Background(), model.AgentClaudeCode, "", "p", []byte(`{}`), 10*time.Second); err != nil {
+		if _, _, err := r.Run(context.Background(), model.AgentClaudeCode, CallOpts{}, "p", []byte(`{}`), 10*time.Second); err != nil {
 			t.Fatal(err)
 		}
 		if readFile(t, out+"/proxy") != "" {
@@ -298,7 +298,7 @@ func TestCLIRunnerShellFallback(t *testing.T) {
 		if !cli.Found || cli.Version != "9.9.9 (fake)" {
 			t.Fatalf("available %+v", cli)
 		}
-		if _, _, err := r.Run(context.Background(), model.AgentClaudeCode, "", "p", []byte(`{}`), 10*time.Second); err != nil {
+		if _, _, err := r.Run(context.Background(), model.AgentClaudeCode, CallOpts{}, "p", []byte(`{}`), 10*time.Second); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -309,7 +309,7 @@ func TestCLIRunnerFailures(t *testing.T) {
 		t.Run("non-zero exit", func(t *testing.T) {
 			body := "cat <<'EOF'\n" + `{"type":"result","subtype":"error_during_execution","is_error":true,"result":"boom","total_cost_usd":0.02}` + "\nEOF\necho 'auth expired' >&2\nexit 3\n"
 			r, _ := fakeCLI(t, model.AgentClaudeCode, body, viaShell)
-			_, u, err := r.Run(context.Background(), model.AgentClaudeCode, "", "p", []byte(`{}`), 10*time.Second)
+			_, u, err := r.Run(context.Background(), model.AgentClaudeCode, CallOpts{}, "p", []byte(`{}`), 10*time.Second)
 			if err == nil || !strings.Contains(err.Error(), "exit status 3") || !strings.Contains(err.Error(), "auth expired") {
 				t.Fatalf("err %v", err)
 			}
@@ -320,14 +320,14 @@ func TestCLIRunnerFailures(t *testing.T) {
 
 		t.Run("garbage output", func(t *testing.T) {
 			r, _ := fakeCLI(t, model.AgentClaudeCode, "echo 'hello there'\n", viaShell)
-			if _, _, err := r.Run(context.Background(), model.AgentClaudeCode, "", "p", []byte(`{}`), 10*time.Second); err == nil {
+			if _, _, err := r.Run(context.Background(), model.AgentClaudeCode, CallOpts{}, "p", []byte(`{}`), 10*time.Second); err == nil {
 				t.Fatal("garbage accepted")
 			}
 		})
 
 		t.Run("codex without a final message", func(t *testing.T) {
 			r, _ := fakeCLI(t, model.AgentCodex, `echo '{"type":"turn.failed","error":{"message":"model refused"}}'`+"\n", viaShell)
-			_, _, err := r.Run(context.Background(), model.AgentCodex, "", "p", []byte(`{}`), 10*time.Second)
+			_, _, err := r.Run(context.Background(), model.AgentCodex, CallOpts{}, "p", []byte(`{}`), 10*time.Second)
 			if err == nil || !strings.Contains(err.Error(), "model refused") {
 				t.Fatalf("err %v", err)
 			}
@@ -337,7 +337,7 @@ func TestCLIRunnerFailures(t *testing.T) {
 			// The child sleep holds stdout open; only killing the group ends it.
 			r, out := fakeCLI(t, model.AgentClaudeCode, "echo $$ > \"$FAKE_OUT/pid\"\nsleep 30 &\necho $! > \"$FAKE_OUT/child\"\nwait\n", viaShell)
 			start := time.Now()
-			_, _, err := r.Run(context.Background(), model.AgentClaudeCode, "", "p", []byte(`{}`), 500*time.Millisecond)
+			_, _, err := r.Run(context.Background(), model.AgentClaudeCode, CallOpts{}, "p", []byte(`{}`), 500*time.Millisecond)
 			if err == nil || !strings.Contains(err.Error(), "timed out") {
 				t.Fatalf("err %v", err)
 			}
@@ -357,7 +357,7 @@ func TestCLIRunnerFailures(t *testing.T) {
 			r.Available(context.Background(), model.AgentClaudeCode)
 			ctx, cancel := context.WithCancel(context.Background())
 			time.AfterFunc(300*time.Millisecond, cancel)
-			_, _, err := r.Run(ctx, model.AgentClaudeCode, "", "p", []byte(`{}`), 10*time.Second)
+			_, _, err := r.Run(ctx, model.AgentClaudeCode, CallOpts{}, "p", []byte(`{}`), 10*time.Second)
 			if !errors.Is(err, context.Canceled) {
 				t.Fatalf("err %v", err)
 			}
@@ -366,7 +366,7 @@ func TestCLIRunnerFailures(t *testing.T) {
 
 	t.Run("not installed", func(t *testing.T) {
 		r := isolatedRunner(t)
-		if _, _, err := r.Run(context.Background(), model.AgentCodex, "", "p", nil, time.Second); err == nil {
+		if _, _, err := r.Run(context.Background(), model.AgentCodex, CallOpts{}, "p", nil, time.Second); err == nil {
 			t.Fatal("ran a missing command")
 		}
 	})

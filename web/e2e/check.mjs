@@ -1111,10 +1111,11 @@ try {
   const reportReady = `!!document.querySelector('[data-testid="report"]') && !document.querySelector('.stale')`;
   await waitFor(reportReady);
   const rep = await ev(`({dims:document.querySelectorAll('.dim[data-dimension]').length, hl:document.querySelectorAll('[data-testid="highlights"] li').length, sg:document.querySelectorAll('[data-testid="suggestions"] li').length, auto:document.querySelector('[data-testid="autonomy"]').innerText, outcomes:!!document.querySelector('[data-testid="outcomes"]'), usage:document.querySelector('[data-testid="report-usage"]').textContent, options:document.querySelectorAll('[data-testid="report-period"] option').length, warn:!!document.querySelector('.dim[data-dimension="iteration"] .verdict .dot'), crit:document.querySelector('.dim[data-dimension="quality"] .verdict .dot')?.style.background, plain:!document.querySelector('.dim[data-dimension="context"] .verdict .dot')})`);
-  check('报告页：三件事、建议、自主性、八个维度、结果分布、分析用量', rep.dims === 8 && rep.hl === 3 && rep.sg === 3 && rep.auto.includes('L4') && rep.outcomes && rep.usage.includes('claude 2.1.311') && rep.options === 2, JSON.stringify(rep));
+  check('报告页：三件事、建议、自主性、八个维度、结果分布、分析用量', rep.dims === 8 && rep.hl === 3 && rep.sg === 3 && rep.auto.includes('L4') && rep.outcomes && rep.usage.includes('codex/') && rep.options === 2, JSON.stringify(rep));
   check('结论只在“有明确短板”和“造成返工或浪费”两档带点', rep.warn && rep.crit === 'var(--critical)' && rep.plain, JSON.stringify(rep));
   const strips = await ev(`(()=>{const b=[...document.querySelectorAll('[data-behavior="states_goal"] .mark-btn')];return {n:b.length, kinds:[...new Set(b.map(x=>x.querySelector('.u').className))], cnt:document.querySelector('[data-behavior="states_goal"] .cnt').textContent, prev:document.querySelector('[data-behavior="states_goal"] .prev').textContent}})()`);
-  check('圆点阵列：每个抽样会话一个点，旁边是做到数和上期', strips.n === 12 && strips.cnt.includes('/') && strips.prev.includes('/'), JSON.stringify(strips));
+  const repSampled = await ev(`fetch('/api/v1/reports/'+encodeURIComponent(document.querySelector('[data-testid="report"]').dataset.report)).then(r=>r.json()).then(r=>r.sampled)`);
+  check('圆点阵列：每个精读的会话一个点，旁边是做到数和上期', strips.n === repSampled && strips.n > 0 && strips.cnt.includes('/') && strips.prev.includes('/'), JSON.stringify(strips));
 
   const dot = await ev(`(()=>{const b=[...document.querySelectorAll('.mark-btn')].find(x=>x.dataset.mark==='done');const r=b.getBoundingClientRect();return {id:b.dataset.markSession,x:r.left+r.width/2,y:r.top+r.height/2}})()`);
   await mouse('mouseMoved', dot.x, dot.y);
@@ -1142,7 +1143,7 @@ try {
   await select('report-period', '');
   await waitFor(`document.querySelector('[data-testid="report"]')?.dataset.report === 'r-latest'`);
 
-  check('生成按钮旁说明这次会读多少', (await ev(`document.querySelector('[data-testid="gen-note"]').textContent`)).startsWith('将精读 '));
+  check('生成按钮旁说明这次会读多少', (await ev(`document.querySelector('[data-testid="gen-note"]').textContent`)).startsWith('将精读'));
   await ev(`document.querySelector('[data-testid="generate"]').click()`);
   const sawProgress = await waitFor(`(document.querySelector('[data-testid="run-progress"]')?.textContent || '').includes('正在精读会话') && document.querySelector('[data-testid="run-progress"]').textContent.includes(' / ')`, 4000);
   const newReport = await waitFor(`(()=>{const id=document.querySelector('[data-testid="report"]')?.dataset.report||'';return !document.querySelector('[data-testid="run-progress"]') && id.startsWith('r-') && id!=='r-latest' && id!=='r-prev' && document.querySelectorAll('[data-testid="report-period"] option').length === 3})()`, 15000);
@@ -1210,7 +1211,7 @@ try {
 
   const locked = await ev(`({dis:document.querySelector('[data-testid="insight-switch"]').disabled, why:document.querySelector('[data-testid="insight-locked"]')?.textContent||''})`);
   await ev(`document.querySelector('[data-testid="show-preview"]').click()`);
-  const pv = await waitFor(`(document.querySelector('[data-testid="preview"] .digest')?.textContent || '').includes('[redacted]') && document.querySelector('[data-testid="preview"] .sub').textContent.includes('Anthropic') && document.querySelector('[data-testid="preview"] .sub').textContent.includes('2 处')`);
+  const pv = await waitFor(`(document.querySelector('[data-testid="preview"] .digest')?.textContent || '').includes('[redacted]') && document.querySelector('[data-testid="preview"] .sub').textContent.includes('OpenAI（通过 codex 命令行）') && document.querySelector('[data-testid="preview"] .sub').textContent.includes('2 处')`);
   const unlocked = await waitFor(`document.querySelector('[data-testid="insight-switch"]').disabled === false`);
   check('看过发送内容之前开关锁着，看过之后才能打开', locked.dis && locked.why.includes('查看会发送什么') && pv && unlocked, JSON.stringify(locked));
   await ev(`document.querySelector('[data-testid="insight-switch"]').click()`);
@@ -1219,6 +1220,9 @@ try {
   await navigate(base + '/?insight=off#/report');
   check('打开模型分析后报告页可以生成', insightSaved && (await waitFor(`document.querySelector('[data-testid="generate"]')?.disabled === false`)));
   await navigate(base + '/?insight=off#/settings');
+  await waitFor(`!!document.querySelector('[data-testid="insight-scope"]')`);
+  check('默认读全部会话，不显示抽样数', (await ev(`document.querySelector('[data-testid="insight-scope"]').value`)) === 'all' && !(await ev(`!!document.querySelector('[data-testid="insight-sample"]')`)));
+  await select('insight-scope', 'sample');
   await waitFor(`!!document.querySelector('[data-testid="insight-sample"]')`);
   await typeInto('[data-testid="insight-sample"]', '40');
   await ev(`document.querySelector('[data-testid="save-insight"]').click()`);

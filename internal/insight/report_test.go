@@ -119,6 +119,8 @@ func TestReportAssembly(t *testing.T) {
 		}`
 		return json.RawMessage(raw), usageOf(0.05), nil
 	}
+	// claude reads and writes here, so the recorded usage is on claude-code sessions.
+	f.store.set(settingProvider, "claude")
 	e := newEngine(t, f, r, ff)
 	run := runToEnd(t, e, "zh")
 	if run.State != RunDone {

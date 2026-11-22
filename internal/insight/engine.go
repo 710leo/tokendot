@@ -73,8 +73,15 @@ type Runner interface {
 	// Available reports whether the agent's command line can be used.
 	Available(ctx context.Context, agent string) AgentCLI
 	// Run sends the prompt and returns the JSON object that satisfies schema,
-	// plus what the call consumed. model may be empty for the agent's default.
-	Run(ctx context.Context, agent, model, prompt string, schema []byte, timeout time.Duration) (json.RawMessage, CallUsage, error)
+	// plus what the call consumed.
+	Run(ctx context.Context, agent string, opts CallOpts, prompt string, schema []byte, timeout time.Duration) (json.RawMessage, CallUsage, error)
+}
+
+// CallOpts are the choices for one call; an empty field leaves the command
+// line's own setting.
+type CallOpts struct {
+	Model  string
+	Effort string
 }
 
 // CallUsage is what one model call consumed, as the command line reported it.
@@ -138,7 +145,7 @@ func New(o Options) *Engine {
 		now:           o.Now,
 		reviewTimeout: 120 * time.Second,
 		synthTimeout:  300 * time.Second,
-		workers:       3,
+		workers:       5,
 		subs:          map[chan Run]struct{}{},
 	}
 	if e.log == nil {
@@ -216,8 +223,12 @@ func (e *Engine) Status(ctx context.Context, tz string) (Status, error) {
 	}
 	clis := e.clis(ctx)
 	st := Status{Enabled: cfg.enabled, CLIs: make([]AgentCLI, 0, len(agents))}
+	used, err := usedModels(ctx, querier{e.store.Reader()}, e.now().Add(-90*24*time.Hour))
+	if err != nil {
+		return Status{}, err
+	}
 	for _, a := range agents {
-		st.CLIs = append(st.CLIs, clis[a])
+		st.CLIs = append(st.CLIs, withChoices(clis[a], used[a]))
 	}
 	e.mu.Lock()
 	if e.run != nil {
@@ -257,7 +268,7 @@ func (e *Engine) Preview(ctx context.Context, tz string) (Preview, error) {
 		SessionID: it.s.id,
 		Title:     it.s.title,
 		Agent:     it.s.agent,
-		Recipient: commandName(it.s.agent),
+		Recipient: commandName(p.provider),
 		Digest:    it.d.text,
 		Redacted:  it.d.redacted,
 	}, nil

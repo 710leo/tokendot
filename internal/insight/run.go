@@ -16,7 +16,6 @@ import (
 type planItem struct {
 	s           *sessionRow
 	d           digest
-	model       string // the configured review model; "" is the agent's default
 	fingerprint string
 	cached      *ReviewRow // a stored review whose fingerprint is current
 }
@@ -27,7 +26,12 @@ type plan struct {
 	*sampling
 	now   time.Time
 	found map[string]bool // agents whose command line was found
-	items []planItem
+	// provider is the agent whose command line reads every session, whichever
+	// agent ran it, and writes the report (implementation-plan.md §14.4).
+	provider string
+	model    string // the review model; "" is the provider's default
+	effort   string // the review effort; "" is the provider's own setting
+	items    []planItem
 }
 
 func (e *Engine) plan(ctx context.Context, loc *time.Location, cfg config, clis map[string]AgentCLI) (*plan, error) {
@@ -37,12 +41,12 @@ func (e *Engine) plan(ctx context.Context, loc *time.Location, cfg config, clis 
 			p.found[a] = true
 		}
 	}
-	reviewable := p.found
-	if len(reviewable) == 0 {
-		// Nothing can be sent, but the preview should still show what would
-		// be, for example before the command lines are set up.
-		reviewable = map[string]bool{model.AgentClaudeCode: true, model.AgentCodex: true}
-	}
+	p.provider = cfg.providerFor(p.found)
+	p.model = cfg.modelFor(p.provider)
+	p.effort = cfg.effortFor(p.provider)
+	// One command line reads them all, so every agent's sessions qualify. Before
+	// it is set up the preview still shows what would be sent.
+	reviewable := map[string]bool{model.AgentClaudeCode: true, model.AgentCodex: true}
 	sp, err := e.sample(ctx, p.now, loc, cfg.sample, reviewable)
 	if err != nil {
 		return nil, err
@@ -53,8 +57,8 @@ func (e *Engine) plan(ctx context.Context, loc *time.Location, cfg config, clis 
 		if err != nil {
 			return nil, err
 		}
-		it := planItem{s: s, d: d, model: cfg.reviewModel[s.agent]}
-		it.fingerprint = fingerprint(s, it.model)
+		it := planItem{s: s, d: d}
+		it.fingerprint = fingerprint(s, p.provider, p.model, p.effort)
 		row, ok, err := e.store.Review(ctx, s.id)
 		if err != nil {
 			return nil, fmt.Errorf("insight: stored review: %w", err)
@@ -68,9 +72,14 @@ func (e *Engine) plan(ctx context.Context, loc *time.Location, cfg config, clis 
 }
 
 // fingerprint identifies what a review was made from: the session as of its
-// last activity, the prompt version and the review model.
-func fingerprint(s *sessionRow, mdl string) string {
-	return fmt.Sprintf("%d|%s|%s/%s", s.lastAt, promptVersion, s.agent, cmp.Or(mdl, "default"))
+// last activity, the prompt version and who reviewed it (command line, model
+// and effort).
+func fingerprint(s *sessionRow, provider, mdl, effort string) string {
+	fp := fmt.Sprintf("%d|%s|%s/%s", s.lastAt, promptVersion, provider, cmp.Or(mdl, "default"))
+	if effort != "" {
+		fp += "/" + effort
+	}
+	return fp
 }
 
 // Fixed input overhead of one call, on top of the prompt: even in an empty
@@ -103,21 +112,12 @@ func (p *plan) estimate() Estimate {
 			continue
 		}
 		est.Calls++
-		est.InputTokens += estimateTokens(reviewPrompt(it.d.text)) + callOverhead(it.s.agent)
+		est.InputTokens += estimateTokens(reviewPrompt(it.d.text)) + callOverhead(p.provider)
 	}
 	// The synthesis input is about a few hundred tokens per session.
 	est.Calls++
-	est.InputTokens += estimateTokens(synthesisPromptText) + 2000 + int64(len(p.items))*350 + callOverhead(p.synthesisAgent())
+	est.InputTokens += estimateTokens(synthesisPromptText) + 2000 + int64(len(p.items))*350 + callOverhead(p.provider)
 	return est
-}
-
-// synthesisAgent is the agent whose command line writes the report: claude
-// when it is there, otherwise codex.
-func (p *plan) synthesisAgent() string {
-	if p.found[model.AgentClaudeCode] || !p.found[model.AgentCodex] {
-		return model.AgentClaudeCode
-	}
-	return model.AgentCodex
 }
 
 // estimateTokens guesses a token count: about four characters per token for
@@ -214,8 +214,8 @@ func (e *Engine) execute(ctx context.Context, runID string, started time.Time, l
 	if err != nil {
 		return "", err
 	}
-	if len(p.found) == 0 {
-		return "", errors.New("neither the claude nor the codex command line was found")
+	if !p.found[p.provider] {
+		return "", fmt.Errorf("the %s command line was not found", commandName(p.provider))
 	}
 	if len(p.items) == 0 {
 		return "", errors.New("no session in this period qualifies for reading")
@@ -230,7 +230,7 @@ func (e *Engine) execute(ctx context.Context, runID string, started time.Time, l
 	for range min(e.workers, len(p.items)) {
 		wg.Go(func() {
 			for i := range next {
-				rv, err := e.reviewOne(ctx, p.items[i], rec)
+				rv, err := e.reviewOne(ctx, p, p.items[i], rec)
 				if err == nil {
 					results[i] = &rv
 				} else {
@@ -302,7 +302,7 @@ func firstErr(errs []error) error {
 
 // reviewOne returns a session's review, from the cache when its fingerprint
 // is current, otherwise by asking the model.
-func (e *Engine) reviewOne(ctx context.Context, it planItem, rec *recorder) (Review, error) {
+func (e *Engine) reviewOne(ctx context.Context, p *plan, it planItem, rec *recorder) (Review, error) {
 	if it.cached != nil {
 		var rv Review
 		if err := json.Unmarshal([]byte(it.cached.Body), &rv); err == nil {
@@ -310,8 +310,8 @@ func (e *Engine) reviewOne(ctx context.Context, it planItem, rec *recorder) (Rev
 			return rv, nil
 		}
 	}
-	raw, u, err := e.runner.Run(ctx, it.s.agent, it.model, reviewPrompt(it.d.text), reviewSchema, e.reviewTimeout)
-	cost := rec.record(ctx, it.s.agent, u)
+	raw, u, err := e.runner.Run(ctx, p.provider, CallOpts{Model: p.model, Effort: p.effort}, reviewPrompt(it.d.text), reviewSchema, e.reviewTimeout)
+	cost := rec.record(ctx, p.provider, u)
 	if err != nil {
 		return Review{}, err
 	}
@@ -327,7 +327,7 @@ func (e *Engine) reviewOne(ctx context.Context, it planItem, rec *recorder) (Rev
 	row := ReviewRow{
 		SessionID:    it.s.id,
 		Fingerprint:  it.fingerprint,
-		Reviewer:     it.s.agent + "/" + cmp.Or(u.Model, it.model, "default"),
+		Reviewer:     p.provider + "/" + cmp.Or(u.Model, p.model, "default"),
 		Body:         string(body),
 		InputTokens:  u.InputTokens + u.CacheReadTokens + u.CacheWriteTokens,
 		OutputTokens: u.OutputTokens,

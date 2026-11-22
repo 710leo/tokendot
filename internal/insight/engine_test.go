@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
@@ -31,7 +33,7 @@ func TestNotEnabled(t *testing.T) {
 			t.Fatalf("Status = %+v, %v", st, err)
 		}
 		p, err := e.Preview(context.Background(), "UTC")
-		if err != nil || p.SessionID != "claude-code:a" || p.Recipient != "claude" || !strings.Contains(p.Digest, "first prompt of claude-code:a") {
+		if err != nil || p.SessionID != "claude-code:a" || p.Recipient != "codex" || !strings.Contains(p.Digest, "first prompt of claude-code:a") {
 			t.Fatalf("Preview = %+v, %v", p, err)
 		}
 	}
@@ -61,87 +63,111 @@ func TestRouting(t *testing.T) {
 	f := newFixture(t)
 	f.eligible("claude-code:a", model.AgentClaudeCode, 0, day(18, 10, 0))
 	f.eligible("codex:b", model.AgentCodex, 0, day(18, 11, 0))
+	// allTo checks that one command line read both sessions with the review
+	// model and wrote the report with its default model.
+	allTo := func(t *testing.T, r *fakeRunner, agent, reviewModel string) {
+		t.Helper()
+		read := map[string]bool{}
+		for _, c := range r.reviewCalls() {
+			if c.agent != agent || c.model != reviewModel {
+				t.Errorf("review went to %s/%q, want %s/%q", c.agent, c.model, agent, reviewModel)
+			}
+			for _, id := range []string{"claude-code:a", "codex:b"} {
+				if strings.Contains(c.prompt, "first prompt of "+id) {
+					read[id] = true
+				}
+			}
+		}
+		if !read["claude-code:a"] || !read["codex:b"] {
+			t.Errorf("sessions read: %v", read)
+		}
+		calls := r.callsCopy()
+		if last := calls[len(calls)-1]; last.isReview() || last.agent != agent || last.model != "" {
+			t.Errorf("synthesis went to %s/%q", last.agent, last.model)
+		}
+	}
+	reset := func() {
+		f.store.reviews = map[string]ReviewRow{}
+		delete(f.store.settings, settingProvider)
+		delete(f.store.settings, settingModel)
+	}
 
-	t.Run("both found", func(t *testing.T) {
+	t.Run("default: codex reads every agent's sessions", func(t *testing.T) {
+		reset()
 		r := newFakeRunner()
 		e := newEngine(t, f, r, nil)
-		f.store.set(settingModelCodex, "gpt-mini")
-		defer delete(f.store.settings, settingModelCodex)
 		if run := runToEnd(t, e, "en"); run.State != RunDone {
 			t.Fatalf("run = %+v", run)
 		}
-		got := map[string]fakeCall{}
-		for _, c := range r.reviewCalls() {
-			switch {
-			case strings.Contains(c.prompt, "first prompt of claude-code:a"):
-				got["a"] = c
-			case strings.Contains(c.prompt, "first prompt of codex:b"):
-				got["b"] = c
-			}
-		}
-		if got["a"].agent != model.AgentClaudeCode || got["a"].model != "haiku" {
-			t.Errorf("claude session went to %s/%s", got["a"].agent, got["a"].model)
-		}
-		if got["b"].agent != model.AgentCodex || got["b"].model != "gpt-mini" {
-			t.Errorf("codex session went to %s/%s", got["b"].agent, got["b"].model)
-		}
-		calls := r.callsCopy()
-		last := calls[len(calls)-1]
-		if last.isReview() || last.agent != model.AgentClaudeCode || last.model != "" {
-			t.Errorf("synthesis went to %s/%q", last.agent, last.model)
-		}
+		allTo(t, r, model.AgentCodex, "")
 	})
 
-	t.Run("claude model setting and default codex model", func(t *testing.T) {
-		f.store.reviews = map[string]ReviewRow{}
+	t.Run("model setting", func(t *testing.T) {
+		reset()
+		f.store.set(settingModel, "gpt-mini")
 		r := newFakeRunner()
-		e := newEngine(t, f, r, nil)
-		f.store.set(settingModelClaude, "sonnet")
-		defer delete(f.store.settings, settingModelClaude)
-		runToEnd(t, e, "en")
-		for _, c := range r.reviewCalls() {
-			want := map[string]string{model.AgentClaudeCode: "sonnet", model.AgentCodex: ""}[c.agent]
-			if c.model != want {
-				t.Errorf("%s review model = %q, want %q", c.agent, c.model, want)
+		runToEnd(t, newEngine(t, f, r, nil), "en")
+		allTo(t, r, model.AgentCodex, "gpt-mini")
+	})
+
+	t.Run("effort setting, only where the command line accepts it", func(t *testing.T) {
+		reset()
+		defer delete(f.store.settings, settingEffort)
+		f.store.set(settingEffort, "high")
+		r := newFakeRunner()
+		runToEnd(t, newEngine(t, f, r, nil), "en")
+		calls := r.callsCopy()
+		for _, c := range calls {
+			if want := map[bool]string{true: "high", false: ""}[c.isReview()]; c.effort != want {
+				t.Errorf("effort %q, want %q (review %v)", c.effort, want, c.isReview())
+			}
+		}
+		// max is claude's only: codex gets its own setting.
+		f.store.reviews = map[string]ReviewRow{}
+		f.store.set(settingEffort, "max")
+		r = newFakeRunner()
+		runToEnd(t, newEngine(t, f, r, nil), "en")
+		for _, c := range r.callsCopy() {
+			if c.effort != "" {
+				t.Errorf("codex got effort %q", c.effort)
 			}
 		}
 	})
 
-	t.Run("codex missing", func(t *testing.T) {
-		f.store.reviews = map[string]ReviewRow{}
+	t.Run("claude chosen: haiku unless set", func(t *testing.T) {
+		reset()
+		f.store.set(settingProvider, "claude")
+		r := newFakeRunner()
+		runToEnd(t, newEngine(t, f, r, nil), "en")
+		allTo(t, r, model.AgentClaudeCode, "haiku")
+	})
+
+	t.Run("codex missing: claude reads them all", func(t *testing.T) {
+		reset()
 		r := newFakeRunner()
 		r.found[model.AgentCodex] = false
 		e := newEngine(t, f, r, nil)
 		runToEnd(t, e, "en")
-		for _, c := range r.callsCopy() {
-			if c.agent == model.AgentCodex || strings.Contains(c.prompt, "first prompt of codex:b") {
-				t.Fatalf("codex session read: %+v", c.agent)
-			}
-		}
+		allTo(t, r, model.AgentClaudeCode, "haiku")
 		rep, _ := e.Report(context.Background(), "latest")
-		if rep.Eligible != 1 || rep.Sampled != 1 {
+		if rep.Eligible != 2 || rep.Sampled != 2 {
 			t.Fatalf("eligible %d sampled %d", rep.Eligible, rep.Sampled)
 		}
 	})
 
-	t.Run("claude missing: synthesis goes to codex", func(t *testing.T) {
-		f.store.reviews = map[string]ReviewRow{}
+	t.Run("the chosen one missing", func(t *testing.T) {
+		reset()
+		f.store.set(settingProvider, "codex")
 		r := newFakeRunner()
-		r.found[model.AgentClaudeCode] = false
-		e := newEngine(t, f, r, nil)
-		runToEnd(t, e, "en")
-		calls := r.callsCopy()
-		for _, c := range calls {
-			if c.agent != model.AgentCodex {
-				t.Fatalf("call to %s", c.agent)
-			}
-		}
-		if calls[len(calls)-1].isReview() {
-			t.Fatal("no synthesis call")
+		r.found[model.AgentCodex] = false
+		run := runToEnd(t, newEngine(t, f, r, nil), "en")
+		if run.State != RunFailed || !strings.Contains(run.Error, "codex command line") || len(r.callsCopy()) != 0 {
+			t.Fatalf("run = %+v", run)
 		}
 	})
 
 	t.Run("none found", func(t *testing.T) {
+		reset()
 		r := newFakeRunner()
 		r.found = map[string]bool{}
 		e := newEngine(t, f, r, nil)
@@ -168,46 +194,76 @@ func synthInputOf(t *testing.T, prompt string) synthInput {
 	return in
 }
 
-func TestCrossVendor(t *testing.T) {
+// One command line reads every session, so the synthesis gets each reading
+// whole, whichever agent ran the session.
+func TestSynthesisKeepsText(t *testing.T) {
 	f := newFixture(t)
 	f.eligible("claude-code:a", model.AgentClaudeCode, 0, day(18, 10, 0))
 	f.eligible("codex:b", model.AgentCodex, 0, day(18, 11, 0))
-	respond := func(_ context.Context, c fakeCall) (json.RawMessage, CallUsage, error) {
+	r := newFakeRunner()
+	r.respond = func(_ context.Context, c fakeCall) (json.RawMessage, CallUsage, error) {
 		if !c.isReview() {
 			return synthJSON(), usageOf(0), nil
 		}
-		who := "a"
-		if c.agent == model.AgentCodex {
-			who = "b"
+		id := "claude-code:a"
+		if strings.Contains(c.prompt, "first prompt of codex:b") {
+			id = "codex:b"
 		}
-		return reviewJSON("first_try", map[string]BehaviorMark{
-			BehaviorStatesGoal: {Mark: MarkDone, Quote: "first prompt of " + map[string]string{"a": "claude-code:a", "b": "codex:b"}[who]},
-		}), usageOf(0), nil
+		return reviewJSON("first_try", map[string]BehaviorMark{BehaviorStatesGoal: {Mark: MarkDone, Quote: "first prompt of " + id}}), usageOf(0), nil
 	}
-	for _, cross := range []bool{false, true} {
-		f.store.reviews = map[string]ReviewRow{}
-		if cross {
-			f.store.set(settingCrossVendor, "true")
+	runToEnd(t, newEngine(t, f, r, nil), "en")
+	calls := r.callsCopy()
+	in := synthInputOf(t, calls[len(calls)-1].prompt)
+	if len(in.Sessions) != 2 {
+		t.Fatalf("sessions in the synthesis: %d", len(in.Sessions))
+	}
+	for _, s := range in.Sessions {
+		if s.Task == "" || s.Behaviors[BehaviorStatesGoal].Quote == "" || s.Behaviors[BehaviorStatesGoal].Mark != MarkDone || s.Outcome != "first_try" {
+			t.Errorf("%s: reading not whole: %+v", s.Agent, s)
 		}
-		r := newFakeRunner()
-		r.respond = respond
-		e := newEngine(t, f, r, nil)
-		runToEnd(t, e, "en")
-		calls := r.callsCopy()
-		in := synthInputOf(t, calls[len(calls)-1].prompt)
-		for _, s := range in.Sessions {
-			hasText := s.Task != "" && s.Behaviors[BehaviorStatesGoal].Quote != ""
-			wantText := s.Agent == model.AgentClaudeCode || cross
-			if hasText != wantText {
-				t.Errorf("cross=%v %s: text present %v, want %v (%+v)", cross, s.Agent, hasText, wantText, s)
-			}
-			if s.Behaviors[BehaviorStatesGoal].Mark != MarkDone || s.Outcome != "first_try" {
-				t.Errorf("enumerations lost: %+v", s)
-			}
-		}
-		if strings.Contains(calls[len(calls)-1].prompt, "first prompt of codex:b") != cross {
-			t.Errorf("cross=%v: codex quote in the synthesis prompt", cross)
-		}
+	}
+}
+
+func TestStatusChoices(t *testing.T) {
+	f := newFixture(t)
+	hour := testNow.Add(-24 * time.Hour).Truncate(time.Hour).UnixMilli()
+	old := testNow.Add(-100 * 24 * time.Hour).Truncate(time.Hour).UnixMilli()
+	for _, r := range []struct {
+		hour         int64
+		agent, model string
+		origin, kind string
+		n            int
+	}{
+		{hour, "codex", "gpt-a", "human", "message", 5},
+		{hour, "codex", "gpt-b", "human", "message", 9},
+		{hour, "codex", "gpt-c", "tokendot", "message", 99}, // TokenDot's own analysis
+		{hour, "codex", "unknown", "human", "message", 50},
+		{old, "codex", "gpt-old", "human", "message", 99}, // older than 90 days
+		{hour, "claude-code", "claude-opus-5-5", "human", "message", 3},
+	} {
+		f.exec(`INSERT INTO rollup_hourly(hour, agent, model, project_id, origin, kind, requests, errors, input_tokens, output_tokens,
+			cache_read_tokens, cache_write_tokens, reasoning_tokens, cost_usd, unpriced_requests) VALUES(?, ?, ?, 0, ?, ?, ?, 0, 0, 0, 0, 0, 0, 0, 0)`,
+			r.hour, r.agent, r.model, r.origin, r.kind, r.n)
+	}
+	home := t.TempDir()
+	t.Setenv("CODEX_HOME", home)
+	if err := os.WriteFile(filepath.Join(home, "config.toml"), []byte("model = \"gpt-b\"\nmodel_reasoning_effort = \"xhigh\"\n[profiles.x]\nmodel = \"no\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	st, err := newEngine(t, f, newFakeRunner(), nil).Status(context.Background(), "UTC")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]AgentCLI{}
+	for _, c := range st.CLIs {
+		got[c.Agent] = c
+	}
+	cc, cx := got[model.AgentClaudeCode], got[model.AgentCodex]
+	if strings.Join(cc.Models, ",") != "haiku,sonnet,opus,fable,claude-opus-5-5" || cc.DefaultModel != "haiku" || len(cc.Efforts) != 5 || cc.DefaultEffort != "" {
+		t.Errorf("claude choices %+v", cc)
+	}
+	if strings.Join(cx.Models, ",") != "gpt-b,gpt-a" || cx.DefaultModel != "gpt-b" || cx.DefaultEffort != "xhigh" || strings.Join(cx.Efforts, ",") != "low,medium,high,xhigh" {
+		t.Errorf("codex choices %+v", cx)
 	}
 }
 
@@ -238,13 +294,13 @@ func TestCaching(t *testing.T) {
 	if n := reviews(); n != 1 {
 		t.Fatalf("changed last_at: %d reviews", n)
 	}
-	f.store.set(settingModelClaude, "sonnet")
+	f.store.set(settingModel, "gpt-mini")
 	if n := reviews(); n != 2 {
 		t.Fatalf("changed model: %d reviews", n)
 	}
 	// A different prompt version gives a different fingerprint.
 	s := &sessionRow{lastAt: 5, agent: model.AgentClaudeCode}
-	fp := fingerprint(s, "sonnet")
+	fp := fingerprint(s, model.AgentCodex, "gpt-mini", "")
 	if !strings.Contains(fp, "|"+promptVersion+"|") {
 		t.Fatalf("fingerprint %q lacks the prompt version", fp)
 	}
@@ -513,29 +569,29 @@ func TestEstimateOverhead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, _ := e.plan(context.Background(), time.UTC, config{sample: 12, reviewModel: map[string]string{}}, e.clis(context.Background()))
+	p, _ := e.plan(context.Background(), time.UTC, config{sample: 12}, e.clis(context.Background()))
 	var prompts int64
 	for _, it := range p.items {
 		prompts += estimateTokens(reviewPrompt(it.d.text))
 	}
 	synth := estimateTokens(synthesisPromptText) + 2000 + 2*350
-	// Two reviews (one per command line) and a synthesis by claude.
-	want := prompts + synth + callOverheadClaude + callOverheadCodex + callOverheadClaude
+	// Two reviews and a synthesis, all by codex.
+	want := prompts + synth + 3*callOverheadCodex
 	if st.Estimate.Calls != 3 || st.Estimate.InputTokens != want {
 		t.Fatalf("estimate %+v, want %d input tokens", st.Estimate, want)
 	}
-	// Without claude, codex writes the report.
+	// Without codex, claude does all three.
 	r.mu.Lock()
-	r.found[model.AgentClaudeCode] = false
+	r.found[model.AgentCodex] = false
 	r.mu.Unlock()
 	st, _ = e.Status(context.Background(), "UTC")
-	p, _ = e.plan(context.Background(), time.UTC, config{sample: 12, reviewModel: map[string]string{}}, e.clis(context.Background()))
+	p, _ = e.plan(context.Background(), time.UTC, config{sample: 12}, e.clis(context.Background()))
 	prompts = 0
 	for _, it := range p.items {
 		prompts += estimateTokens(reviewPrompt(it.d.text))
 	}
-	want = prompts + estimateTokens(synthesisPromptText) + 2000 + 350 + 2*callOverheadCodex
-	if st.Estimate.Calls != 2 || st.Estimate.InputTokens != want {
-		t.Fatalf("codex only: %+v, want %d", st.Estimate, want)
+	want = prompts + synth + 3*callOverheadClaude
+	if st.Estimate.Calls != 3 || st.Estimate.InputTokens != want {
+		t.Fatalf("claude only: %+v, want %d", st.Estimate, want)
 	}
 }

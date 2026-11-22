@@ -16,7 +16,7 @@ export function ReportView({ r, onOpenSession }: { r: Report; onOpenSession: (id
   return (
     <div data-testid="report" data-report={r.id}>
       <p className="sub">
-        {t('report.sub', {
+        {t(r.sampled === r.eligible ? 'report.subAll' : 'report.sub', {
           from: fmtDay(r.from, lang),
           to: fmtDay(r.to - 1, lang),
           eligible: fmtInt(r.eligible),
@@ -83,16 +83,10 @@ export function ReportView({ r, onOpenSession }: { r: Report; onOpenSession: (id
 
       <div className="dim dim-head" aria-hidden="true">
         <div>{t('report.col.dimension')}</div>
-        <div>{t('report.col.verdict')}</div>
-        <div className="metric">
-          <span>{t('report.col.metrics')}</span>
-          <span>{t('report.col.current')}</span>
-          <span className="prev">{t('report.col.previous')}</span>
-        </div>
-        <div className="behave">
-          <span>{t('report.col.behaviors')}</span>
-          <span>{t('report.col.done')}</span>
-          <span className="prev">{t('report.col.previous')}</span>
+        <div className="dim-body">
+          <span className="dim-wide">{t('report.col.detail')}</span>
+          <span className="num">{t('report.col.current')}</span>
+          <span className="num">{t('report.col.previous')}</span>
         </div>
       </div>
       {r.dimensions.map(d => (
@@ -111,6 +105,11 @@ export function ReportView({ r, onOpenSession }: { r: Report; onOpenSession: (id
   );
 }
 
+/**
+ * One dimension: its name, then one grid shared by everything about it, so
+ * the verdict reads first and the numbers of this period and the previous
+ * one line up in two columns down the page.
+ */
 function DimensionRow({ d, r, onOpenSession }: { d: ReportDimension; r: Report; onOpenSession: (id: string) => void }) {
   const { t } = useI18n();
   const dot = verdictDot(d.verdict);
@@ -118,52 +117,42 @@ function DimensionRow({ d, r, onOpenSession }: { d: ReportDimension; r: Report; 
   return (
     <div className="dim" data-dimension={d.id}>
       <div className="name">{t('dimension.' + d.id)}</div>
-      <div>
-        <div className="verdict">
-          {dot && <i className="dot" style={{ background: dot === 'critical' ? 'var(--critical)' : 'var(--warn)' }} aria-hidden="true" />}
-          <span>{t('verdict.' + d.verdict)}</span>
+      <div className="dim-body">
+        <div className="dim-wide">
+          <div className="verdict">
+            {dot && <i className="dot" style={{ background: dot === 'critical' ? 'var(--critical)' : 'var(--warn)' }} aria-hidden="true" />}
+            <span>{t('verdict.' + d.verdict)}</span>
+          </div>
+          {d.reason && (
+            <p className="reason" lang={r.language === 'zh' ? 'zh-CN' : 'en'}>
+              {d.reason}
+            </p>
+          )}
         </div>
-        {d.reason && (
-          <p className="reason" lang={r.language === 'zh' ? 'zh-CN' : 'en'}>
-            {d.reason}
-          </p>
-        )}
-      </div>
-      <div className="rows">
-        {d.metrics.length === 0 ? (
-          <span className="muted">{t('report.noMetrics')}</span>
-        ) : (
-          d.metrics.map(m => (
-            <div className="metric" key={m.id} data-metric={m.id}>
-              <span>{metricLabel(m.id, t)}</span>
-              <span className="cur">{fmtRuleMetric(m.current, m.unit, t)}</span>
-              <span className="prev">{fmtRuleMetric(m.previous, m.unit, t)}</span>
+        {d.metrics.map(m => (
+          <div className="metric" key={m.id} data-metric={m.id}>
+            <span>{metricLabel(m.id, t)}</span>
+            <span className="cur">{fmtRuleMetric(m.current, m.unit, t)}</span>
+            <span className="prev">{fmtRuleMetric(m.previous, m.unit, t)}</span>
+          </div>
+        ))}
+        {d.metrics.length === 0 && <span className="dim-wide muted">{t('report.noMetrics')}</span>}
+        {d.behaviors.map((b, i) => {
+          const label = metricLabel(b.id, t);
+          return (
+            <div className={i === 0 && d.metrics.length > 0 ? 'behave first' : 'behave'} key={b.id} data-behavior={b.id}>
+              <span>{label}</span>
+              <DotStrip b={b} label={label} onOpen={onOpenSession} />
+              <span className="cnt">
+                {b.done}/{b.applicable}
+              </span>
+              <span className="prev">{b.prev_done != null && b.prev_applicable != null ? `${b.prev_done}/${b.prev_applicable}` : '–'}</span>
             </div>
-          ))
-        )}
-      </div>
-      <div className="rows">
-        {d.behaviors.length === 0 && !outcomes ? (
-          <span className="muted">{t('report.noBehaviors')}</span>
-        ) : (
-          d.behaviors.map(b => {
-            const label = metricLabel(b.id, t);
-            return (
-              <div className="behave" key={b.id} data-behavior={b.id}>
-                <span>{label}</span>
-                <span className="strip-cell">
-                  <DotStrip b={b} label={label} onOpen={onOpenSession} />
-                  <span className="cnt">
-                    {b.done}/{b.applicable}
-                  </span>
-                </span>
-                <span className="prev">{b.prev_done != null && b.prev_applicable != null ? `${b.prev_done}/${b.prev_applicable}` : '–'}</span>
-              </div>
-            );
-          })
-        )}
+          );
+        })}
+        {d.behaviors.length === 0 && !outcomes && <span className="dim-wide muted">{t('report.noBehaviors')}</span>}
         {outcomes && (
-          <div className="outcomes" data-testid="outcomes">
+          <div className="outcomes dim-wide" data-testid="outcomes">
             <span className="muted">{t('report.outcomes')}</span>
             {(['first_try', 'minor_fixes', 'rework', 'abandoned_or_unclear'] as const).map(k => (
               <span key={k}>

@@ -169,12 +169,22 @@ type Run struct {
 	ReportID string `json:"report_id"` // set when State is done
 }
 
-// AgentCLI says whether an agent's command line can be used.
+// AgentCLI says whether an agent's command line can be used, and what the
+// settings page offers for it. The choices are filled in by Status only.
 type AgentCLI struct {
 	Agent   string `json:"agent"`
 	Found   bool   `json:"found"`
 	Path    string `json:"path"`
 	Version string `json:"version"`
+	// Models are the command line's aliases, then the models this agent ran
+	// in the last 90 days, most used first.
+	Models []string `json:"models"`
+	// DefaultModel is what an empty model setting uses; "" when unknown.
+	DefaultModel string `json:"default_model"`
+	// Efforts are the reasoning efforts the command line accepts.
+	Efforts []string `json:"efforts"`
+	// DefaultEffort is the command line's own setting; "" when unknown.
+	DefaultEffort string `json:"default_effort"`
 }
 
 // Estimate is what the next run would send.

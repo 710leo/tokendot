@@ -14,10 +14,10 @@ const RULES: Record<string, Rule> = {
   retention_months: intRange(1, 120),
   codex_human_originators: null,
   insight_enabled: oneOf('true', 'false'),
-  insight_sample: intRange(4, 30),
-  insight_review_model_claude: null,
-  insight_review_model_codex: null,
-  insight_cross_vendor: oneOf('true', 'false'),
+  insight_sample: v => (v === 'all' ? null : intRange(4, 30)!(v) && 'must be "all" or an integer from 4 to 30'),
+  insight_provider: oneOf('', 'codex', 'claude'),
+  insight_review_model: null,
+  insight_review_effort: oneOf('', 'low', 'medium', 'high', 'xhigh', 'max'),
   claude_statusline_file: filePath,
 };
 const KEYS = Object.keys(RULES).sort();

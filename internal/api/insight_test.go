@@ -390,21 +390,20 @@ func TestInsightSettings(t *testing.T) {
 	st := newFakeStore()
 	h := New(testDeps(st))
 
-	valid := `{"insight_enabled":"true","insight_sample":"30","insight_review_model_claude":"haiku",` +
-		`"insight_review_model_codex":"","insight_cross_vendor":"false","retention_months":"120","language":"","theme":"dark"}`
+	valid := `{"insight_enabled":"true","insight_sample":"30","insight_provider":"claude",` +
+		`"insight_review_model":"haiku","retention_months":"120","language":"","theme":"dark"}`
 	w := serve(h, request(http.MethodPut, "/api/v1/settings", strings.NewReader(valid)))
 	if w.Code != http.StatusOK {
 		t.Fatalf("status %d %s", w.Code, w.Body)
 	}
 	want := map[string]string{
-		"insight_enabled": "true", "insight_sample": "30", "insight_review_model_claude": "haiku",
-		"insight_review_model_codex": "", "insight_cross_vendor": "false", "retention_months": "120",
-		"language": "", "theme": "dark",
+		"insight_enabled": "true", "insight_sample": "30", "insight_provider": "claude",
+		"insight_review_model": "haiku", "retention_months": "120", "language": "", "theme": "dark",
 	}
 	if got := decode[map[string]string](t, w); !reflect.DeepEqual(got, want) {
 		t.Errorf("response = %v", got)
 	}
-	for _, body := range []string{`{"insight_sample":"4","retention_months":"1","language":"en","theme":"light","insight_enabled":"false"}`} {
+	for _, body := range []string{`{"insight_sample":"4","retention_months":"1","language":"en","theme":"light","insight_enabled":"false"}`, `{"insight_sample":"all"}`} {
 		if w := serve(h, request(http.MethodPut, "/api/v1/settings", strings.NewReader(body))); w.Code != http.StatusOK {
 			t.Errorf("%s: status %d %s", body, w.Code, w.Body)
 		}
@@ -415,19 +414,20 @@ func TestInsightSettings(t *testing.T) {
 		before[k] = v
 	}
 	for body, key := range map[string]string{
-		`{"insight_enabled":"yes"}`:                       "insight_enabled",
-		`{"insight_enabled":""}`:                          "insight_enabled",
-		`{"insight_cross_vendor":"TRUE"}`:                 "insight_cross_vendor",
-		`{"insight_sample":"3"}`:                          "insight_sample",
-		`{"insight_sample":"31"}`:                         "insight_sample",
-		`{"insight_sample":"12.5"}`:                       "insight_sample",
-		`{"retention_months":"0"}`:                        "retention_months",
-		`{"retention_months":"121"}`:                      "retention_months",
-		`{"retention_months":""}`:                         "retention_months",
-		`{"language":"fr"}`:                               "language",
-		`{"theme":"auto"}`:                                "theme",
-		`{"theme":"dark","insight_sample":"99"}`:          "insight_sample",
-		`{"insight_review_model_claude":"x","bogus":"1"}`: "bogus",
+		`{"insight_enabled":"yes"}`:                "insight_enabled",
+		`{"insight_enabled":""}`:                   "insight_enabled",
+		`{"insight_review_effort":"turbo"}`:        "insight_review_effort",
+		`{"insight_provider":"gemini"}`:            "insight_provider",
+		`{"insight_sample":"3"}`:                   "insight_sample",
+		`{"insight_sample":"31"}`:                  "insight_sample",
+		`{"insight_sample":"12.5"}`:                "insight_sample",
+		`{"retention_months":"0"}`:                 "retention_months",
+		`{"retention_months":"121"}`:               "retention_months",
+		`{"retention_months":""}`:                  "retention_months",
+		`{"language":"fr"}`:                        "language",
+		`{"theme":"auto"}`:                         "theme",
+		`{"theme":"dark","insight_sample":"99"}`:   "insight_sample",
+		`{"insight_review_model":"x","bogus":"1"}`: "bogus",
 	} {
 		w := serve(h, request(http.MethodPut, "/api/v1/settings", strings.NewReader(body)))
 		wantError(t, w, http.StatusBadRequest, codeBadRequest, key)

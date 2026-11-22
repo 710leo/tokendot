@@ -203,6 +203,13 @@ func TestPick(t *testing.T) {
 		}
 	})
 
+	t.Run("size 0 takes them all, signals first", func(t *testing.T) {
+		got := ids(pick(cands("s1 1 5", "s2 2 4", "q1 1 0", "q2 2 0", "q3 1 0"), 0, 7))
+		if len(got) != 5 || got[0] != "s1" || got[1] != "s2" {
+			t.Fatalf("got %v", got)
+		}
+	})
+
 	t.Run("fewer eligible than the sample", func(t *testing.T) {
 		got := ids(pick(cands("a 1 1", "b 2 0", "c 1 0"), 12, 1))
 		slices.Sort(got)
@@ -221,7 +228,8 @@ func TestSampleSizeSetting(t *testing.T) {
 		f.eligible(fmt.Sprintf("claude-code:s%02d", i), model.AgentClaudeCode, 0, day(18, 10, 0))
 	}
 	e := newEngine(t, f, newFakeRunner(), nil)
-	for v, want := range map[string]int{"": 12, "8": 8, "2": 4, "99": 30, "junk": 12} {
+	// Every eligible session by default; a number is clamped to 4..30.
+	for v, want := range map[string]int{"": 40, "all": 40, "8": 8, "2": 4, "99": 30, "junk": 40} {
 		f.store.set(settingSample, v)
 		st, err := e.Status(context.Background(), "UTC")
 		if err != nil || st.Estimate.Sampled != want || st.Estimate.Eligible != 40 {

@@ -8,11 +8,15 @@ import { timeZone } from '../../lib/time';
 import { SaveStatus, useSave } from './Saving';
 import type { Settings } from './SettingsPage';
 
-const SAMPLE_DEFAULT = 12;
+const SAMPLE_DEFAULT = '12';
+/** The vendor each command line sends to, for saying where content goes. */
+const VENDOR: Record<string, string> = { codex: 'OpenAI', claude: 'Anthropic' };
 
 /**
  * Model analysis: what it sends and to whom first, then the switch. The
  * switch stays locked until the user has looked at a real digest once.
+ * One command line reads every agent's sessions and writes the report
+ * (implementation-plan.md §14.4); codex unless the user picks claude.
  */
 export function InsightSection({ s, save }: { s: Settings; save: (p: Settings) => Promise<Settings> }) {
   const { t } = useI18n();
@@ -20,15 +24,25 @@ export function InsightSection({ s, save }: { s: Settings; save: (p: Settings) =
   const status = useResource<InsightStatus>('insight-status', sig => apiGet('/insight/status', { tz }, sig));
   const serverOn = s.insight_enabled === 'true';
   const [enabled, setEnabled] = useState(serverOn);
-  const [sample, setSample] = useState(s.insight_sample ?? String(SAMPLE_DEFAULT));
-  const [claudeModel, setClaudeModel] = useState(s.insight_review_model_claude ?? '');
-  const [codexModel, setCodexModel] = useState(s.insight_review_model_codex ?? '');
-  const [cross, setCross] = useState(s.insight_cross_vendor === 'true');
+  // Every eligible session unless a sample size is saved.
+  const [all, setAll] = useState(!s.insight_sample || s.insight_sample === 'all');
+  const [sample, setSample] = useState(s.insight_sample && s.insight_sample !== 'all' ? s.insight_sample : SAMPLE_DEFAULT);
+  // Unset means codex, or claude when codex is not installed; the select shows what will be used.
+  const found = (cli: string) => !!status.data?.clis.some(c => c.found && (c.agent === 'codex' ? 'codex' : 'claude') === cli);
+  const [picked, setPicked] = useState(s.insight_provider ?? '');
+  const provider = picked || (!found('codex') && found('claude') ? 'claude' : 'codex');
+  const [model, setModel] = useState(s.insight_review_model ?? '');
+  const [effort, setEffort] = useState(s.insight_review_effort ?? '');
+  const cli = status.data?.clis.find(c => (c.agent === 'codex' ? 'codex' : 'claude') === provider);
+  // A value saved earlier stays selectable even when it is no longer among the choices.
+  const models = [...new Set([...(cli?.models ?? []), ...(model ? [model] : [])])];
+  const efforts = [...new Set([...(cli?.efforts ?? []), ...(effort ? [effort] : [])])];
+  const byDefault = (v: string | undefined) => (v ? t('settings.insight.defaultIs', { v }) : t('settings.insight.default'));
   const [seen, setSeen] = useState(previewSeen);
   const [preview, setPreview] = useState<{ busy: boolean; data?: InsightPreview; error?: string }>({ busy: false });
   const saver = useSave();
   const n = Number(sample);
-  const sampleInvalid = !/^\d+$/.test(sample.trim()) || n < 4 || n > 30;
+  const sampleInvalid = !all && (!/^\d+$/.test(sample.trim()) || n < 4 || n > 30);
   const toggleOk = canToggleInsight(serverOn || enabled, seen);
 
   const loadPreview = () => {
@@ -47,10 +61,10 @@ export function InsightSection({ s, save }: { s: Settings; save: (p: Settings) =
     await saver.run(() =>
       save({
         insight_enabled: String(enabled),
-        insight_sample: String(n),
-        insight_review_model_claude: claudeModel.trim(),
-        insight_review_model_codex: codexModel.trim(),
-        insight_cross_vendor: String(cross),
+        insight_sample: all ? 'all' : String(n),
+        insight_provider: provider,
+        insight_review_model: model,
+        insight_review_effort: effort,
       }),
     );
   };
@@ -77,7 +91,7 @@ export function InsightSection({ s, save }: { s: Settings; save: (p: Settings) =
           <div className="preview" data-testid="preview">
             <p className="sub">
               {t('settings.insight.previewMeta', {
-                recipient: preview.data.recipient,
+                recipient: t('settings.insight.recipient', { vendor: VENDOR[preview.data.recipient] ?? preview.data.recipient, cli: preview.data.recipient }),
                 title: preview.data.title || t('sessions.untitled'),
                 n: preview.data.redacted,
                 redacted: preview.data.redacted,
@@ -107,24 +121,73 @@ export function InsightSection({ s, save }: { s: Settings; save: (p: Settings) =
             </span>
           )}
         </div>
-        <label htmlFor="set-sample">{t('settings.insight.sample')}</label>
+        <label htmlFor="set-scope">{t('settings.insight.scope')}</label>
         <div>
-          <input id="set-sample" data-testid="insight-sample" type="number" min={4} max={30} value={sample} aria-invalid={sampleInvalid || undefined} onChange={e => setSample(e.target.value)} />
-          <p className="help">{t('settings.insight.sampleHelp')}</p>
+          <div className="scope-row">
+            <select id="set-scope" data-testid="insight-scope" value={all ? 'all' : 'sample'} onChange={e => setAll(e.target.value === 'all')}>
+              <option value="all">{t('settings.insight.scopeAll')}</option>
+              <option value="sample">{t('settings.insight.scopeSample')}</option>
+            </select>
+            {!all && (
+              <input
+                id="set-sample"
+                data-testid="insight-sample"
+                type="number"
+                min={4}
+                max={30}
+                value={sample}
+                aria-label={t('settings.insight.sample')}
+                aria-invalid={sampleInvalid || undefined}
+                onChange={e => setSample(e.target.value)}
+              />
+            )}
+          </div>
+          <p className="help">{t(all ? 'settings.insight.scopeAllHelp' : 'settings.insight.sampleHelp')}</p>
         </div>
-        <label htmlFor="set-claude-model">{t('settings.insight.modelClaude')}</label>
+        <label htmlFor="set-provider">{t('settings.insight.provider')}</label>
         <div>
-          <input id="set-claude-model" type="text" value={claudeModel} placeholder="haiku" onChange={e => setClaudeModel(e.target.value)} />
+          <select
+            id="set-provider"
+            data-testid="insight-provider"
+            value={provider}
+            onChange={e => {
+              setPicked(e.target.value);
+              // Model names and efforts belong to one command line.
+              setModel('');
+              setEffort('');
+            }}
+          >
+            {['codex', 'claude'].map(cli => (
+              <option key={cli} value={cli}>
+                {status.data && !found(cli) ? t('settings.insight.providerMissing', { cli }) : cli}
+              </option>
+            ))}
+          </select>
+          <p className="help">{t('settings.insight.providerHelp', { vendor: VENDOR[provider] ?? provider })}</p>
         </div>
-        <label htmlFor="set-codex-model">{t('settings.insight.modelCodex')}</label>
+        <label htmlFor="set-model">{t('settings.insight.model')}</label>
         <div>
-          <input id="set-codex-model" type="text" value={codexModel} placeholder={t('settings.insight.defaultModel')} onChange={e => setCodexModel(e.target.value)} />
+          <select id="set-model" data-testid="insight-model" value={model} onChange={e => setModel(e.target.value)}>
+            <option value="">{byDefault(cli?.default_model)}</option>
+            {models.map(m => (
+              <option key={m} value={m}>
+                {m}
+              </option>
+            ))}
+          </select>
           <p className="help">{t('settings.insight.modelHelp')}</p>
         </div>
-        <label htmlFor="set-cross">{t('settings.insight.cross')}</label>
+        <label htmlFor="set-effort">{t('settings.insight.effort')}</label>
         <div>
-          <input id="set-cross" type="checkbox" role="switch" checked={cross} onChange={e => setCross(e.target.checked)} />
-          <p className="help">{t('settings.insight.crossHelp')}</p>
+          <select id="set-effort" data-testid="insight-effort" value={effort} onChange={e => setEffort(e.target.value)}>
+            <option value="">{byDefault(cli?.default_effort)}</option>
+            {efforts.map(v => (
+              <option key={v} value={v}>
+                {v}
+              </option>
+            ))}
+          </select>
+          <p className="help">{t('settings.insight.effortHelp')}</p>
         </div>
         <span className="label">{t('settings.insight.clis')}</span>
         <ul className="clis" data-testid="clis">

@@ -917,6 +917,14 @@ export interface AgentCLI {
   found: boolean;
   path: string;
   version: string;
+  /** The command line's aliases, then models this agent ran in the last 90 days, most used first. */
+  models: string[];
+  /** What an empty model setting uses; "" when unknown. */
+  default_model: string;
+  /** The reasoning efforts the command line accepts. */
+  efforts: string[];
+  /** The command line's own effort setting; "" when unknown. */
+  default_effort: string;
 }
 
 export interface InsightEstimate {
@@ -938,6 +946,7 @@ export interface InsightPreview {
   session_id: string;
   title: string;
   agent: Agent;
+  /** The command line the digest goes through, "codex" or "claude", whichever agent ran the session. */
   recipient: string;
   /** The redacted digest, verbatim: exactly what would be sent. */
   digest: string;

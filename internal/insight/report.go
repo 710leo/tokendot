@@ -44,10 +44,10 @@ func (e *Engine) writeReport(ctx context.Context, p *plan, loc *time.Location, l
 		rep.Dimensions = append(rep.Dimensions, dim)
 	}
 
-	// The synthesis goes to claude when it is there, otherwise to codex.
-	agent := p.synthesisAgent()
-	input := synthesisInput(&rep, done, stats, agent, cfg.crossVendor, loc)
-	raw, u, err := e.runner.Run(ctx, agent, "", synthesisPrompt(language, input), synthesisSchema, e.synthTimeout)
+	// The command line that read the sessions writes the report, with its default model.
+	agent := p.provider
+	input := synthesisInput(&rep, done, stats, loc)
+	raw, u, err := e.runner.Run(ctx, agent, CallOpts{}, synthesisPrompt(language, input), synthesisSchema, e.synthTimeout)
 	rec.record(ctx, agent, u)
 	if err != nil {
 		return Report{}, fmt.Errorf("writing the report: %w", err)
@@ -195,11 +195,9 @@ type synthMark struct {
 	Quote string `json:"quote,omitempty"`
 }
 
-// synthesisInput builds what the model reads to write the report. The reading
-// of a session from the other vendor keeps only its enumerated values unless
-// the user allowed cross-vendor text: its task and quotes are the user's
-// words, which would otherwise go to a vendor that never saw them.
-func synthesisInput(rep *Report, done []reviewed, stats map[string]BehaviorStat, agent string, crossVendor bool, loc *time.Location) []byte {
+// synthesisInput builds what the model reads to write the report. The same
+// command line read every session, so each reading goes in whole.
+func synthesisInput(rep *Report, done []reviewed, stats map[string]BehaviorStat, loc *time.Location) []byte {
 	var in synthInput
 	in.Period.From = time.UnixMilli(rep.From).In(loc).Format(time.DateOnly)
 	in.Period.To = time.UnixMilli(rep.To - 1).In(loc).Format(time.DateOnly)
@@ -227,19 +225,11 @@ func synthesisInput(rep *Report, done []reviewed, stats map[string]BehaviorStat,
 		in.Dimensions = append(in.Dimensions, sd)
 	}
 	for _, d := range done {
-		withText := d.s.agent == agent || crossVendor
-		ss := synthSession{Agent: d.s.agent, Outcome: d.r.Outcome, ReworkCause: d.r.ReworkCause, Verification: d.r.Verification,
+		ss := synthSession{Agent: d.s.agent, Task: d.r.Task, Outcome: d.r.Outcome, ReworkCause: d.r.ReworkCause, Verification: d.r.Verification,
 			Behaviors: map[string]synthMark{}}
-		if withText {
-			ss.Task = d.r.Task
-		}
 		for _, id := range behaviorIDs {
 			b := d.r.Behaviors[id]
-			m := synthMark{Mark: cmp.Or(b.Mark, MarkNA)}
-			if withText {
-				m.Quote = b.Quote
-			}
-			ss.Behaviors[id] = m
+			ss.Behaviors[id] = synthMark{Mark: cmp.Or(b.Mark, MarkNA), Quote: b.Quote}
 		}
 		in.Sessions = append(in.Sessions, ss)
 	}
