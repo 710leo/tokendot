@@ -147,13 +147,13 @@ try {
   );
 
   const { identifier } = await c.send('Page.addScriptToEvaluateOnNewDocument', {
-    source: `window.__calls=[];window.__TOKENDOT_SHELL__={open(h){__calls.push(h?'open:'+h:'open')},settings(){__calls.push('settings')},quit(){__calls.push('quit')}};`,
+    source: `window.__calls=[];window.__TOKENDOT_SHELL__={open(h){__calls.push(h?'open:'+h:'open')},quit(){__calls.push('quit')}};`,
   });
   // A hash-only navigation keeps the document; reload so the injected script runs.
   await c.send('Page.reload');
-  await waitFor(`document.querySelectorAll('.pop-item').length === 3`);
+  await waitFor(`document.querySelectorAll('.pop-item').length === 2`);
   await ev(`[...document.querySelectorAll('.pop-item')].forEach(b=>b.click())`);
-  check('托盘菜单行调用壳的方法', JSON.stringify(await ev('window.__calls')) === '["open","settings","quit"]', JSON.stringify(await ev('window.__calls')));
+  check('托盘菜单行调用壳的方法（只有打开和退出）', JSON.stringify(await ev('window.__calls')) === '["open","quit"]', JSON.stringify(await ev('window.__calls')));
   await c.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
 
   // ---- new checks ----

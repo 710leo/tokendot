@@ -52,7 +52,6 @@ if (location.protocol === "http:" && location.hostname === "127.0.0.1") {
   Object.defineProperty(window, "__TOKENDOT_SHELL__", {
     value: Object.freeze({
       open: (hash) => call("open", hash ? { hash } : {}),
-      settings: () => call("settings"),
       quit: () => call("quit"),
     }),
   });
@@ -65,7 +64,7 @@ fn main() {
         // before anything else (including the core) starts.
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show_main(app)))
         .manage(Arc::new(Core::new()))
-        .invoke_handler(tauri::generate_handler![open, settings, quit, retry])
+        .invoke_handler(tauri::generate_handler![open, quit, retry])
         .setup(|app| {
             let app = app.handle();
             create_main(app)?;
@@ -359,10 +358,10 @@ fn format_tokens(n: f64) -> String {
     }
 }
 
-// How the panel's three commands are restricted to the core's pages:
+// How the panel's two commands are restricted to the core's pages:
 //  1. build.rs lists the app's commands, which puts them under the capability
 //     system: a page may call a command only if a capability grants it.
-//  2. capabilities/core-panel.json grants open/settings/quit to the panel
+//  2. capabilities/core-panel.json grants open/quit to the panel
 //     window only, and only while it shows a page from http://127.0.0.1 (any
 //     port: capability files are static and the port is chosen at run time).
 //     No other capability names a remote URL, and no Tauri core or plugin
@@ -408,12 +407,6 @@ fn open(webview: Webview, hash: Option<String>) -> Result<(), String> {
 /// A hash route of the interface: "#/" and the rest of it, of a sane length.
 fn is_route(hash: &str) -> bool {
     hash.starts_with("#/") && hash.len() <= 2048 && !hash.chars().any(char::is_control)
-}
-
-/// The interface has no settings route yet, so this opens the main window too.
-#[tauri::command]
-fn settings(webview: Webview) -> Result<(), String> {
-    open(webview, None)
 }
 
 #[tauri::command]

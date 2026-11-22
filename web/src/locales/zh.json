@@ -352,7 +352,6 @@
   "popover.open": "打开 TokenDot",
   "popover.quit": "退出",
   "popover.resetsIn": "{span}后重置",
-  "popover.settings": "设置…",
   "popover.todayAt": "今天，截至 {time}",
   "popover.used": "已用 {pct}%",
   "popover.window.days": "{n} 天额度",

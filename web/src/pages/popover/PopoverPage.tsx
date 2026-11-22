@@ -30,9 +30,6 @@ export function PopoverPage() {
           <button type="button" className="pop-item" onClick={() => sh.open()}>
             <span>{t('popover.open')}</span>
           </button>
-          <button type="button" className="pop-item" onClick={() => sh.settings()}>
-            <span>{t('popover.settings')}</span>
-          </button>
           <button type="button" className="pop-item" onClick={() => sh.quit()}>
             <span>{t('popover.quit')}</span>
           </button>

@@ -352,7 +352,6 @@
   "popover.open": "Open TokenDot",
   "popover.quit": "Quit",
   "popover.resetsIn": "Resets in {span}",
-  "popover.settings": "Settings…",
   "popover.todayAt": "Today, as of {time}",
   "popover.used": "{pct}% used",
   "popover.window.days": "{n}-day limit",

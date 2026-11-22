@@ -4,7 +4,6 @@
 export interface ShellBridge {
   /** Shows the main window; with a hash such as "#/?section=quality", on that page. */
   open(hash?: string): void;
-  settings(): void;
   quit(): void;
 }
 
