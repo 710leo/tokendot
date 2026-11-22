@@ -108,6 +108,12 @@ export function CacheChart({ buckets, bucket, hitRate, hitColor, miss, minReques
               </text>
             </g>
           ))}
+          {/* A fitted axis changes how the line reads, so it is said on the chart, not only in the block's note. */}
+          {anyHit && hit.lo > 0 && (
+            <text x={ML} y={MT + TOP + 16} className="axis-text" data-testid="hit-axis-from">
+              {t('stats.cache.axisFrom', { v: hit.lo + '%' })}
+            </text>
+          )}
           {anyHit ? (
             <g>
               <path d={d} fill="none" stroke={hitColor} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />

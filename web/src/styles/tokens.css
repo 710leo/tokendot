@@ -1,55 +1,63 @@
-/* Design tokens, values from ui-design.md §2.1 and the mockup.
-   Categorical slots 5–8 are not in the spec; they come from the dataviz
-   reference palette, whose 8-slot order passes the CVD validator in both modes. */
+/* Design tokens, values from design-spec.md §2.
+   Surfaces and text are the warm grays of claude.com; clay is a mark, never
+   text, a number or a button fill (§2.3). The categorical slots come from the
+   dataviz reference palette, whose 8-slot order passes the CVD validator on
+   both surfaces. */
 :root {
   color-scheme: light;
-  --page: #f9f9f7;
-  --surface: #fcfcfb;
+  --surface: #faf9f5;
   --raised: #ffffff;
-  --ink: #0b0b0b;
-  --ink-2: #52514e;
-  --ink-3: #898781;
-  --line: rgba(11, 11, 11, 0.10);
-  --line-strong: rgba(11, 11, 11, 0.18);
-  --hover: rgba(11, 11, 11, 0.04);
-  --selected: rgba(11, 11, 11, 0.07);
-  --grid: #e1e0d9;
-  --axis: #c3c2b7;
+  --well: #f0eee6;
+  --ink: #141413;
+  --ink-2: #5e5d59;
+  --ink-3: #686761;
+  --line: rgba(20, 20, 19, 0.10);
+  --line-strong: rgba(20, 20, 19, 0.20);
+  --ctl-border: #87867f;
+  --hover: rgba(20, 20, 19, 0.04);
+  --selected: rgba(20, 20, 19, 0.07);
+  --clay: #c6613f;
+  --focus: #c46849;
+  --grid: #e8e6dc;
+  --axis: #c2c0b6;
   --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100;
   --s5: #e87ba4; --s6: #008300; --s7: #6250d6; --s8: #e34948;
   --s-other: #b3b1a8;
-  /* Added: causes of cache misses that cannot be avoided, two quiet grays;
-     and a one-hue ramp for ordered bands (dataviz ordinal steps 250–650). */
+  /* Causes of cache misses that cannot be avoided, two quiet grays; and a
+     one-hue ramp for ordered bands (dataviz ordinal steps 250–650). */
   --miss-append: #bdbbb3; --miss-start: #8a8881;
   --band-1: #86b6ef; --band-2: #5598e7; --band-3: #2a78d6; --band-4: #1c5cab; --band-5: #104281;
   /* Waiting for the first token: the ramp step before --s1, the model's
      generating, so the two read as one request (validated as an ordinal pair). */
   --part-wait: #86b6ef;
   --good-text: #006300;
-  --bad-text: #d03b3b;
+  --bad-text: #c2392f;
   --warn: #fab219;
-  --critical: #d03b3b;
-  --skeleton: rgba(11, 11, 11, 0.06);
-  --backdrop: rgba(11, 11, 11, 0.18);
-  --overlay-shadow: 0 6px 20px rgba(11, 11, 11, 0.10);
+  --critical: #c2392f;
+  --skeleton: rgba(20, 20, 19, 0.06);
+  --backdrop: rgba(20, 20, 19, 0.18);
+  --overlay-shadow: 0 6px 20px rgba(20, 20, 19, 0.10);
 }
 
 /* Dark has its own values, not an inversion. Declared twice: once for the
    system preference, once for the manual override. */
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --page: #0d0d0d;
-  --surface: #1a1a19;
-  --raised: #232321;
-  --ink: #f0efec;
-  --ink-2: #c3c2b7;
-  --ink-3: #898781;
-  --line: rgba(255, 255, 255, 0.10);
-  --line-strong: rgba(255, 255, 255, 0.20);
-  --hover: rgba(255, 255, 255, 0.05);
-  --selected: rgba(255, 255, 255, 0.09);
-  --grid: #2c2c2a;
-  --axis: #383835;
+  --surface: #1f1e1d;
+  --raised: #262624;
+  --well: #1a1918;
+  --ink: #faf9f5;
+  --ink-2: #c2c0b6;
+  --ink-3: #9c9a92;
+  --line: rgba(250, 249, 245, 0.10);
+  --line-strong: rgba(250, 249, 245, 0.20);
+  --ctl-border: #73726c;
+  --hover: rgba(250, 249, 245, 0.05);
+  --selected: rgba(250, 249, 245, 0.09);
+  --clay: #d97757;
+  --focus: #d97757;
+  --grid: rgba(250, 249, 245, 0.08);
+  --axis: rgba(250, 249, 245, 0.22);
   --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500;
   --s5: #d55181; --s6: #008300; --s7: #9085e9; --s8: #e66767;
   --s-other: #6a6963;
@@ -57,29 +65,31 @@
   --miss-append: #55544f; --miss-start: #8f8e86;
   --band-1: #184f95; --band-2: #256abf; --band-3: #3987e5; --band-4: #6da7ec; --band-5: #9ec5f4;
   --part-wait: #184f95;
-  --good-text: #0ca30c;
-  --bad-text: #e66767;
-  --skeleton: rgba(255, 255, 255, 0.07);
+  --good-text: #4cb84c;
+  --bad-text: #ee7b7b;
+  --critical: #ee7b7b;
+  --skeleton: rgba(250, 249, 245, 0.07);
   --backdrop: rgba(0, 0, 0, 0.5);
-  --overlay-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+  --overlay-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --page: #0d0d0d; --surface: #1a1a19; --raised: #232321;
-    --ink: #f0efec; --ink-2: #c3c2b7; --ink-3: #898781;
-    --line: rgba(255, 255, 255, 0.10); --line-strong: rgba(255, 255, 255, 0.20);
-    --hover: rgba(255, 255, 255, 0.05); --selected: rgba(255, 255, 255, 0.09);
-    --grid: #2c2c2a; --axis: #383835;
+    --surface: #1f1e1d; --raised: #262624; --well: #1a1918;
+    --ink: #faf9f5; --ink-2: #c2c0b6; --ink-3: #9c9a92;
+    --line: rgba(250, 249, 245, 0.10); --line-strong: rgba(250, 249, 245, 0.20); --ctl-border: #73726c;
+    --hover: rgba(250, 249, 245, 0.05); --selected: rgba(250, 249, 245, 0.09);
+    --clay: #d97757; --focus: #d97757;
+    --grid: rgba(250, 249, 245, 0.08); --axis: rgba(250, 249, 245, 0.22);
     --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500;
     --s5: #d55181; --s6: #008300; --s7: #9085e9; --s8: #e66767;
     --s-other: #6a6963;
     --miss-append: #55544f; --miss-start: #8f8e86;
     --band-1: #184f95; --band-2: #256abf; --band-3: #3987e5; --band-4: #6da7ec; --band-5: #9ec5f4;
     --part-wait: #184f95;
-    --good-text: #0ca30c; --bad-text: #e66767;
-    --skeleton: rgba(255, 255, 255, 0.07);
+    --good-text: #4cb84c; --bad-text: #ee7b7b; --critical: #ee7b7b;
+    --skeleton: rgba(250, 249, 245, 0.07);
     --backdrop: rgba(0, 0, 0, 0.5);
-    --overlay-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+    --overlay-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
   }
 }

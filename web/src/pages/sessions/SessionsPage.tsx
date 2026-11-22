@@ -4,7 +4,7 @@ import { useLive } from '../../app/live';
 import type { Update } from '../../app/route';
 import { useResource } from '../../app/useResource';
 import { Block, ErrorBlock } from '../../components/Block';
-import { Chip, Dot } from '../../components/controls';
+import { Chip, Dot, Hint } from '../../components/controls';
 import { TableSkeleton } from '../../components/Skeleton';
 import { ApiFailure, apiGet, type Params } from '../../lib/api';
 import type { Project, SessionPage, SessionRow } from '../../lib/api-types';
@@ -165,7 +165,7 @@ function SessionTable({ rows, colorOf, onOpen }: { rows: SessionRow[]; colorOf: 
             <th>{t('sessions.col.turns')}</th>
             <th>{t('sessions.col.errorTurns')}</th>
             <th>{t('measure.tokens')}</th>
-            <th className="text">{t('sessions.col.time')}</th>
+            <th className="text">{t('sessions.col.start')}</th>
             <th className="text">{t('sessions.col.flags')}</th>
           </tr>
         </thead>
@@ -192,7 +192,6 @@ function SessionTable({ rows, colorOf, onOpen }: { rows: SessionRow[]; colorOf: 
                   <span className={s.title ? 'truncate' : 'truncate untitled'} title={s.title || undefined}>
                     {title}
                   </span>
-                  <span className="cell-sub mono">{shortID(s.id)}</span>
                 </td>
                 <td className="text">{s.project || <span className="muted">{t('project.none')}</span>}</td>
                 <td className="text">
@@ -209,8 +208,15 @@ function SessionTable({ rows, colorOf, onOpen }: { rows: SessionRow[]; colorOf: 
                   <span className="cell-sub">{fmtUSD(s.cost_usd)}</span>
                 </td>
                 <td className="text">
-                  {fmtDayTime(s.started_at, lang)} – {fmtTime(s.last_at)}
-                  <span className="cell-sub">{t('sessions.spanActive', { span: fmtLatency(Math.max(s.last_at - s.started_at, 0), t), active: fmtSpan(s.active_ms, t) })}</span>
+                  {/* The row itself opens the session, so the hint is for the mouse; the session page shows the same times. */}
+                  <Hint
+                    focusable={false}
+                    className="quiet"
+                    tip={t('sessions.timeTip', { from: fmtDayTime(s.started_at, lang), to: fmtTime(s.last_at), span: fmtLatency(Math.max(s.last_at - s.started_at, 0), t) })}
+                  >
+                    {fmtDayTime(s.started_at, lang)}
+                  </Hint>
+                  <span className="cell-sub">{t('sessions.active', { active: fmtSpan(s.active_ms, t) })}</span>
                 </td>
                 <td className="text">
                   {/* The first flag keeps the column narrow; all of them are in the tooltip. */}
@@ -229,10 +235,4 @@ function SessionTable({ rows, colorOf, onOpen }: { rows: SessionRow[]; colorOf: 
       </table>
     </div>
   );
-}
-
-/** The agent's own session ID, without the agent prefix, cut to its first characters. */
-function shortID(id: string): string {
-  const raw = id.slice(id.indexOf(':') + 1);
-  return raw.length > 13 ? raw.slice(0, 13) + '…' : raw;
 }

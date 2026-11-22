@@ -1,13 +1,14 @@
 import type { ReactNode } from 'react';
 import { useI18n } from '../../app/i18n';
+import { Hint } from '../../components/controls';
 import type { Delta } from '../../lib/delta';
 import { DASH } from '../../lib/format';
 
 /**
  * One block of a section: its title with the block's own controls on the
- * right, then its numbers, chart and table, then one line saying how the
- * numbers are defined. Blocks are set apart by space and a thin rule, not by
- * cards (ui-design.md §2.3).
+ * right, then its numbers, chart and table. How the numbers are defined is
+ * a hint behind an (i) after the title (usage-redesign.md §5.1). Blocks are
+ * set apart by space and a thin rule, not by cards (design-spec.md §3).
  */
 export function StatBlock({ id, title, tools, wide, note, children }: {
   id: string;
@@ -18,14 +19,17 @@ export function StatBlock({ id, title, tools, wide, note, children }: {
   note?: ReactNode;
   children: ReactNode;
 }) {
+  const { t } = useI18n();
   return (
     <section className={wide ? 'stat-block wide' : 'stat-block'} data-block={id} aria-labelledby={'block-' + id}>
       <div className="block-head">
-        <h2 id={'block-' + id}>{title}</h2>
+        <div className="block-title">
+          <h2 id={'block-' + id}>{title}</h2>
+          {note && <Hint icon label={t('stats.noteLabel', { title })} tip={note} tipClass="block-note" />}
+        </div>
         {tools && <div className="tools">{tools}</div>}
       </div>
       {children}
-      {note && <p className="block-note">{note}</p>}
     </section>
   );
 }

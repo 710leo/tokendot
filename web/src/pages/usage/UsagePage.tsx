@@ -6,7 +6,7 @@ import { useResource } from '../../app/useResource';
 import { useScrollTo } from '../../app/useScrollTo';
 import { useStickyBar } from '../../app/useStickyBar';
 import { ErrorBlock } from '../../components/Block';
-import { Field, Segmented, Select } from '../../components/controls';
+import { FilterChip, Hint, Segmented } from '../../components/controls';
 import { apiGet, type Params } from '../../lib/api';
 import type { Habits, HeadSummary, Project, Summary, TableRow, Totals, TurnStats } from '../../lib/api-types';
 import { fmtDay, fmtDayTime, fmtPct, fmtUSD, type Translate } from '../../lib/format';
@@ -92,7 +92,9 @@ export function UsagePage({ state, update }: { state: HashState; update: Update 
   const habits = useResource<Habits>(section === 'quality' ? 'habits' + JSON.stringify(habitParams) : null, s => apiGet('/stats/habits', habitParams, s));
 
   // Comparing with a period the agents' files no longer cover would only show a huge, meaningless ratio.
-  const canCompare = comparable(previousFrom(from, to), earliestData(status?.overview.agents, state.agent));
+  const prevFrom = previousFrom(from, to);
+  const canCompare = comparable(prevFrom, earliestData(status?.overview.agents, state.agent));
+  const previous = hours ? { from: fmtDayTime(prevFrom, lang), to: fmtDayTime(from, lang) } : { from: fmtDay(prevFrom, lang), to: fmtDay(from - 1, lang) };
   const range = periodLabel(state, t);
   const filtered = !!(state.agent || state.origin || state.model || state.project);
   const scopeEmpty = !!summary.data && !hasUsage(summary.data.current);
@@ -130,36 +132,58 @@ export function UsagePage({ state, update }: { state: HashState; update: Update 
           {hours
             ? t('usage.rangeSub', { from: fmtDayTime(from, lang), to: fmtDayTime(to, lang) })
             : t('usage.rangeSub', { from: fmtDay(from, lang), to: fmtDay(to - 1, lang) })}
+          {summary.data && (
+            <>
+              <span className="sub-sep">·</span>
+              <ScopeNote total={summary.data.current} stale={summary.stale} />
+            </>
+          )}
         </p>
 
         <div className="filters" role="group" aria-label={t('filter.label')}>
           <div className="tool-group">
-            <Field label={t('filter.agent')}>
-              <Select
-                testId="filter-agent"
-                active={!!state.agent}
-                value={state.agent}
-                onChange={v => update({ agent: v })}
-                options={[{ value: '' as const, label: t('filter.all') }, ...AGENTS.map(a => ({ value: a, label: t('agent.' + a) }))]}
-              />
-            </Field>
-            <Field label={t('filter.origin')}>
-              <Select
-                testId="filter-origin"
-                active={!!state.origin}
-                value={state.origin}
-                onChange={v => update({ origin: v })}
-                options={[{ value: '' as const, label: t('filter.all') }, ...ORIGINS.map(o => ({ value: o, label: t('origin.' + o) }))]}
-              />
-            </Field>
-            <Field label={t('filter.model')}>
-              <Select testId="filter-model" active={!!state.model} value={state.model} onChange={v => update({ model: v })} options={modelOptions} />
-            </Field>
-            <Field label={t('filter.project')}>
-              <Select testId="filter-project" active={!!state.project} value={state.project} onChange={v => update({ project: v })} options={projectOptions} />
-            </Field>
+            <FilterChip
+              name={t('filter.agent')}
+              testId="filter-agent"
+              active={!!state.agent}
+              value={state.agent}
+              onChange={v => update({ agent: v })}
+              options={[{ value: '' as const, label: t('filter.all') }, ...AGENTS.map(a => ({ value: a, label: t('agent.' + a) }))]}
+              clearLabel={t('filter.clearOne', { name: t('filter.agent') })}
+              onClear={() => update({ agent: '' })}
+            />
+            <FilterChip
+              name={t('filter.origin')}
+              testId="filter-origin"
+              active={!!state.origin}
+              value={state.origin}
+              onChange={v => update({ origin: v })}
+              options={[{ value: '' as const, label: t('filter.all') }, ...ORIGINS.map(o => ({ value: o, label: t('origin.' + o) }))]}
+              clearLabel={t('filter.clearOne', { name: t('filter.origin') })}
+              onClear={() => update({ origin: '' })}
+            />
+            <FilterChip
+              name={t('filter.model')}
+              testId="filter-model"
+              active={!!state.model}
+              value={state.model}
+              onChange={v => update({ model: v })}
+              options={modelOptions}
+              clearLabel={t('filter.clearOne', { name: t('filter.model') })}
+              onClear={() => update({ model: '' })}
+            />
+            <FilterChip
+              name={t('filter.project')}
+              testId="filter-project"
+              active={!!state.project}
+              value={state.project}
+              onChange={v => update({ project: v })}
+              options={projectOptions}
+              clearLabel={t('filter.clearOne', { name: t('filter.project') })}
+              onClear={() => update({ project: '' })}
+            />
             {filtered && (
-              <button type="button" className="btn plain" data-testid="clear-filters" onClick={() => update({ agent: '', origin: '', model: '', project: '' })}>
+              <button type="button" className="btn plain small" data-testid="clear-filters" onClick={() => update({ agent: '', origin: '', model: '', project: '' })}>
                 {t('filter.clear')}
               </button>
             )}
@@ -167,14 +191,13 @@ export function UsagePage({ state, update }: { state: HashState; update: Update 
         </div>
       </div>
 
-      <Heads comparable={canCompare} stale={heads.stale} heads={heads.data} loading={heads.skeleton} range={range} section={state.section} onPick={s => update({ section: s })} />
+      <Heads comparable={canCompare} stale={heads.stale} heads={heads.data} loading={heads.skeleton} range={range} previous={previous} section={state.section} onPick={s => update({ section: s })} />
       {heads.error && <ErrorBlock what={t('block.summary')} error={heads.error} onRetry={heads.retry} />}
 
       {scopeEmpty ? (
         <EmptyState>{scopeEmptyText(t, status, filtered)}</EmptyState>
       ) : state.section === 'cost' ? (
         <>
-          {summary.data && <ScopeNote total={summary.data.current} stale={summary.stale} />}
           <div className="stat-grid" data-section-blocks="cost">
             <SpendBlock
               {...shared}
@@ -227,8 +250,9 @@ export function UsagePage({ state, update }: { state: HashState; update: Update 
 }
 
 /**
- * What the cost includes beyond logged requests, and what it cannot include
- * (implementation-plan.md §1.1, §6). Silent when there is nothing to say.
+ * How the cost is priced, what it includes beyond logged requests, and what
+ * it cannot include (implementation-plan.md §1.1, §6), after the dates. The
+ * words say whether part of the cost is missing; the rest is a hint.
  */
 function ScopeNote({ total, stale }: { total: Totals; stale: boolean }) {
   const { t } = useI18n();
@@ -238,11 +262,11 @@ function ScopeNote({ total, stale }: { total: Totals; stale: boolean }) {
   const sentences: string[] = [];
   if (parts.length) sentences.push(t('scope.includes', { parts: parts.join(t('scope.sep')) }));
   if (total.unpriced_requests > 0) sentences.push(t('scope.unpriced', { n: total.unpriced_requests }));
-  if (!sentences.length) return null;
+  if (!sentences.length) return <span>{t('scope.apiPrice')}</span>;
   return (
-    <p className={stale ? 'sub scope-note stale' : 'sub scope-note'} data-testid="scope-note">
-      {sentences.join(t('scope.sentenceSep'))}
-    </p>
+    <Hint className={stale ? 'stale' : undefined} tip={[t('scope.apiPriceSentence'), ...sentences].join(t('scope.sentenceSep'))} tipTestId="scope-note">
+      {total.unpriced_requests > 0 ? t('scope.partial') : t('scope.apiPrice')}
+    </Hint>
   );
 }
 

@@ -4,6 +4,7 @@ import { ApiFailure, apiPost } from '../../lib/api';
 import type { Finding, FindingEvidence, FindingsResult, GoodPattern } from '../../lib/api-types';
 import { fmtMetric, fmtUSD2, TREND_BLOCK } from '../../lib/findings';
 import { fmtDay, fmtDayTime, fmtUSD, type Translate } from '../../lib/format';
+import { Hint } from '../../components/controls';
 import { Snippet } from '../../components/Snippet';
 import { evidenceDetail, findingText, goodText } from './text';
 import { timeZone } from '../../lib/time';
@@ -47,9 +48,12 @@ export function FindingCard({ f, onResult, onOpenSession, onTrend }: {
       <div className="aside">
         <Impact f={f} />
         <div>
-          <div className="k">{t('findings.recheck', { metric: text.metric })}</div>
+          {/* The metric's name stays in sight: the columns cannot be read without it. */}
+          <div className="k k-hint">
+            {text.metric}
+            <Hint icon label={t('stats.noteLabel', { title: text.metric })} tip={t('findings.recheckTip', { metric: text.metric })} />
+          </div>
           <MiniColumns f={f} label={text.metric} />
-          <div className="k">{t('findings.weeks')}</div>
           {f.state !== 'new' && f.state !== 'ignored' && f.adopted_at > 0 && <Baseline f={f} />}
           {trend && (
             <a
@@ -90,9 +94,11 @@ function Impact({ f }: { f: Finding }) {
   const confirmed = f.impact.kind === 'confirmed';
   return (
     <div data-testid="impact">
-      <div className="k">{t('findings.impact')}</div>
+      <div className="k k-hint">
+        {t('findings.impact')}
+        <Hint icon label={t('stats.noteLabel', { title: t('findings.impact') })} tip={confirmed ? t('findings.impact.confirmedNote') : t('findings.impact.estimatedNote')} />
+      </div>
       <div className="v">{confirmed ? fmtUSD(f.impact.usd) : t('findings.impact.estimated', { low: fmtUSD2(f.impact.low), high: fmtUSD2(f.impact.high) })}</div>
-      <div className="n">{confirmed ? t('findings.impact.confirmedNote') : t('findings.impact.estimatedNote')}</div>
     </div>
   );
 }

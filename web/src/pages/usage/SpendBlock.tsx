@@ -4,21 +4,20 @@ import type { Update } from '../../app/route';
 import { useResource } from '../../app/useResource';
 import { Chart, type ChartSeries } from '../../charts/Chart';
 import { Block } from '../../components/Block';
-import { Dot, Field, Segmented, Select } from '../../components/controls';
+import { Dot, FilterChip, Segmented } from '../../components/controls';
 import { ChartSkeleton, TableSkeleton } from '../../components/Skeleton';
 import { apiGet, type Params } from '../../lib/api';
 import type { Bucket, Series, Summary, TableRow } from '../../lib/api-types';
 import { OTHER_KEY } from '../../lib/colors';
-import { delta } from '../../lib/delta';
 import { TABLE_VIEWS, type HashState, type UsageGroup } from '../../lib/hash';
-import { isAdditive, measureOf, type UsageMeasure } from '../../lib/metrics';
+import { isAdditive, type UsageMeasure } from '../../lib/metrics';
 import { dayKey, timeZone } from '../../lib/time';
 import { EmptyState } from '../EmptyState';
 import { BucketTable } from './BucketTable';
 import { drillPatch } from './drill';
 import { colorsFor, type Split } from './colors';
 import { dimName, measureView } from './measures';
-import { Num, Nums, StatBlock } from './StatBlock';
+import { Nums, StatBlock } from './StatBlock';
 import { UsageTable, type Drill } from './UsageTable';
 
 /**
@@ -27,7 +26,7 @@ import { UsageTable, type Drill } from './UsageTable';
  * narrows the page to it; a column or bucket row opens that day's sessions.
  * The cost section draws cost or tokens with it, the quality section errors.
  */
-export function SpendBlock({ id, title, tools, note, state, update, scope, bucket, measure, group, summary, canCompare, range }: {
+export function SpendBlock({ id, title, tools, note, state, update, scope, bucket, measure, group, summary }: {
   id: string;
   title: string;
   tools: ReactNode;
@@ -38,10 +37,8 @@ export function SpendBlock({ id, title, tools, note, state, update, scope, bucke
   bucket: Bucket;
   measure: Exclude<UsageMeasure, 'latency'>;
   group: UsageGroup;
+  /** The scope total, for the table's last row. */
   summary: Summary | undefined;
-  canCompare: boolean;
-  /** The comparison period as words. */
-  range: string;
 }) {
   const { t, lang } = useI18n();
   const view = measureView(measure, t);
@@ -80,8 +77,6 @@ export function SpendBlock({ id, title, tools, note, state, update, scope, bucke
     return patch ? { by: patch.group!, go: () => update(patch, { push: true }) } : null;
   };
 
-  const cur = summary ? measureOf(summary.current, measure) : null;
-  const prev = summary ? measureOf(summary.previous, measure) : null;
   const legend =
     chartSeries.length > 1 && !empty ? (
       <div className={series.stale ? 'legend stale' : 'legend'}>
@@ -96,9 +91,8 @@ export function SpendBlock({ id, title, tools, note, state, update, scope, bucke
 
   return (
     <StatBlock id={id} title={title} tools={tools} note={note} wide>
-      <Nums legend={legend}>
-        {summary && <Num label={t('chart.total')} value={view.fmt(cur ?? 0)} delta={canCompare ? delta(cur, prev, view.rule, t) : null} range={range} />}
-      </Nums>
+      {/* The total and its change are the section head's numbers; only the legend is left on this line. */}
+      {legend && <Nums legend={legend}>{null}</Nums>}
       <Block res={series} what={t('block.chart')} skeleton={<ChartSkeleton />} minHeight={254}>
         {({ data, bucket: drawn }) =>
           empty ? (
@@ -162,8 +156,6 @@ export function SpendBlock({ id, title, tools, note, state, update, scope, bucke
 export function GroupSelect({ groups, value, onChange }: { groups: readonly UsageGroup[]; value: UsageGroup; onChange: (g: UsageGroup) => void }) {
   const { t } = useI18n();
   return (
-    <Field label={t('filter.group')}>
-      <Select testId="group" value={value} onChange={onChange} options={groups.map(g => ({ value: g, label: t('group.' + g) }))} />
-    </Field>
+    <FilterChip name={t('filter.group')} testId="group" value={value} onChange={onChange} options={groups.map(g => ({ value: g, label: t('group.' + g) }))} />
   );
 }

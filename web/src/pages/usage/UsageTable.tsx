@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useI18n } from '../../app/i18n';
-import { Dot, SortIcon } from '../../components/controls';
+import { Dot, Hint, SortIcon } from '../../components/controls';
 import type { TableRow, Totals } from '../../lib/api-types';
 import { fmtDuration, fmtInt, fmtLatency, fmtTok, fmtUSD } from '../../lib/format';
 import type { UsageGroup } from '../../lib/hash';
@@ -39,9 +39,10 @@ export function UsageTable({ rows, total, group, measure, colorOf, drillOf }: {
   const perRequest = group !== 'token_type';
   const perTurn = perRequest && group !== 'effort';
 
-  const th = (m: UsageMeasure | null, text: string) => (
+  // A column whose name needs a definition carries it as a hint (design-spec.md §4.2).
+  const th = (m: UsageMeasure | null, text: string, tip?: string) => (
     <th aria-sort={m === measure ? 'descending' : undefined}>
-      {text}
+      {tip ? <Hint tip={tip}>{text}</Hint> : text}
       {m === measure && <SortIcon />}
     </th>
   );
@@ -63,7 +64,6 @@ export function UsageTable({ rows, total, group, measure, colorOf, drillOf }: {
 
   // A group whose every request lacks a price has no cost, not a cost of $0.
   const costText = (r: TableRow) => (r.cost_usd === 0 && r.unpriced_requests > 0 && r.unpriced_requests >= r.requests ? t('usage.noPrice') : fmtUSD(r.cost_usd));
-  const noTtft = perTurn && sorted.some(r => r.ttft_p50_ms == null);
   const noApiErrors = perTurn && sorted.some(r => r.api_errors == null);
   const errCell = (r: Totals) => (r.api_errors == null ? { title: t('usage.errorsNoApi') } : {});
 
@@ -75,11 +75,11 @@ export function UsageTable({ rows, total, group, measure, colorOf, drillOf }: {
             <tr>
               <th>{t('group.' + group)}</th>
               {th('cost', t('measure.cost'))}
-              {th('tokens', t('measure.tokens'))}
+              {th('tokens', t('measure.tokens'), t('usage.col.tokensTip'))}
               {perRequest && th(null, t('usage.col.requests'))}
-              {perTurn && th('errors', t('usage.col.errors'))}
-              {perRequest && th(null, t('measure.latency'))}
-              {perTurn && th(null, t('usage.col.ttft'))}
+              {perTurn && th('errors', t('usage.col.errors'), noApiErrors ? t('usage.noteApiErrors') : undefined)}
+              {perRequest && th(null, t('usage.col.requestTime'), t('usage.col.requestTimeTip'))}
+              {perTurn && th(null, t('usage.col.ttft'), t('usage.col.ttftTip'))}
             </tr>
           </thead>
           <tbody>
@@ -147,13 +147,6 @@ export function UsageTable({ rows, total, group, measure, colorOf, drillOf }: {
           )}
         </table>
       </div>
-      {(noTtft || noApiErrors) && (
-        <p className="foot-note">
-          {noTtft && t('usage.noteTtft')}
-          {noTtft && noApiErrors && ' '}
-          {noApiErrors && t('usage.noteApiErrors')}
-        </p>
-      )}
     </>
   );
 }

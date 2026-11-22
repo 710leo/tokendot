@@ -3,7 +3,7 @@ import type { Update } from '../../app/route';
 import { useResource } from '../../app/useResource';
 import { Chart, type ChartSeries } from '../../charts/Chart';
 import { Block } from '../../components/Block';
-import { Dot, Field, Segmented, Select } from '../../components/controls';
+import { Dot, FilterChip, Segmented } from '../../components/controls';
 import { ChartSkeleton, TableSkeleton } from '../../components/Skeleton';
 import { apiGet, type Params } from '../../lib/api';
 import type { Bucket, Series, SpanStats } from '../../lib/api-types';
@@ -52,10 +52,8 @@ export function LatencyBlock({ state, update, scope, bucket }: { state: HashStat
 
   const tools = (
     <>
-      <Field label={t('filter.group')}>
-        <Select testId="span-by" value={state.by} onChange={v => update({ by: v })} options={SPAN_BYS.map(b => ({ value: b, label: t('spanLevel.' + b) }))} />
-      </Field>
-      <Select label={t('usage.stat')} testId="span-stat" value={state.stat} onChange={v => update({ stat: v })} options={SPAN_STATS.map(x => ({ value: x, label: t('stat.' + x) }))} />
+      <FilterChip name={t('filter.group')} testId="span-by" value={state.by} onChange={v => update({ by: v })} options={SPAN_BYS.map(b => ({ value: b, label: t('spanLevel.' + b) }))} />
+      <FilterChip name={t('usage.stat')} testId="span-stat" value={state.stat} onChange={v => update({ stat: v })} options={SPAN_STATS.map(x => ({ value: x, label: t('stat.' + x) }))} />
     </>
   );
   const legend =

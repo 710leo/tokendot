@@ -18,7 +18,7 @@ TokenDot has three parts: a Go core (`cmd/tokendot`, `internal/`) that reads Cla
 
 ## Specs and contracts
 
-- `docs/` (in Chinese) is the spec. `implementation-plan.md` covers the data model, parsing rules and APIs, `ui-design.md` and `docs/mockups/tokendot-ui.html` cover the interface, and `usage-redesign.md` covers the statistics page. Code comments cite sections (`implementation-plan.md §16.12`). When a change alters a documented rule or interface, update the doc in the same change.
+- `docs/` (in Chinese) is the spec. `implementation-plan.md` covers the data model, parsing rules and APIs, `ui-design.md` covers the interface and `design-spec.md` its colors, sizes and components, and `usage-redesign.md` covers the statistics page. Code comments cite sections (`implementation-plan.md §16.12`). When a change alters a documented rule or interface, update the doc in the same change.
 - Contract files: `internal/model`, `internal/store/schema.sql` plus `migrate_NNN.sql`, `internal/store/contract.go` and `internal/ingest/contract.go`. `web/src/lib/api-types.ts` mirrors the Go contract types field for field.
 - A new API endpoint or field also needs the mock in `web/mock/`, which serves both `pnpm dev` and e2e.
 - Schema change: add the next `migrate_NNN.sql` and append it to `migrations` in `internal/store/store.go`. Never edit an existing migration.
@@ -34,7 +34,7 @@ TokenDot has three parts: a Go core (`cmd/tokendot`, `internal/`) that reads Cla
 
 ## Frontend
 
-- No component, chart, router or i18n libraries. Styles are plain CSS (`styles/tokens.css`, `styles/app.css`) that follows the mockup, and rules the mockup does not have are marked `Added:`. Charts are hand-written SVG.
+- No component, chart, router or i18n libraries. Styles are plain CSS (`styles/tokens.css`, `styles/app.css`) whose values follow `docs/design-spec.md`. Class names come from the first mockup (`docs/mockups/tokendot-ui.html`), and rules it did not have are marked `Added:`. Clay (`--clay`) is a shape mark only, never text, a number, a button fill or a chart mark. Charts are hand-written SVG.
 - Every user-visible string goes in both `src/locales/zh.json` and `en.json`, with the same keys and placeholders (`locales.test.ts` checks this).
 - Page state lives in the URL hash. Default values are left out of it.
 - No formatter is configured. Match the surrounding code: 2-space indent, single quotes, long lines.

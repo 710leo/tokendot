@@ -120,12 +120,12 @@ try {
   check('清除日期筛选', await waitFor(`!location.hash.includes('day=') && document.querySelectorAll('[data-testid="sessions-table"] tbody tr').length > 20`), await ev('location.hash'));
 
   await viaSettings({ theme: 'dark' });
-  check('切换深色', await waitFor(`getComputedStyle(document.body).backgroundColor === 'rgb(26, 26, 25)'`), await ev(`getComputedStyle(document.body).backgroundColor`));
+  check('切换深色', await waitFor(`getComputedStyle(document.body).backgroundColor === 'rgb(31, 30, 29)'`), await ev(`getComputedStyle(document.body).backgroundColor`));
   await viaSettings({ theme: 'auto' });
   await colorScheme('dark');
-  const autoDark = await waitFor(`getComputedStyle(document.body).backgroundColor === 'rgb(26, 26, 25)'`);
+  const autoDark = await waitFor(`getComputedStyle(document.body).backgroundColor === 'rgb(31, 30, 29)'`);
   await colorScheme('light');
-  const autoLight = await waitFor(`getComputedStyle(document.body).backgroundColor === 'rgb(252, 252, 251)'`);
+  const autoLight = await waitFor(`getComputedStyle(document.body).backgroundColor === 'rgb(250, 249, 245)'`);
   check('外观跟随系统', autoDark && autoLight);
 
   await go('#/popover');
@@ -133,9 +133,10 @@ try {
   const pop = await ev(`(()=>{const p=document.querySelector('[data-testid="popover"]');return {w:p.getBoundingClientRect().width, nav:!!document.querySelector('.side'), items:document.querySelectorAll('.pop-item').length, limits:document.querySelector('[data-testid="limits"]').innerText}})()`);
   check('托盘面板路由：340 宽、无导航、额度行', popOk && pop.w === 340 && !pop.nav && pop.limits.includes('Codex 周额度') && pop.limits.includes('Claude Code 5 小时额度') && pop.limits.includes('Claude Code 周额度'), JSON.stringify(pop));
   check('浏览器里没有壳时不显示菜单行', pop.items === 0, JSON.stringify(pop));
-  // The mock's earlier days may hold nothing before this time of day (just after midnight), and then the line is rightly absent.
+  // The tray is for usage: today's tokens and cost; comparisons, requests and errors are the main window's.
   const todayApi = await (await fetch(base + '/api/v1/today?tz=' + encodeURIComponent(await ev('Intl.DateTimeFormat().resolvedOptions().timeZone')))).json();
-  check('托盘面板的 7 天同一时刻对比：有基线就显示', (await ev(`!!document.querySelector('[data-testid="baseline"]')`)) === (todayApi.baseline_tokens != null), `baseline=${todayApi.baseline_tokens}`);
+  const popHead = await ev(`(()=>({cost:document.querySelector('[data-testid="today-cost"] .pop-cost-v')?.textContent, extra:!!document.querySelector('[data-testid="popover"] [data-testid="baseline"],[data-testid="popover"] [data-testid="errors-row"]')}))()`);
+  check('托盘面板只放用量：今天的 Token 和费用，不放对比、请求和错误数', popHead.cost === usd(todayApi.totals.cost_usd) && !popHead.extra, JSON.stringify(popHead));
   const models = await ev(`[...document.querySelectorAll('.pop-model')].map(r=>({key:r.dataset.key,text:r.innerText.replace(/\\s+/g,' '),dot:getComputedStyle(r.querySelector('.dot')).backgroundColor}))`);
   const otherDot = await ev(`getComputedStyle(document.documentElement).getPropertyValue('--s-other').trim()`);
   const last = models[models.length - 1];
@@ -144,15 +145,6 @@ try {
     models.length === 6 && last.key === 'other' && last.text.startsWith('其他') && models.every(m => m.key !== 'unknown' && /(\$[\d,.]+|无价格) \d+(\.\d+)?[KMB]?$/.test(m.text)) && last.dot === 'rgb(179, 177, 168)' && otherDot === '#b3b1a8',
     JSON.stringify(models),
   );
-  // Today's errors open on the statistics page's errors block, not in the panel. Without the shell the panel's own window goes there.
-  const today = await ev(`(()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')})()`);
-  const errorsHash = `#/?range=custom&from=${today}&to=${today}&section=quality&block=errors`;
-  check('有错误时“错误数”可以点', (await ev(`document.querySelector('[data-testid="errors-row"]')?.tagName`)) === 'BUTTON');
-  await ev(`document.querySelector('[data-testid="errors-row"]').click()`);
-  const errorsOpen = await waitFor(`location.hash === ${JSON.stringify(errorsHash)} && !!document.querySelector('[data-block="errors"]')`, 8000);
-  check('没有壳时点错误数在本窗口打开统计页的错误图块，范围是今天', errorsOpen, await ev('location.hash'));
-  await go('#/popover');
-  await waitFor(`!!document.querySelector('[data-testid="limits"]')`);
 
   const { identifier } = await c.send('Page.addScriptToEvaluateOnNewDocument', {
     source: `window.__calls=[];window.__TOKENDOT_SHELL__={open(h){__calls.push(h?'open:'+h:'open')},settings(){__calls.push('settings')},quit(){__calls.push('quit')}};`,
@@ -162,8 +154,6 @@ try {
   await waitFor(`document.querySelectorAll('.pop-item').length === 3`);
   await ev(`[...document.querySelectorAll('.pop-item')].forEach(b=>b.click())`);
   check('托盘菜单行调用壳的方法', JSON.stringify(await ev('window.__calls')) === '["open","settings","quit"]', JSON.stringify(await ev('window.__calls')));
-  await ev(`window.__calls=[];document.querySelector('[data-testid="errors-row"]').click()`);
-  check('有壳时点错误数让壳打开主窗口的错误图块', JSON.stringify(await ev('window.__calls')) === JSON.stringify(['open:' + errorsHash]) && !!(await ev(`document.querySelector('[data-testid="popover"]')`)), JSON.stringify(await ev('window.__calls')));
   await c.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
 
   // ---- new checks ----
@@ -176,7 +166,7 @@ try {
   await viewport(880, 820);
   await waitFor(`!!document.querySelector('[data-block="context"] [data-testid="bands"]') && !!document.querySelector('[data-block="cache"] .chart svg') && !!document.querySelector('[data-block="output"] .chart svg') && !document.querySelector('[aria-busy="true"]')`);
   await sleep(300);
-  const overflow = `(()=>{const bad=[];for(const el of document.querySelectorAll('.tile-label,.tile-value,.tile-delta,.tile-sub,.seg button,.btn,.nav button,.chip,.field,th,.legend span,.side-foot label,.block-head h2,.num-item,.comp-rows li > span,.band-label,.rebuild-nums,.block-note,.hbar-val,.hbar-sub,.share-line span,.err-kind,.err-count,.err-share,.finding-links a,.block-flag,.block-sentence,.band-sentence,.band-table td,.err-panel-head h3')){if(el.scrollWidth>el.clientWidth+1)bad.push((el.className||el.tagName)+': '+el.textContent.trim().slice(0,40))}for(const b of document.querySelectorAll('.stat-block')){if(b.scrollWidth>b.clientWidth+1)bad.push('block '+b.dataset.block+' is wider than its column')}if(document.documentElement.scrollWidth>innerWidth+1)bad.push('page scrolls sideways');return bad})()`;
+  const overflow = `(()=>{const bad=[];for(const el of document.querySelectorAll('.tile-label,.tile-value,.tile-delta,.tile-sub,.seg button,.btn,.nav button,.chip,.filter-chip,.field,th,.legend span,.side-foot label,.block-head h2,.num-item,.comp-rows li > span,.band-label,.rebuild-nums,.block-note,.hbar-val,.hbar-sub,.share-line span,.err-kind,.err-count,.err-share,.finding-links a,.block-flag,.block-sentence,.band-sentence,.band-table td,.err-panel-head h3')){if(el.scrollWidth>el.clientWidth+1)bad.push((el.className||el.tagName)+': '+el.textContent.trim().slice(0,40))}for(const b of document.querySelectorAll('.stat-block')){if(b.scrollWidth>b.clientWidth+1)bad.push('block '+b.dataset.block+' is wider than its column')}if(document.documentElement.scrollWidth>innerWidth+1)bad.push('page scrolls sideways');return bad})()`;
   const ov1 = await ev(overflow);
   await c.shot(join(OUT, 'check-stats-880-en.png'));
   await go('#/sessions?day=' + (await ev(dayKey(-1))) + '&agent=claude-code');
@@ -242,11 +232,13 @@ try {
   await ev(`document.querySelector('.turn-open').click()`);
   const traceOpen = await waitFor(`!!document.querySelector('[data-testid="trace"] .trace-row') && location.hash.includes('turn=')`);
   check('点回合打开它的 span 列表', traceOpen && (await ev(`[...document.querySelectorAll('.trace-row .span-time')].every(e=>/秒|毫秒|–/.test(e.textContent))`)), await ev('location.hash'));
-  check('默认选中第一个 span 并显示内容', await waitFor(`document.querySelector('.trace-row[aria-selected="true"]') === document.querySelector('.trace-row') && !!document.querySelector('[data-testid="span-detail"] .span-io')`));
+  // ui-design.md §3.3: without a span in the address, the first failed one, else the first.
+  check('默认选中第一个失败的 span（没有失败的就选第一个）并显示内容', await waitFor(`document.querySelector('.trace-row[aria-selected="true"]') === (document.querySelector('.trace-row.failed') ?? document.querySelector('.trace-row')) && !!document.querySelector('[data-testid="span-detail"] .span-io')`));
   await ev(`document.querySelector('.trace-list').focus()`);
   await key('ArrowDown');
-  const second = await ev(`document.querySelectorAll('.trace-row')[1].dataset.spanId`);
-  check('方向键移动选中的 span，地址跟着变', await waitFor(`location.hash.includes('span='+encodeURIComponent(${JSON.stringify(second)}).replace(/%3A/g,'%3A')) && document.querySelectorAll('.trace-row')[1].getAttribute('aria-selected') === 'true'`), await ev('location.hash'));
+  const nextIdx = await ev(`[...document.querySelectorAll('.trace-row')].findIndex(r=>r.getAttribute('aria-selected')==='true') + 1`);
+  const second = await ev(`document.querySelectorAll('.trace-row')[${nextIdx}].dataset.spanId`);
+  check('方向键移动选中的 span，地址跟着变', await waitFor(`location.hash.includes('span='+encodeURIComponent(${JSON.stringify(second)}).replace(/%3A/g,'%3A')) && document.querySelectorAll('.trace-row')[${nextIdx}].getAttribute('aria-selected') === 'true'`), await ev('location.hash'));
   const tool = await ev(`[...document.querySelectorAll('.trace-row')].find(r=>r.querySelector('.badge.tool'))?.dataset.spanId`);
   await ev(`document.querySelector('.trace-row[data-span-id="${tool}"]').click()`);
   check('工具调用显示输入和输出', await waitFor(`document.querySelectorAll('[data-testid="span-detail"] pre.io-text').length === 2`), tool);
@@ -314,7 +306,7 @@ try {
   await waitFor(`!!document.querySelector('[data-testid="scope-note"]')`);
   const note = await ev(`document.querySelector('[data-testid="scope-note"]')?.textContent || ''`);
   check('页头下说明 advisor 与未逐次记录的占比、无价格请求数', /含 advisor 调用 \$[\d,.]+（[\d.]+%）、未逐次记录的用量 \$[\d,.]+（[\d.]+%）/.test(note) && /另有 [\d,]+ 次请求/.test(note), note);
-  check('Codex 不提供的值显示“–”并说明', (await ev(`[...document.querySelectorAll('[data-testid="usage-table"] tbody tr')].some(r=>r.lastElementChild.textContent==='–')`)) && (await ev(`!!document.querySelector('.foot-note')`)));
+  check('Codex 不提供的值显示“–”，表头提示说明只有 Codex 记录', (await ev(`[...document.querySelectorAll('[data-testid="usage-table"] tbody tr')].some(r=>r.lastElementChild.textContent==='–')`)) && (await ev(`(document.querySelector('[data-testid="usage-table"] thead th:last-child [role="tooltip"]')?.textContent||'').includes('只有 Codex 记录')`)));
 
   const colorBefore = await ev(`getComputedStyle(document.querySelector('tr[data-key="gpt-6.1-sol"] .dot')).backgroundColor`);
   await select('filter-agent', 'codex');
@@ -349,8 +341,8 @@ try {
   const byType = await ev(spanKeys);
   check('延迟表按 span 类型列出，底部是回合', byType.includes('llm') && byType.includes('tool:exec') && (await ev(`!!document.querySelector('[data-testid="span-table"] tfoot tr[data-key="turn"]')`)) && !(await ev(`!!document.querySelector('[data-testid="usage-table"]')`)), String(byType));
   await waitFor(`!!document.querySelector('.tile[data-section="speed"] .tile-value') && !document.querySelector('.tile-value.sk')`);
-  const speedHead = await ev(`(()=>{const t=document.querySelector('.tile[data-section="speed"]');return {v:t.querySelector('.tile-value').textContent, d:t.querySelector('.tile-delta').textContent, sub:t.querySelector('.tile-sub').textContent, pressed:t.getAttribute('aria-pressed'), title:document.querySelector('[data-block="latency"] h2').textContent}})()`);
-  check('效率分区：分区头是回合耗时 P50 和 P90，图块标题是“各步骤的耗时”', /秒|分/.test(speedHead.v) && speedHead.d.startsWith('回合耗时 P50') && /^P90 .*(秒|分)/.test(speedHead.sub) && speedHead.pressed === 'true' && speedHead.title === '各步骤的耗时', JSON.stringify(speedHead));
+  const speedHead = await ev(`(()=>{const t=document.querySelector('.tile[data-section="speed"]');return {v:t.querySelector('.tile-value').textContent, vs:t.querySelector('.sr-only')?.textContent||'', sub:t.querySelector('.tile-sub').firstChild.textContent, pressed:t.getAttribute('aria-pressed'), title:document.querySelector('[data-block="latency"] h2').textContent}})()`);
+  check('效率分区：分区头是回合耗时 P50 和 P90，图块标题是“各步骤的耗时”', /秒|分/.test(speedHead.v) && /^对比前 30 天|无法对比/.test(speedHead.vs) && /^回合耗时 P50 · P90 .*(秒|分)/.test(speedHead.sub) && speedHead.pressed === 'true' && speedHead.title === '各步骤的耗时', JSON.stringify(speedHead));
   await select('span-by', 'name');
   check('按名称时列出具体的模型和工具', (await waitFor(`${spanKeys}.includes('llm:claude-opus-5-5') && ${spanKeys}.includes('tool:Bash')`)) && (await ev(`location.hash.includes('by=name')`)), String(await ev(spanKeys)));
   await select('span-stat', 'p99');
@@ -394,17 +386,17 @@ try {
 
   await go('');
   await waitFor(`[...document.querySelectorAll('.tile .tile-value')].every(e=>e.textContent && !e.classList.contains('sk')) && !!document.querySelector('[data-testid="composition"] li') && !!document.querySelector('[data-block="cache"] .chart svg') && !!document.querySelector('[data-block="context"] [data-testid="bands"]') && !document.querySelector('.stale')`, 8000);
-  const heads = await ev(`[...document.querySelectorAll('.tile')].map(t=>({s:t.dataset.section, v:t.querySelector('.tile-value').textContent, d:t.querySelector('.tile-delta').textContent, tone:t.querySelector('.tile-delta b')?.className ?? null, sub:t.querySelector('.tile-sub').textContent}))`);
+  const heads = await ev(`[...document.querySelectorAll('.tile')].map(t=>({s:t.dataset.section, v:t.querySelector('.tile-value').textContent, d:t.querySelector('.tile-delta').textContent, vs:t.querySelector('.sr-only')?.textContent||'', tone:t.querySelector('.tile-delta b')?.className ?? null, sub:t.querySelector('.tile-sub').firstChild.textContent}))`);
   check(
     '三个分区头：主数字带对比，副数字；用量的对比不上色，打断率按百分点',
     heads.length === 3 && heads.map(h => h.s).join() === 'cost,speed,quality' &&
-      /^\d+(\.\d+)?[KMB]?$/.test(heads[0].v) && heads[0].d.startsWith('Token 用量，对比前 30 天') && heads[0].tone === '' && /^费用 \$[\d,.]+/.test(heads[0].sub) &&
-      /秒|分/.test(heads[1].v) && heads[1].sub.startsWith('P90 ') &&
-      /^\d+\.\d%$/.test(heads[2].v) && /个百分点|持平/.test(heads[2].d) && /^工具失败 \d+\.\d%$/.test(heads[2].sub),
+      /^\d+(\.\d+)?[KMB]?$/.test(heads[0].v) && /^[+−×]\d|新增|持平/.test(heads[0].d) && /^对比前 30 天（.+ 至 .+）：[\d.]+[KMB]?$/.test(heads[0].vs) && heads[0].tone === '' && /^Token 用量 · 费用 \$[\d,.]+$/.test(heads[0].sub) &&
+      /秒|分/.test(heads[1].v) && heads[1].sub.startsWith('回合耗时 P50 · P90 ') &&
+      /^\d+\.\d%$/.test(heads[2].v) && /个百分点|持平/.test(heads[2].d) && /^被打断的回合 · 工具失败 \d+\.\d%$/.test(heads[2].sub),
     JSON.stringify(heads),
   );
 
-  const comp = await ev(`(()=>{const li=[...document.querySelectorAll('[data-testid="composition"] li')];const n=s=>Number(s.replace(/[^0-9.]/g,''));return {keys:li.map(l=>l.dataset.key), pct:li.map(l=>parseFloat(l.querySelector('.comp-pct').textContent)), amt:li.map(l=>n(l.querySelector('.comp-val').textContent)), look:li.map(l=>l.querySelector('.comp-look')?.textContent||''), segs:document.querySelectorAll('[data-testid="composition-bar"] i').length, head:n(document.querySelector('.tile[data-section="cost"] .tile-value').textContent)}})()`);
+  const comp = await ev(`(()=>{const li=[...document.querySelectorAll('[data-testid="composition"] li')];const n=s=>Number(s.replace(/[^0-9.]/g,''));return {keys:li.map(l=>l.dataset.key), pct:li.map(l=>parseFloat(l.querySelector('.comp-pct').textContent)), amt:li.map(l=>n(l.querySelector('.comp-val').textContent)), look:li.map(l=>l.querySelector('.comp-look')?.textContent||''), segs:document.querySelectorAll('[data-testid="composition-bar"] i').length, head:n(document.querySelector('.tile[data-section="cost"] .tile-sub').firstChild.textContent.split('$')[1])}})()`);
   const sumOf = xs => xs.reduce((a, x) => a + x, 0);
   // The API's own numbers: the four classes add up to the cost of the same query.
   const apiSum = await ev(`(async()=>{const u=new URL(performance.getEntriesByType('resource').map(e=>e.name).filter(n=>n.includes('/api/v1/usage/summary')).pop());const s=await fetch(u).then(r=>r.json());u.pathname=u.pathname.replace('summary','table');u.searchParams.set('group','token_type');const rows=await fetch(u).then(r=>r.json());return [s.current.cost_usd, rows.reduce((a,r)=>a+r.cost_usd,0)]})()`);
@@ -505,7 +497,7 @@ try {
   // The output block: the API's totals, the two ratios from the cost head, neutral changes, and the tooltip's commits and PRs.
   const outApi = await apiOf('/stats/output');
   const headsApi = await apiOf('/stats/heads');
-  const out = await ev(`(()=>{const b=document.querySelector('[data-block="output"]');const v=id=>b.querySelector('[data-testid="'+id+'"] .num-value')?.textContent;return {lines:v('output-lines'), commits:v('output-commits'), prs:v('output-prs'), perCommit:v('cost-per-commit'), perK:v('cost-per-klines'), delta:b.querySelector('[data-testid="output-lines"] .num-delta')?.textContent||'', tones:[...b.querySelectorAll('.num-delta b')].map(x=>x.className), legend:[...b.querySelectorAll('.legend span')].map(x=>x.textContent), fills:[...new Set([...b.querySelectorAll('.chart svg g[opacity] path')].map(p=>p.getAttribute('fill')))].sort(), note:b.querySelector('.block-note').textContent, head:document.querySelector('.tile[data-section="cost"] .tile-value').textContent}})()`);
+  const out = await ev(`(()=>{const b=document.querySelector('[data-block="output"]');const v=id=>b.querySelector('[data-testid="'+id+'"] .num-value')?.textContent;return {lines:v('output-lines'), commits:v('output-commits'), prs:v('output-prs'), perCommit:v('cost-per-commit'), perK:v('cost-per-klines'), delta:b.querySelector('[data-testid="output-lines"] .num-delta')?.textContent||'', tones:[...b.querySelectorAll('.num-delta b')].map(x=>x.className), legend:[...b.querySelectorAll('.legend span')].map(x=>x.textContent), fills:[...new Set([...b.querySelectorAll('.chart svg g[opacity] path')].map(p=>p.getAttribute('fill')))].sort(), note:b.querySelector('.block-note').textContent, head:'$'+document.querySelector('.tile[data-section="cost"] .tile-sub').firstChild.textContent.split('$')[1]}})()`);
   const oc = outApi.current;
   const cost = headsApi.current.cost_usd;
   check(
@@ -739,7 +731,7 @@ try {
   await go('#/?section=quality');
   await waitFor(qualitySettled, 8000);
   const errApi = await apiOf('/stats/errors');
-  const qs = await ev(`(()=>{const head=document.querySelector('.tile[data-section="quality"]');const i=document.querySelector('[data-block="interrupts"]');const e=document.querySelector('[data-block="errors"]');return {head:head.querySelector('.tile-value').textContent, sub:head.querySelector('.tile-sub').textContent, rate:i.querySelector('[data-testid="interrupt-rate"] .num-value').textContent, delta:i.querySelector('[data-testid="interrupt-rate"] .num-delta')?.textContent||'', counts:i.querySelector('[data-testid="interrupt-counts"]').textContent, ticks:[...i.querySelectorAll('.chart svg .axis-text')].map(t=>t.textContent).filter(x=>x.endsWith('%')).map(parseFloat), ilinks:i.querySelectorAll('[data-finding-link]').length, api:e.querySelector('[data-testid="api-error-rate"] .num-value').textContent, tool:e.querySelector('[data-testid="tool-failure-rate"] .num-value').textContent, groups:[...e.querySelectorAll('[data-testid="error-groups"] li')].map(l=>({key:l.dataset.key, n:Number(l.querySelector('.err-count').textContent.replace(/,/g,'')), share:parseFloat(l.querySelector('.err-share').textContent), button:!!l.querySelector('button'), dot:getComputedStyle(l.querySelector('.dot')).backgroundColor})), elinks:e.querySelectorAll('[data-finding-link]').length}})()`);
+  const qs = await ev(`(()=>{const head=document.querySelector('.tile[data-section="quality"]');const i=document.querySelector('[data-block="interrupts"]');const e=document.querySelector('[data-block="errors"]');return {head:head.querySelector('.tile-value').textContent, sub:head.querySelector('.tile-sub').firstChild.textContent, rate:i.querySelector('[data-testid="interrupt-rate"] .num-value').textContent, delta:i.querySelector('[data-testid="interrupt-rate"] .num-delta')?.textContent||'', counts:i.querySelector('[data-testid="interrupt-counts"]').textContent, ticks:[...i.querySelectorAll('.chart svg .axis-text')].map(t=>t.textContent).filter(x=>x.endsWith('%')).map(parseFloat), ilinks:i.querySelectorAll('[data-finding-link]').length, api:e.querySelector('[data-testid="api-error-rate"] .num-value').textContent, tool:e.querySelector('[data-testid="tool-failure-rate"] .num-value').textContent, groups:[...e.querySelectorAll('[data-testid="error-groups"] li')].map(l=>({key:l.dataset.key, n:Number(l.querySelector('.err-count').textContent.replace(/,/g,'')), share:parseFloat(l.querySelector('.err-share').textContent), button:!!l.querySelector('button'), dot:getComputedStyle(l.querySelector('.dot')).backgroundColor})), elinks:e.querySelectorAll('[data-finding-link]').length}})()`);
   check(
     '被打断的回合：中断率和分区头一致，带百分点的对比和计数；纵轴按数据范围取，至少 10 个点',
     qs.rate === qs.head && /个百分点|持平/.test(qs.delta) && /^被打断 [\d,]+ \/ [\d,]+ 个回合$/.test(qs.counts) && qs.ticks[0] > 0 && qs.ticks.at(-1) - qs.ticks[0] >= 10 && qs.ticks.at(-1) <= 100 && qs.ilinks === 0,
@@ -749,7 +741,7 @@ try {
   const groupSum = qs.groups.reduce((a, g) => a + g.n, 0);
   check(
     '错误：两个比例，工具失败率和分区头一致；分组之和等于托盘的错误总数，占比约 100%，“其他”不能点，颜色互不相同；限流的发现已改善，不显示链接',
-    /^\d+\.\d%$/.test(qs.api) && qs.sub === '工具失败 ' + qs.tool && groupSum === trayTotal && groupSum === errApi.series.reduce((a, x) => a + x.total, 0) && qs.groups.length === errApi.series.length &&
+    /^\d+\.\d%$/.test(qs.api) && qs.sub === '被打断的回合 · 工具失败 ' + qs.tool && groupSum === trayTotal && groupSum === errApi.series.reduce((a, x) => a + x.total, 0) && qs.groups.length === errApi.series.length &&
       Math.abs(qs.groups.reduce((a, g) => a + g.share, 0) - 100) <= 3 && qs.groups.filter(g => g.key === 'other').every(g => !g.button) && qs.groups.filter(g => g.key !== 'other').every(g => g.button) &&
       new Set(qs.groups.map(g => g.dot)).size === qs.groups.length && qs.groups.some(g => g.key === 'llm:rate_limit') && qs.elinks === 0,
     JSON.stringify({ qs, trayTotal }),
@@ -883,14 +875,15 @@ try {
   const hourly = await waitFor(`location.hash.includes('range=24h') && !document.querySelector('.stale') && /\\d\\d:\\d\\d/.test(document.querySelector('[data-testid="range-sub"]').textContent)`);
   const hourTicks = await ev(`[...document.querySelectorAll('.chart svg .axis-text')].map(e=>e.textContent).filter(x=>/^\\d\\d:00$/.test(x)).length`);
   check('切到 24 小时后按小时分桶', hourly && hourTicks >= 6, `ticks=${hourTicks} sub=${await ev(`document.querySelector('[data-testid="range-sub"]').textContent`)}`);
-  check('对比说明跟着范围变', (await ev(`document.querySelector('.tile-delta').textContent`)).includes('24 小时') || (await ev(`document.querySelector('.tile-delta').textContent`)).includes('无法对比'), await ev(`document.querySelector('.tile-delta').textContent`));
+  const vsText = `document.querySelector('.tile .sr-only').textContent`;
+  check('对比说明跟着范围变', (await ev(vsText)).includes('24 小时') || (await ev(vsText)).includes('无法对比'), await ev(vsText));
   await ev(`[...document.querySelectorAll('.seg button')].find(b=>b.textContent==='1 小时').click()`);
   check('切到 1 小时后是 12 个 5 分钟的桶', await waitFor(`location.hash.includes('range=1h') && !document.querySelector('.stale')`) && (await ev(`performance.getEntriesByType('resource').some(e=>e.name.includes('/usage/series') && e.name.includes('bucket=5m'))`)));
 
   // Custom ranges. React tracks an input's value, so a date is set through the native setter.
   const setDate = (testId, v) =>
     ev(`(()=>{const el=document.querySelector('[data-testid="${testId}"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,${JSON.stringify(v)});el.dispatchEvent(new Event('input',{bubbles:true}));return true})()`);
-  const sub = `document.querySelector('[data-testid="range-sub"]').textContent`;
+  const sub = `document.querySelector('[data-testid="range-sub"]').innerText`;
   // A series request for the local day `key` with bucket `b`.
   const seriesFrom = (key, b) => `performance.getEntriesByType('resource').some(e=>e.name.includes('/usage/series') && e.name.includes('bucket=${b}') && e.name.includes('from='+new Date(${JSON.stringify(key)}.replace(/-/g,'/')).getTime()))`;
   await go('#/?range=7');
@@ -902,7 +895,7 @@ try {
   await setDate('range-from', d.m13);
   const want13 = await ev(zhDay(-13));
   const custom14 = await waitFor(`location.hash.includes('from=${d.m13}') && ${sub}.startsWith(${JSON.stringify(want13)}) && !document.querySelector('.stale')`);
-  check('改开始日期后范围、说明和对比都跟着变', custom14 && (await ev(`document.querySelector('.tile-delta').textContent`)).includes('14 天'), `${await ev(sub)} / ${await ev(`document.querySelector('.tile-delta').textContent`)}`);
+  check('改开始日期后范围、说明和对比都跟着变', custom14 && (await ev(vsText)).includes('14 天'), `${await ev(sub)} / ${await ev(vsText)}`);
   check('超过两天的自定义范围按天分桶', await waitFor(seriesFrom(d.m13, 'day')));
   // A headless page never has focus, so focus and blur fire only with focus emulated.
   await c.send('Emulation.setFocusEmulationEnabled', { enabled: true });
@@ -915,7 +908,7 @@ try {
   await c.send('Emulation.setFocusEmulationEnabled', { enabled: false });
   await setDate('range-to', d.m20);
   const want20 = await ev(zhDay(-20));
-  const oneDay = await waitFor(`location.hash.includes('from=${d.m20}&to=${d.m20}') && ${sub} === ${JSON.stringify(want20 + ' 至 ' + want20 + '，费用按 API 价格折算')}`);
+  const oneDay = await waitFor(`location.hash.includes('from=${d.m20}&to=${d.m20}') && ${sub}.startsWith(${JSON.stringify(want20 + ' 至 ' + want20 + '·')}) && /费用按 API 价格折算|部分费用未计入/.test(${sub})`);
   check('结束日期早于开始日期时两端一起移；单天按小时分桶', oneDay && (await waitFor(seriesFrom(d.m20, 'hour'))), `${await ev('location.hash')} / ${await ev(sub)}`);
   await c.send('Page.reload');
   check('刷新后自定义范围保留', await waitFor(`document.querySelector('[data-testid="range-from"]')?.value === '${d.m20}' && document.querySelector('.seg button[aria-pressed="true"]')?.textContent === '自定义'`, 6000));
@@ -1020,21 +1013,16 @@ try {
 
   await navigate(base + '/?mock=recent#/?range=7');
   const recent = await waitFor(`document.querySelectorAll('.tile [data-testid="no-earlier"]').length === 3 && !document.querySelector('.tile-value.sk')`);
-  const recentText = await ev(`[...document.querySelectorAll('.tile-delta')].map(e=>e.textContent).join(' | ')`);
+  const recentText = await ev(`[...document.querySelectorAll('.tile .sr-only')].map(e=>e.textContent).join(' | ')`);
   await waitFor(`!!document.querySelector('[data-block="cache"] [data-testid="hit-rate"]') && !!document.querySelector('[data-block="context"] [data-testid="context-p50"]')`);
   const blockDeltas = await ev(`document.querySelectorAll('.stat-block .num-delta').length`);
   check('数据刚开始时不显示环比，改为说明；图块里的数字也不带对比', recent && !(await ev(`!!document.querySelector('.tile-delta b')`)) && recentText.includes('更早的数据不全，无法对比') && blockDeltas === 0, `${recentText} / block deltas ${blockDeltas}`);
   await c.shot(join(OUT, 'check-recent.png'));
-  await navigate(base + '/?mock=recent#/popover');
-  await waitFor(`!!document.querySelector('[data-testid="limits"]')`);
-  await sleep(300);
-  check('数据不足 7 天时托盘面板不显示对比行', !(await ev(`!!document.querySelector('[data-testid="baseline"]')`)));
   await navigate(base + '/?mock=recent#/?range=30');
   await waitFor(`!!document.querySelector('.tile-value') && !document.querySelector('.sk')`);
 
   await navigate(base + '/?mock=empty#/popover');
   await waitFor(`!!document.querySelector('[data-testid="limits"]')`);
-  check('没有错误时“错误数”是普通的一行，不能点', (await ev(`document.querySelector('[data-testid="errors-row"]')?.tagName`)) === 'DIV');
   check('没有 Claude Code 额度时托盘面板写“未读到”', await waitFor(`document.querySelector('[data-testid="limits"]').innerText.includes('Claude Code 额度') && document.querySelector('[data-testid="limits"]').innerText.includes('未读到')`), await ev(`document.querySelector('[data-testid="limits"]')?.innerText`));
 
   await navigate(base + '/?mock=empty#/');
@@ -1048,7 +1036,7 @@ try {
 
   await navigate(base + '/#/sessions');
   await waitFor(`document.querySelectorAll('[data-testid="sessions-table"] tbody tr').length > 0`);
-  const untitled = await ev(`(()=>{const els=[...document.querySelectorAll('[data-testid="sessions-table"] .untitled')];return {n:els.length, texts:[...new Set(els.map(e=>e.textContent))], ok:els.every(e=>{const s=getComputedStyle(e);const td=e.closest('td');return s.fontWeight==='400'&&s.color==='rgb(137, 135, 129)'&&s.whiteSpace==='nowrap'&&e.getBoundingClientRect().height<=22})}})()`);
+  const untitled = await ev(`(()=>{const els=[...document.querySelectorAll('[data-testid="sessions-table"] .untitled')];return {n:els.length, texts:[...new Set(els.map(e=>e.textContent))], ok:els.every(e=>{const s=getComputedStyle(e);const td=e.closest('td');return s.fontWeight==='400'&&s.color==='rgb(104, 103, 97)'&&s.whiteSpace==='nowrap'&&e.getBoundingClientRect().height<=22})}})()`);
   check('无标题的会话按来源显示弱化文字且不换行', untitled.n > 0 && untitled.ok && untitled.texts.includes('自动化运行') && untitled.texts.includes('无标题'), JSON.stringify(untitled));
   check('内联 SVG 图标，不请求 /favicon.ico', await ev(`document.querySelector('link[rel="icon"]')?.getAttribute('href').startsWith('data:image/svg+xml')`));
 
