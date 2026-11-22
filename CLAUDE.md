@@ -1,0 +1,52 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+TokenDot has three parts: a Go core (`cmd/tokendot`, `internal/`) that reads Claude Code and Codex session files into SQLite and serves an HTTP API; a React interface (`web/`) that the core embeds; and a Tauri shell (`desktop/`) that runs the core as a sidecar.
+
+## Commands
+
+- `make test`: `go vet`, `go test ./...`, then the web typecheck and vitest.
+- `make core` embeds whatever is in `internal/webui/dist`. Run `make web` first (or `make build`), or the binary serves a stale or empty interface.
+- `make desktop` builds the web interface, the core sidecar and the Tauri app. If TokenDot is already running, the single-instance plugin hands a new launch to the running app and the new one exits. Quit it first: `osascript -e 'tell application id "com.tokendot.desktop" to quit'`.
+- `cd web && pnpm e2e` builds with `--mode e2e` and runs `e2e/check.mjs` against the mock API in headless Chrome. It is slow and prints PASS/FAIL per check (check names are in Chinese). Run it only when the user asks.
+- Run the unit tests after every change: `make test`, or `cd web && pnpm typecheck && pnpm test` when only `web/` changed.
+- `cd web && pnpm dev` runs the interface against the mock API (`web/mock/`). Set `TOKENDOT_API=http://127.0.0.1:<port>` to proxy a real `tokendot serve`.
+- `tokendot serve` and `tokendot doctor` default to the user's real database. Pass `--data-dir <temp dir>` when experimenting.
+- Use pnpm (v11), not npm or yarn. The Makefile installs with `--frozen-lockfile`.
+- Release builds go through `make dmg NOTARY_PROFILE=<name>`, never a hand-run `tauri build`. The script remaps local paths and checks signatures and notarization. Never commit notary profile names or signing identities.
+
+## Specs and contracts
+
+- `docs/` (in Chinese) is the spec. `implementation-plan.md` covers the data model, parsing rules and APIs, `ui-design.md` and `docs/mockups/tokendot-ui.html` cover the interface, and `usage-redesign.md` covers the statistics page. Code comments cite sections (`implementation-plan.md §16.12`). When a change alters a documented rule or interface, update the doc in the same change.
+- Contract files: `internal/model`, `internal/store/schema.sql` plus `migrate_NNN.sql`, `internal/store/contract.go` and `internal/ingest/contract.go`. `web/src/lib/api-types.ts` mirrors the Go contract types field for field.
+- A new API endpoint or field also needs the mock in `web/mock/`, which serves both `pnpm dev` and e2e.
+- Schema change: add the next `migrate_NNN.sql` and append it to `migrations` in `internal/store/store.go`. Never edit an existing migration.
+- Parsing change: bump the adapter's `Version()` (`internal/adapter/*/`), so stored files are re-read.
+- Dependencies point one way. `adapter/*`, `pricing` and `project` depend only on `model`. Adapters never touch the database, and `store` knows no agent's file format.
+- The database stores numbers, titles and paths, never prompt or response text. Session content is read from the agent's file on request, masked and not kept.
+- `tokendot serve` reserves the first stdout line for the listening notice, which the desktop shell parses. Logs go to stderr.
+
+## Store performance (modernc SQLite, pure Go)
+
+- Over about 100k rows, reading rows and aggregating in Go beats `GROUP BY` in SQL.
+- `requests` and `tool_calls` have no `turn_id` index. To get a turn's spans, scan by `ts` range and match `turn_id` in Go instead of joining on `turn_id`.
+
+## Frontend
+
+- No component, chart, router or i18n libraries. Styles are plain CSS (`styles/tokens.css`, `styles/app.css`) that follows the mockup, and rules the mockup does not have are marked `Added:`. Charts are hand-written SVG.
+- Every user-visible string goes in both `src/locales/zh.json` and `en.json`, with the same keys and placeholders (`locales.test.ts` checks this).
+- Page state lives in the URL hash. Default values are left out of it.
+- No formatter is configured. Match the surrounding code: 2-space indent, single quotes, long lines.
+- `window.scrollTo` returns a Promise in recent Chrome. In a `useEffect`, write `() => { window.scrollTo(0, 0); }` with braces, or React calls the result as a cleanup and the page unmounts.
+- macOS is case-insensitive: never add files whose names differ only in case (e.g. `shell.ts` next to `Shell.tsx`).
+
+## Tests
+
+- `testdata/` holds redacted real sessions, and `testdata/expected.json` comes from an independent Python reference (`make fixtures`). Before committing fixtures, run the three leak checks in `tools/fixtures/README.md`.
+- Tests of the `internal/insight` runner must never use the real `$SHELL`. A login shell finds the real `claude`/`codex` and sends real requests, so swap in a fake script.
+
+## Repository
+
+- The repository is public. Never commit absolute home-directory paths, private repository names, or personal usage numbers. Docs state measured results as ratios.
+- Commit messages are in English: a subject line, then a body that describes the user-visible change.
