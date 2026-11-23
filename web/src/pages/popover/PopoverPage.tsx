@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { useI18n } from '../../app/i18n';
 import { shell } from '../../app/shellBridge';
 import { useResource } from '../../app/useResource';
@@ -20,23 +21,106 @@ export function PopoverPage() {
   const { t } = useI18n();
   const res = useResource<Today>('today', s => apiGet('/today', { tz: timeZone() }, s));
   const sh = shell();
+  const { scroller, body, thumb } = useScrollThumb();
   return (
     <main className="pop" aria-label="TokenDot" data-testid="popover">
-      <Block res={res} what={t('block.today')} skeleton={<section><LinesSkeleton lines={5} /></section>} minHeight={160}>
-        {d => <TodayView d={d} />}
-      </Block>
-      {sh && (
-        <section className="pop-menu">
-          <button type="button" className="pop-item" onClick={() => sh.open()}>
-            <span>{t('popover.open')}</span>
-          </button>
-          <button type="button" className="pop-item" onClick={() => sh.quit()}>
-            <span>{t('popover.quit')}</span>
-          </button>
-        </section>
-      )}
+      <div className="pop-scroll" ref={scroller}>
+        <div ref={body}>
+          <Block res={res} what={t('block.today')} skeleton={<section><LinesSkeleton lines={5} /></section>} minHeight={160}>
+            {d => <TodayView d={d} />}
+          </Block>
+          {sh && (
+            <section className="pop-menu">
+              <button type="button" className="pop-item" onClick={() => sh.open()}>
+                <span>{t('popover.open')}</span>
+              </button>
+              <button type="button" className="pop-item" onClick={() => sh.quit()}>
+                <span>{t('popover.quit')}</span>
+              </button>
+            </section>
+          )}
+        </div>
+      </div>
+      <i className="pop-thumb" ref={thumb} hidden aria-hidden="true" />
     </main>
   );
+}
+
+/** Gap between the thumb and the panel's top and bottom edges, and its shortest length, in px. */
+const THUMB_INSET = 6;
+const THUMB_MIN = 24;
+
+/**
+ * The panel's scroll bar, as a menu's (ui-design.md §3.1): drawn over the
+ * content so it takes no width, shown while the panel scrolls and briefly
+ * when it opens, and draggable. A styled native bar can't do this: WebKit
+ * does not repaint it when a class changes, and a hidden one keeps its width.
+ */
+function useScrollThumb() {
+  const scroller = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const thumb = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = scroller.current, inner = body.current, th = thumb.current;
+    if (!el || !inner || !th) return;
+    let timer = 0;
+    const metrics = () => {
+      const range = el.scrollHeight - el.clientHeight;
+      const track = el.clientHeight - 2 * THUMB_INSET;
+      const size = Math.max(THUMB_MIN, track * el.clientHeight / el.scrollHeight);
+      return { range, travel: track - size, size };
+    };
+    const place = () => {
+      const { range, travel, size } = metrics();
+      th.hidden = range <= 0;
+      if (range <= 0) return;
+      th.style.height = `${size}px`;
+      th.style.transform = `translateY(${THUMB_INSET + el.scrollTop / range * travel}px)`;
+    };
+    const flash = () => {
+      place();
+      th.classList.add('on');
+      clearTimeout(timer);
+      timer = window.setTimeout(() => th.classList.remove('on'), 1000);
+    };
+    let drag: { y: number; top: number } | null = null;
+    const down = (e: PointerEvent) => {
+      e.preventDefault();
+      th.setPointerCapture(e.pointerId);
+      drag = { y: e.clientY, top: el.scrollTop };
+      th.classList.add('drag');
+    };
+    const move = (e: PointerEvent) => {
+      if (!drag) return;
+      const { range, travel } = metrics();
+      el.scrollTop = drag.top + (e.clientY - drag.y) * range / travel;
+    };
+    const up = () => {
+      drag = null;
+      th.classList.remove('drag');
+    };
+    const ro = new ResizeObserver(place);
+    ro.observe(el);
+    ro.observe(inner);
+    el.addEventListener('scroll', flash, { passive: true });
+    // The shell shows the same page again on every tray click, which focuses the window.
+    window.addEventListener('focus', flash);
+    th.addEventListener('pointerdown', down);
+    th.addEventListener('pointermove', move);
+    th.addEventListener('pointerup', up);
+    th.addEventListener('pointercancel', up);
+    return () => {
+      clearTimeout(timer);
+      ro.disconnect();
+      el.removeEventListener('scroll', flash);
+      window.removeEventListener('focus', flash);
+      th.removeEventListener('pointerdown', down);
+      th.removeEventListener('pointermove', move);
+      th.removeEventListener('pointerup', up);
+      th.removeEventListener('pointercancel', up);
+    };
+  }, []);
+  return { scroller, body, thumb };
 }
 
 /** Rows shown before the rest fold into "other": the panel is a glance, not a table. */

@@ -669,15 +669,21 @@ tr.grouped td { border-bottom-color: transparent; }
 /* Tray panel */
 body.popover-route { background: transparent; }
 /* The panel is a window of its own, so it takes the main window's canvas, not an overlay's white. */
-.pop { width: 340px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); box-shadow: var(--overlay-shadow); padding: 4px 0; }
+.pop { width: 340px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); box-shadow: var(--overlay-shadow); }
 /* Added: the window is a fixed 340×440, so the panel scrolls inside its own border rather than the
-   page scrolling under a system bar that covers the right column. The bar is a menu's: a 4px thumb,
-   no track, kept clear of the rounded corners. */
-.pop { max-height: 100vh; overflow-y: auto; overscroll-behavior: contain; }
-.pop::-webkit-scrollbar { width: 8px; }
-.pop::-webkit-scrollbar-track { background: transparent; margin: 6px 0; }
-.pop::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: 4px; background: var(--line-strong) padding-box; }
-.pop::-webkit-scrollbar-thumb:hover, .pop::-webkit-scrollbar-thumb:active { background-color: var(--ctl-border); }
+   page scrolling under a system bar that covers the right column. The native bar is hidden; the
+   thumb is a menu's, over the right padding, shown while scrolling (PopoverPage useScrollThumb). */
+.pop { position: relative; display: flex; flex-direction: column; max-height: 100vh; overflow: hidden; }
+.pop-scroll { min-height: 0; padding: 4px 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.pop-scroll::-webkit-scrollbar { display: none; }
+.pop-thumb {
+  position: absolute; top: 0; right: 3px; width: 4px; border-radius: 2px;
+  background: var(--ink); opacity: 0; transition: opacity 300ms;
+}
+/* Ink at low opacity, so the thumb is as faint on the dark canvas as on the light one. */
+.pop-thumb.on { opacity: 0.16; transition-duration: 100ms; }
+.pop-thumb:hover, .pop-thumb.drag { opacity: 0.32; transition-duration: 100ms; }
+@media (prefers-reduced-motion: reduce) { .pop-thumb { transition: none; } }
 .pop section { padding: 10px 14px; border-bottom: 1px solid var(--line); }
 .pop section:last-child { border-bottom: 0; }
 .pop section.pop-menu { padding: 4px 6px; }
