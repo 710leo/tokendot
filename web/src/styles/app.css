@@ -670,6 +670,14 @@ tr.grouped td { border-bottom-color: transparent; }
 body.popover-route { background: transparent; }
 /* The panel is a window of its own, so it takes the main window's canvas, not an overlay's white. */
 .pop { width: 340px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); box-shadow: var(--overlay-shadow); padding: 4px 0; }
+/* Added: the window is a fixed 340×440, so the panel scrolls inside its own border rather than the
+   page scrolling under a system bar that covers the right column. The bar is a menu's: a 4px thumb,
+   no track, kept clear of the rounded corners. */
+.pop { max-height: 100vh; overflow-y: auto; overscroll-behavior: contain; }
+.pop::-webkit-scrollbar { width: 8px; }
+.pop::-webkit-scrollbar-track { background: transparent; margin: 6px 0; }
+.pop::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: 4px; background: var(--line-strong) padding-box; }
+.pop::-webkit-scrollbar-thumb:hover, .pop::-webkit-scrollbar-thumb:active { background-color: var(--ctl-border); }
 .pop section { padding: 10px 14px; border-bottom: 1px solid var(--line); }
 .pop section:last-child { border-bottom: 0; }
 .pop section.pop-menu { padding: 4px 6px; }
