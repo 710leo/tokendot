@@ -2,7 +2,7 @@ import { useEffect, useState, type ChangeEvent } from 'react';
 import { useI18n } from '../../app/i18n';
 import { useLive } from '../../app/live';
 import type { Update } from '../../app/route';
-import { useResource } from '../../app/useResource';
+import { useResource, WindowContext } from '../../app/useResource';
 import { useScrollTo } from '../../app/useScrollTo';
 import { useStickyBar } from '../../app/useStickyBar';
 import { ErrorBlock } from '../../components/Block';
@@ -52,11 +52,22 @@ function useClock(step: number): void {
  * section's blocks are the only ones that load.
  */
 export function UsagePage({ state, update }: { state: HashState; update: Update }) {
+  const span = spanOf(state);
+  useClock(rangeHours(state.range) ? BUCKET_MS[span.bucket] : 0);
+  // The window slides with the clock under an hour range; the blocks refetch it without dimming.
+  const view = state.range === 'custom' ? `custom:${state.from}:${state.to}` : String(state.range);
+  return (
+    <WindowContext.Provider value={{ from: span.from, to: span.to, view }}>
+      <UsageView state={state} update={update} span={span} />
+    </WindowContext.Provider>
+  );
+}
+
+function UsageView({ state, update, span }: { state: HashState; update: Update; span: ReturnType<typeof spanOf> }) {
   const { t, lang } = useI18n();
   const { status } = useLive();
-  const { from, to, bucket } = spanOf(state);
+  const { from, to, bucket } = span;
   const hours = rangeHours(state.range);
-  useClock(hours ? BUCKET_MS[bucket] : 0);
   const scope: Params = { from, to, agent: state.agent, origin: state.origin, model: state.model, project_id: state.project };
   const scopeKey = JSON.stringify(scope);
   const openSession = useSessionReturn(state.session, update, id =>
