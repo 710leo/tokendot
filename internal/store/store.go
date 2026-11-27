@@ -107,7 +107,10 @@ func Open(ctx context.Context, path string) (*Store, error) {
 }
 
 func openDB(path string, params ...string) (*sql.DB, error) {
-	q := append([]string{"_pragma=busy_timeout(10000)", "_pragma=foreign_keys(1)"}, params...)
+	// temp_store(MEMORY): a GROUP BY or ORDER BY over the requests table sorts
+	// in a temporary B-tree, which otherwise spills to a temp file on every
+	// query (megabytes per call, refreshed every few seconds by the interface).
+	q := append([]string{"_pragma=busy_timeout(10000)", "_pragma=foreign_keys(1)", "_pragma=temp_store(MEMORY)"}, params...)
 	dsn := "file:" + uriPath(path) + "?" + strings.Join(q, "&")
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {

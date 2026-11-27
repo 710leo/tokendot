@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"os"
 	"path/filepath"
@@ -55,6 +56,16 @@ func TestOpenPragmasAndSchema(t *testing.T) {
 	}
 	if mode != "wal" || fk != 1 || ver != 6 || tables != 16 {
 		t.Fatalf("journal_mode=%s foreign_keys=%d user_version=%d tables=%d", mode, fk, ver, tables)
+	}
+	// Both pools sort in memory (2 = MEMORY), so grouped queries write no temp files.
+	for _, db := range []*sql.DB{s.w, s.r} {
+		var temp int
+		if err := db.QueryRowContext(ctx, "PRAGMA temp_store").Scan(&temp); err != nil {
+			t.Fatal(err)
+		}
+		if temp != 2 {
+			t.Fatalf("temp_store=%d", temp)
+		}
 	}
 	// The reader pool must refuse writes.
 	if _, err := s.r.ExecContext(ctx, "INSERT INTO settings VALUES('x','y')"); err == nil {
