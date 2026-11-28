@@ -35,14 +35,23 @@ import { InterruptsBlock, TimePartsBlock, TurnsBlock, type TurnsData } from './T
 
 /**
  * Renders again each time the clock passes a multiple of `step`, so a range
- * of hours keeps rolling while no new data arrives. 0 turns it off.
+ * of hours keeps rolling while no new data arrives. 0 turns it off. A hidden
+ * page does not roll; the step it missed is taken when it shows again.
  */
 function useClock(step: number): void {
   const [, setTurn] = useState(0);
   useEffect(() => {
     if (!step) return;
-    const id = setTimeout(() => setTurn(n => n + 1), step - (Date.now() % step) + 50);
-    return () => clearTimeout(id);
+    const turn = () => setTurn(n => n + 1);
+    const due = () => {
+      if (document.hidden) document.addEventListener('visibilitychange', turn, { once: true });
+      else turn();
+    };
+    const id = setTimeout(due, step - (Date.now() % step) + 50);
+    return () => {
+      clearTimeout(id);
+      document.removeEventListener('visibilitychange', turn);
+    };
   });
 }
 

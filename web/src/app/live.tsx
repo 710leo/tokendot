@@ -24,6 +24,8 @@ export function LiveProvider({ children }: { children: ReactNode }) {
   const [insightRun, setInsightRun] = useState<InsightRun | null>(null);
   const lastBump = useRef(0);
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // A change arrived while the page was hidden and has not been fetched yet.
+  const missed = useRef(false);
 
   const loadStatus = useCallback(() => {
     apiGet<Status>('/status').then(
@@ -35,18 +37,33 @@ export function LiveProvider({ children }: { children: ReactNode }) {
     );
   }, []);
 
+  const refresh = useCallback(() => {
+    if (pending.current) clearTimeout(pending.current);
+    pending.current = null;
+    missed.current = false;
+    lastBump.current = Date.now();
+    setTick(n => n + 1);
+    loadStatus();
+  }, [loadStatus]);
+
   // Throttle: the first change refetches at once, later ones within the
-  // window collapse into one trailing refetch.
+  // window collapse into one trailing refetch. A hidden page (the tray panel
+  // between clicks, the main window closed to the tray) only notes the
+  // change; the desktop app keeps both loaded, and refetching for nobody
+  // costs the core a query burst every few seconds.
   const bump = useCallback(() => {
+    if (document.hidden) {
+      missed.current = true;
+      return;
+    }
     if (pending.current) return;
     const wait = Math.max(0, lastBump.current + REFRESH_MS - Date.now());
     pending.current = setTimeout(() => {
       pending.current = null;
-      lastBump.current = Date.now();
-      setTick(n => n + 1);
-      loadStatus();
+      if (document.hidden) missed.current = true;
+      else refresh();
     }, wait);
-  }, [loadStatus]);
+  }, [refresh]);
 
   useEffect(() => {
     loadStatus();
@@ -95,17 +112,26 @@ export function LiveProvider({ children }: { children: ReactNode }) {
       loadStatus();
       bump();
     };
+    // Shown again: one refetch, so the panel never opens on numbers from
+    // before midnight. Within a refresh interval of the last one, only a
+    // change missed meanwhile triggers it.
+    const onVisibility = () => {
+      if (document.hidden) return;
+      if (missed.current || Date.now() - lastBump.current >= REFRESH_MS) refresh();
+    };
     open();
     window.addEventListener('pagehide', close);
     window.addEventListener('pageshow', onShow);
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
       window.removeEventListener('pagehide', close);
       window.removeEventListener('pageshow', onShow);
+      document.removeEventListener('visibilitychange', onVisibility);
       close();
       if (pending.current) clearTimeout(pending.current);
       pending.current = null;
     };
-  }, [loadStatus, bump]);
+  }, [loadStatus, bump, refresh]);
 
   return <Ctx.Provider value={{ status, statusError, tick, reloadStatus: loadStatus, insightRun }}>{children}</Ctx.Provider>;
 }
