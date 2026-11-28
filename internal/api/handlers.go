@@ -251,6 +251,22 @@ func (s *server) statsOutput(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, res)
 }
 
+func (s *server) statsLimits(w http.ResponseWriter, r *http.Request) {
+	q, err := parseStatsQuery(r.URL.Query())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	res, err := s.Store.LimitStats(r.Context(), q)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	res.Buckets = nonNil(res.Buckets)
+	res.Series = nonNil(res.Series)
+	writeJSON(w, http.StatusOK, res)
+}
+
 func (s *server) spans(w http.ResponseWriter, r *http.Request) {
 	q, err := parseSpanQuery(r.URL.Query())
 	if err != nil {

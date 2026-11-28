@@ -22,6 +22,8 @@ import {
   type ErrorTotals,
   type HabitWindow,
   type Habits,
+  type LimitSeries,
+  type LimitStats,
   type ModelEffortRow,
   type OutputStats,
   type OutputTotals,
@@ -35,7 +37,7 @@ import {
 import { REQUEST_SHARE, bucketIndex, bucketStarts, cacheReadPrice, hash, totals, type MockStore, type Query, type Row } from './data';
 import { slices, ttftAt, ttftShare, weightedMedian, type Slice } from './timing';
 import { LARGE_MEAN, TOOL_DEFS, UNKNOWN_OUTCOME, largeShare, type ToolDef } from './tools';
-import { addDays, startOfDay } from './tz';
+import { addDays, parts, startOfDay, startOfWeek } from './tz';
 
 /** A stable number in [0, 1) for a row and a purpose. */
 function unit(r: Row, salt: string): number {
@@ -458,6 +460,70 @@ export function outputStats(store: MockStore, q: Query, bucket: string, tz: stri
     out.prs[i]! += o.prs;
   }
   return out;
+}
+
+// ----------------------------------------------------------------- limits
+
+const HOUR = 3600_000;
+
+/**
+ * The windows the mock has readings for: how much an active hour uses, and
+ * how many days back the readings go. Claude Code's start late, as they do
+ * from the day TokenDot first read its status line snapshot.
+ */
+const LIMIT_WINDOWS: { agent: Agent; minutes: number; perHour: number; days: number }[] = [
+  { agent: 'claude-code', minutes: 300, perHour: 17, days: 9 },
+  { agent: 'claude-code', minutes: 10080, perHour: 1.2, days: 9 },
+  { agent: 'codex', minutes: 10080, perHour: 0.9, days: 400 },
+];
+
+/**
+ * GET /stats/limits (§16.18) from one made-up reading per active hour, 9:00
+ * to midnight, lighter at weekends. A weekly window resets on Mondays at
+ * 10:00, a 5-hour one five hours after the first active hour since its last
+ * reset; after a reset nothing is known until the next active hour.
+ */
+export function limitStats(q: Query, bucket: string, tz: string): LimitStats {
+  const buckets = bucketStarts(q.from, q.to, bucket, tz);
+  const now = Date.now();
+  const series: LimitSeries[] = [];
+  for (const w of LIMIT_WINDOWS) {
+    if (q.agent && q.agent !== w.agent) continue;
+    const first = Math.floor(now / HOUR) * HOUR - w.days * 86_400_000;
+    const known = new Map<number, number>();
+    let used = 0, resetAt = 0, open = false;
+    for (let h = Math.max(first, Math.floor(q.from / HOUR) * HOUR - 7 * 86_400_000); h < Math.min(q.to, now); h += HOUR) {
+      if (open && h >= resetAt) open = false;
+      const p = parts(h, tz);
+      const active = p.h >= 9 && hash(`${w.agent}:${w.minutes}:${p.y}-${p.m}-${p.d}`) % 7 !== 0;
+      if (active && !open) {
+        open = true;
+        used = 0;
+        if (w.minutes === 300) resetAt = h + 5 * HOUR;
+        else {
+          const monday = startOfWeek(h, tz) + 10 * HOUR;
+          resetAt = (h < monday ? monday : addDays(startOfWeek(h, tz), 7, tz) + 10 * HOUR);
+        }
+      }
+      if (active) {
+        const weekend = p.wd === 0 || p.wd === 6 ? 0.3 : 1;
+        used = Math.min(100, used + w.perHour * weekend * (0.4 + 1.2 * ((hash(`${w.agent}:${h}`) % 1000) / 1000)));
+      }
+      if (open) known.set(h, Math.round(used));
+    }
+    const peak = buckets.map((b, i) => {
+      const end = Math.min(buckets[i + 1] ?? q.to, q.to);
+      let top: number | null = null;
+      for (let h = Math.floor(Math.max(b, q.from) / HOUR) * HOUR; h < end; h += HOUR) {
+        const v = known.get(h);
+        if (v != null && (top == null || v > top)) top = v;
+      }
+      return top;
+    });
+    const values = peak.filter((v): v is number => v != null);
+    if (values.length) series.push({ agent: w.agent, window_minutes: w.minutes, peak, max: Math.max(...values), first });
+  }
+  return { buckets, series };
 }
 
 // ------------------------------------------------------------------ turns

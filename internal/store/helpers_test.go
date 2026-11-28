@@ -66,7 +66,7 @@ func dump(t *testing.T, s *Store) map[string]string {
 	t.Helper()
 	ctx := context.Background()
 	tables := []string{"source_files", "projects", "cwd_projects", "sessions", "requests", "turns",
-		"tool_calls", "session_events", "reported_costs", "rate_limits", "rollup_hourly", "prices", "settings", "finding_states", "session_reviews", "reports"}
+		"tool_calls", "session_events", "reported_costs", "rate_limits", "rate_limit_samples", "rollup_hourly", "prices", "settings", "finding_states", "session_reviews", "reports"}
 	out := map[string]string{}
 	for _, tb := range tables {
 		rows, err := s.r.QueryContext(ctx, "SELECT * FROM "+tb)

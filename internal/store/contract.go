@@ -42,8 +42,9 @@ type API interface {
 	// RebuildRollups recomputes rollup_hourly for every hour at or after the
 	// retention cutoff.
 	RebuildRollups(ctx context.Context) error
-	// Prune deletes requests, turns, tool calls and events older than before.
-	// Rollups are kept. It records before as the retention cutoff.
+	// Prune deletes requests, turns, tool calls, events and limit readings
+	// older than before. Rollups are kept. It records before as the
+	// retention cutoff.
 	Prune(ctx context.Context, before int64) error
 
 	// ---- query side ----
@@ -73,6 +74,9 @@ type API interface {
 	// OutputStats returns the lines the agents changed and the commits and
 	// pull requests their commands made.
 	OutputStats(ctx context.Context, q StatsQuery) (OutputStats, error)
+	// LimitStats returns how much of each plan-limit window was in use over
+	// time. Limits belong to the account, so only the agent filter applies.
+	LimitStats(ctx context.Context, q StatsQuery) (LimitStats, error)
 	Sessions(ctx context.Context, q SessionQuery) (SessionPage, error)
 	Session(ctx context.Context, id string) (SessionDetail, error)
 	// TurnSpans lists the model requests and tool calls of one turn in the
@@ -169,6 +173,8 @@ type Batch struct {
 	ToolCalls  []model.ToolCall
 	Events     []model.SessionEvent
 	Reported   []model.ReportedCost
+	// RateLimits update the newest snapshot of each window and add to the
+	// limit history (§16.18).
 	RateLimits []model.RateLimit
 }
 
@@ -645,6 +651,30 @@ type OutputTotals struct {
 	LinesRemoved int64 `json:"lines_removed"`
 	Commits      int64 `json:"commits"`
 	PRs          int64 `json:"prs"`
+}
+
+// LimitStats is the plan-limit block; §16.18.
+type LimitStats struct {
+	Buckets []int64 `json:"buckets"` // start of each bucket, unix ms
+	// Series has one item per agent and window length with something known
+	// in the period, by agent, then shortest window first.
+	Series []LimitSeries `json:"series"`
+}
+
+// LimitSeries is one plan-limit window of one agent.
+type LimitSeries struct {
+	Agent         string `json:"agent"`
+	WindowMinutes int64  `json:"window_minutes"`
+	// Peak is the highest share of the window in use in each bucket, in
+	// percent: the readings taken in the bucket and the one in force when it
+	// began. A reading stays in force until the window resets. Nil where
+	// nothing is known: before the first reading, and from a reset to the
+	// next reading.
+	Peak []*float64 `json:"peak"`
+	// Max is the highest Peak.
+	Max float64 `json:"max"`
+	// First is the time of the window's earliest stored reading, unix ms.
+	First int64 `json:"first"`
 }
 
 // ----------------------------------------------------------------- spans

@@ -65,6 +65,7 @@ type fakeStore struct {
 	turnsRes   store.TurnStats
 	errorsRes  store.ErrorStats
 	outputRes  store.OutputStats
+	limitRes   store.LimitStats
 
 	panicOnProjects bool
 
@@ -193,6 +194,12 @@ func (f *fakeStore) OutputStats(_ context.Context, q store.StatsQuery) (store.Ou
 	defer f.lock()()
 	f.gotStats = q
 	return f.outputRes, f.err
+}
+
+func (f *fakeStore) LimitStats(_ context.Context, q store.StatsQuery) (store.LimitStats, error) {
+	defer f.lock()()
+	f.gotStats = q
+	return f.limitRes, f.err
 }
 
 func (f *fakeStore) TurnSpans(_ context.Context, turnID string) ([]store.Span, error) {

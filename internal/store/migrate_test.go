@@ -73,7 +73,7 @@ func TestMigrateFromV1(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if v := userVersion(t, s.r); v != 6 {
+		if v := userVersion(t, s.r); v != schemaVersion {
 			t.Fatalf("user_version = %d", v)
 		}
 		if countRows(t, s, "SELECT prompt_chars FROM turns WHERE id = 't1'") != 42 ||
@@ -232,7 +232,7 @@ func TestMigrateFromV2(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if v := userVersion(t, s.r); v != 6 {
+		if v := userVersion(t, s.r); v != schemaVersion {
 			t.Fatalf("user_version = %d", v)
 		}
 		fs, err := s.FindingStates(ctx)
@@ -268,7 +268,7 @@ func TestMigrateFromV4(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	if v := userVersion(t, s.r); v != 6 {
+	if v := userVersion(t, s.r); v != schemaVersion {
 		t.Fatalf("user_version = %d", v)
 	}
 	if countRows(t, s, "SELECT COUNT(*) FROM requests WHERE ttft_ms IS NULL AND thinking_ms IS NULL") != 2 ||
@@ -355,7 +355,7 @@ func TestMigrateFromV5(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if v := userVersion(t, s.r); v != 6 {
+		if v := userVersion(t, s.r); v != schemaVersion {
 			t.Fatalf("user_version = %d", v)
 		}
 		if countRows(t, s, "SELECT COUNT(*) FROM requests WHERE gen_tokens IS NULL AND gen_ms IS NULL") != 2 ||
@@ -392,5 +392,29 @@ func TestMigrateFromV5(t *testing.T) {
 	i := slices.IndexFunc(sp.Spans, func(r SpanRow) bool { return r.Key == SpanLLM })
 	if i < 0 || sp.Spans[i].GenTimed != 1 || fmtF(sp.Spans[i].GenTPS) != "600" {
 		t.Fatalf("spans after the reread = %+v", sp.Spans)
+	}
+}
+
+func TestMigrateFromV6(t *testing.T) {
+	ctx := context.Background()
+	path := v1Database(t, migrate002SQL, migrate003SQL, migrate004SQL, migrate005SQL, migrate006SQL, "PRAGMA user_version = 6",
+		`INSERT INTO rate_limits(agent, name, ts, used_percent, window_minutes, resets_at, plan_type) VALUES
+			('claude-code', 'five_hour', 1000, 30, 300, 9000, NULL),
+			('claude-code', 'seven_day', 1000, 100, 10080, 900, NULL),
+			('codex', 'primary', 2000, 12, 0, 0, 'plus')`)
+	s, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if v := userVersion(t, s.r); v != schemaVersion {
+		t.Fatalf("user_version = %d", v)
+	}
+	// Only the snapshot that is in force and has a window length starts the history.
+	if got := samples(t, s, "claude-code", 300); len(got) != 1 || got[0] != (sampleRow{1000, 30, 9000}) {
+		t.Fatalf("samples = %+v", got)
+	}
+	if n := countRows(t, s, "SELECT COUNT(*) FROM rate_limit_samples"); n != 1 {
+		t.Fatalf("%d samples, want 1", n)
 	}
 }

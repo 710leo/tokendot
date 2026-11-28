@@ -413,6 +413,7 @@ func (w *writer) leaves(b Batch) error {
 		table string
 		key   func(i int) (id, session string)
 	}
+	samples := w.limitSamples(b.RateLimits)
 	stmts := []stmt{
 		{name: "turns", table: "turns", key: func(i int) (string, string) { return b.Turns[i].ID, b.Turns[i].SessionID },
 			sql: `INSERT OR REPLACE INTO turns(id, session_id, agent, started_at, duration_ms, ttft_ms, model,
@@ -452,6 +453,16 @@ func (w *writer) leaves(b Batch) error {
 			l := b.RateLimits[i]
 			return []any{l.Agent, l.Name, l.TS, l.UsedPercent, l.WindowMinutes, l.ResetsAt, nullStr(l.PlanType)}
 		}},
+		// The history keeps a reading only when it differs from the one
+		// before it in time, so a window that holds still adds no rows.
+		{name: "rate limit samples", sql: `INSERT OR IGNORE INTO rate_limit_samples(agent, window_minutes, ts, used_percent, resets_at)
+			SELECT ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM (SELECT used_percent, resets_at FROM rate_limit_samples
+				WHERE agent = ? AND window_minutes = ? AND ts <= ? ORDER BY ts DESC LIMIT 1)
+				WHERE used_percent = ? AND abs(resets_at - ?) <= ?)`, n: len(samples), args: func(i int) []any {
+			l := samples[i]
+			return []any{l.Agent, l.WindowMinutes, l.TS, l.UsedPercent, l.ResetsAt,
+				l.Agent, l.WindowMinutes, l.TS, l.UsedPercent, l.ResetsAt, model.ResetSlack}
+		}},
 	}
 	for _, st := range stmts {
 		if st.n == 0 {
@@ -472,6 +483,20 @@ func (w *writer) leaves(b Batch) error {
 		}
 	}
 	return nil
+}
+
+// limitSamples picks the readings the limit history can use: a window of
+// known length, at or after the retention cutoff, and not past its reset at
+// the moment it was taken, which only a reading copied from older history
+// can be.
+func (w *writer) limitSamples(ls []model.RateLimit) []model.RateLimit {
+	var out []model.RateLimit
+	for _, l := range ls {
+		if l.WindowMinutes > 0 && l.TS >= w.cutoff && (l.ResetsAt <= 0 || l.ResetsAt > l.TS) {
+			out = append(out, l)
+		}
+	}
+	return out
 }
 
 // exec runs an insert for n records. When table is set, a record whose ID is
@@ -842,6 +867,7 @@ func (s *Store) Prune(ctx context.Context, before int64) error {
 			"DELETE FROM turns WHERE started_at < ?",
 			"DELETE FROM tool_calls WHERE ts < ?",
 			"DELETE FROM session_events WHERE ts < ?",
+			"DELETE FROM rate_limit_samples WHERE ts < ?",
 		} {
 			if _, err := tx.ExecContext(ctx, q, before); err != nil {
 				return err

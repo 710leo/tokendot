@@ -37,8 +37,9 @@ func (*Adapter) Name() string { return model.AgentCodex }
 // Version 2 added session titles from session_index.jsonl, version 3 the
 // prompt flags and ToolCall.Verify, version 4 the durations of requests and
 // tool calls, version 5 the line counts, commits and PRs of tool calls,
-// version 6 the timed generation stretch of requests.
-func (*Adapter) Version() int { return 6 }
+// version 6 the timed generation stretch of requests, version 7 every change
+// of a plan-limit window rather than only the last reading.
+func (*Adapter) Version() int { return 7 }
 
 // Roots returns $CODEX_HOME/sessions, or ~/.codex/sessions.
 func (*Adapter) Roots() []string {
@@ -274,7 +275,12 @@ type parser struct {
 	toolOrder []string
 
 	events []eventState
-	rate   map[string]*rateState
+	// rate is the newest reading of each window. rates are the readings that
+	// differ from the one kept before them for the same window, in file
+	// order; kept indexes the last of them per window.
+	rate  map[string]*rateState
+	rates []rateState
+	kept  map[string]int
 }
 
 func newParser(path string) *parser {
@@ -288,6 +294,7 @@ func newParser(path string) *parser {
 		fallback:    map[string]*reqState{},
 		tools:       map[string]*toolState{},
 		rate:        map[string]*rateState{},
+		kept:        map[string]int{},
 	}
 }
 
@@ -512,6 +519,10 @@ func (p *parser) tokenCount(off int64, h *header) {
 				r.ResetsAt = int64(*w.w.ResetsAt * 1000)
 			}
 			p.rate[w.name] = &rateState{rl: r, off: off}
+			if k, ok := p.kept[w.name]; !ok || changed(p.rates[k].rl, r) {
+				p.kept[w.name] = len(p.rates)
+				p.rates = append(p.rates, rateState{rl: r, off: off})
+			}
 		}
 	}
 }
@@ -851,11 +862,25 @@ func (p *parser) finish(since int64, emit func(model.Record)) {
 		emit(model.SessionEvent{ID: "cx:evt:" + raw + ":" + e.key, SessionID: sid, TS: e.ts, Kind: e.kind, Data: e.data, SrcOff: src})
 	}
 
-	for _, name := range []string{"primary", "secondary"} {
-		if r := p.rate[name]; r != nil && r.off >= since {
+	// The changes build the history; the newest reading, when it repeats
+	// the last change, still moves the snapshot's time forward.
+	for _, r := range p.rates {
+		if r.off >= since {
 			emit(r.rl)
 		}
 	}
+	for _, name := range []string{"primary", "secondary"} {
+		if r := p.rate[name]; r != nil && r.off >= since && r.off != p.rates[p.kept[name]].off {
+			emit(r.rl)
+		}
+	}
+}
+
+// changed reports whether reading b of a window says something a, the one
+// kept before it, did not. Reset times within model.ResetSlack are the same.
+func changed(a, b model.RateLimit) bool {
+	d := a.ResetsAt - b.ResetsAt
+	return a.UsedPercent != b.UsedPercent || a.WindowMinutes != b.WindowMinutes || d > model.ResetSlack || d < -model.ResetSlack
 }
 
 // resolve picks the turn_context that gives a record at pos its model: the

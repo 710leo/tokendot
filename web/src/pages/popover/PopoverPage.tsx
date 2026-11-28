@@ -8,7 +8,7 @@ import { LinesSkeleton } from '../../components/Skeleton';
 import { apiGet } from '../../lib/api';
 import type { RateLimitRow, Today } from '../../lib/api-types';
 import { OTHER, OTHER_KEY, slotColor, slotsFor } from '../../lib/colors';
-import { fmtTime, fmtTok, fmtUSD, type Translate } from '../../lib/format';
+import { fmtTime, fmtTok, fmtUSD, windowName, type Translate } from '../../lib/format';
 import { tokensOf } from '../../lib/metrics';
 import { timeZone } from '../../lib/time';
 
@@ -249,13 +249,6 @@ function LimitRow({ agent, r, now }: { agent: string; r: RateLimitRow; now: numb
 /** Used shares at which a limit's bar turns to warning, then critical. */
 const LIMIT_WARN = 80;
 const LIMIT_CRITICAL = 95;
-
-function windowName(min: number, t: Translate): string {
-  if (min === 10080) return t('popover.window.week');
-  if (min % 1440 === 0) return t('popover.window.days', { n: min / 1440 });
-  if (min % 60 === 0) return t('popover.window.hours', { n: min / 60 });
-  return t('popover.window.minutes', { n: min });
-}
 
 export function countdown(ms: number, t: Translate): string {
   const totalM = Math.max(1, Math.round(ms / 60_000));

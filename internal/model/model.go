@@ -221,7 +221,7 @@ type ReportedCost struct {
 // RateLimit is the latest plan-limit snapshot of an agent. Codex writes these
 // in its session files; for Claude Code they come from rate-limit rejections
 // and from the status line snapshot. The store keeps the newest one per
-// (Agent, Name).
+// (Agent, Name), and a history of the changes per agent and window length.
 type RateLimit struct {
 	Agent         string
 	Name          string // Codex: "primary" or "secondary"; Claude Code: "five_hour" or "seven_day"
@@ -231,6 +231,11 @@ type RateLimit struct {
 	ResetsAt      int64 // unix ms
 	PlanType      string
 }
+
+// ResetSlack is how far apart, in ms, two reset times of one limit window
+// can be and still name the same reset: Codex's moves by a second between
+// readings.
+const ResetSlack = 60_000
 
 func (Session) isRecord()      {}
 func (Request) isRecord()      {}

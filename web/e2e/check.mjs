@@ -51,7 +51,7 @@ try {
   const chartReady = `!!document.querySelector('.chart svg') && !document.querySelector('.stale')`;
   const tableKeys = `[...document.querySelectorAll('[data-testid="usage-table"] tbody tr')].map(r=>r.dataset.key)`;
   // Everything the cost section asked for has arrived before the timings are cleared.
-  const costSettled = `!document.querySelector('.tile-value.sk') && !!document.querySelector('[data-testid="composition"] li') && !!document.querySelector('[data-block="cache"] .chart svg') && !!document.querySelector('[data-block="context"] .chart svg') && !!document.querySelector('[data-testid="usage-table"]') && !!document.querySelector('[data-testid="models-table"] tbody tr') && !!document.querySelector('[data-testid="result-bars"] li') && !!document.querySelector('[data-block="output"] .chart svg') && !document.querySelector('.stale') && !document.querySelector('[aria-busy="true"]')`;
+  const costSettled = `!document.querySelector('.tile-value.sk') && !!document.querySelector('[data-testid="composition"] li') && !!document.querySelector('[data-block="cache"] .chart svg') && !!document.querySelector('[data-block="context"] .chart svg') && !!document.querySelector('[data-testid="usage-table"]') && !!document.querySelector('[data-testid="models-table"] tbody tr') && !!document.querySelector('[data-testid="result-bars"] li') && !!document.querySelector('[data-block="output"] .chart svg') && !!document.querySelector('[data-block="limits"] .chart svg') && !document.querySelector('.stale') && !document.querySelector('[aria-busy="true"]')`;
   const speedSettled = `!document.querySelector('.tile-value.sk') && !!document.querySelector('[data-block="turns"] .chart svg') && !!document.querySelector('[data-block="time-parts"] .chart svg') && !!document.querySelector('[data-testid="speed-table"] tbody tr') && !!document.querySelector('[data-testid="span-table"] tbody tr') && !document.querySelector('.stale') && !document.querySelector('[aria-busy="true"]')`;
   const qualitySettled = `!document.querySelector('.tile-value.sk') && !!document.querySelector('[data-block="interrupts"] .chart svg') && !!document.querySelector('[data-testid="error-groups"] li') && !!document.querySelector('[data-testid="tool-health"] tbody tr') && !!document.querySelector('[data-testid="habit-unverified"]') && !!document.querySelector('[data-testid="pressure-compacted"]') && !document.querySelector('.stale') && !document.querySelector('[aria-busy="true"]')`;
   // The page's own request to an endpoint, made again from the page: the API's numbers for what is on screen.
@@ -378,7 +378,7 @@ try {
   // Each section's blocks, in order; the quality section has no group select any more.
   const blockOrder = `[...document.querySelectorAll('[data-section-blocks] > .stat-block')].map(b=>b.dataset.block).join()`;
   const orders = [];
-  for (const [section, want] of [['cost', 'spend,composition,cache,context,models,output,tool-results'], ['speed', 'turns,time-parts,model-speed,latency'], ['quality', 'interrupts,errors,tool-health,habits,pressure']]) {
+  for (const [section, want] of [['cost', 'spend,limits,composition,cache,context,models,output,tool-results'], ['speed', 'turns,time-parts,model-speed,latency'], ['quality', 'interrupts,errors,tool-health,habits,pressure']]) {
     await go('#/?section=' + section + '&group=token_type');
     orders.push([section, await waitFor(`${blockOrder} === '${want}'`), await ev(blockOrder)]);
   }
@@ -455,6 +455,12 @@ try {
   await waitFor(`location.hash.includes('project=1') && !document.querySelector('.stale') && !document.querySelector('[aria-busy="true"]')`);
   const statsReq = await ev(`['/stats/heads?','/stats/cache?','/stats/context?','/stats/models?','/stats/output?','/stats/tools?','group=token_type'].map(p=>[p, performance.getEntriesByType('resource').some(e=>e.name.includes(p)&&e.name.includes('project_id=1'))])`);
   check('筛选（项目）带到统计接口的请求里', statsReq.every(x => x[1]), JSON.stringify(statsReq));
+  // The plan-limit block: one line per window, the weekly ones dashed; it follows only the agent filter and says so.
+  await waitFor(`document.querySelectorAll('[data-block="limits"] .chart svg path[fill="none"]').length === 3`);
+  const limits = await ev(`(()=>{const b=document.querySelector('[data-block="limits"]');return {lines:b.querySelectorAll('.chart svg path[fill="none"]').length, dashed:b.querySelectorAll('.chart svg path[stroke-dasharray]').length, nums:[...b.querySelectorAll('.num-item')].map(n=>n.dataset.testid), flag:!!b.querySelector('[data-testid="limits-filter"]'), since:b.querySelector('[data-testid="limits-since"]')?.textContent||'', project:performance.getEntriesByType('resource').some(e=>e.name.includes('/stats/limits?')&&e.name.includes('project_id'))}})()`);
+  check('额度图块：每个窗口一条线、周额度虚线，只跟随 Agent 筛选并说明，写出 Claude Code 从何时开始有读数',
+    limits.lines === 3 && limits.dashed === 2 && limits.nums.join() === 'limit-max-claude-code:300,limit-max-claude-code:10080,limit-max-codex:10080' && limits.flag && limits.since.includes('Claude Code') && !limits.project,
+    JSON.stringify(limits));
 
   // ---- statistics page, phase 2: the cost section's models and tool results ----
   // apiOf reads the page's latest request from the resource timings, which hold a limited number of entries.

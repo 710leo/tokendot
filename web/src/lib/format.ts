@@ -111,6 +111,14 @@ export function fmtPct(part: number, whole: number): string {
 }
 
 /** A value that is a percentage already, such as a hit rate: "6.5%". */
+/** A plan-limit window by its length: "5 小时额度", "周额度". */
+export function windowName(min: number, t: Translate): string {
+  if (min === 10080) return t('popover.window.week');
+  if (min % 1440 === 0) return t('popover.window.days', { n: min / 1440 });
+  if (min % 60 === 0) return t('popover.window.hours', { n: min / 60 });
+  return t('popover.window.minutes', { n: min });
+}
+
 export function fmtRate(v: number | null | undefined): string {
   return v == null ? DASH : v.toFixed(1) + '%';
 }

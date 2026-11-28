@@ -379,6 +379,24 @@ export interface OutputStats {
   previous: OutputTotals;
 }
 
+/** GET /stats/limits (§16.18). Limits belong to the account: only the agent filter applies. */
+export interface LimitStats {
+  buckets: number[];
+  /** One per agent and window length with something known in the period, by agent, then shortest window first. */
+  series: LimitSeries[];
+}
+
+export interface LimitSeries {
+  agent: Agent;
+  window_minutes: number;
+  /** Highest share of the window in use in each bucket, in percent; null where nothing is known (before the first reading, or from a reset to the next reading). */
+  peak: (number | null)[];
+  /** The highest peak. */
+  max: number;
+  /** Time of the window's earliest stored reading, unix ms. */
+  first: number;
+}
+
 export interface OutputTotals {
   /** Calls with a known number of changed lines. */
   edit_calls: number;

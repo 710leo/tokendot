@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -336,7 +337,7 @@ func key(r model.Record) string {
 	case model.SessionEvent:
 		return "event/" + r.ID
 	case model.RateLimit:
-		return "rate/" + r.Agent + "/" + r.Name
+		return "rate/" + r.Agent + "/" + r.Name + "/" + strconv.FormatInt(r.TS, 10)
 	}
 	panic(fmt.Sprintf("unexpected record %T", r))
 }
@@ -347,6 +348,37 @@ func upsert(dst map[string]model.Record, recs []model.Record) {
 	}
 }
 
+// rateView is what the store keeps of one window's readings: each change,
+// as the first reading of a run of equal ones, and the newest reading.
+type rateView struct {
+	changes []model.RateLimit
+	newest  model.RateLimit
+}
+
+// rateHistory takes the limit readings out of recs and returns their views
+// by window. Reading a file in two parts emits the newest reading of the
+// first part, which reading it whole does not; the store drops it.
+func rateHistory(recs map[string]model.Record) map[string]rateView {
+	var all []model.RateLimit
+	for k, r := range recs {
+		if l, ok := r.(model.RateLimit); ok {
+			all = append(all, l)
+			delete(recs, k)
+		}
+	}
+	sort.Slice(all, func(i, j int) bool { return all[i].TS < all[j].TS })
+	out := map[string]rateView{}
+	for _, l := range all {
+		v := out[l.Name]
+		if n := len(v.changes); n == 0 || changed(v.changes[n-1], l) {
+			v.changes = append(v.changes, l)
+		}
+		v.newest = l
+		out[l.Name] = v
+	}
+	return out
+}
+
 func TestIncremental(t *testing.T) {
 	for _, rel := range codexFixtures(t) {
 		t.Run(filepath.Base(rel), func(t *testing.T) {
@@ -354,6 +386,7 @@ func TestIncremental(t *testing.T) {
 			full := parseBytes(t, rel, data, 0)
 			want := map[string]model.Record{}
 			upsert(want, full.records)
+			wantRates := rateHistory(want)
 
 			splits := 0
 			for i := 0; i <= len(data); i++ {
@@ -369,6 +402,9 @@ func TestIncremental(t *testing.T) {
 				got := map[string]model.Record{}
 				upsert(got, prefix.records)
 				upsert(got, rest.records)
+				if gotRates := rateHistory(got); !reflect.DeepEqual(gotRates, wantRates) {
+					t.Fatalf("split at %d: rate limits\n got: %+v\nwant: %+v", i, gotRates, wantRates)
+				}
 				if !reflect.DeepEqual(got, want) {
 					for k, w := range want {
 						if g, ok := got[k]; !ok || !reflect.DeepEqual(g, w) {
@@ -451,6 +487,36 @@ func byType[T model.Record](recs []model.Record) []T {
 		}
 	}
 	return out
+}
+
+// rateLine is a token_count line carrying only a primary limit reading.
+func rateLine(ord int, ts string, used float64, resetsAt int64) string {
+	return fmt.Sprintf(`{"timestamp":"2026-11-01T%s.000Z","ordinal":%d,"type":"event_msg","payload":{"type":"token_count","info":null,"rate_limits":{"primary":{"used_percent":%g,"window_minutes":10080,"resets_at":%d},"secondary":null,"plan_type":"plus"}}}`, ts, ord, used, resetsAt)
+}
+
+func TestRateHistory(t *testing.T) {
+	lines := []string{lMeta,
+		rateLine(1, "10:01:00", 10, 1793600000),
+		rateLine(2, "10:02:00", 10, 1793600001), // the reset moved by a second: the same reading
+		rateLine(3, "10:03:00", 12, 1793600000),
+		rateLine(4, "10:04:00", 12, 1793600000),
+		rateLine(5, "10:05:00", 12, 1793600000),
+	}
+	data := joinLines(lines...)
+	at := func(ts int64, used float64) model.RateLimit {
+		return model.RateLimit{Agent: model.AgentCodex, Name: "primary", TS: ts, UsedPercent: used, WindowMinutes: 10080, ResetsAt: 1793600000000, PlanType: "plus"}
+	}
+	// The two changes, then the newest reading, which repeats the second.
+	want := []model.RateLimit{at(1793527260000, 10), at(1793527380000, 12), at(1793527500000, 12)}
+	if got := byType[model.RateLimit](parseBytes(t, syntheticFn, data, 0).records); !reflect.DeepEqual(got, want) {
+		t.Errorf("rate limits\n got %+v\nwant %+v", got, want)
+	}
+
+	// Read from the fifth line on: only the newest reading is new.
+	since := int64(len(joinLines(lines[:5]...)))
+	if got := byType[model.RateLimit](parseBytes(t, syntheticFn, data, since).records); !reflect.DeepEqual(got, want[2:]) {
+		t.Errorf("since %d: rate limits = %+v", since, got)
+	}
 }
 
 func TestRobustness(t *testing.T) {
@@ -717,7 +783,7 @@ func TestMatchAndRoots(t *testing.T) {
 			t.Errorf("Match(%s) = %v, want %v", path, got, want)
 		}
 	}
-	if a.Name() != model.AgentCodex || a.Version() != 6 {
+	if a.Name() != model.AgentCodex || a.Version() != 7 {
 		t.Errorf("Name/Version = %s/%d", a.Name(), a.Version())
 	}
 }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { GEN_MIN_TOKENS_CLAUDE, GEN_MIN_TOKENS_CODEX, MISS_CAUSES, TIME_PARTS } from '../src/lib/api-types';
 import { MockStore, type Query } from './data';
 import { findingsResult } from './findings';
-import { cacheStats, contextStats, errorStats, habitStats, headSummary, modelStats, outputStats, toolRows, turnStats } from './stats';
+import { cacheStats, contextStats, errorStats, habitStats, headSummary, limitStats, modelStats, outputStats, toolRows, turnStats } from './stats';
 import { addDays, startOfDay } from './tz';
 
 const tz = 'Asia/Shanghai';
@@ -237,6 +237,28 @@ describe('mock statistics', () => {
     const none = outputStats(store, { ...q, agent: '__none__' }, 'day', tz);
     expect(none.current).toEqual({ edit_calls: 0, lines_added: 0, lines_removed: 0, commits: 0, prs: 0 });
     expect(none.lines_added.every(v => v === 0)).toBe(true);
+  });
+
+  it('draws the plan-limit windows, Claude Code\'s only from when they start (§16.18)', () => {
+    const l = limitStats(q, 'day', tz);
+    expect(l.series.map(x => `${x.agent}:${x.window_minutes}`)).toEqual(['claude-code:300', 'claude-code:10080', 'codex:10080']);
+    for (const x of l.series) {
+      expect(x.peak.length).toBe(l.buckets.length);
+      const known = x.peak.filter((v): v is number => v != null);
+      expect(known.every(v => v >= 0 && v <= 100)).toBe(true);
+      expect(x.max).toBe(Math.max(...known));
+    }
+    // Claude Code's readings begin inside the 30 days, so its first days are blank.
+    const cc = l.series[0]!;
+    expect(cc.first).toBeGreaterThan(q.from);
+    expect(cc.peak[0]).toBeNull();
+    expect(l.series[2]!.first).toBeLessThan(q.from);
+    // The 5-hour window resets, leaving blank hours.
+    const hourly = limitStats({ from: to - 2 * day, to: to - day }, 'hour', tz);
+    expect(hourly.buckets.length).toBe(24);
+    expect(hourly.series[0]!.peak.some(v => v == null)).toBe(true);
+    expect(limitStats({ ...q, agent: 'codex' }, 'day', tz).series.map(x => x.agent)).toEqual(['codex']);
+    expect(limitStats({ ...q, agent: '__none__' }, 'day', tz).series).toEqual([]);
   });
 
   it('gives the findings the numbers the blocks show for the last 7 days', () => {

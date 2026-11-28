@@ -658,6 +658,34 @@ func TestStatsOutput(t *testing.T) {
 	wantError(t, get(h, "/api/v1/stats/output?from=5&to=9&bucket=day"), http.StatusBadRequest, codeBadRequest)
 }
 
+func TestStatsLimits(t *testing.T) {
+	st := newFakeStore()
+	h := New(testDeps(st))
+
+	w := get(h, "/api/v1/stats/limits?from=5&to=9&bucket=hour&agent=codex")
+	if w.Code != http.StatusOK {
+		t.Fatalf("limits: %d %s", w.Code, w.Body)
+	}
+	want := store.StatsQuery{Filter: store.Filter{From: 5, To: 9, Agent: "codex"}, Bucket: "hour"}
+	if st.gotStats != want {
+		t.Errorf("limits query = %+v, want %+v", st.gotStats, want)
+	}
+	if body := w.Body.String(); body != `{"buckets":[],"series":[]}`+"\n" {
+		t.Errorf("limits empty body = %s", body)
+	}
+	pct := 40.0
+	st.limitRes = store.LimitStats{Buckets: []int64{5, 7}, Series: []store.LimitSeries{
+		{Agent: "codex", WindowMinutes: 10080, Peak: []*float64{nil, &pct}, Max: 40, First: 3},
+	}}
+	if got := decode[store.LimitStats](t, get(h, "/api/v1/stats/limits?from=5&to=9&bucket=day")); !reflect.DeepEqual(got, st.limitRes) {
+		t.Errorf("limits body = %+v", got)
+	}
+
+	useStoreErrors(t)
+	st.err = errBadQuery
+	wantError(t, get(h, "/api/v1/stats/limits?from=5&to=9&bucket=day"), http.StatusBadRequest, codeBadRequest)
+}
+
 func TestSessions(t *testing.T) {
 	st := newFakeStore()
 	h := New(testDeps(st))
@@ -824,6 +852,8 @@ func TestValidation(t *testing.T) {
 		"/api/v1/stats/output?from=1&bucket=day":                                    "to",
 		"/api/v1/stats/output?" + r + "&bucket=day&tz=Nowhere/City":                 "tz",
 		"/api/v1/stats/output?" + r + "&bucket=day&origin=robot":                    "origin",
+		"/api/v1/stats/limits?" + r:                                                 "bucket",
+		"/api/v1/stats/limits?to=2&bucket=day":                                      "from",
 	} {
 		t.Run(path, func(t *testing.T) {
 			wantError(t, get(h, path), http.StatusBadRequest, codeBadRequest, param)
