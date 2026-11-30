@@ -147,14 +147,14 @@ func TestRoundTripTTFTAndOutput(t *testing.T) {
 	for _, c := range []struct {
 		id             string
 		ttft, thinking *int64
-	}{{"cc:1", nil, nil}, {"cc:2", i64(0), i64(1500)}, {"cc:unrec:p1:opus", nil, nil}} {
+	}{{"cc:1", nil, nil}, {"cc:2", i64(0), i64(1500)}, {unrecID("p1", "opus", base), nil, nil}} {
 		r, ok := requestRow(t, s, c.id)
 		if !ok || !eqPtr(r.TTFTMS, c.ttft) || !eqPtr(r.ThinkingMS, c.thinking) {
 			t.Errorf("request %s: found %v ttft %s thinking %s, want %s %s", c.id, ok, fmtI(r.TTFTMS), fmtI(r.ThinkingMS),
 				fmtI(c.ttft), fmtI(c.thinking))
 		}
 	}
-	if r, _ := requestRow(t, s, "cc:unrec:p1:opus"); r.Kind != model.KindUnrecorded {
+	if r, _ := requestRow(t, s, unrecID("p1", "opus", base)); r.Kind != model.KindUnrecorded {
 		t.Fatalf("derived row = %+v", r)
 	}
 	tool := func(id string) string {
@@ -223,7 +223,7 @@ func TestRoundTripGenStretch(t *testing.T) {
 		}
 	}
 	check("apply", map[string][2]*int64{
-		"cc:1": {nil, nil}, "cc:2": {i64(1200), i64(0)}, "cx:a": {i64(140), i64(2000)}, "cc:unrec:p1:opus": {nil, nil},
+		"cc:1": {nil, nil}, "cc:2": {i64(1200), i64(0)}, "cx:a": {i64(140), i64(2000)}, unrecID("p1", "opus", base): {nil, nil},
 	})
 
 	// The next read of the file replaces the records with what it says now.
@@ -245,7 +245,7 @@ func TestRoundTripGenStretch(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("reprice", map[string][2]*int64{
-		"cc:2": {nil, nil}, "cx:a": {i64(140), i64(1000)}, "td:1": {i64(300), i64(1500)}, "cc:unrec:p1:opus": {nil, nil},
+		"cc:2": {nil, nil}, "cx:a": {i64(140), i64(1000)}, "td:1": {i64(300), i64(1500)}, unrecID("p1", "opus", base): {nil, nil},
 	})
 	checkRollups(t, s, "gen round trip")
 }
@@ -485,14 +485,19 @@ func TestPruneKeepsDerivedRows(t *testing.T) {
 		Reported: []model.ReportedCost{{SessionID: sid, TS: base + 4*hourMS, Model: "opus", InputTokens: 600, OutputTokens: 600, CacheReadTokens: 600}},
 	}
 	applyOK(t, s, b)
-	derivedQ := "SELECT " + requestCols + " FROM requests WHERE kind = 'unrecorded'"
+	derivedQ := "SELECT " + requestCols + " FROM requests WHERE kind = 'unrecorded' ORDER BY id"
 	rollupQ := "SELECT * FROM rollup_hourly ORDER BY 1, 2, 3, 4, 5, 6"
-	derived := queryText(t, s, derivedQ)
-	if derived == "" {
-		t.Fatal("no derived row before prune")
+	// The difference is spread over both requests' hours; the early slice
+	// goes with the early request, its hour kept in the rollups.
+	if n := countRows(t, s, "SELECT COUNT(*) FROM requests WHERE kind = 'unrecorded'"); n != 2 {
+		t.Fatalf("%d derived rows before prune, want 2", n)
 	}
 	if err := s.Prune(ctx, base+2*hourMS); err != nil {
 		t.Fatal(err)
+	}
+	derived := queryText(t, s, derivedQ)
+	if n := countRows(t, s, "SELECT COUNT(*) FROM requests WHERE kind = 'unrecorded'"); n != 1 {
+		t.Fatalf("%d derived rows after prune, want 1", n)
 	}
 	rollups := queryText(t, s, rollupQ)
 

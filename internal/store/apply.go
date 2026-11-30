@@ -554,6 +554,63 @@ func (w *writer) reconcileTops() error {
 	return nil
 }
 
+// Rederive re-derives the unrecorded rows of every Claude Code session once
+// after the reconciliation rules change, so rows stored under the old rules
+// do not wait for their session to be touched again. Call it after SetPricer:
+// derived rows are priced when written.
+func (s *Store) Rederive(ctx context.Context) error {
+	if s.getPricer() == nil {
+		return errors.New("store: Rederive called before SetPricer")
+	}
+	return s.write(ctx, func(tx *sql.Tx) error {
+		var v string
+		err := tx.QueryRowContext(ctx, "SELECT value FROM settings WHERE key = ?", derivedKey).Scan(&v)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		if n, _ := strconv.Atoi(v); n >= derivedVersion {
+			return nil
+		}
+		w, err := s.newWriter(ctx, tx)
+		if err != nil {
+			return err
+		}
+		var ids []string
+		rows, err := tx.QueryContext(ctx, `SELECT session_id FROM reported_costs
+			UNION SELECT session_id FROM requests WHERE kind = 'unrecorded'`)
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				rows.Close()
+				return err
+			}
+			ids = append(ids, id)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		for _, id := range ids {
+			if err := w.touch(id); err != nil {
+				return err
+			}
+		}
+		if err := w.reconcileTops(); err != nil {
+			return fmt.Errorf("store: reconcile: %w", err)
+		}
+		if err := w.recomputeRollups(); err != nil {
+			return fmt.Errorf("store: rollups: %w", err)
+		}
+		_, err = tx.ExecContext(ctx,
+			"INSERT INTO settings(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+			derivedKey, strconv.Itoa(derivedVersion))
+		return err
+	})
+}
+
 // majorityOrigin is the most frequent origin among the session's own message
 // requests, ties broken by name, and automation when it has none.
 const majorityOrigin = `COALESCE((SELECT origin FROM requests WHERE session_id = %s AND kind = 'message'
@@ -581,102 +638,247 @@ func (w *writer) reconcile(top string) error {
 		return nil
 	}
 
-	// The old rows go away; their hours must be recomputed even when the
-	// replacement lands in another hour or does not exist.
-	rows, err := w.tx.QueryContext(w.ctx, "SELECT ts FROM requests WHERE session_id = ? AND kind = 'unrecorded'", top)
+	old, err := loadRequests(w.ctx, w.tx, "SELECT "+requestCols+" FROM requests WHERE session_id = ? AND kind = 'unrecorded'", top)
 	if err != nil {
 		return err
 	}
-	for rows.Next() {
-		var ts int64
-		if err := rows.Scan(&ts); err != nil {
-			rows.Close()
-			return err
-		}
-		w.markHour(ts)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	if _, err := w.tx.ExecContext(w.ctx, "DELETE FROM requests WHERE session_id = ? AND kind = 'unrecorded'", top); err != nil {
-		return err
+	stale := make(map[string]model.Request, len(old))
+	for _, r := range old {
+		stale[r.ID] = r
 	}
 
 	var seq sql.NullInt64
 	if err := w.tx.QueryRowContext(w.ctx, "SELECT MAX(seq) FROM reported_costs WHERE session_id = ?", top).Scan(&seq); err != nil {
 		return err
 	}
-	if !seq.Valid {
-		return nil
-	}
-	type reported struct {
-		model           string
-		ts, srcOff      int64
-		in, out, cr, cw int64
-	}
-	var reps []reported
-	rows, err = w.tx.QueryContext(w.ctx, `SELECT model, ts, src_off, input_tokens, output_tokens, cache_read_tokens,
-		cache_write_tokens FROM reported_costs WHERE session_id = ? AND seq = ? ORDER BY model`, top, seq.Int64)
-	if err != nil {
-		return err
-	}
-	for rows.Next() {
-		var r reported
-		if err := rows.Scan(&r.model, &r.ts, &r.srcOff, &r.in, &r.out, &r.cr, &r.cw); err != nil {
-			rows.Close()
+	var fresh []model.Request
+	if seq.Valid {
+		if fresh, err = w.derive(top, agent, seq.Int64); err != nil {
 			return err
 		}
-		reps = append(reps, r)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return err
 	}
 
-	var origin string
-	if err := w.tx.QueryRowContext(w.ctx, "SELECT "+fmt.Sprintf(majorityOrigin, "?"), top).Scan(&origin); err != nil {
-		return err
-	}
-	for _, rep := range reps {
-		var in, out, cr, cw, cw1h int64
-		err := w.tx.QueryRowContext(w.ctx, `SELECT COALESCE(SUM(input_tokens),0), COALESCE(SUM(output_tokens),0),
-				COALESCE(SUM(cache_read_tokens),0), COALESCE(SUM(cache_write_tokens),0),
-				COALESCE(SUM(cache_write_1h_tokens),0)
-			FROM requests
-			WHERE session_id IN (SELECT ?1 UNION ALL SELECT id FROM sessions WHERE parent_id = ?1)
-				AND kind IN ('message', 'advisor') AND model = ?2 AND ts <= ?3`,
-			top, rep.model, rep.ts).Scan(&in, &out, &cr, &cw, &cw1h)
-		if err != nil {
-			return err
-		}
-		r := model.Request{
-			ID:               "cc:unrec:" + rawID(top) + ":" + rep.model,
-			SessionID:        top,
-			Agent:            agent,
-			TS:               rep.ts,
-			Model:            rep.model,
-			Origin:           model.Origin(origin),
-			Kind:             model.KindUnrecorded,
-			InputTokens:      max(rep.in-in, 0),
-			OutputTokens:     max(rep.out-out, 0),
-			CacheReadTokens:  max(rep.cr-cr, 0),
-			CacheWriteTokens: max(rep.cw-cw, 0),
-			SrcOff:           rep.srcOff,
-		}
-		if r.InputTokens == 0 && r.OutputTokens == 0 && r.CacheReadTokens == 0 && r.CacheWriteTokens == 0 {
-			continue
-		}
-		r.CacheWrite1hTokens = share(r.CacheWriteTokens, cw1h, cw)
-		if w.pricer != nil {
-			r.CostUSD = w.pricer(r)
+	// Only rows that changed are written, and only their hours are rolled up
+	// again: the session is reconciled on every batch that touches it, and
+	// its usage up to the report rarely changes.
+	for _, r := range fresh {
+		if o, ok := stale[r.ID]; ok {
+			delete(stale, r.ID)
+			if sameDerived(o, r) {
+				continue
+			}
+			w.markHour(o.TS)
 		}
 		if _, err := w.tx.ExecContext(w.ctx, insertRequest, requestArgs(r)...); err != nil {
 			return err
 		}
 		w.markHour(r.TS)
 	}
+	for id, o := range stale {
+		if _, err := w.tx.ExecContext(w.ctx, "DELETE FROM requests WHERE id = ?", id); err != nil {
+			return err
+		}
+		w.markHour(o.TS)
+	}
 	return nil
+}
+
+// hourUse is one model's parsed usage in one hour of a session.
+type hourUse struct{ in, out, cr, cw, cw1h int64 }
+
+func (u hourUse) total() int64 { return u.in + u.out + u.cr + u.cw }
+
+// sessionUse is a top-level session's parsed usage up to a report, by hour:
+// the weights its unrecorded usage is spread by.
+type sessionUse struct {
+	hours   []int64                      // ascending
+	last    map[int64]int64              // the latest request in each hour
+	all     map[int64]int64              // tokens of every model in each hour
+	byModel map[string]map[int64]hourUse // tokens of one model in each hour
+}
+
+func (w *writer) sessionUse(top string, until int64) (*sessionUse, error) {
+	u := &sessionUse{last: map[int64]int64{}, all: map[int64]int64{}, byModel: map[string]map[int64]hourUse{}}
+	rows, err := w.tx.QueryContext(w.ctx, `SELECT ts - ts % ?3, model, MAX(ts), SUM(input_tokens), SUM(output_tokens),
+			SUM(cache_read_tokens), SUM(cache_write_tokens), SUM(cache_write_1h_tokens)
+		FROM requests
+		WHERE session_id IN (SELECT ?1 UNION ALL SELECT id FROM sessions WHERE parent_id = ?1)
+			AND kind IN ('message', 'advisor') AND ts <= ?2
+		GROUP BY 1, 2`, top, until, hourMS)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var h, last int64
+		var m string
+		var v hourUse
+		if err := rows.Scan(&h, &m, &last, &v.in, &v.out, &v.cr, &v.cw, &v.cw1h); err != nil {
+			return nil, err
+		}
+		if _, ok := u.last[h]; !ok {
+			u.hours = append(u.hours, h)
+		}
+		u.last[h] = max(u.last[h], last)
+		u.all[h] += v.total()
+		if u.byModel[m] == nil {
+			u.byModel[m] = map[int64]hourUse{}
+		}
+		u.byModel[m][h] = v
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	slices.Sort(u.hours)
+	return u, nil
+}
+
+// weights picks what one token type of a model's difference is spread by:
+// the model's own usage of that type, else the model's usage of every type,
+// else the usage of every model. Nil means the session recorded nothing.
+func (u *sessionUse) weights(m string, of func(hourUse) int64) map[int64]int64 {
+	for _, tier := range []func(int64) int64{
+		func(h int64) int64 { return of(u.byModel[m][h]) },
+		func(h int64) int64 { return u.byModel[m][h].total() },
+		func(h int64) int64 { return u.all[h] },
+	} {
+		ws, sum := map[int64]int64{}, int64(0)
+		for _, h := range u.hours {
+			if v := tier(h); v > 0 {
+				ws[h] = v
+				sum += v
+			}
+		}
+		if sum > 0 {
+			return ws
+		}
+	}
+	return nil
+}
+
+// derive computes the unrecorded rows of a top-level session from its report
+// seq (implementation plan §4.1). Each model's difference is spread over the
+// hours of the session's own usage up to the report, one row per hour, and
+// the rows add up to the difference exactly.
+func (w *writer) derive(top, agent string, seq int64) ([]model.Request, error) {
+	type reported struct {
+		model           string
+		ts, srcOff      int64
+		in, out, cr, cw int64
+	}
+	var reps []reported
+	rows, err := w.tx.QueryContext(w.ctx, `SELECT model, ts, src_off, input_tokens, output_tokens, cache_read_tokens,
+		cache_write_tokens FROM reported_costs WHERE session_id = ? AND seq = ? ORDER BY model`, top, seq)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var r reported
+		if err := rows.Scan(&r.model, &r.ts, &r.srcOff, &r.in, &r.out, &r.cr, &r.cw); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		reps = append(reps, r)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	var origin string
+	if err := w.tx.QueryRowContext(w.ctx, "SELECT "+fmt.Sprintf(majorityOrigin, "?"), top).Scan(&origin); err != nil {
+		return nil, err
+	}
+	// The models of one report share its time, so this is one query.
+	uses := map[int64]*sessionUse{}
+	var out []model.Request
+	for _, rep := range reps {
+		u := uses[rep.ts]
+		if u == nil {
+			if u, err = w.sessionUse(top, rep.ts); err != nil {
+				return nil, err
+			}
+			uses[rep.ts] = u
+		}
+		var parsed hourUse
+		for _, v := range u.byModel[rep.model] {
+			parsed.in, parsed.out, parsed.cr, parsed.cw, parsed.cw1h = parsed.in+v.in, parsed.out+v.out, parsed.cr+v.cr,
+				parsed.cw+v.cw, parsed.cw1h+v.cw1h
+		}
+
+		// rowAt returns the row of hour h, created at ts on first use.
+		byHour := map[int64]*model.Request{}
+		var order []int64
+		rowAt := func(h, ts int64) *model.Request {
+			if r := byHour[h]; r != nil {
+				return r
+			}
+			r := &model.Request{
+				ID:        "cc:unrec:" + rawID(top) + ":" + rep.model + ":" + strconv.FormatInt(h, 10),
+				SessionID: top, Agent: agent, TS: ts, Model: rep.model, Origin: model.Origin(origin),
+				Kind: model.KindUnrecorded, SrcOff: rep.srcOff,
+			}
+			byHour[h] = r
+			order = append(order, h)
+			return r
+		}
+		for _, d := range []struct {
+			diff int64
+			of   func(hourUse) int64
+			dst  func(*model.Request) *int64
+		}{
+			{rep.in - parsed.in, func(v hourUse) int64 { return v.in }, func(r *model.Request) *int64 { return &r.InputTokens }},
+			{rep.out - parsed.out, func(v hourUse) int64 { return v.out }, func(r *model.Request) *int64 { return &r.OutputTokens }},
+			{rep.cr - parsed.cr, func(v hourUse) int64 { return v.cr }, func(r *model.Request) *int64 { return &r.CacheReadTokens }},
+			{rep.cw - parsed.cw, func(v hourUse) int64 { return v.cw }, func(r *model.Request) *int64 { return &r.CacheWriteTokens }},
+		} {
+			if d.diff <= 0 {
+				continue
+			}
+			ws := u.weights(rep.model, d.of)
+			if ws == nil {
+				*d.dst(rowAt(hourOf(rep.ts), rep.ts)) += d.diff
+				continue
+			}
+			var sum int64
+			for _, v := range ws {
+				sum += v
+			}
+			// Cumulative shares round down at every step, so the parts add
+			// up to the whole.
+			var cum, given int64
+			for _, h := range u.hours {
+				if ws[h] == 0 {
+					continue
+				}
+				cum += ws[h]
+				part := share(d.diff, cum, sum) - given
+				given += part
+				if part > 0 {
+					*d.dst(rowAt(h, u.last[h])) += part
+				}
+			}
+		}
+		slices.Sort(order)
+		for _, h := range order {
+			r := byHour[h]
+			r.CacheWrite1hTokens = share(r.CacheWriteTokens, parsed.cw1h, parsed.cw)
+			if w.pricer != nil {
+				r.CostUSD = w.pricer(*r)
+			}
+			out = append(out, *r)
+		}
+	}
+	return out, nil
+}
+
+// sameDerived reports whether storing b over a would change nothing.
+func sameDerived(a, b model.Request) bool {
+	return a.SessionID == b.SessionID && a.Agent == b.Agent && a.TS == b.TS && a.Model == b.Model &&
+		a.Origin == b.Origin && a.Kind == b.Kind && a.SrcOff == b.SrcOff &&
+		a.InputTokens == b.InputTokens && a.OutputTokens == b.OutputTokens && a.CacheReadTokens == b.CacheReadTokens &&
+		a.CacheWriteTokens == b.CacheWriteTokens && a.CacheWrite1hTokens == b.CacheWrite1hTokens &&
+		(a.CostUSD == nil) == (b.CostUSD == nil) && (a.CostUSD == nil || *a.CostUSD == *b.CostUSD)
 }
 
 // share returns floor(total * part / whole) without overflow, or 0 when whole

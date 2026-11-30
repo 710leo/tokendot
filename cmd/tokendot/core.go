@@ -106,6 +106,11 @@ func openCore(ctx context.Context, dataDir string, log *slog.Logger) (*core, err
 		st.Close()
 		return nil, err
 	}
+	// Unrecorded rows stored under older reconciliation rules are re-derived
+	// once; on failure they stay as they were and the next start tries again.
+	if err := st.Rederive(ctx); err != nil {
+		log.Warn("re-derive unrecorded usage", "err", err)
+	}
 
 	c.ingest = ingest.New(ingest.Options{
 		Adapters:  []model.Adapter{claudecode.New(), codex.New()},

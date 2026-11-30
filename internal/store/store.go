@@ -58,7 +58,14 @@ func badQuery(format string, args ...any) error {
 const (
 	reservedPrefix = "_store."
 	retentionKey   = reservedPrefix + "retention_cutoff"
+	// derivedKey holds the version of the rules the stored unrecorded rows
+	// were derived under; see Rederive.
+	derivedKey = reservedPrefix + "derived_version"
 )
+
+// derivedVersion is the version of the reconciliation rules. 1: a session's
+// unrecorded usage is spread over the hours of its parsed usage.
+const derivedVersion = 1
 
 const hourMS = int64(time.Hour / time.Millisecond)
 

@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"database/sql"
+	"strconv"
 	"testing"
 
 	"github.com/710leo/tokendot/internal/model"
@@ -44,6 +46,11 @@ func reconcileFixture() (parent, sub1, sub2 Batch) {
 	return parent, sub1, sub2
 }
 
+// unrecID is the key of a session's unrecorded row for one model and hour.
+func unrecID(raw, m string, hour int64) string {
+	return "cc:unrec:" + raw + ":" + m + ":" + strconv.FormatInt(hour, 10)
+}
+
 func wantDerived(t *testing.T, s *Store, id string, ts int64, in, out, cr, cw, cw1h int64, origin model.Origin) model.Request {
 	t.Helper()
 	r, ok := requestRow(t, s, id)
@@ -74,7 +81,9 @@ func TestReconciliation(t *testing.T) {
 
 	// opus parsed up to the report: in 100+50+1000+5, out 200+100+50+10,
 	// cache read 1000+500+100, cache write 600 of which 100 is the 1-hour tier.
-	opus := wantDerived(t, s, "cc:unrec:p1:opus", base+hourMS, 45, 40, 400, 100, 16, model.OriginHuman)
+	// All of it is in the first hour, so the difference is one row there, at
+	// the latest request of that hour.
+	opus := wantDerived(t, s, unrecID("p1", "opus", base), base+40*minute, 45, 40, 400, 100, 16, model.OriginHuman)
 	if opus.CostUSD == nil || !near(*opus.CostUSD, *testPricer(opus)) || opus.SrcOff != 50 {
 		t.Fatalf("derived cost = %v src_off = %d", opus.CostUSD, opus.SrcOff)
 	}
@@ -82,13 +91,13 @@ func TestReconciliation(t *testing.T) {
 		t.Fatalf("derived cost = %v, want %v", *opus.CostUSD, want)
 	}
 	// haiku parsed: in 10, out 20; the input difference is negative.
-	wantDerived(t, s, "cc:unrec:p1:haiku", base+hourMS, 0, 10, 3, 4, 0, model.OriginHuman)
+	wantDerived(t, s, unrecID("p1", "haiku", base), base+40*minute, 0, 10, 3, 4, 0, model.OriginHuman)
 
 	// The second subagent arrives after its parent and re-derives it.
 	applyOK(t, s, sub2)
 	checkRollups(t, s, "second subagent")
-	if _, ok := requestRow(t, s, "cc:unrec:p1:haiku"); ok {
-		r, _ := requestRow(t, s, "cc:unrec:p1:haiku")
+	if _, ok := requestRow(t, s, unrecID("p1", "haiku", base)); ok {
+		r, _ := requestRow(t, s, unrecID("p1", "haiku", base))
 		// in 11 > 5, out 22 < 30, cache read 3 = 3, cache write 4 = 4.
 		if r.InputTokens != 0 || r.OutputTokens != 8 || r.CacheReadTokens != 0 || r.CacheWriteTokens != 0 {
 			t.Fatalf("haiku after second subagent = %+v", r)
@@ -104,13 +113,17 @@ func TestReconciliation(t *testing.T) {
 	}}
 	applyOK(t, s, newer)
 	checkRollups(t, s, "newer report")
-	if _, ok := requestRow(t, s, "cc:unrec:p1:haiku"); ok {
+	if _, ok := requestRow(t, s, unrecID("p1", "haiku", base)); ok {
 		t.Fatal("haiku row survived a report without haiku")
 	}
-	// in 2100-(1155+900)=45, everything else matches exactly.
-	wantDerived(t, s, "cc:unrec:p1:opus", base+4*hourMS, 45, 0, 0, 0, 0, model.OriginHuman)
-	if n := countRows(t, s, "SELECT COUNT(*) FROM rollup_hourly WHERE kind = 'unrecorded' AND hour = ?", base+hourMS); n != 0 {
-		t.Fatal("rollup still holds the replaced derived rows")
+	// in 2100-(1155+900)=45, everything else matches exactly. The input of
+	// the first hour (1155) and of the fourth (900) splits it 25 and 20.
+	wantDerived(t, s, unrecID("p1", "opus", base), base+50*minute, 25, 0, 0, 0, 0, model.OriginHuman)
+	wantDerived(t, s, unrecID("p1", "opus", base+3*hourMS), base+3*hourMS, 20, 0, 0, 0, 0, model.OriginHuman)
+	for h, want := range map[int64]int64{base: 25, base + 3*hourMS: 20} {
+		if n := countRows(t, s, "SELECT SUM(input_tokens) FROM rollup_hourly WHERE kind = 'unrecorded' AND hour = ?", h); n != want {
+			t.Fatalf("rollup unrecorded input in hour %d = %d, want %d", h, n, want)
+		}
 	}
 
 	// All four differences zero: no row at all.
@@ -132,12 +145,12 @@ func TestReconciliation(t *testing.T) {
 		t.Fatal("derived rows survived parent reset")
 	}
 	applyOK(t, s, parent)
-	wantDerived(t, s, "cc:unrec:p1:opus", base+hourMS, 45, 40, 400, 100, 16, model.OriginHuman)
+	wantDerived(t, s, unrecID("p1", "opus", base), base+50*minute, 45, 40, 400, 100, 16, model.OriginHuman)
 	// Resetting a subagent file re-derives the parent without that subagent.
 	if err := s.ResetFile(ctx, "/p1/a.jsonl"); err != nil {
 		t.Fatal(err)
 	}
-	wantDerived(t, s, "cc:unrec:p1:opus", base+hourMS, 50, 50, 500, 100, 16, model.OriginHuman)
+	wantDerived(t, s, unrecID("p1", "opus", base), base+50*minute, 50, 50, 500, 100, 16, model.OriginHuman)
 	checkRollups(t, s, "reset subagent")
 
 	rows, err := s.Reconcile(ctx, Filter{})
@@ -171,8 +184,9 @@ func TestReconcileOriginWithoutRequests(t *testing.T) {
 		Sessions: []model.Session{sess(p, "", "", "/solo.jsonl", base, base)},
 		Reported: []model.ReportedCost{{SessionID: p, TS: base + minute, Model: "opus", OutputTokens: 10}},
 	})
-	r, ok := requestRow(t, s, "cc:unrec:solo:opus")
-	if !ok || r.Origin != model.OriginAutomation || r.OutputTokens != 10 {
+	// Nothing to spread by: one row at the report.
+	r, ok := requestRow(t, s, unrecID("solo", "opus", base))
+	if !ok || r.Origin != model.OriginAutomation || r.OutputTokens != 10 || r.TS != base+minute {
 		t.Fatalf("derived = %+v %v", r, ok)
 	}
 }
@@ -181,7 +195,7 @@ func TestReconcileNoPricer(t *testing.T) {
 	s := openTest(t)
 	parent, _, _ := reconcileFixture()
 	applyOK(t, s, parent)
-	r, ok := requestRow(t, s, "cc:unrec:p1:opus")
+	r, ok := requestRow(t, s, unrecID("p1", "opus", base))
 	if !ok || r.CostUSD != nil {
 		t.Fatalf("derived without pricer = %+v", r)
 	}
@@ -206,5 +220,146 @@ func TestReconcileSkipsCodex(t *testing.T) {
 	})
 	if containsKind(t, s, "unrecorded") {
 		t.Fatal("codex session got derived rows")
+	}
+}
+
+// spreadFixture is a session with usage in three hours and a report at
+// base+160m. opus has no input, so its input difference falls back to the
+// model's total usage; haiku has no requests, so its difference falls back to
+// the usage of every model. The request after the report counts for nothing.
+func spreadFixture() Batch {
+	const p = "claude-code:p1"
+	b := Batch{Sessions: []model.Session{sess(p, "", "", "/p1.jsonl", base, base+3*hourMS)}}
+	add := func(r model.Request, cw1h int64) {
+		r.CacheWrite1hTokens = cw1h
+		b.Requests = append(b.Requests, r)
+	}
+	add(rq("cc:h0", p, base+10*minute, "opus", 0, 100, 1000, 300), 100)
+	add(rq("cc:h1", p, base+70*minute, "opus", 0, 300, 2000, 0), 0)
+	add(rq("cc:h2a", p, base+130*minute, "sonnet", 50, 50, 0, 0), 0)
+	add(rq("cc:h2b", p, base+150*minute, "opus", 0, 0, 0, 100), 0)
+	add(rq("cc:after", p, base+170*minute, "opus", 999, 999, 999, 999), 0)
+	b.Reported = []model.ReportedCost{
+		{SessionID: p, Seq: 0, TS: base + 160*minute, Model: "opus", InputTokens: 30, OutputTokens: 407, CacheReadTokens: 3010, CacheWriteTokens: 500, SrcOff: 70},
+		{SessionID: p, Seq: 0, TS: base + 160*minute, Model: "haiku", OutputTokens: 9, SrcOff: 70},
+	}
+	return b
+}
+
+func TestReconcileSpreadsOverHours(t *testing.T) {
+	ctx := context.Background()
+	s := openTest(t)
+	s.SetPricer(testPricer)
+	applyOK(t, s, spreadFixture())
+	checkRollups(t, s, "spread")
+
+	h0, h1, h2 := base, base+hourMS, base+2*hourMS
+	// opus input 30 by opus totals 1400/2300/100: 11, 18, 1. Output 7 by
+	// opus output 100/300: 1, 6. Cache read 10 by 1000/2000: 3, 7. Cache
+	// write 100 by 300/100: 75, 25, each with its 100/400 share of 1-hour.
+	wantDerived(t, s, unrecID("p1", "opus", h0), base+10*minute, 11, 1, 3, 75, 18, model.OriginHuman)
+	wantDerived(t, s, unrecID("p1", "opus", h1), base+70*minute, 18, 6, 7, 0, 0, model.OriginHuman)
+	wantDerived(t, s, unrecID("p1", "opus", h2), base+150*minute, 1, 0, 0, 25, 6, model.OriginHuman)
+	// haiku output 9 by every model's totals 1400/2300/200: 3, 5, 1.
+	wantDerived(t, s, unrecID("p1", "haiku", h0), base+10*minute, 0, 3, 0, 0, 0, model.OriginHuman)
+	wantDerived(t, s, unrecID("p1", "haiku", h1), base+70*minute, 0, 5, 0, 0, 0, model.OriginHuman)
+	wantDerived(t, s, unrecID("p1", "haiku", h2), base+150*minute, 0, 1, 0, 0, 0, model.OriginHuman)
+	if n := countRows(t, s, "SELECT COUNT(*) FROM requests WHERE kind = 'unrecorded'"); n != 6 {
+		t.Fatalf("%d derived rows, want 6", n)
+	}
+	if n := countRows(t, s, "SELECT COUNT(*) FROM requests WHERE kind = 'unrecorded' AND cache_write_1h_tokens > cache_write_tokens"); n != 0 {
+		t.Fatalf("%d derived rows with more 1-hour than cache write tokens", n)
+	}
+	rows, err := s.Reconcile(ctx, Filter{Model: "opus"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 1 || rows[0].Unrecorded != (Tokens{30, 7, 10, 100}) {
+		t.Fatalf("reconcile opus = %+v", rows)
+	}
+
+	// Reconciling again with nothing changed writes nothing.
+	err = s.write(ctx, func(tx *sql.Tx) error {
+		w, err := s.newWriter(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if err := w.reconcile("claude-code:p1"); err != nil {
+			return err
+		}
+		if len(w.dirty) != 0 {
+			t.Errorf("unchanged session dirtied hours %v", w.dirty)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// A late subagent request before the report moves the split, not the sum.
+	// It is another model, so the opus differences stay the same.
+	applyOK(t, s, Batch{
+		Sessions: []model.Session{sess("claude-code:p1/agent-a", "claude-code:p1", "", "/p1/a.jsonl", base+80*minute, base+80*minute)},
+		Requests: []model.Request{rq("cc:sub", "claude-code:p1/agent-a", base+80*minute, "sonnet", 0, 0, 3000, 0)},
+	})
+	checkRollups(t, s, "late subagent")
+	// The second hour's row moves to the subagent's request; haiku output 9
+	// is now split by 1400/5300/200: 1, 7, 1.
+	wantDerived(t, s, unrecID("p1", "opus", h1), base+80*minute, 18, 6, 7, 0, 0, model.OriginHuman)
+	wantDerived(t, s, unrecID("p1", "haiku", h0), base+10*minute, 0, 1, 0, 0, 0, model.OriginHuman)
+	wantDerived(t, s, unrecID("p1", "haiku", h1), base+80*minute, 0, 7, 0, 0, 0, model.OriginHuman)
+	wantDerived(t, s, unrecID("p1", "haiku", h2), base+150*minute, 0, 1, 0, 0, 0, model.OriginHuman)
+	rows, err = s.Reconcile(ctx, Filter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range rows {
+		if want := map[string]Tokens{"opus": {30, 7, 10, 100}, "haiku": {0, 9, 0, 0}}[r.Model]; r.Unrecorded != want {
+			t.Fatalf("reconcile %s after subagent = %+v, want %+v", r.Model, r.Unrecorded, want)
+		}
+	}
+}
+
+func TestRederive(t *testing.T) {
+	ctx := context.Background()
+	s := openTest(t)
+	if err := s.Rederive(ctx); err == nil {
+		t.Fatal("Rederive without a pricer succeeded")
+	}
+	s.SetPricer(testPricer)
+	applyOK(t, s, spreadFixture())
+	want := queryText(t, s, "SELECT "+requestCols+" FROM requests WHERE kind = 'unrecorded' ORDER BY id")
+
+	// A row stored under the old rules: the whole difference at the report.
+	stale := func() {
+		t.Helper()
+		if _, err := s.w.ExecContext(ctx, "DELETE FROM requests WHERE kind = 'unrecorded'"); err != nil {
+			t.Fatal(err)
+		}
+		old := rq("cc:unrec:p1:opus", "claude-code:p1", base+160*minute, "opus", 30, 7, 10, 100)
+		old.Kind = model.KindUnrecorded
+		if _, err := s.w.ExecContext(ctx, insertRequest, requestArgs(old)...); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.RebuildRollups(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stale()
+	if err := s.Rederive(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := queryText(t, s, "SELECT "+requestCols+" FROM requests WHERE kind = 'unrecorded' ORDER BY id"); got != want {
+		t.Fatalf("re-derived rows:\n%s\nwant\n%s", got, want)
+	}
+	checkRollups(t, s, "rederive")
+
+	// It runs once per version.
+	stale()
+	if err := s.Rederive(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := requestRow(t, s, "cc:unrec:p1:opus"); !ok {
+		t.Fatal("Rederive ran twice for the same version")
 	}
 }
