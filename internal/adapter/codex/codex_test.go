@@ -664,11 +664,11 @@ func TestGenStretch(t *testing.T) {
 		t.Errorf("UnknownTypes = %v", p.res.UnknownTypes)
 	}
 	want := map[string]*stretch{
-		"cx:r1": {200, 3000},
-		"cx:r2": {50, 500},
+		"cx:r1": {198, 3000},
+		"cx:r2": {49, 500},
 		"cx:r3": nil,
 		"cx:r4": nil,
-		"cx:r5": {90, 1500},
+		"cx:r5": {89, 1500},
 	}
 	if got := gens(p.records); !reflect.DeepEqual(got, want) {
 		for id, w := range want {
@@ -684,6 +684,239 @@ func TestGenStretch(t *testing.T) {
 	data = joinLines(lMeta, lStart, lCtx, itemLine(20, "AgentMessage", 1000, 3000, "120"), lCount)
 	if got := gens(parseBytes(t, syntheticFn, data, 0).records); !reflect.DeepEqual(got, map[string]*stretch{"cx:sess-1:12": nil}) {
 		t.Errorf("fallback requests = %v", got)
+	}
+}
+
+func TestTTFTAndThinking(t *testing.T) {
+	const t0 = int64(1793527201000) // 2026-11-01T10:00:01.000Z
+	tsISO := func(offMS int64) string {
+		sec := (t0 + offMS) / 1000
+		ms := (t0 + offMS) % 1000
+		return fmt.Sprintf("2026-11-01T10:%02d:%02d.%03dZ", (sec-1793527200)/60, (sec-1793527200)%60, ms)
+	}
+	toolCall := func(ord int, callID string, offMS int64, ctOffMS *int64) string {
+		meta := ""
+		if ctOffMS != nil {
+			meta = fmt.Sprintf(`,"internal_chat_message_metadata_passthrough":{"create_time":%.3f}`, float64(t0+*ctOffMS)/1000.0)
+		}
+		return fmt.Sprintf(`{"timestamp":"%s","ordinal":%d,"type":"response_item","payload":{"type":"custom_tool_call","call_id":"%s","name":"exec","input":"ls"%s}}`,
+			tsISO(offMS), ord, callID, meta)
+	}
+	asstMsg := func(ord int, offMS int64, ctOffMS *int64) string {
+		meta := ""
+		if ctOffMS != nil {
+			meta = fmt.Sprintf(`,"internal_chat_message_metadata_passthrough":{"create_time":%.3f}`, float64(t0+*ctOffMS)/1000.0)
+		}
+		return fmt.Sprintf(`{"timestamp":"%s","ordinal":%d,"type":"response_item","payload":{"type":"message","role":"assistant","content":[]%s}}`,
+			tsISO(offMS), ord, meta)
+	}
+	toolOut := func(ord int, callID string, offMS int64) string {
+		return fmt.Sprintf(`{"timestamp":"%s","ordinal":%d,"type":"response_item","payload":{"type":"custom_tool_call_output","call_id":"%s","output":"ok"}}`,
+			tsISO(offMS), ord, callID)
+	}
+	reasItem := func(ord int, start, end int64, summary string) string {
+		return fmt.Sprintf(`{"timestamp":"%s","ordinal":%d,"type":"event_msg","payload":{"type":"item_completed","thread_id":"sess-1","turn_id":"t1",`+
+			`"item":{"type":"Reasoning","id":"rs-%d","summary_text":%s},"started_at_ms":%d,"completed_at_ms":%d}}`,
+			tsISO(end), ord, ord, summary, t0+start, t0+end)
+	}
+	agentItem := func(ord int, start, end int64) string {
+		return fmt.Sprintf(`{"timestamp":"%s","ordinal":%d,"type":"event_msg","payload":{"type":"item_completed","thread_id":"sess-1","turn_id":"t1",`+
+			`"item":{"type":"AgentMessage","id":"am-%d","content":[]},"started_at_ms":%d,"completed_at_ms":%d,"content_token_count":20}}`,
+			tsISO(end), ord, ord, t0+start, t0+end)
+	}
+	usageRec := func(ord int, resp string, offMS, reas int64) string {
+		return fmt.Sprintf(`{"timestamp":"%s","ordinal":%d,"type":"token_usage_record","payload":{"turn_id":"t1","response_id":"%s",`+
+			`"usage":{"input_tokens":100,"output_tokens":200,"reasoning_output_tokens":%d}}}`,
+			tsISO(offMS), ord, resp, reas)
+	}
+	ms := func(v int64) *int64 { return &v }
+
+	// lCtx has timestamp 10:00:01.500Z (offMS = 500).
+	data := joinLines(lMeta, lStart, lCtx,
+		// r1: reas==0, AgentMessage (local start 2500) preferred over message create_time (2450), before tool (3000).
+		// start=500 -> ttft=2000.
+		agentItem(10, 2500, 2900),
+		asstMsg(11, 2905, ms(2450)),
+		toolCall(12, "c1", 3500, ms(3000)),
+		usageRec(13, "r1", 3600, 0),
+		toolOut(14, "c1", 4000),
+		// r2: reas==0, tool_call create_time (5200) comes before AgentMessage (6000); start=4000 -> ttft=1200.
+		toolCall(15, "c2", 5900, ms(5200)),
+		agentItem(16, 6000, 6400),
+		usageRec(17, "r2", 6500, 0),
+		toolOut(18, "c2", 7000),
+		// r3: reas==0, only assistant message create_time (no AgentMessage item_completed); start=7000 -> ttft=1400.
+		asstMsg(19, 9000, ms(8400)),
+		usageRec(20, "r3", 9100, 0),
+		// r4: reas==0, create_time before stepEnd (skew) -> nil. start=9100, ct=9000.
+		toolCall(21, "c4", 10000, ms(9000)),
+		usageRec(22, "r4", 10100, 0),
+		// r5: reas==0, create_time after token_usage_record -> nil. start=10100, ct=11500, rec=11000.
+		toolCall(23, "c5", 10900, ms(11500)),
+		usageRec(24, "r5", 11000, 0),
+		// r6: reas>0 without summary_text -> ttft nil, thinking nil.
+		reasItem(25, 16000, 16010, `[]`),
+		usageRec(26, "r6", 16500, 400),
+		// r7: reas>0 with summary_text on first Reasoning + trailing untitled Reasoning chunk.
+		// start=16500, r1=[17800,23800] (6000ms), r2=[23805,24305] (500ms) -> ttft=1300, thinking=6500.
+		reasItem(27, 17800, 23800, `["**Checking files**"]`),
+		reasItem(28, 23805, 24305, `[]`),
+		agentItem(29, 24400, 25000),
+		usageRec(30, "r7", 25100, 500),
+		// r8: reas>0 where first Reasoning has no summary, second has summary -> both nil.
+		reasItem(31, 29000, 29010, `[]`),
+		reasItem(32, 29100, 32100, `["**Late summary**"]`),
+		usageRec(33, "r8", 32500, 500),
+		// r9: reas>0 where visible output comes BEFORE summary Reasoning -> both nil.
+		agentItem(34, 33500, 34000),
+		reasItem(35, 34100, 37100, `["**After message**"]`),
+		usageRec(36, "r9", 37500, 300),
+		// r10: reas>0 with summary_text containing only whitespace / zero duration -> both nil.
+		reasItem(37, 39000, 40000, `["  "]`),
+		usageRec(38, "r10", 40500, 200),
+		// r11: reas>0 with summary_text but 0ms duration -> both nil.
+		reasItem(39, 42000, 42000, `["**Instant**"]`),
+		usageRec(40, "r11", 42500, 200),
+		// Duplicate r1 drains pending items so they do not leak into r12.
+		agentItem(41, 43500, 44000),
+		usageRec(42, "r1", 44100, 0),
+		usageRec(43, "r12", 45000, 0),
+	)
+
+	type timing struct{ ttft, thinking *int64 }
+	got := map[string]timing{}
+	for _, r := range byType[model.Request](parseBytes(t, syntheticFn, data, 0).records) {
+		got[r.ID] = timing{r.TTFTMS, r.ThinkingMS}
+	}
+	want := map[string]timing{
+		"cx:r1":  {ms(2000), nil},
+		"cx:r2":  {ms(1200), nil},
+		"cx:r3":  {ms(1400), nil},
+		"cx:r4":  {nil, nil},
+		"cx:r5":  {nil, nil},
+		"cx:r6":  {nil, nil},
+		"cx:r7":  {ms(1300), ms(6500)},
+		"cx:r8":  {nil, nil},
+		"cx:r9":  {nil, nil},
+		"cx:r10": {nil, nil},
+		"cx:r11": {nil, nil},
+		"cx:r12": {nil, nil},
+	}
+	if !reflect.DeepEqual(got, want) {
+		for id, w := range want {
+			if g := got[id]; !reflect.DeepEqual(g, w) {
+				t.Errorf("%s: got (ttft=%v, think=%v), want (ttft=%v, think=%v)", id, fmtI64(g.ttft), fmtI64(g.thinking), fmtI64(w.ttft), fmtI64(w.thinking))
+			}
+		}
+	}
+}
+
+func fmtI64(p *int64) string {
+	if p == nil {
+		return "nil"
+	}
+	return fmt.Sprintf("%d", *p)
+}
+
+func TestGenStretchToolCalls(t *testing.T) {
+	const t0 = int64(1793527201000) // 2026-11-01T10:00:01.000Z
+	tsISO := func(offMS int64) string {
+		sec := (t0 + offMS) / 1000
+		ms := (t0 + offMS) % 1000
+		return fmt.Sprintf("2026-11-01T10:%02d:%02d.%03dZ", (sec-1793527200)/60, (sec-1793527200)%60, ms)
+	}
+	toolCall := func(ord int, typ, callID string, offMS int64, ctOffMS *int64) string {
+		meta := ""
+		if ctOffMS != nil {
+			meta = fmt.Sprintf(`,"internal_chat_message_metadata_passthrough":{"create_time":%.3f}`, float64(t0+*ctOffMS)/1000.0)
+		}
+		field := "input"
+		if typ == "function_call" {
+			field = "arguments"
+		}
+		return fmt.Sprintf(`{"timestamp":"%s","ordinal":%d,"type":"response_item","payload":{"type":"%s","call_id":"%s","name":"exec","%s":"ls"%s}}`,
+			tsISO(offMS), ord, typ, callID, field, meta)
+	}
+	toolOut := func(ord int, callID string, offMS int64) string {
+		return fmt.Sprintf(`{"timestamp":"%s","ordinal":%d,"type":"response_item","payload":{"type":"custom_tool_call_output","call_id":"%s","output":"ok"}}`,
+			tsISO(offMS), ord, callID)
+	}
+	agentItem := func(ord int, start, end, tokens int64) string {
+		return fmt.Sprintf(`{"timestamp":"%s","ordinal":%d,"type":"event_msg","payload":{"type":"item_completed","thread_id":"sess-1","turn_id":"t1",`+
+			`"item":{"type":"AgentMessage","id":"am-%d","content":[]},"started_at_ms":%d,"completed_at_ms":%d,"content_token_count":%d}}`,
+			tsISO(end), ord, ord, t0+start, t0+end, tokens)
+	}
+	usageRec := func(ord int, resp string, offMS, out, reas int64) string {
+		return fmt.Sprintf(`{"timestamp":"%s","ordinal":%d,"type":"token_usage_record","payload":{"turn_id":"t1","response_id":"%s",`+
+			`"usage":{"input_tokens":100,"output_tokens":%d,"reasoning_output_tokens":%d}}}`,
+			tsISO(offMS), ord, resp, out, reas)
+	}
+	ms := func(v int64) *int64 { return &v }
+
+	// lCtx has timestamp 10:00:01.500Z (offMS = 500).
+	data := joinLines(lMeta, lStart, lCtx,
+		// r1: reas==0 custom_tool_call only, out=200 -> (199, 2500).
+		toolCall(10, "custom_tool_call", "c1", 4500, ms(2000)),
+		usageRec(11, "r1", 4600, 200, 0),
+		toolOut(12, "c1", 5000),
+		// r2: reas==0 function_call only at minimum 50 tokens -> (49, 800).
+		toolCall(13, "function_call", "c2", 7000, ms(6200)),
+		usageRec(14, "r2", 7100, 50, 0),
+		toolOut(15, "c2", 7500),
+		// r3: reas==0 tool call below 50 tokens -> nil.
+		toolCall(16, "custom_tool_call", "c3", 9500, ms(8800)),
+		usageRec(17, "r3", 9600, 49, 0),
+		toolOut(18, "c3", 10000),
+		// r4: reas==0 short commentary AgentMessage (30 < 50) + tool call -> full visible stretch [11200, 14200] (3000ms), out=180 -> (179, 3000).
+		agentItem(19, 11200, 11800, 30),
+		toolCall(20, "custom_tool_call", "c4", 14200, ms(11900)),
+		usageRec(21, "r4", 14300, 180, 0),
+		toolOut(22, "c4", 15000),
+		// r5: reas==0 long AgentMessage (100 >= 50) + tool call -> AgentMessage local stretch takes priority (99, 1500).
+		agentItem(23, 16500, 18000, 100),
+		toolCall(24, "custom_tool_call", "c5", 20000, ms(18100)),
+		usageRec(25, "r5", 20100, 300, 0),
+		toolOut(26, "c5", 21000),
+		// r6: reas>0 tool call only -> nil (reasoning requests do not use tool-call fallback).
+		toolCall(27, "custom_tool_call", "c6", 26000, ms(24000)),
+		usageRec(28, "r6", 26100, 400, 200),
+		toolOut(29, "c6", 27000),
+		// r7: reas==0 skewed create_time before stepEnd (26900 < 27000) -> nil.
+		toolCall(30, "custom_tool_call", "c7", 29000, ms(26900)),
+		usageRec(31, "r7", 29100, 200, 0),
+		// r8: reas==0 create_time >= line timestamp -> nil.
+		toolCall(32, "custom_tool_call", "c8", 31000, ms(31000)),
+		usageRec(33, "r8", 31100, 200, 0),
+	)
+
+	type stretch struct{ tokens, ms int64 }
+	got := map[string]*stretch{}
+	for _, r := range byType[model.Request](parseBytes(t, syntheticFn, data, 0).records) {
+		if (r.GenTokens == nil) != (r.GenMS == nil) {
+			t.Errorf("%s: mismatched gen fields %v / %v", r.ID, r.GenTokens, r.GenMS)
+		}
+		if r.GenTokens != nil && r.GenMS != nil {
+			got[r.ID] = &stretch{*r.GenTokens, *r.GenMS}
+		} else {
+			got[r.ID] = nil
+		}
+	}
+	want := map[string]*stretch{
+		"cx:r1": {199, 2500},
+		"cx:r2": {49, 800},
+		"cx:r3": nil,
+		"cx:r4": {179, 3000},
+		"cx:r5": {99, 1500},
+		"cx:r6": nil,
+		"cx:r7": nil,
+		"cx:r8": nil,
+	}
+	if !reflect.DeepEqual(got, want) {
+		for id, w := range want {
+			if g := got[id]; !reflect.DeepEqual(g, w) {
+				t.Errorf("%s: got %+v, want %+v", id, g, w)
+			}
+		}
 	}
 }
 
@@ -783,7 +1016,7 @@ func TestMatchAndRoots(t *testing.T) {
 			t.Errorf("Match(%s) = %v, want %v", path, got, want)
 		}
 	}
-	if a.Name() != model.AgentCodex || a.Version() != 7 {
+	if a.Name() != model.AgentCodex || a.Version() != 9 {
 		t.Errorf("Name/Version = %s/%d", a.Name(), a.Version())
 	}
 }

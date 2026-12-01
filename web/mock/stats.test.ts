@@ -138,7 +138,7 @@ describe('mock statistics', () => {
     expect(models.every((m, i) => i === 0 || models[i - 1]!.cost_usd >= m.cost_usd)).toBe(true);
   });
 
-  it('derives time to first token for Claude Code requests and generation speed for both agents (§16.13–§16.17)', () => {
+  it('derives time to first token and generation speed for both agents (§16.13–§16.17)', () => {
     const byName = store.spans(q, 'name', tz).spans;
     const claude = byName.filter(r => r.type === 'llm' && r.name.startsWith('claude-'));
     const gpt = byName.filter(r => r.type === 'llm' && r.name.startsWith('gpt-'));
@@ -155,9 +155,12 @@ describe('mock statistics', () => {
       expect(r.gen_tps).toBeLessThanOrEqual(200);
       expect(r.ttft_p50_ms).toBeLessThan(r.p50_ms!);
     }
-    // Codex: no time to first token; a generation speed from the replies of at least 50 tokens, about a fifth of its requests.
+    // Codex: time to first token for about three in ten requests (non-reasoning or summary reasoning); generation speed from replies of at least 50 tokens.
     for (const r of gpt) {
-      expect([r.ttft_timed, r.ttft_p50_ms]).toEqual([0, null]);
+      expect(share(r.ttft_timed, r.count)).toBeGreaterThan(20);
+      expect(share(r.ttft_timed, r.count)).toBeLessThan(40);
+      expect(r.ttft_p50_ms).toBeGreaterThan(500);
+      expect(r.ttft_p50_ms).toBeLessThan(r.p50_ms!);
       expect(share(r.gen_timed, r.count)).toBeGreaterThan(15);
       expect(share(r.gen_timed, r.count)).toBeLessThan(30);
       expect(r.gen_tps).toBeGreaterThanOrEqual(50);
@@ -166,14 +169,16 @@ describe('mock statistics', () => {
     // Tools have neither.
     for (const r of byName.filter(r => r.type === 'tool')) expect([r.ttft_timed, r.ttft_p50_ms, r.gen_timed, r.gen_tps]).toEqual([0, null, 0, null]);
     const llm = store.spans(q, 'type', tz).spans.find(r => r.key === 'llm')!;
-    expect(llm.ttft_p50_ms).toBeGreaterThan(1600);
+    expect(llm.ttft_p50_ms).toBeGreaterThan(1200);
     expect(llm.ttft_p50_ms).toBeLessThan(3000);
-    expect(llm.ttft_timed).toBe(sum(claude.map(r => r.ttft_timed)));
+    expect(llm.ttft_timed).toBe(sum([...claude, ...gpt].map(r => r.ttft_timed)));
     expect(llm.gen_timed).toBe(sum([...claude, ...gpt].map(r => r.gen_timed)));
     expect(llm.gen_tps).toBeGreaterThanOrEqual(60);
     expect([GEN_MIN_TOKENS_CLAUDE, GEN_MIN_TOKENS_CODEX]).toEqual([200, 50]);
     const codex = store.spans({ ...q, agent: 'codex' }, 'type', tz).spans.find(r => r.key === 'llm')!;
-    expect([codex.ttft_timed, codex.ttft_p50_ms]).toEqual([0, null]);
+    expect(codex.ttft_timed).toBe(sum(gpt.map(r => r.ttft_timed)));
+    expect(codex.ttft_p50_ms).toBeGreaterThan(800);
+    expect(codex.ttft_p50_ms).toBeLessThan(3000);
     expect(codex.gen_timed).toBe(sum(gpt.map(r => r.gen_timed)));
     expect(codex.gen_tps).toBeGreaterThanOrEqual(50);
     expect(codex.gen_tps).toBeLessThanOrEqual(75);
@@ -184,7 +189,9 @@ describe('mock statistics', () => {
     for (const b of x.bands) expect(b.ttft_timed).toBeLessThanOrEqual(b.requests);
     const medians = x.bands.map(b => b.ttft_p50_ms!);
     expect(medians.every((v, i) => v != null && (i === 0 || medians[i - 1]! < v))).toBe(true);
-    expect(contextStats(store, { ...q, agent: 'codex' }, 'day', tz).bands.every(b => b.ttft_timed === 0 && b.ttft_p50_ms === null)).toBe(true);
+    const cx = contextStats(store, { ...q, agent: 'codex' }, 'day', tz);
+    expect(sum(cx.bands.map(b => b.ttft_timed))).toBe(codex.ttft_timed);
+    expect(cx.bands.some(b => b.ttft_p50_ms != null)).toBe(true);
 
     // Waiting for the first token is carved out of model time, so the five parts still add up.
     for (const scope of [q, { ...q, agent: 'codex' }, { ...q, model: 'claude-haiku-5-5' }]) {
@@ -196,9 +203,11 @@ describe('mock statistics', () => {
     const cur = turnStats(store, q, 'day', tz).current;
     expect(cur.wait_ms).toBeGreaterThan(0);
     expect(cur.wait_ms).toBeLessThan(cur.model_ms);
-    expect(turnStats(store, { ...q, agent: 'codex' }, 'day', tz).current.wait_ms).toBe(0);
+    const cxCur = turnStats(store, { ...q, agent: 'codex' }, 'day', tz).current;
+    expect(cxCur.wait_ms).toBeGreaterThan(0);
+    expect(cxCur.wait_ms).toBeLessThan(cxCur.model_ms);
 
-    // A turn's trace gives about seven in ten Claude Code requests a time to first token, below their duration; Codex none.
+    // A turn's trace gives about seven in ten Claude Code requests and three in ten Codex requests a time to first token, below their duration.
     const traced = (agent: string) =>
       store
         .sessionsIn({ ...q, agent }, tz)
@@ -210,7 +219,11 @@ describe('mock statistics', () => {
     expect(share(cc.filter(s => s.ttft_ms != null).length, cc.length)).toBeGreaterThan(55);
     expect(share(cc.filter(s => s.ttft_ms != null).length, cc.length)).toBeLessThan(85);
     expect(cc.every(s => s.ttft_ms == null || s.ttft_ms < s.duration_ms!)).toBe(true);
-    expect(traced('codex').every(s => s.ttft_ms === undefined)).toBe(true);
+    const cxTraced = traced('codex');
+    expect(cxTraced.length).toBeGreaterThan(30);
+    expect(share(cxTraced.filter(s => s.ttft_ms != null).length, cxTraced.length)).toBeGreaterThan(15);
+    expect(share(cxTraced.filter(s => s.ttft_ms != null).length, cxTraced.length)).toBeLessThan(45);
+    expect(cxTraced.every(s => s.ttft_ms == null || s.ttft_ms < s.duration_ms!)).toBe(true);
   });
 
   it('counts the agents\' output: lines, commits and PRs (§16.15)', () => {

@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -38,8 +39,11 @@ func (*Adapter) Name() string { return model.AgentCodex }
 // prompt flags and ToolCall.Verify, version 4 the durations of requests and
 // tool calls, version 5 the line counts, commits and PRs of tool calls,
 // version 6 the timed generation stretch of requests, version 7 every change
-// of a plan-limit window rather than only the last reading.
-func (*Adapter) Version() int { return 7 }
+// of a plan-limit window rather than only the last reading, version 8 counts
+// only the tokens after the first token of each reply stretch, and version 9
+// derives request-level TTFT, thinking duration and non-reasoning tool-call
+// generation stretches when the items tell.
+func (*Adapter) Version() int { return 9 }
 
 // Roots returns $CODEX_HOME/sessions, or ~/.codex/sessions.
 func (*Adapter) Roots() []string {
@@ -171,12 +175,149 @@ type reqState struct {
 	start int64
 	// gen is the timed part of the response's output.
 	gen genStretch
+	// timing holds item timestamps collected before this token_usage_record.
+	timing reqTiming
 }
 
-// genStretch sums the reply items whose tokens and streaming time are both
-// known. tokens is 0 when there are none.
+// genStretch sums post-first-token counts and durations for timed replies.
+// tokens is 0 when there are none.
 type genStretch struct {
 	tokens, ms int64
+}
+
+// reqTiming tracks item timestamps between the previous request (or turn
+// start) and the next token_usage_record, used to derive request TTFT,
+// thinking duration and non-reasoning generation stretches (§16.14, §16.17).
+type reqTiming struct {
+	firstAgentStart int64
+	hasAgentStart   bool
+	lastAgentEnd    int64
+	hasAgentEnd     bool
+	firstToolStart  int64
+	hasToolStart    bool
+	lastToolEnd     int64
+	hasToolEnd      bool
+	firstMsgStart   int64
+	hasMsgStart     bool
+	lastMsgEnd      int64
+	hasMsgEnd       bool
+	sawVisible      bool
+
+	hasFirstReas   bool
+	firstReasStart int64
+	firstReasValid bool
+	reasDurSum     int64
+}
+
+func (t *reqTiming) recordAgentMessage(start, end int64, hasStart, hasEnd bool) {
+	t.sawVisible = true
+	if hasStart && (!t.hasAgentStart || start < t.firstAgentStart) {
+		t.firstAgentStart, t.hasAgentStart = start, true
+	}
+	if hasEnd && (!t.hasAgentEnd || end > t.lastAgentEnd) {
+		t.lastAgentEnd, t.hasAgentEnd = end, true
+	}
+}
+
+func (t *reqTiming) recordTool(start int64, hasStart bool, end int64, hasEnd bool) {
+	t.sawVisible = true
+	if hasStart && (!t.hasToolStart || start < t.firstToolStart) {
+		t.firstToolStart, t.hasToolStart = start, true
+	}
+	if hasEnd && (!t.hasToolEnd || end > t.lastToolEnd) {
+		t.lastToolEnd, t.hasToolEnd = end, true
+	}
+}
+
+func (t *reqTiming) recordAssistantMessage(start int64, hasStart bool, end int64, hasEnd bool) {
+	t.sawVisible = true
+	if hasStart && (!t.hasMsgStart || start < t.firstMsgStart) {
+		t.firstMsgStart, t.hasMsgStart = start, true
+	}
+	if hasEnd && (!t.hasMsgEnd || end > t.lastMsgEnd) {
+		t.lastMsgEnd, t.hasMsgEnd = end, true
+	}
+}
+
+func (t *reqTiming) recordReasoning(start, end int64, hasStart, hasEnd, hasSummary bool) {
+	timed := hasStart && hasEnd && end > start
+	if !t.hasFirstReas {
+		t.hasFirstReas = true
+		t.firstReasStart = start
+		t.firstReasValid = !t.sawVisible && hasSummary && timed
+	}
+	if timed {
+		t.reasDurSum += end - start
+	}
+}
+
+func (t reqTiming) firstVisible() (int64, bool) {
+	var first int64
+	var hasFirst bool
+	if t.hasAgentStart {
+		first, hasFirst = t.firstAgentStart, true
+	} else if t.hasMsgStart {
+		first, hasFirst = t.firstMsgStart, true
+	}
+	if t.hasToolStart && (!hasFirst || t.firstToolStart < first) {
+		first, hasFirst = t.firstToolStart, true
+	}
+	return first, hasFirst
+}
+
+func (t reqTiming) lastVisible() (int64, bool) {
+	var last int64
+	var hasLast bool
+	if t.hasAgentEnd {
+		last, hasLast = t.lastAgentEnd, true
+	} else if t.hasMsgEnd {
+		last, hasLast = t.lastMsgEnd, true
+	}
+	if t.hasToolEnd && (!hasLast || t.lastToolEnd > last) {
+		last, hasLast = t.lastToolEnd, true
+	}
+	return last, hasLast
+}
+
+func (t reqTiming) resolve(start, ts, reasoningTokens int64) (ttft, thinking *int64) {
+	if reasoningTokens == 0 {
+		first, hasFirst := t.firstVisible()
+		if start > 0 && hasFirst && start <= first && first <= ts {
+			ttft = ptr(first - start)
+		}
+		return ttft, nil
+	}
+	if !t.firstReasValid {
+		return nil, nil
+	}
+	if start > 0 && start <= t.firstReasStart && t.firstReasStart <= ts {
+		ttft = ptr(t.firstReasStart - start)
+	}
+	if t.reasDurSum > 0 {
+		thinking = ptr(t.reasDurSum)
+	}
+	return ttft, thinking
+}
+
+// resolveGen falls back to the full visible output stretch for non-reasoning
+// responses (such as tool-call responses) when AgentMessage stretches did not
+// yield a sample (§16.17).
+func (t reqTiming) resolveGen(start, ts, outputTokens, reasoningTokens int64) (tokens, ms int64, ok bool) {
+	if reasoningTokens != 0 || outputTokens < genMinTokens {
+		return 0, 0, false
+	}
+	first, hasFirst := t.firstVisible()
+	last, hasLast := t.lastVisible()
+	if !hasFirst || !hasLast || last <= first {
+		return 0, 0, false
+	}
+	if start > 0 && first < start {
+		return 0, 0, false
+	}
+	if ts > 0 && last > ts {
+		return 0, 0, false
+	}
+	return outputTokens - 1, last - first, true
 }
 
 type turnState struct {
@@ -263,9 +404,10 @@ type parser struct {
 	turnOrder []string
 
 	hasRecords bool
-	// gen collects the timed reply items completed since the latest
+	// gen and timing collect the items completed since the latest
 	// token_usage_record or task_started; the next record takes them.
 	gen      genStretch
+	timing   reqTiming
 	reqs     map[string]*reqState // token_usage_record, by response_id
 	reqOrder []string
 	fallback map[string]*reqState // token_count, by ordinal key
@@ -348,11 +490,13 @@ func (p *parser) line(off int64, b []byte) {
 		p.events = append(p.events, eventState{key: h.eventKey(off), ts: h.ts, kind: model.EventCompaction, data: "{}", off: off})
 	case "token_usage_record":
 		p.hasRecords = true
-		// Every record ends a response, so the reply items before it are
-		// its own. A repeated record takes them out of the count with it,
-		// which keeps copied history from being counted twice.
+		// Every record ends a response, so the items before it are its own.
+		// A repeated record takes them out of the count with it, which keeps
+		// copied history from being counted twice.
 		gen := p.gen
 		p.gen = genStretch{}
+		timing := p.timing
+		p.timing = reqTiming{}
 		var rec struct {
 			TurnID     string `json:"turn_id"`
 			ResponseID string `json:"response_id"`
@@ -365,7 +509,7 @@ func (p *parser) line(off int64, b []byte) {
 		if _, dup := p.reqs[rec.ResponseID]; dup {
 			return
 		}
-		r := &reqState{id: "cx:" + rec.ResponseID, turn: rec.TurnID, ts: h.ts, off: off, u: rec.Usage, gen: gen}
+		r := &reqState{id: "cx:" + rec.ResponseID, turn: rec.TurnID, ts: h.ts, off: off, u: rec.Usage, gen: gen, timing: timing}
 		if h.hasTS && p.stepEnd > 0 && p.stepEnd <= h.ts {
 			r.start = p.stepEnd
 		}
@@ -401,6 +545,7 @@ func (p *parser) eventMsg(off int64, h *header) {
 		decode(h.payload, &e)
 		p.curTurn = e.TurnID
 		p.gen = genStretch{}
+		p.timing = reqTiming{}
 		if e.TurnID == "" {
 			return
 		}
@@ -442,21 +587,30 @@ func (p *parser) eventMsg(off int64, h *header) {
 	}
 }
 
-// itemCompleted adds a finished reply item to the response being generated.
-// Its start to completion is the reply being streamed, so with enough tokens
-// it times the output (§16.17). Reasoning items are written in one go once
-// the thinking is done and tell nothing about the speed. A reply item can be
-// long; walk the payload instead of decoding it.
+// itemCompleted tracks timing from finished reply and reasoning items for
+// the response being generated (§16.14, §16.17). An AgentMessage's start to
+// completion times streamed replies and marks the first visible token when
+// there is no reasoning. A Reasoning item with non-empty summary_text starts
+// when reasoning begins; without summary_text, thinking is written in one go
+// at the end and tells nothing about TTFT or thinking duration. A reply item
+// can be long; walk the payload instead of decoding it.
 func (p *parser) itemCompleted(h *header) {
 	var typ string
 	var start, end, count int64
-	var hasStart, hasEnd, hasCount bool
+	var hasStart, hasEnd, hasCount, hasSummary bool
 	members(h.payload, func(key, val []byte) {
 		switch string(key) {
 		case "item":
 			members(val, func(key, val []byte) {
-				if string(key) == "type" {
+				switch string(key) {
+				case "type":
 					typ = stringValue(val)
+				case "summary_text":
+					elements(val, func(el []byte) {
+						if strings.TrimSpace(stringValue(el)) != "" {
+							hasSummary = true
+						}
+					})
 				}
 			})
 		case "started_at_ms":
@@ -467,11 +621,36 @@ func (p *parser) itemCompleted(h *header) {
 			count, hasCount = intValue(val)
 		}
 	})
-	if typ != "AgentMessage" || !hasCount || count < genMinTokens || !hasStart || !hasEnd || end <= start {
-		return
+	switch typ {
+	case "AgentMessage":
+		p.timing.recordAgentMessage(start, end, hasStart, hasEnd)
+		if !hasCount || count < genMinTokens || !hasStart || !hasEnd || end <= start {
+			return
+		}
+		p.gen.tokens += count - 1
+		p.gen.ms += end - start
+	case "Reasoning":
+		p.timing.recordReasoning(start, end, hasStart, hasEnd, hasSummary)
 	}
-	p.gen.tokens += count
-	p.gen.ms += end - start
+}
+
+// metaCreateTimeMS reads create_time (Unix seconds) from a response_item's
+// internal_chat_message_metadata_passthrough object and rounds to milliseconds.
+func metaCreateTimeMS(val []byte) (int64, bool) {
+	if len(val) == 0 || val[0] != '{' {
+		return 0, false
+	}
+	var sec float64
+	var ok bool
+	members(val, func(key, v []byte) {
+		if string(key) == "create_time" {
+			sec, ok = floatValue(v)
+		}
+	})
+	if !ok || sec <= 0 {
+		return 0, false
+	}
+	return int64(math.Round(sec * 1000)), true
 }
 
 type rateWindow struct {
@@ -533,7 +712,7 @@ func (p *parser) responseItem(off int64, h *header) {
 	switch h.ptype {
 	case "custom_tool_call", "function_call":
 		var callID, name, ns string
-		var input []byte
+		var input, meta []byte
 		inputKey := "input"
 		if h.ptype == "function_call" {
 			inputKey = "arguments"
@@ -548,6 +727,8 @@ func (p *parser) responseItem(off int64, h *header) {
 				ns = stringValue(val)
 			case inputKey:
 				input = val
+			case "internal_chat_message_metadata_passthrough":
+				meta = val
 			}
 		})
 		if callID == "" {
@@ -556,6 +737,8 @@ func (p *parser) responseItem(off int64, h *header) {
 		if _, dup := p.tools[callID]; dup {
 			return
 		}
+		ct, hasCT := metaCreateTimeMS(meta)
+		p.timing.recordTool(ct, hasCT, h.ts, h.hasTS)
 		full, kind := toolName(name, ns)
 		t := &toolState{
 			callID: callID, turn: p.curTurn, ts: h.ts, name: full, kind: kind,
@@ -577,9 +760,19 @@ func (p *parser) responseItem(off int64, h *header) {
 		p.tools[callID] = t
 		p.toolOrder = append(p.toolOrder, callID)
 	case "message":
-		if h.role == "user" {
+		switch h.role {
+		case "user":
 			p.step(h)
 			p.userMessage(off, h)
+		case "assistant":
+			var meta []byte
+			members(h.payload, func(key, val []byte) {
+				if string(key) == "internal_chat_message_metadata_passthrough" {
+					meta = val
+				}
+			})
+			ct, hasCT := metaCreateTimeMS(meta)
+			p.timing.recordAssistantMessage(ct, hasCT, h.ts, h.hasTS)
 		}
 	case "custom_tool_call_output", "function_call_output":
 		var callID string
@@ -799,13 +992,17 @@ func (p *parser) finish(since int64, emit func(model.Record)) {
 		if r.start > 0 {
 			dur = ptr(r.ts - r.start)
 		}
+		ttft, thinking := r.timing.resolve(r.start, r.ts, r.u.Reasoning)
 		if r.gen.tokens > 0 {
 			genTokens, genMS = ptr(r.gen.tokens), ptr(r.gen.ms)
+		} else if tok, ms, ok := r.timing.resolveGen(r.start, r.ts, r.u.Output, r.u.Reasoning); ok {
+			genTokens, genMS = ptr(tok), ptr(ms)
 		}
 		emit(model.Request{
 			ID: id, SessionID: sid, TurnID: turnID(r.turn), Agent: model.AgentCodex,
 			TS: r.ts, Model: m, Effort: effort, Origin: origin, Kind: model.KindMessage,
-			StartedAt: r.start, DurationMS: dur, GenTokens: genTokens, GenMS: genMS,
+			StartedAt: r.start, DurationMS: dur, TTFTMS: ttft, ThinkingMS: thinking,
+			GenTokens: genTokens, GenMS: genMS,
 			InputTokens:      max(0, r.u.Input-cached),
 			OutputTokens:     r.u.Output,
 			CacheReadTokens:  cached,

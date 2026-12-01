@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -124,7 +125,8 @@ func TestMigrateFailureKeepsOldVersion(t *testing.T) {
 }
 
 func TestNewerVersionRefused(t *testing.T) {
-	path := v1Database(t, "PRAGMA user_version = 9")
+	newer := schemaVersion + 1
+	path := v1Database(t, fmt.Sprintf("PRAGMA user_version = %d", newer))
 	_, err := Open(context.Background(), path)
 	if err == nil || !strings.Contains(err.Error(), "newer") {
 		t.Fatalf("open = %v", err)
@@ -133,7 +135,7 @@ func TestNewerVersionRefused(t *testing.T) {
 	defer db.Close()
 	var n int
 	db.QueryRow("SELECT COUNT(*) FROM pragma_table_info('turns') WHERE name = 'prompt_flags'").Scan(&n)
-	if userVersion(t, db) != 9 || n != 0 {
+	if userVersion(t, db) != newer || n != 0 {
 		t.Fatal("newer database was modified")
 	}
 }
@@ -416,5 +418,46 @@ func TestMigrateFromV6(t *testing.T) {
 	}
 	if n := countRows(t, s, "SELECT COUNT(*) FROM rate_limit_samples"); n != 1 {
 		t.Fatalf("%d samples, want 1", n)
+	}
+}
+
+func TestMigrateFromV8NormalizesDecodeSamples(t *testing.T) {
+	ctx := t.Context()
+	path := v1Database(t, migrate002SQL, migrate003SQL, migrate004SQL, migrate005SQL, migrate006SQL,
+		migrate007SQL, migrate008SQL, "PRAGMA user_version = 8",
+		`INSERT INTO sessions (id, agent, started_at, last_at, file_path) VALUES
+			('claude-code:s', 'claude-code', 1000, 2000, '/cc'),
+			('agy:s', 'agy', 1000, 2000, '/agy'),
+			('codex:s', 'codex', 1000, 2000, '/cx'),
+			('codex:gone', 'codex', 1000, 2000, '/gone')`,
+		`INSERT INTO source_files (path, agent, session_id, size, mtime_ms, committed_off, parser_version, missing_since) VALUES
+			('/cc', 'claude-code', 'claude-code:s', 100, 1020, 100, 6, NULL),
+			('/agy', 'agy', 'agy:s', 100, 1020, 0, 2, NULL),
+			('/cx', 'codex', 'codex:s', 100, 1020, 100, 7, NULL),
+			('/gone', 'codex', 'codex:gone', 100, 1020, 100, 7, 2010)`,
+		`INSERT INTO requests (id, session_id, agent, ts, model, origin, kind, output_tokens, gen_tokens, gen_ms, src_off)
+			SELECT id, id, agent, 2000, 'model', 'human', 'message', 301, 250, 1000, 1 FROM sessions`)
+	s, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+
+	for _, sid := range []string{"claude-code:s", "agy:s", "codex:s", "codex:gone"} {
+		r, ok := requestRow(t, s, sid)
+		if !ok || r.OutputTokens != 301 || !eqPtr(r.GenTokens, i64(249)) || !eqPtr(r.GenMS, i64(1000)) {
+			t.Errorf("normalized request %q: %+v", sid, r)
+		}
+	}
+	for _, want := range []struct {
+		path                  string
+		version               int
+		mtime, off, missingAt int64
+	}{{"/cc", 7, 1020, 100, 0}, {"/agy", 3, 1020, 0, 0}, {"/cx", 8, -1, 0, 0}, {"/gone", 8, -1, 0, 2010}} {
+		file, ok, err := s.File(ctx, want.path)
+		if err != nil || !ok || file.ParserVersion != want.version || file.MtimeMS != want.mtime ||
+			file.CommittedOff != want.off || file.MissingSince != want.missingAt {
+			t.Errorf("upgraded source %q: %+v, %v", want.path, file, err)
+		}
 	}
 }

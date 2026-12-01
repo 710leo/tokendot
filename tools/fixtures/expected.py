@@ -366,7 +366,7 @@ def claude(path, root):
             # §16.17: the output after the first token, when there is enough of it.
             after = r["last_ts"] - start - ttft
             if r["output"] >= 200 and after > 0:
-                gens.append((r["output"], after))
+                gens.append((r["output"] - 1, after))
     thinking = [rnd(r["thinking"]) for r in req.values() if r["thinking"] is not None]
     origins = Counter(r["origin"] for r in req.values())
     return rel, {
@@ -492,6 +492,18 @@ def codex(path, root):
     # §16.17: the timed replies since the turn started or the last response
     # ended, as (tokens, ms). The next token_usage_record owns them.
     replies = []
+
+    def empty_timing():
+        return {"agent": None, "agent_end": None, "tool": None, "tool_end": None,
+                "msg": None, "msg_end": None, "saw_vis": False,
+                "first_reas": None, "first_reas_valid": False, "reas_dur": 0}
+
+    def meta_ct_ms(p):
+        m = p.get("internal_chat_message_metadata_passthrough")
+        sec = num(m.get("create_time")) if isinstance(m, dict) else None
+        return rnd(sec * 1000) if sec is not None and sec > 0 else None
+
+    timing = empty_timing()
     for r in rows:
         t = r.get("type")
         p = r.get("payload") if isinstance(r.get("payload"), dict) else {}
@@ -518,11 +530,33 @@ def codex(path, root):
         elif t == "token_usage_record":
             rid = p.get("response_id")
             mine, replies = replies, []
+            tm, timing = timing, empty_timing()
             if rid and rid not in reqs:
                 model = turn_model.get(p.get("turn_id"), last_ctx)[0]
-                dur = ts - step_end if ts is not None and step_end is not None and step_end <= ts else None
-                reqs[rid] = dict(cx_norm(p.get("usage") or {}), model=model, turn=p.get("turn_id"), duration_ms=dur,
-                                 gen=(sum(n for n, _ in mine), sum(d for _, d in mine)) if mine else None)
+                u = cx_norm(p.get("usage") or {})
+                start = step_end if ts is not None and step_end is not None and step_end <= ts else None
+                dur = ts - start if start is not None else None
+                ttft = thinking = None
+                first_cands = [x for x in (tm["agent"] if tm["agent"] is not None else tm["msg"], tm["tool"]) if x is not None]
+                last_cands = [x for x in (tm["agent_end"] if tm["agent_end"] is not None else tm["msg_end"], tm["tool_end"]) if x is not None]
+                first_vis = min(first_cands) if first_cands else None
+                last_vis = max(last_cands) if last_cands else None
+                if u["reasoning"] == 0:
+                    if first_vis is not None and start is not None and start <= first_vis <= ts:
+                        ttft = first_vis - start
+                elif tm["first_reas_valid"]:
+                    if start is not None and start <= tm["first_reas"] <= ts:
+                        ttft = tm["first_reas"] - start
+                    if tm["reas_dur"] > 0:
+                        thinking = tm["reas_dur"]
+                if mine:
+                    gen = (sum(n for n, _ in mine), sum(d for _, d in mine))
+                elif (u["reasoning"] == 0 and u["output"] >= 50 and first_vis is not None and last_vis is not None
+                      and last_vis > first_vis and (start is None or first_vis >= start) and (ts is None or last_vis <= ts)):
+                    gen = (u["output"] - 1, last_vis - first_vis)
+                else:
+                    gen = None
+                reqs[rid] = dict(u, model=model, turn=p.get("turn_id"), duration_ms=dur, ttft_ms=ttft, thinking_ms=thinking, gen=gen)
                 if ts is not None:
                     step_end = ts
         elif t == "event_msg":
@@ -530,6 +564,7 @@ def codex(path, root):
             if pt == "task_started":
                 cur_turn = p.get("turn_id")
                 replies = []
+                timing = empty_timing()
                 started = p.get("started_at")
                 turns[cur_turn] = {"started_at": started * 1000 if isinstance(started, (int, float)) else ts,
                                    "ended": "open", "duration_ms": None, "ttft_ms": None}
@@ -541,15 +576,31 @@ def codex(path, root):
                     turns[p["turn_id"]].update(ended="interrupted", duration_ms=p.get("duration_ms"))
             elif pt == "item_completed":
                 item = p.get("item") if isinstance(p.get("item"), dict) else {}
+                it_type = item.get("type")
                 n, t0, t1 = whole(p.get("content_token_count")), whole(p.get("started_at_ms")), whole(p.get("completed_at_ms"))
-                if item.get("type") == "AgentMessage" and n is not None and n >= 50 and t0 is not None and t1 is not None and t1 > t0:
-                    replies.append((n, t1 - t0))
+                if it_type == "AgentMessage":
+                    timing["saw_vis"] = True
+                    if t0 is not None and (timing["agent"] is None or t0 < timing["agent"]):
+                        timing["agent"] = t0
+                    if t1 is not None and (timing["agent_end"] is None or t1 > timing["agent_end"]):
+                        timing["agent_end"] = t1
+                    if n is not None and n >= 50 and t0 is not None and t1 is not None and t1 > t0:
+                        replies.append((n - 1, t1 - t0))
+                elif it_type == "Reasoning":
+                    st = item.get("summary_text")
+                    has_sum = isinstance(st, list) and any(isinstance(x, str) and x.strip() != "" for x in st)
+                    timed = t0 is not None and t1 is not None and t1 > t0
+                    if timing["first_reas"] is None:
+                        timing["first_reas"] = t0 if t0 is not None else -1
+                        timing["first_reas_valid"] = (not timing["saw_vis"]) and has_sum and timed
+                    if timed:
+                        timing["reas_dur"] += t1 - t0
             elif pt == "token_count":
                 info = p.get("info")
                 if not has_records and isinstance(info, dict) and isinstance(info.get("last_token_usage"), dict):
                     key = f'ord:{r.get("ordinal")}'
                     reqs[key] = dict(cx_norm(info["last_token_usage"]), model=turn_model.get(cur_turn, last_ctx)[0], turn=cur_turn,
-                                     duration_ms=None, gen=None)
+                                     duration_ms=None, ttft_ms=None, thinking_ms=None, gen=None)
                 rl = p.get("rate_limits")
                 if isinstance(rl, dict):
                     for name in ("primary", "secondary"):
@@ -560,12 +611,25 @@ def codex(path, root):
         elif t == "response_item":
             pt = p.get("type")
             if pt in ("custom_tool_call", "function_call") and p.get("call_id") and p["call_id"] not in tools:
+                timing["saw_vis"] = True
+                ct = meta_ct_ms(p)
+                if ct is not None and (timing["tool"] is None or ct < timing["tool"]):
+                    timing["tool"] = ct
+                if ts is not None and (timing["tool_end"] is None or ts > timing["tool_end"]):
+                    timing["tool_end"] = ts
                 name, kind = cx_tool(p.get("name") or "", p.get("namespace"))
                 text = cx_input_text(p.get("input" if pt == "custom_tool_call" else "arguments"))
                 cmd = cx_unescape_space(text) if kind == "exec" else ""
                 tools[p["call_id"]] = {"name": name, "kind": kind, "ok": None, "result_chars": 0, "ts": ts, "duration_ms": None,
                                        "lines": cx_patch_lines(text) if kind == "edit" else None,
                                        "commit": bool(GIT_COMMIT_RE.search(cmd)), "pr": bool(PR_CREATE_RE.search(cmd))}
+            elif pt == "message" and p.get("role") == "assistant":
+                timing["saw_vis"] = True
+                ct = meta_ct_ms(p)
+                if ct is not None and (timing["msg"] is None or ct < timing["msg"]):
+                    timing["msg"] = ct
+                if ts is not None and (timing["msg_end"] is None or ts > timing["msg_end"]):
+                    timing["msg_end"] = ts
             elif pt in ("custom_tool_call_output", "function_call_output") and p.get("call_id") in tools:
                 out = p.get("output")
                 text = out if isinstance(out, str) else "\n".join(str(x.get("text", "")) for x in (out or []) if isinstance(x, dict))
@@ -599,9 +663,8 @@ def codex(path, root):
         "requests": {"message": len(reqs), "advisor": 0, "error": 0},
         "request_duration_ms_sum": sum(r["duration_ms"] or 0 for r in reqs.values()),
         "requests_with_duration": sum(1 for r in reqs.values() if r["duration_ms"] is not None),
-        # Codex writes a request only once the response is complete, so neither
-        # is known (§16.14).
-        "requests_with_ttft": 0, "requests_with_thinking": 0,
+        "requests_with_ttft": sum(1 for r in reqs.values() if r["ttft_ms"] is not None),
+        "requests_with_thinking": sum(1 for r in reqs.values() if r["thinking_ms"] is not None),
         **gen_summary([r["gen"] for r in reqs.values() if r["gen"] is not None]),
         "tokens": dict(sorted(by.items())),
         "turns": {"count": len(tl), **{k: sum(1 for t in tl if t["ended"] == k) for k in ("completed", "interrupted", "open")},

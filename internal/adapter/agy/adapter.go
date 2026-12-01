@@ -24,7 +24,7 @@ var _ model.SnapshotAdapter = (*Adapter)(nil)
 func New() *Adapter { return &Adapter{} }
 
 func (*Adapter) Name() string                { return model.AgentAgy }
-func (*Adapter) Version() int                { return 2 }
+func (*Adapter) Version() int                { return 3 }
 func (*Adapter) CompanionSuffixes() []string { return []string{"-wal"} }
 
 func (*Adapter) Roots() []string {

@@ -52,6 +52,9 @@ func TestRealData(t *testing.T) {
 		turnsBy      = map[string]int{}
 		durations    []int64
 		ttfts        []int64
+		reqTTFTs     []int64
+		reqThinkings []int64
+		reqGenTPS    []int64
 		toolOK       int
 		toolFailed   int
 		toolUnknown  int
@@ -115,6 +118,15 @@ func TestRealData(t *testing.T) {
 				tk.CacheRead += r.CacheReadTokens
 				tk.CacheWrite += r.CacheWriteTokens
 				tk.Reasoning += r.ReasoningTokens
+				if r.TTFTMS != nil {
+					reqTTFTs = append(reqTTFTs, *r.TTFTMS)
+				}
+				if r.ThinkingMS != nil {
+					reqThinkings = append(reqThinkings, *r.ThinkingMS)
+				}
+				if r.GenTokens != nil && r.GenMS != nil && *r.GenMS > 0 {
+					reqGenTPS = append(reqGenTPS, *r.GenTokens*1000 / *r.GenMS)
+				}
 			case model.Turn:
 				turnsBy[r.Ended]++
 				turnsTotal++
@@ -197,7 +209,8 @@ func TestRealData(t *testing.T) {
 
 	t.Logf("files: %d (%.1f MB), wall %v, parse %v", len(files), float64(totalBytes)/1e6, wall.Round(time.Millisecond), parseElapsed.Round(time.Millisecond))
 	t.Logf("largest file: %.1f MB parsed in %v", float64(largestSize)/1e6, largestTime.Round(time.Millisecond))
-	t.Logf("requests: %d", requests)
+	t.Logf("requests: %d, median ttft %s ms (%d), median thinking %s ms (%d), median gen %s tok/s (%d)",
+		requests, median(reqTTFTs), len(reqTTFTs), median(reqThinkings), len(reqThinkings), median(reqGenTPS), len(reqGenTPS))
 	for _, m := range sortedKeys(tokensBy) {
 		tk := tokensBy[m]
 		t.Logf("  %s: input %d, output %d, cache_read %d, cache_write %d, reasoning %d", m, tk.Input, tk.Output, tk.CacheRead, tk.CacheWrite, tk.Reasoning)

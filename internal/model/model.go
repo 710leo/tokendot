@@ -129,16 +129,15 @@ type Request struct {
 	DurationMS  *int64
 	ErrorType   string
 	ErrorStatus int
-	// TTFTMS is the time from StartedAt to the first token, derived for a
-	// Claude Code response that starts with thinking; ThinkingMS is the time
-	// it spent thinking. Both are nil when the records do not tell. See
-	// docs/implementation-plan.md §16.14.
+	// TTFTMS is the request's time to first token, derived for Claude Code
+	// and Codex and reported by Antigravity. ThinkingMS is the time spent
+	// thinking. Both are nil when the records do not tell; see §16.14.
 	TTFTMS     *int64
 	ThinkingMS *int64
-	// GenTokens and GenMS describe a stretch of the response whose tokens and
-	// timing are both known: generation speed = GenTokens / GenMS. Set only
-	// when the stretch is long enough to measure; nil otherwise. See
-	// docs/implementation-plan.md §16.17.
+	// GenTokens counts the tokens after the first token of each timed
+	// generation stretch. GenMS is the sum of those stretches' durations
+	// measured after their first tokens. Both are nil without a usable sample.
+	// Generation speed in tokens/s is GenTokens * 1000 / GenMS; see §16.17.
 	GenTokens *int64
 	GenMS     *int64
 	SrcOff    int64 // byte offset of the last line that contributed

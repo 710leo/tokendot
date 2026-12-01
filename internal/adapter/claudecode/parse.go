@@ -872,7 +872,7 @@ func (p *parser) finish(emit func(model.Record)) {
 				// Everything after the first token is generation, thinking
 				// included; a short response is too noisy to time (§16.17).
 				if gen := *r.rec.DurationMS - *r.rec.TTFTMS; gen > 0 && r.rec.OutputTokens >= genMinTokens {
-					r.rec.GenTokens, r.rec.GenMS = ptr(r.rec.OutputTokens), ptr(gen)
+					r.rec.GenTokens, r.rec.GenMS = ptr(r.rec.OutputTokens-1), ptr(gen)
 				}
 			}
 		}

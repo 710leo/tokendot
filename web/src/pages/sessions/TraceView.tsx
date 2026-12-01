@@ -47,6 +47,7 @@ export function TraceView({ detail, turn, spanId, onSpan }: { detail: SessionDet
         <div>
           <dt>{t('drawer.col.duration')}</dt>
           <dd>{fmtLatency(turn.duration_ms, t)}</dd>
+          {turn.ttft_ms != null && <dd className="stat-note" data-testid="turn-ttft">{t('trace.turnTtft', { time: fmtLatency(turn.ttft_ms, t) })}</dd>}
         </div>
         <div>
           <dt>{t('measure.cost')}</dt>

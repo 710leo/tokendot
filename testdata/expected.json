@@ -35,7 +35,7 @@
   "requests_with_ttft": 2,
   "request_thinking_ms_sum": 6401,
   "requests_with_thinking": 2,
-  "request_gen_tokens_sum": 889,
+  "request_gen_tokens_sum": 887,
   "request_gen_ms_sum": 7978,
   "requests_with_gen": 2,
   "turns": {
@@ -176,7 +176,7 @@
   "requests_with_ttft": 18,
   "request_thinking_ms_sum": 34288,
   "requests_with_thinking": 18,
-  "request_gen_tokens_sum": 10243,
+  "request_gen_tokens_sum": 10228,
   "request_gen_ms_sum": 82579,
   "requests_with_gen": 15,
   "turns": {
@@ -270,7 +270,7 @@
   "requests_with_ttft": 33,
   "request_thinking_ms_sum": 101194,
   "requests_with_thinking": 33,
-  "request_gen_tokens_sum": 16295,
+  "request_gen_tokens_sum": 16266,
   "request_gen_ms_sum": 228474,
   "requests_with_gen": 29,
   "turns": {
@@ -351,7 +351,7 @@
   "requests_with_ttft": 25,
   "request_thinking_ms_sum": 82466,
   "requests_with_thinking": 25,
-  "request_gen_tokens_sum": 12502,
+  "request_gen_tokens_sum": 12481,
   "request_gen_ms_sum": 242205,
   "requests_with_gen": 21,
   "turns": {
@@ -432,7 +432,7 @@
   "requests_with_ttft": 11,
   "request_thinking_ms_sum": 36751,
   "requests_with_thinking": 12,
-  "request_gen_tokens_sum": 7146,
+  "request_gen_tokens_sum": 7137,
   "request_gen_ms_sum": 57682,
   "requests_with_gen": 9,
   "turns": {
@@ -523,7 +523,7 @@
   "requests_with_ttft": 29,
   "request_thinking_ms_sum": 313479,
   "requests_with_thinking": 29,
-  "request_gen_tokens_sum": 77940,
+  "request_gen_tokens_sum": 77911,
   "request_gen_ms_sum": 735990,
   "requests_with_gen": 29,
   "turns": {

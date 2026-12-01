@@ -336,7 +336,8 @@ func (p *parser) request(u usage, id string, st *step, g generation, retry bool)
 		r.TTFTMS = &g.ttft
 	}
 	if g.stream > 0 && u.output >= genMinTokens {
-		r.GenTokens, r.GenMS = &u.output, &g.stream
+		tokens := u.output - 1
+		r.GenTokens, r.GenMS = &tokens, &g.stream
 	}
 	if timed && g.ttft > 0 && g.stream > 0 && dur < r.TS {
 		r.DurationMS = &dur

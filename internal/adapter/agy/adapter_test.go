@@ -239,7 +239,7 @@ func TestGenerationSpeedUsesStreamWithoutFirstTokenWait(t *testing.T) {
 	g := generation{label: label{name: "gemini-4-neon"}, start: fixtureUnix * 1000, ttft: 5000, stream: 2000}
 	u := usage{output: 280, think: 200}
 	r, ok := p.request(u, "agy:r:streamed", nil, g, false)
-	if !ok || r.GenTokens == nil || *r.GenTokens != 280 || r.GenMS == nil || *r.GenMS != 2000 ||
+	if !ok || r.GenTokens == nil || *r.GenTokens != 279 || r.GenMS == nil || *r.GenMS != 2000 ||
 		r.DurationMS == nil || *r.DurationMS != 7000 || r.TTFTMS == nil || *r.TTFTMS != 5000 {
 		t.Fatalf("generation fields: %+v", r)
 	}

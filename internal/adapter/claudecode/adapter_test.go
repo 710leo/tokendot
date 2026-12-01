@@ -577,7 +577,7 @@ func TestMatchAndRoots(t *testing.T) {
 	if a.Match(filepath.Join(t.TempDir(), "p", "s.jsonl")) {
 		t.Error("Match accepted a file outside the root")
 	}
-	if a.Name() != model.AgentClaudeCode || a.Version() != 6 {
+	if a.Name() != model.AgentClaudeCode || a.Version() != 7 {
 		t.Errorf("Name/Version = %s/%d", a.Name(), a.Version())
 	}
 }

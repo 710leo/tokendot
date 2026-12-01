@@ -611,21 +611,21 @@ try {
   const claudeRows = spd.rows.filter(r => /^claude-/.test(r.model));
   const gptRows = spd.rows.filter(r => /^gpt-/.test(r.model));
   check(
-    '模型速度：每个有生成速度或首 Token 时间的模型一行，按有生成速度的请求数降序；Codex 的模型也有生成速度，首 Token 是“–”；条按最快的一行缩放，数值、首 Token P50 和样本（有生成速度的请求数）都等于接口按名称的行',
+    '模型速度：每个有生成速度或首 Token 时间的模型一行，按有生成速度的请求数降序；Claude Code 和 Codex 的模型都有生成速度和首 Token 时间；条按最快的一行缩放，数值、首 Token P50 和样本（有生成速度的请求数）都等于接口按名称的行',
     rowsOk && spd.rows.some(r => r.bar === 100) && claudeRows.length >= 3 && gptRows.length >= 2 && claudeRows.length + gptRows.length === spd.rows.length &&
-      claudeRows.every(r => r.ttft !== '–' && parseInt(r.gen, 10) >= 60 && parseInt(r.gen, 10) <= 200) && gptRows.every(r => r.ttft === '–' && parseInt(r.gen, 10) >= 50 && parseInt(r.gen, 10) <= 75),
+      claudeRows.every(r => r.ttft !== '–' && parseInt(r.gen, 10) >= 60 && parseInt(r.gen, 10) <= 200) && gptRows.every(r => r.ttft !== '–' && parseInt(r.gen, 10) >= 50 && parseInt(r.gen, 10) <= 75),
     JSON.stringify({ rows: spd.rows.map(({ dot, titles, ...r }) => r), wantRows }),
   );
-  // The time to first token's hover: its own sample count, or why Codex has none.
+  // The time to first token's hover: its own sample count, or why none is available.
   const ttftCellOf = w =>
     w.ttft_timed === 0
-      ? { muted: true, title: 'Codex 的记录给不出首 Token 时间' }
+      ? { muted: true, title: '这组请求暂无首 Token 记录。Codex 的回合级读数见回合详情。' }
       : w.ttft_timed < 20
         ? { muted: true, title: `只有 ${fmtN(w.ttft_timed)} 个请求有首 Token 时间，不到 20 个，样本太少，仅供参考` }
         : { muted: false, title: `${fmtN(w.ttft_timed)} 个请求有首 Token 时间` };
   const ttftCellOk = (r, w) => r.muted[1] === ttftCellOf(w).muted && r.titles[1] === ttftCellOf(w).title;
   check(
-    '模型速度：默认范围里样本都够，生成速度和样本不灰、没有提示；首 Token 一格悬停写出有首 Token 时间的请求数，Codex 的“–”是灰的、悬停说明 Codex 的记录给不出',
+    '模型速度：默认范围里样本都够，生成速度和样本不灰、没有提示；首 Token 一格悬停写出有首 Token 时间的请求数',
     rowsOk && wantRows.every(w => w.gen_timed >= 20) &&
       wantRows.every((w, i) => {
         const r = spd.rows[i];
@@ -645,10 +645,11 @@ try {
     JSON.stringify({ untimed: spd.untimed }),
   );
   check(
-    '模型速度：说明分别写出 Claude Code 和 Codex 的生成速度怎么算、门槛 200 和 50 Token、Codex 不含思考也没有首 Token 时间、都是中位数、先在同一个 agent 里比、灰色的规则',
-    spd.note.includes('输出 Token（含思考）除以首 Token 之后的耗时') && spd.note.includes('输出不少于 200 Token') && spd.note.includes('回复正文的 Token 除以逐字输出它用的时间') &&
-      spd.note.includes('不少于 50 Token 的回复') && spd.note.includes('不含思考，也没有首 Token 时间') && spd.note.includes('减去发出请求的时间，再减去思考用的时间') &&
-      spd.note.includes('中位数') && spd.note.includes('先在同一个 agent 的模型之间比较') && spd.note.includes('不到 20 个'),
+    '模型速度：说明扣除首 Token、各 Agent 的计时来源和样本门槛，并区分回合与请求的首 Token 时间',
+    spd.note.includes('（输出 Token 数 − 1）除以首 Token 后的耗时') && spd.note.includes('Claude Code 从先思考的请求推算首 Token') &&
+      spd.note.includes('不少于 200 Token') && spd.note.includes('不少于 50 Token 的正文片段') &&
+      spd.note.includes('Codex 从无思考或带思考摘要的请求推算首 Token，生成速度采不少于 50 Token 的正文片段和无思考请求输出，回合级首 Token 时间见回合详情') &&
+      spd.note.includes('Antigravity 使用原生流式耗时') && spd.note.includes('中位数') && spd.note.includes('不到 20 个'),
     spd.note,
   );
   // A project whose scope holds a model with only a few requests with a generation speed: that speed and its sample are muted, with the reason on hover.
@@ -700,7 +701,7 @@ try {
   const ns = neitherScope ? await ev(speedRead) : null;
   check(
     '模型速度：有请求、既没有生成速度也没有首 Token 时间的模型只列在表下那一行（正好是这些），并说明两个 agent 各自什么时候才有',
-    !!ns && ns.untimed === `${neitherScope.neither.map(r => r.name).join('、')} 没有生成速度和首 Token 时间：Claude Code 只有先思考的响应才有；Codex 只有不少于 50 Token 的回复才有生成速度，0.167 以前的记录里没有。` &&
+    !!ns && ns.untimed === `${neitherScope.neither.map(r => r.name).join('、')} 没有生成速度和首 Token 时间：Claude Code 只有先思考的响应才有；Codex 只有不少于 50 Token 的回复或无思考输出才有生成速度，无思考或带思考摘要的请求才有首 Token 时间，旧版本记录里没有。` &&
       ns.rows.length === neitherScope.rows.length && neitherScope.rows.every((w, i) => rowMatches(ns.rows[i], w)) && !ns.rows.some(r => neitherScope.neither.some(x => x.name === r.model)),
     JSON.stringify({ scope: neitherScope?.p, untimed: ns?.untimed, rows: ns?.rows.map(r => r.model), neither: neitherScope?.neither.map(r => r.name) }),
   );
@@ -714,10 +715,10 @@ try {
   check(
     '模型速度：所选范围的模型请求都没有生成速度和首 Token 时间时，显示空状态和表下那一行，没有数字、没有表、没有报错',
     !!es && es.empty === '这段时间的模型请求都没有生成速度和首 Token 时间。' && !es.error && es.rows.length === 0 && es.gen == null && es.cov == null &&
-      es.untimed === `${lone} 没有生成速度和首 Token 时间：Claude Code 只有先思考的响应才有；Codex 只有不少于 50 Token 的回复才有生成速度，0.167 以前的记录里没有。`,
+      es.untimed === `${lone} 没有生成速度和首 Token 时间：Claude Code 只有先思考的响应才有；Codex 只有不少于 50 Token 的回复或无思考输出才有生成速度，无思考或带思考摘要的请求才有首 Token 时间，旧版本记录里没有。`,
     JSON.stringify({ lone, es: es && { empty: es.empty, error: es.error, rows: es.rows.length, gen: es.gen, untimed: es.untimed } }),
   );
-  // Codex alone: a generation speed for every model, no time to first token anywhere.
+  // Codex alone: a generation speed and a time to first token for every model.
   await go('#/?section=speed&agent=codex');
   const codexSpeedReady = `location.hash.includes('agent=codex') && !!document.querySelector('[data-testid="speed-table"] tbody tr') && !document.querySelector('[data-block="model-speed"] [aria-busy="true"]') && !!document.querySelector('[data-testid="span-table"] tbody tr') && !document.querySelector('.stale')`;
   const codexReady = await waitFor(codexSpeedReady, 8000);
@@ -725,11 +726,11 @@ try {
   const codexLlm = (await spansOf('type'))?.spans.find(r => r.key === 'llm');
   const codexRows = speedRowsOf((await spansOf('name'))?.spans.filter(r => r.type === 'llm') ?? []);
   check(
-    '模型速度：只看 Codex 时每个模型都有生成速度，首 Token 都是“–”并说明 Codex 的记录给不出；覆盖的第二行是 0 个，没有表下那一行、没有报错',
-    codexReady && !cs.error && cs.empty === null && cs.untimed === null && !!codexLlm && codexLlm.ttft_timed === 0 &&
-      cs.gen === tpsZh(codexLlm.gen_tps) && parseInt(cs.gen, 10) >= 50 && parseInt(cs.gen, 10) <= 75 && cs.ttft === '–' && cs.ttftTitle === 'Codex 的记录给不出首 Token 时间' &&
-      cs.cov === `${fmtN(codexLlm.gen_timed)} / ${fmtN(codexLlm.count)} 个模型请求有生成速度` && cs.covTtft === `0 / ${fmtN(codexLlm.count)} 个有首 Token 时间` &&
-      codexRows.length >= 2 && cs.rows.length === codexRows.length && codexRows.every((w, i) => rowMatches(cs.rows[i], w) && ttftCellOk(cs.rows[i], w)) && cs.rows.every(r => /^gpt-/.test(r.model) && r.ttft === '–'),
+    '模型速度：只看 Codex 时每个模型都有生成速度和首 Token 时间，覆盖的第二行是实际有首 Token 时间的请求数，没有表下那一行、没有报错',
+    codexReady && !cs.error && cs.empty === null && cs.untimed === null && !!codexLlm && codexLlm.ttft_timed >= 20 &&
+      cs.gen === tpsZh(codexLlm.gen_tps) && parseInt(cs.gen, 10) >= 50 && parseInt(cs.gen, 10) <= 75 && cs.ttft === secZh(codexLlm.ttft_p50_ms) && !cs.ttftTitle &&
+      cs.cov === `${fmtN(codexLlm.gen_timed)} / ${fmtN(codexLlm.count)} 个模型请求有生成速度` && cs.covTtft === `${fmtN(codexLlm.ttft_timed)} / ${fmtN(codexLlm.count)} 个有首 Token 时间` &&
+      codexRows.length >= 2 && cs.rows.length === codexRows.length && codexRows.every((w, i) => rowMatches(cs.rows[i], w) && ttftCellOk(cs.rows[i], w)) && cs.rows.every(r => /^gpt-/.test(r.model) && r.ttft !== '–'),
     JSON.stringify({ cs: { gen: cs.gen, ttft: cs.ttft, ttftTitle: cs.ttftTitle, cov: cs.cov, covTtft: cs.covTtft, empty: cs.empty, error: cs.error, untimed: cs.untimed, rows: cs.rows.map(({ dot, ...r }) => r) }, codexLlm, codexRows }),
   );
 

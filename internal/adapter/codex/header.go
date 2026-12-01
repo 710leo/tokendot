@@ -2,6 +2,7 @@ package codex
 
 import (
 	"bytes"
+	"math"
 	"strconv"
 	"time"
 	"unicode/utf16"
@@ -191,6 +192,18 @@ func stringValue(val []byte) string {
 func intValue(val []byte) (int64, bool) {
 	n, err := strconv.ParseInt(string(val), 10, 64)
 	return n, err == nil
+}
+
+// floatValue returns the finite number a raw JSON value holds.
+func floatValue(val []byte) (float64, bool) {
+	if len(val) == 0 || (val[0] != '-' && (val[0] < '0' || val[0] > '9')) {
+		return 0, false
+	}
+	f, err := strconv.ParseFloat(string(val), 64)
+	if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
+		return 0, false
+	}
+	return f, true
 }
 
 // unquote decodes a JSON string token that valid accepted. Invalid surrogates

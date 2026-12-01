@@ -133,7 +133,7 @@ func TestGenStretch(t *testing.T) {
 		lines      []string
 		tokens, ms *int64
 	}{
-		{name: "after the first token", lines: thinking(200), tokens: ptr(int64(200)), ms: ptr(int64(3500))},
+		{name: "after the first token", lines: thinking(200), tokens: ptr(int64(199)), ms: ptr(int64(3500))},
 		{name: "too little output", lines: thinking(199)},
 		{
 			name:  "no first token time",
