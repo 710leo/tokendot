@@ -90,7 +90,7 @@ export const FILTER_GROUPS: readonly FilterGroup[] = ['model', 'agent', 'project
 export const GROUPS: readonly UsageGroup[] = [...FILTER_GROUPS, 'token_type', 'effort'];
 export const SPAN_BYS: readonly SpanBy[] = ['type', 'name'];
 export const SPAN_STATS: readonly SpanStat[] = ['p50', 'p90', 'p99'];
-export const AGENTS: readonly Agent[] = ['claude-code', 'codex'];
+export const AGENTS: readonly Agent[] = ['claude-code', 'codex', 'agy'];
 export const ORIGINS: readonly Origin[] = ['human', 'automation', 'subagent', 'tokendot'];
 export const TABLE_VIEWS: readonly TableView[] = ['total', 'time'];
 

@@ -1045,7 +1045,8 @@ func (c *computation) unverifiedEdits(out *windowResult) error {
 	total := 0
 	for sid, es := range edits {
 		s, ok := c.sessions[sid]
-		if !ok || s.top != s.id || s.started < c.w.from || s.started >= c.w.to || votes[sid].origin != "human" || es.n == 0 {
+		// agy imports edit calls, but it does not classify verification commands.
+		if !ok || s.agent == model.AgentAgy || s.top != s.id || s.started < c.w.from || s.started >= c.w.to || votes[sid].origin != "human" || es.n == 0 {
 			continue
 		}
 		total++
@@ -1075,8 +1076,9 @@ func (c *computation) openers(out *windowResult) error {
 	// command does not make the next prompt an opener.
 	var items []item
 	total := 0
+	// agy imports prompt lengths without the flags for prompt anchors.
 	err := c.query(`WITH ss AS (
-			SELECT DISTINCT session_id FROM turns WHERE origin = 'human' AND started_at >= ? AND started_at < ?),
+			SELECT DISTINCT session_id FROM turns WHERE agent <> ? AND origin = 'human' AND started_at >= ? AND started_at < ?),
 		t AS (
 			SELECT id, session_id, started_at, origin, prompt_chars, prompt_flags,
 			       LAG(started_at) OVER (PARTITION BY session_id ORDER BY started_at, id) AS prev,
@@ -1088,7 +1090,7 @@ func (c *computation) openers(out *windowResult) error {
 		WHERE origin = 'human' AND started_at >= ? AND started_at < ?
 		  AND (humans = 1 OR started_at - prev > ?)
 		  AND prompt_chars >= ? AND (prompt_flags & ?) = 0`,
-		[]any{c.w.from, c.w.to, c.w.from, c.w.to, openerGapMS, openerMinChars, promptIsCommandFlag},
+		[]any{model.AgentAgy, c.w.from, c.w.to, c.w.from, c.w.to, openerGapMS, openerMinChars, promptIsCommandFlag},
 		func(scan func(...any) error) error {
 			var it item
 			var chars, flags int

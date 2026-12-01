@@ -8,12 +8,14 @@ package transcript
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"os"
 	"regexp"
 	"strings"
 
+	"github.com/710leo/tokendot/internal/adapter/agy"
 	"github.com/710leo/tokendot/internal/model"
 )
 
@@ -297,6 +299,13 @@ func TurnTexts(agent, path string, turnIDs []string) (map[string]TurnText, error
 		return readClaudeText(path, starts)
 	case model.AgentCodex:
 		return readCodexText(path)
+	case model.AgentAgy:
+		texts, err := agy.TurnTexts(context.Background(), path)
+		out := make(map[string]TurnText, len(texts))
+		for id, text := range texts {
+			out[id] = TurnText{Prompt: text.Prompt, Last: text.Reply}
+		}
+		return out, err
 	}
 	return nil, nil
 }

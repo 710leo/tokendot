@@ -2,10 +2,12 @@ package transcript
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"regexp"
 	"strings"
 
+	"github.com/710leo/tokendot/internal/adapter/agy"
 	"github.com/710leo/tokendot/internal/model"
 )
 
@@ -34,6 +36,8 @@ func ToolContent(agent, path, id string) (c Content, found bool, err error) {
 		if raw, ok := strings.CutPrefix(id, "cx:tool:"); ok && raw != "" {
 			return codexTool(path, raw)
 		}
+	case model.AgentAgy:
+		return agySpan(path, id, true)
 	}
 	return Content{}, false, nil
 }
@@ -57,8 +61,15 @@ func RequestContent(agent, path, id string) (c Content, found bool, err error) {
 		if raw, ok := strings.CutPrefix(id, "cx:"); ok && raw != "" {
 			return codexRequest(path, raw)
 		}
+	case model.AgentAgy:
+		return agySpan(path, id, false)
 	}
 	return Content{}, false, nil
+}
+
+func agySpan(path, id string, tool bool) (Content, bool, error) {
+	text, found, err := agy.ReadSpan(context.Background(), path, id, tool)
+	return Content{Input: pretty(text.Input), Output: text.Output, Calls: text.Calls}, found, err
 }
 
 // pretty indents s when it is a JSON object or array, and returns it as it

@@ -323,9 +323,9 @@ func median(xs []int64) *int64 {
 	return &m
 }
 
-// noAPIErrors reports whether a scope covers only agents that do not record
-// API errors.
-func noAPIErrors(agent string) bool { return agent == model.AgentCodex }
+// noAPIErrors reports whether a scope is limited to an agent whose API errors
+// are unavailable.
+func noAPIErrors(agent string) bool { return agent == model.AgentCodex || agent == model.AgentAgy }
 
 // totals computes Totals for every group in scope. Group "" yields one entry
 // with key "".
@@ -516,6 +516,8 @@ func agentName(k string) string {
 		return "Claude Code"
 	case model.AgentCodex:
 		return "Codex"
+	case model.AgentAgy:
+		return "Antigravity"
 	}
 	return k
 }

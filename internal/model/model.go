@@ -10,6 +10,7 @@ package model
 const (
 	AgentClaudeCode = "claude-code"
 	AgentCodex      = "codex"
+	AgentAgy        = "agy"
 )
 
 // Origin says who started the work a request belongs to.
@@ -224,7 +225,7 @@ type ReportedCost struct {
 // (Agent, Name), and a history of the changes per agent and window length.
 type RateLimit struct {
 	Agent         string
-	Name          string // Codex: "primary" or "secondary"; Claude Code: "five_hour" or "seven_day"
+	Name          string // Codex: primary/secondary, Claude Code: five_hour/seven_day, agy: gemini-5h/gemini-weekly
 	TS            int64
 	UsedPercent   float64
 	WindowMinutes int64

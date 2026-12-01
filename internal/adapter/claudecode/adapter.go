@@ -16,7 +16,7 @@ import (
 // calls, so one value can parse many files concurrently.
 type Adapter struct{}
 
-var _ model.Adapter = (*Adapter)(nil)
+var _ model.StreamAdapter = (*Adapter)(nil)
 
 // New returns a Claude Code adapter.
 func New() *Adapter { return &Adapter{} }

@@ -16,6 +16,7 @@ import (
 	// Windows ships no time zone database; day buckets need one.
 	_ "time/tzdata"
 
+	"github.com/710leo/tokendot/internal/adapter/agy"
 	"github.com/710leo/tokendot/internal/adapter/claudecode"
 	"github.com/710leo/tokendot/internal/adapter/codex"
 	"github.com/710leo/tokendot/internal/detect"
@@ -43,6 +44,14 @@ type core struct {
 	detect  *detect.Engine
 	insight *insight.Engine
 	log     *slog.Logger
+}
+
+func (c *core) refreshAgyLimits(ctx context.Context) error {
+	limits, err := agy.ReadLimits(ctx, c.dataDir)
+	if err != nil {
+		return err
+	}
+	return c.ingest.RecordLimits(ctx, limits)
 }
 
 // defaultDataDir is where the database lives when --data-dir is not given.
@@ -113,7 +122,7 @@ func openCore(ctx context.Context, dataDir string, log *slog.Logger) (*core, err
 	}
 
 	c.ingest = ingest.New(ingest.Options{
-		Adapters:  []model.Adapter{claudecode.New(), codex.New()},
+		Adapters:  []model.Adapter{claudecode.New(), codex.New(), agy.New()},
 		Store:     st,
 		Prices:    prices,
 		Resolve:   project.Resolve,

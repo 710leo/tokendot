@@ -45,7 +45,9 @@ export function ErrorsBlock({ scope, bucket, canCompare, range, update, onOpenSe
   // The open group belongs to the filters it was picked under; a group gone from the data shows nothing.
   const [picked, setPicked] = useState<string | null>(null);
   useEffect(() => setPicked(null), [filterKey]);
-  const codexOnly = scope.agent === 'codex' || res.data?.current.api_errors === null;
+  const codexOnly = scope.agent === 'codex';
+  const apiErrorsUnavailable = codexOnly || scope.agent === 'agy' || res.data?.current.api_errors === null;
+  const apiErrorNote = t(codexOnly ? 'stats.errors.noApi' : 'stats.errors.apiUnavailable');
   const pickDay = (i: number) => {
     const ts = res.data?.buckets[i];
     if (ts != null) update({ page: 'sessions', day: dayKey(ts), session: '' }, { push: true });
@@ -53,7 +55,7 @@ export function ErrorsBlock({ scope, bucket, canCompare, range, update, onOpenSe
   const name = (g: Pick<ErrorSeries, 'key' | 'type' | 'name'>) => (g.key === OTHER_KEY ? t('group.other') : groupLabel(g, t));
 
   return (
-    <StatBlock id="errors" title={t('stats.errors.title')} note={t('stats.errors.note') + (codexOnly ? ' ' + t('stats.errors.codexNote') : '')}>
+    <StatBlock id="errors" title={t('stats.errors.title')} note={t('stats.errors.note') + (apiErrorsUnavailable ? ' ' + (codexOnly ? t('stats.errors.codexNote') : apiErrorNote) : '')}>
       <Block res={res} what={t('block.errorStats')} skeleton={<ChartSkeleton height={180} />} minHeight={260}>
         {data => {
           const cur = data.current, prev = data.previous;
@@ -68,7 +70,7 @@ export function ErrorsBlock({ scope, bucket, canCompare, range, update, onOpenSe
                   testId="api-error-rate"
                   label={t('stats.errors.apiRate')}
                   value={fmtRate(cur.api_error_rate)}
-                  title={cur.api_error_rate == null ? (codexOnly ? t('stats.errors.noApi') : t('stats.errors.fewRequests', { n: MIN_RATE_SAMPLES })) : undefined}
+                  title={cur.api_error_rate == null ? (apiErrorsUnavailable ? apiErrorNote : t('stats.errors.fewRequests', { n: MIN_RATE_SAMPLES })) : undefined}
                   delta={canCompare ? delta(cur.api_error_rate, prev.api_error_rate, { polarity: true, kind: 'points' }, t) : null}
                   range={range}
                 />

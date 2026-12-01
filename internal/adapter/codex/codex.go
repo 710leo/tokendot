@@ -30,7 +30,7 @@ type Adapter struct {
 // New returns a Codex adapter.
 func New() *Adapter { return &Adapter{} }
 
-var _ model.Adapter = (*Adapter)(nil)
+var _ model.StreamAdapter = (*Adapter)(nil)
 
 func (*Adapter) Name() string { return model.AgentCodex }
 

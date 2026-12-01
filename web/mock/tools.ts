@@ -50,6 +50,7 @@ export const TOOL_DEFS: Record<Agent, ToolDef[]> = {
     { name: 'AskUserQuestion', kind: 'other', per: 0.003, fail: 0, p50: 95_000, chars: 120, large: 0, text: () => '' },
     { name: 'ExitPlanMode', kind: 'other', per: 0.002, fail: 0, p50: 140_000, chars: 200, large: 0, text: () => '' },
   ],
+  agy: [],
   codex: [
     { name: 'exec', kind: 'exec', per: 0.62, fail: 0.04, p50: 2600, chars: 7500, large: 0.035, text: () => 'Exit code: 2\nmake: *** [Makefile:41: test] Error 1' },
     { name: 'apply_patch', kind: 'edit', per: 0.16, fail: 0.04, p50: 90, chars: 250, large: 0, text: () => 'apply_patch verification failed: Failed to find expected lines in internal/store/query.go' },

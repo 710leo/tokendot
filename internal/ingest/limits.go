@@ -60,15 +60,22 @@ func (s *Service) pollLimits(ctx context.Context) {
 		return
 	}
 	s.limitSeen = stamp
-	if len(limits) == 0 {
-		return
-	}
-	if err := s.write(ctx, func(ctx context.Context) error { return s.o.Store.Apply(ctx, store.Batch{RateLimits: limits}) }); err != nil {
+	if err := s.RecordLimits(ctx, limits); err != nil {
 		s.log.Error("ingest: store limits", "path", path, "err", err)
 		s.limitSeen = limitStamp{}
-		return
+	}
+}
+
+// RecordLimits stores readings from a plan-limit source and notifies the UI.
+func (s *Service) RecordLimits(ctx context.Context, limits []model.RateLimit) error {
+	if len(limits) == 0 {
+		return nil
+	}
+	if err := s.write(ctx, func(ctx context.Context) error { return s.o.Store.Apply(ctx, store.Batch{RateLimits: limits}) }); err != nil {
+		return err
 	}
 	s.mu.Lock()
 	s.noteChangedLocked()
 	s.mu.Unlock()
+	return nil
 }

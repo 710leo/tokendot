@@ -16,13 +16,13 @@ import (
 // ------------------------------------------------------------ source files
 
 const fileCols = `path, agent, COALESCE(session_id,''), size, mtime_ms, committed_off, parser_version,
-	COALESCE(unknown_types,''), COALESCE(last_error,''), COALESCE(missing_since,0)`
+	COALESCE(unknown_types,''), COALESCE(last_error,''), COALESCE(missing_since,0), stamp`
 
 func scanFile(sc interface{ Scan(...any) error }) (FileState, error) {
 	var f FileState
 	var unknown string
 	if err := sc.Scan(&f.Path, &f.Agent, &f.SessionID, &f.Size, &f.MtimeMS, &f.CommittedOff,
-		&f.ParserVersion, &unknown, &f.LastError, &f.MissingSince); err != nil {
+		&f.ParserVersion, &unknown, &f.LastError, &f.MissingSince, &f.Stamp); err != nil {
 		return f, err
 	}
 	if unknown != "" {
@@ -73,21 +73,29 @@ func saveFile(ctx context.Context, tx *sql.Tx, f FileState) error {
 		unknown = string(b)
 	}
 	_, err := tx.ExecContext(ctx, `INSERT INTO source_files(path, agent, session_id, size, mtime_ms, committed_off,
-			parser_version, unknown_types, last_error, missing_since)
-		VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			parser_version, unknown_types, last_error, missing_since, stamp)
+		VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(path) DO UPDATE SET agent = excluded.agent, session_id = excluded.session_id,
 			size = excluded.size, mtime_ms = excluded.mtime_ms, committed_off = excluded.committed_off,
 			parser_version = excluded.parser_version, unknown_types = excluded.unknown_types,
-			last_error = excluded.last_error, missing_since = excluded.missing_since`,
+			last_error = excluded.last_error, missing_since = excluded.missing_since, stamp = excluded.stamp`,
 		f.Path, f.Agent, nullStr(f.SessionID), f.Size, f.MtimeMS, f.CommittedOff, f.ParserVersion,
-		unknown, nullStr(f.LastError), nullInt(f.MissingSince))
+		unknown, nullStr(f.LastError), nullInt(f.MissingSince), f.Stamp)
 	return err
 }
 
 // MarkMissing records that a source file no longer exists. Its data stays.
 func (s *Store) MarkMissing(ctx context.Context, path string, at int64) error {
 	return s.write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, "UPDATE source_files SET missing_since = ? WHERE path = ?", at, path)
+		if _, err := tx.ExecContext(ctx, "UPDATE source_files SET missing_since = ? WHERE path = ?", at, path); err != nil {
+			return err
+		}
+		// An Antigravity session can still be read from its other local copy.
+		_, err := tx.ExecContext(ctx, `UPDATE sessions SET file_path = COALESCE((
+			SELECT path FROM source_files
+			WHERE session_id = sessions.id AND missing_since IS NULL AND last_error IS NULL
+			ORDER BY mtime_ms DESC, path LIMIT 1
+		), file_path) WHERE agent = ? AND file_path = ?`, model.AgentAgy, path)
 		return err
 	})
 }
@@ -268,7 +276,8 @@ func (w *writer) sessions(list []model.Session) error {
 	}
 	defer get.Close()
 	// sessions is referenced by other tables, so it is upserted in place
-	// rather than replaced.
+	// rather than replaced. With Antigravity mirrors, keep the path that
+	// supplied the latest session activity unless that file is missing.
 	up, err := w.tx.PrepareContext(w.ctx, `INSERT INTO sessions(id, agent, parent_id, project_id, cwd, title,
 			client, cli_version, started_at, last_at, file_path)
 		VALUES(?1, ?2, ?3, (SELECT project_id FROM cwd_projects WHERE cwd = ?4), ?4, ?5, ?6, ?7, ?8, ?9, ?10)
@@ -283,7 +292,12 @@ func (w *writer) sessions(list []model.Session) error {
 				WHERE cwd = COALESCE(excluded.cwd, sessions.cwd)), sessions.project_id),
 			started_at = MIN(sessions.started_at, excluded.started_at),
 			last_at = MAX(sessions.last_at, excluded.last_at),
-			file_path = excluded.file_path`)
+			file_path = CASE
+				WHEN excluded.agent = 'agy' AND (excluded.last_at < sessions.last_at OR
+					(excluded.last_at = sessions.last_at AND excluded.file_path > sessions.file_path))
+					AND NOT EXISTS (SELECT 1 FROM source_files
+						WHERE path = sessions.file_path AND missing_since IS NOT NULL)
+				THEN sessions.file_path ELSE excluded.file_path END`)
 	if err != nil {
 		return err
 	}

@@ -1,11 +1,12 @@
+import { useState } from 'react';
 import { useI18n } from '../../app/i18n';
 import { useResource } from '../../app/useResource';
 import { Chart, type ChartSeries } from '../../charts/Chart';
 import { Block } from '../../components/Block';
 import { ChartSkeleton } from '../../components/Skeleton';
-import { apiGet, type Params } from '../../lib/api';
-import type { Bucket, LimitStats } from '../../lib/api-types';
-import { fmtDayTime, windowName } from '../../lib/format';
+import { apiGet, apiSend, type Params } from '../../lib/api';
+import type { Bucket, LimitStats, Today } from '../../lib/api-types';
+import { fmtDayTime, fmtFullDateTime, fmtRate, windowName } from '../../lib/format';
 import type { FitScale } from '../../lib/scale';
 import { niceScale } from '../../lib/scale';
 import { timeZone } from '../../lib/time';
@@ -33,12 +34,51 @@ export function LimitsBlock({ from, to, agent, bucket, ignored }: { from: number
   const res = useResource<LimitStats & { bucket: Bucket }>('limits' + JSON.stringify(params), s =>
     apiGet<LimitStats>('/stats/limits', params, s).then(d => ({ ...d, bucket })),
   );
+  const agy = agent === 'agy';
+  const today = useResource<Today>(agy ? 'agy-quota' : null, s => apiGet<Today>('/today', { tz: timeZone() }, s));
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshFailed, setRefreshFailed] = useState(false);
+  const latest = today.data?.rate_limits.filter(r => r.agent === 'agy').sort((a, b) => a.window_minutes - b.window_minutes) ?? [];
+  const refresh = async () => {
+    setRefreshing(true);
+    setRefreshFailed(false);
+    try {
+      await apiSend('POST', '/limits/agy/refresh');
+      today.retry();
+      res.retry();
+    } catch {
+      setRefreshFailed(true);
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   return (
-    <StatBlock id="limits" title={t('stats.limits.title')} wide note={t('stats.limits.note')}>
+    <StatBlock
+      id="limits"
+      title={t('stats.limits.title')}
+      wide
+      note={t(agy ? 'stats.limits.agyNote' : 'stats.limits.note')}
+      tools={agy && <button type="button" className="btn" disabled={refreshing} onClick={refresh} data-testid="refresh-agy-limits">{t(refreshing ? 'stats.limits.agyRefreshing' : 'stats.limits.agyRefresh')}</button>}
+    >
+      {agy && refreshFailed && <p className="bad-text" role="status">{t('stats.limits.agyFailed')}</p>}
+      {agy && today.data && latest.length > 0 && (
+        <Nums>
+          {latest.map(r => (
+            <Num
+              key={r.name}
+              testId={'agy-limit-' + r.name}
+              label={t('stats.limits.agyRemaining', { window: windowName(r.window_minutes, t) })}
+              value={r.resets_at > 0 && r.resets_at <= today.data!.now ? t('popover.limitReset') : fmtRate(100 - r.used_percent)}
+              title={t('stats.limits.agyReadAt', { time: fmtFullDateTime(r.ts, lang) })}
+              sub={r.resets_at > 0 ? t('stats.limits.agyResetsAt', { time: fmtFullDateTime(r.resets_at, lang) }) : undefined}
+            />
+          ))}
+        </Nums>
+      )}
       <Block res={res} what={t('block.limits')} skeleton={<ChartSkeleton height={200} />} minHeight={280}>
         {data => {
-          if (!data.series.length) return <EmptyState>{t('stats.limits.none')}</EmptyState>;
+          if (!data.series.length) return <EmptyState>{t(agy ? (latest.length ? 'stats.limits.agyNoHistory' : 'stats.limits.agy') : 'stats.limits.none')}</EmptyState>;
           const color = colorsFor('agent', [...new Set(data.series.map(x => x.agent))]);
           const series: ChartSeries[] = data.series.map(x => ({
             key: x.agent + ':' + x.window_minutes,

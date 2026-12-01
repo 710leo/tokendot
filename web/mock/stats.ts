@@ -27,6 +27,7 @@ import {
   type ModelEffortRow,
   type OutputStats,
   type OutputTotals,
+  type RateLimitRow,
   type SessionRow,
   type StartContext,
   type TimePart,
@@ -483,7 +484,7 @@ const LIMIT_WINDOWS: { agent: Agent; minutes: number; perHour: number; days: num
  * 10:00, a 5-hour one five hours after the first active hour since its last
  * reset; after a reset nothing is known until the next active hour.
  */
-export function limitStats(q: Query, bucket: string, tz: string): LimitStats {
+export function limitStats(q: Query, bucket: string, tz: string, refreshed: RateLimitRow[] = []): LimitStats {
   const buckets = bucketStarts(q.from, q.to, bucket, tz);
   const now = Date.now();
   const series: LimitSeries[] = [];
@@ -522,6 +523,13 @@ export function limitStats(q: Query, bucket: string, tz: string): LimitStats {
     });
     const values = peak.filter((v): v is number => v != null);
     if (values.length) series.push({ agent: w.agent, window_minutes: w.minutes, peak, max: Math.max(...values), first });
+  }
+  for (const r of refreshed) {
+    if (q.agent && q.agent !== r.agent) continue;
+    const peak = buckets.map((b, i) =>
+      r.ts < Math.min(q.to, buckets[i + 1] ?? q.to) && r.resets_at > Math.max(b, q.from) ? r.used_percent : null,
+    );
+    if (peak.some(v => v != null)) series.push({ agent: r.agent, window_minutes: r.window_minutes, peak, max: r.used_percent, first: r.ts });
   }
   return { buckets, series };
 }

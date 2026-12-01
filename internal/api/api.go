@@ -42,6 +42,8 @@ type Deps struct {
 	// RefreshPrices downloads a new built-in price list and installs it. Nil
 	// makes POST /pricing/refresh return 501.
 	RefreshPrices func(ctx context.Context) error
+	// RefreshAgyLimits fetches quota through the local Antigravity CLI.
+	RefreshAgyLimits func(ctx context.Context) error
 	// Findings is the detection engine. Nil makes the findings endpoints
 	// return 501.
 	Findings Findings
@@ -96,6 +98,9 @@ type server struct {
 	// and can take seconds; two at once would only fight over the write
 	// connection, and interleaved override reloads could install a stale set.
 	priceMu sync.Mutex
+	// The main window and tray can both ask for quota during the CLI call.
+	agyLimitsMu sync.Mutex
+	agyLimits   *agyLimitRead
 }
 
 // New returns the handler for the whole local server: the API under /api/v1,
@@ -140,6 +145,7 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("GET /api/v1/stats/habits", s.statsHabits)
 	mux.HandleFunc("GET /api/v1/stats/output", s.statsOutput)
 	mux.HandleFunc("GET /api/v1/stats/limits", s.statsLimits)
+	mux.HandleFunc("POST /api/v1/limits/agy/refresh", s.refreshAgyLimits)
 	mux.HandleFunc("GET /api/v1/usage/spans", s.spans)
 	mux.HandleFunc("GET /api/v1/usage/spans/series", s.spanSeries)
 	mux.HandleFunc("GET /api/v1/spans", s.turnSpans)

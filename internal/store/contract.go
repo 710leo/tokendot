@@ -147,6 +147,7 @@ type FileState struct {
 	SessionID     string         `json:"session_id"`
 	Size          int64          `json:"size"`
 	MtimeMS       int64          `json:"mtime_ms"`
+	Stamp         string         `json:"-"` // snapshot source's file and companion changes
 	CommittedOff  int64          `json:"committed_off"`
 	ParserVersion int            `json:"parser_version"`
 	UnknownTypes  map[string]int `json:"unknown_types,omitempty"`
@@ -166,13 +167,13 @@ type Batch struct {
 	File FileState
 	// Projects maps each session Cwd in this batch to its project. A cwd the
 	// user mapped by hand (cwd_projects.manual = 1) is not overwritten.
-	Projects   map[string]ProjectInfo
-	Sessions   []model.Session
-	Requests   []model.Request
-	Turns      []model.Turn
-	ToolCalls  []model.ToolCall
-	Events     []model.SessionEvent
-	Reported   []model.ReportedCost
+	Projects  map[string]ProjectInfo
+	Sessions  []model.Session
+	Requests  []model.Request
+	Turns     []model.Turn
+	ToolCalls []model.ToolCall
+	Events    []model.SessionEvent
+	Reported  []model.ReportedCost
 	// RateLimits update the newest snapshot of each window and add to the
 	// limit history (§16.18).
 	RateLimits []model.RateLimit

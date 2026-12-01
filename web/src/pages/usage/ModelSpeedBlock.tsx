@@ -4,7 +4,7 @@ import { Block } from '../../components/Block';
 import { Dot, SortIcon } from '../../components/controls';
 import { TableSkeleton } from '../../components/Skeleton';
 import { apiGet, type Params } from '../../lib/api';
-import { GEN_MIN_TOKENS_CLAUDE, GEN_MIN_TOKENS_CODEX, MIN_RATE_SAMPLES, type SpanRow, type SpanStats } from '../../lib/api-types';
+import { GEN_MIN_TOKENS_AGY, GEN_MIN_TOKENS_CLAUDE, GEN_MIN_TOKENS_CODEX, MIN_RATE_SAMPLES, type SpanRow, type SpanStats } from '../../lib/api-types';
 import { DASH, fmtDuration, fmtInt, type Translate } from '../../lib/format';
 import { EmptyState } from '../EmptyState';
 import { colorsFor } from './colors';
@@ -21,19 +21,19 @@ interface SpeedData {
  * How fast the models answer (implementation-plan.md §16.13, §16.17): the
  * generation speed and the time to first token of all model requests, then one
  * row per model that has either, most requests with a generation speed first.
- * Both agents have a generation speed, measured over different parts of the
- * response; only Claude Code has a time to first token. The model's dot is its
- * color in the cost chart.
+ * Generation speed can measure different stretches of the response. The
+ * model's dot is its color in the cost chart.
  */
 export function ModelSpeedBlock({ scope }: { scope: Params }) {
   const { t } = useI18n();
+  const agy = scope.agent === 'agy';
   const res = useResource<SpeedData>('model-speed' + JSON.stringify(scope), s =>
     Promise.all([apiGet<SpanStats>('/usage/spans', { ...scope, by: 'type' }, s), apiGet<SpanStats>('/usage/spans', { ...scope, by: 'name' }, s)]).then(([byType, byName]) => ({
       overall: byType.spans.find(r => r.key === 'llm'),
       models: byName.spans.filter(r => r.type === 'llm'),
     })),
   );
-  const note = t('stats.speed.note', { claude: GEN_MIN_TOKENS_CLAUDE, codex: GEN_MIN_TOKENS_CODEX, min: MIN_RATE_SAMPLES });
+  const note = t('stats.speed.note', { claude: GEN_MIN_TOKENS_CLAUDE, codex: GEN_MIN_TOKENS_CODEX, min: MIN_RATE_SAMPLES }) + ' ' + t('stats.speed.agyNote', { n: GEN_MIN_TOKENS_AGY });
   return (
     <StatBlock id="model-speed" title={t('stats.speed.title')} note={note} wide>
       <Block res={res} what={t('block.modelSpeed')} skeleton={<TableSkeleton rows={4} cols={4} />} minHeight={200}>
@@ -43,7 +43,7 @@ export function ModelSpeedBlock({ scope }: { scope: Params }) {
           const neither = models.filter(r => r.count > 0 && !r.gen_timed && !r.ttft_timed).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
           const neitherLine = neither.length > 0 && (
             <p className="foot-note" data-testid="speed-untimed">
-              {t('stats.speed.untimed', { n: neither.length, models: neither.map(r => r.name).join(t('list.sep')), codex: GEN_MIN_TOKENS_CODEX })}
+              {t(agy ? 'stats.speed.agyUntimed' : 'stats.speed.untimed', { n: neither.length, models: neither.map(r => r.name).join(t('list.sep')), codex: GEN_MIN_TOKENS_CODEX })}
             </p>
           );
           const rows = models.filter(r => r.gen_timed > 0 || r.ttft_timed > 0).sort((a, b) => b.gen_timed - a.gen_timed || a.name.localeCompare(b.name));
@@ -59,8 +59,8 @@ export function ModelSpeedBlock({ scope }: { scope: Params }) {
           return (
             <>
               <Nums>
-                <Num testId="speed-gen" label={t('stats.speed.gen')} value={tps(overall.gen_tps, t)} title={genWhy(overall, t)} />
-                <Num testId="speed-ttft" label={t('stats.speed.ttft')} value={fmtDuration(overall.ttft_p50_ms, t)} title={ttftWhy(overall, t)} />
+                <Num testId="speed-gen" label={t('stats.speed.gen')} value={tps(overall.gen_tps, t)} title={genWhy(overall, t, agy)} />
+                <Num testId="speed-ttft" label={t('stats.speed.ttft')} value={fmtDuration(overall.ttft_p50_ms, t)} title={ttftWhy(overall, t, agy)} />
                 <span className="num-item speed-coverage">
                   <span data-testid="speed-coverage">{t('stats.speed.coverage', { n: overall.count, timed: fmtInt(overall.gen_timed), count: fmtInt(overall.count) })}</span>
                   <span className="speed-coverage-ttft" data-testid="speed-coverage-ttft">
@@ -85,8 +85,8 @@ export function ModelSpeedBlock({ scope }: { scope: Params }) {
                     {rows.map(r => {
                       const c = color(r.name);
                       // The speed and its sample are muted, with the reason on hover, when there is none or too few to go by; the time to first token on its own sample.
-                      const genNote = genWhy(r, t);
-                      const ttftNote = ttftWhy(r, t);
+                      const genNote = genWhy(r, t, agy);
+                      const ttftNote = ttftWhy(r, t, agy);
                       return (
                         <tr key={r.key} data-model={r.name} className={genNote ? 'few' : undefined}>
                           <td className="name">
@@ -126,20 +126,18 @@ export function ModelSpeedBlock({ scope }: { scope: Params }) {
 
 /**
  * Why a generation speed is missing or not to go by; undefined when it is fine.
- * Claude Code's stretch needs a time to first token, so a shown row without a
- * speed is always Claude Code's, hence its threshold.
  */
-function genWhy(r: SpanRow, t: Translate): string | undefined {
-  if (r.gen_tps == null) return t('stats.speed.noGen', { n: GEN_MIN_TOKENS_CLAUDE });
+function genWhy(r: SpanRow, t: Translate, agy: boolean): string | undefined {
+  if (r.gen_tps == null) return agy ? t('stats.speed.agyNoGen', { n: GEN_MIN_TOKENS_AGY }) : t('stats.speed.noGen', { n: GEN_MIN_TOKENS_CLAUDE });
   return r.gen_timed < MIN_RATE_SAMPLES ? t('stats.speed.few', { n: MIN_RATE_SAMPLES }) : undefined;
 }
 
 /**
  * Why a time to first token is missing or not to go by; undefined when it is
- * fine. A shown row without one has a generation speed, so it is Codex's.
+ * fine.
  */
-function ttftWhy(r: SpanRow, t: Translate): string | undefined {
-  if (r.ttft_p50_ms == null) return t('stats.speed.noTtft');
+function ttftWhy(r: SpanRow, t: Translate, agy: boolean): string | undefined {
+  if (r.ttft_p50_ms == null) return t(agy ? 'usage.noTtft' : 'stats.speed.noTtft');
   return r.ttft_timed < MIN_RATE_SAMPLES ? t('stats.speed.fewTtft', { n: r.ttft_timed, count: fmtInt(r.ttft_timed), min: MIN_RATE_SAMPLES }) : undefined;
 }
 

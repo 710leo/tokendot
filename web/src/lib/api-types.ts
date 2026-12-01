@@ -2,7 +2,7 @@
 // Contract file: keep it in step with the Go types, field for field.
 // Timestamps are UTC unix milliseconds. Costs are US dollars.
 
-export type Agent = 'claude-code' | 'codex';
+export type Agent = 'claude-code' | 'codex' | 'agy';
 export type Origin = 'human' | 'automation' | 'subagent' | 'tokendot';
 export type RequestKind = 'message' | 'advisor' | 'unrecorded';
 
@@ -462,8 +462,8 @@ export interface SpanRow {
   total_ms: number;
   /**
    * Model request rows only (0 or null elsewhere), §16.13 and §16.17: requests with a time to first
-   * token and its median (Claude Code only so far); requests with a timed generation stretch and the
-   * median generation speed in tokens per second (both agents).
+   * token and its median; requests with a timed generation stretch and the median
+   * generation speed in tokens per second.
    */
   ttft_timed: number;
   ttft_p50_ms: number | null;
@@ -477,6 +477,7 @@ export interface SpanRow {
  */
 export const GEN_MIN_TOKENS_CLAUDE = 200;
 export const GEN_MIN_TOKENS_CODEX = 50;
+export const GEN_MIN_TOKENS_AGY = 200;
 
 export interface SpanStats {
   /** The finished turns in scope, for comparison. */
@@ -671,8 +672,8 @@ export interface SessionDetail extends SessionRow {
 
 export interface RateLimitRow {
   agent: Agent;
-  /** Codex: primary | secondary. Claude Code: five_hour | seven_day. */
-  name: 'primary' | 'secondary' | 'five_hour' | 'seven_day';
+  /** Native window ID. */
+  name: 'primary' | 'secondary' | 'five_hour' | 'seven_day' | 'gemini-5h' | 'gemini-weekly';
   ts: number;
   used_percent: number;
   window_minutes: number;

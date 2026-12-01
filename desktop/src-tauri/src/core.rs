@@ -14,6 +14,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 const READY_TIMEOUT: Duration = Duration::from_secs(15);
+const QUOTA_RESPONSE_TIMEOUT: Duration = Duration::from_secs(35);
 const MAX_RESTARTS: u32 = 3;
 /// A core that stayed up this long earns a fresh set of restarts, so only a
 /// crash loop ends on the error page, not three crashes spread over a week.
@@ -61,6 +62,31 @@ impl Core {
 
     pub fn port(&self) -> Option<u16> {
         Some(self.port.load(SeqCst)).filter(|&p| p != 0)
+    }
+
+    /// While the panel shows its saved quota, refresh it off the UI thread.
+    /// An open during startup can wait for the core to become ready.
+    pub fn refresh_agy_limits(self: &Arc<Self>) {
+        let core = self.clone();
+        thread::spawn(move || {
+            let deadline = Instant::now() + READY_TIMEOUT;
+            while !core.quitting.load(SeqCst) {
+                if let Some(port) = core.port() {
+                    let _ = request(
+                        "POST",
+                        port,
+                        "/api/v1/limits/agy/refresh",
+                        &core.token,
+                        QUOTA_RESPONSE_TIMEOUT,
+                    );
+                    return;
+                }
+                if Instant::now() >= deadline {
+                    return;
+                }
+                thread::sleep(Duration::from_millis(100));
+            }
+        });
     }
 
     /// Runs the core on a background thread until the app quits or the core
@@ -310,14 +336,17 @@ fn parse_listening(line: &str) -> Option<u16> {
     v["port"].as_u64()?.try_into().ok().filter(|&p| p != 0)
 }
 
-/// A GET to the core with the bearer token, returning status and body. Two
-/// fixed loopback endpoints do not justify an HTTP client crate; an HTTP/1.0
-/// request makes the server close the connection after a plain, unchunked body.
 pub fn get(port: u16, path: &str, token: &str) -> Option<(u16, String)> {
+    request("GET", port, path, token, Duration::from_secs(5))
+}
+
+/// The shell's fixed loopback requests use HTTP/1.0 so the server closes the
+/// connection after an unchunked body.
+fn request(method: &str, port: u16, path: &str, token: &str, timeout: Duration) -> Option<(u16, String)> {
     let addr = SocketAddr::from(([127, 0, 0, 1], port));
     let mut conn = TcpStream::connect_timeout(&addr, Duration::from_secs(2)).ok()?;
-    conn.set_read_timeout(Some(Duration::from_secs(5))).ok()?;
-    write!(conn, "GET {path} HTTP/1.0\r\nHost: 127.0.0.1:{port}\r\nAuthorization: Bearer {token}\r\n\r\n").ok()?;
+    conn.set_read_timeout(Some(timeout)).ok()?;
+    write!(conn, "{method} {path} HTTP/1.0\r\nHost: 127.0.0.1:{port}\r\nAuthorization: Bearer {token}\r\nContent-Length: 0\r\n\r\n").ok()?;
     let mut resp = String::new();
     conn.read_to_string(&mut resp).ok()?;
     let status = resp.split(' ').nth(1)?.parse().ok()?;
@@ -385,5 +414,34 @@ mod tests {
         assert_eq!(a.len(), 32);
         assert!(a.chars().all(|c| c.is_ascii_hexdigit()));
         assert_ne!(a, b);
+    }
+
+    #[test]
+    fn quota_refresh_posts_when_core_becomes_ready() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let core = Arc::new(Core::new());
+        core.refresh_agy_limits();
+        core.port.store(listener.local_addr().unwrap().port(), SeqCst);
+
+        let deadline = Instant::now() + Duration::from_secs(3);
+        let (mut socket, _) = loop {
+            match listener.accept() {
+                Ok(conn) => break conn,
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock && Instant::now() < deadline => {
+                    thread::sleep(Duration::from_millis(10));
+                }
+                Err(e) => panic!("waiting for quota refresh: {e}"),
+            }
+        };
+        socket.set_nonblocking(false).unwrap();
+        socket.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+        let mut reader = BufReader::new(&mut socket);
+        let mut headers = String::new();
+        while reader.read_line(&mut headers).unwrap() > 0 && !headers.ends_with("\r\n\r\n") {}
+        assert!(headers.starts_with("POST /api/v1/limits/agy/refresh HTTP/1.0\r\n"));
+        assert!(headers.contains(&format!("Authorization: Bearer {}\r\n", core.token)));
+        assert!(headers.contains("Content-Length: 0\r\n"));
+        socket.write_all(b"HTTP/1.0 200 OK\r\nContent-Length: 0\r\n\r\n").unwrap();
     }
 }

@@ -213,6 +213,9 @@ function TodayView({ d }: { d: Today }) {
             </Hint>
           </div>
         )}
+        {limits('agy').map(r => (
+          <LimitRow key={r.name} agent="Gemini" r={r} now={d.now} />
+        ))}
       </section>
     </>
   );

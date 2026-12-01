@@ -24,7 +24,7 @@ import { addDays, startOfDay, validZone } from './tz';
 import { findingsResult, resetFindings, setFindingState } from './findings';
 import { cancelRun, insightPreview, insightStatus, reportById, reportList, resetInsight, startRun, type InsightMode } from './insight';
 import { getSettings, priceList, putPrice, putSettings, overrides, resetSettings } from './settings';
-import type { InsightRun } from '../src/lib/api-types';
+import type { InsightRun, RateLimitRow } from '../src/lib/api-types';
 
 type Mode = 'normal' | 'backfill' | 'empty' | 'unauthorized' | 'recent';
 
@@ -32,6 +32,7 @@ const store = new MockStore();
 const failures = new Map<string, number>();
 const delays = new Map<string, { ms: number; count: number }>();
 const clients = new Set<{ res: ServerResponse; mode: Mode }>();
+let agyLimits: RateLimitRow[] = [];
 const startedAt = Date.now();
 const BACKFILL_TOTAL = 412;
 
@@ -152,6 +153,7 @@ function handle(req: IncomingMessage, res: ServerResponse, next: Connect.NextFun
       resetFindings();
       resetInsight();
       resetSettings();
+      agyLimits = [];
     }
     const emit = url.searchParams.get('emit');
     if (emit) for (const c of clients) sse(c.res, emit, { kind: emit, progress: progress(c.mode) });
@@ -210,11 +212,11 @@ function handle(req: IncomingMessage, res: ServerResponse, next: Connect.NextFun
     case '/status':
       return send(res, 200, status(store, now, tz, mode === 'backfill' ? { done: backfillDone(), total: BACKFILL_TOTAL } : null, mode === 'empty'));
     case '/today': {
+      const t = store.today(now, tz);
       if (noData) {
-        const t = store.today(now, tz);
-        return send(res, 200, { ...t, totals: emptyTotals(), baseline_cost_usd: null, baseline_tokens: null, by_model: [], rate_limits: [] });
+        return send(res, 200, { ...t, totals: emptyTotals(), baseline_cost_usd: null, baseline_tokens: null, by_model: [], rate_limits: agyLimits });
       }
-      return send(res, 200, store.today(now, tz));
+      return send(res, 200, { ...t, rate_limits: [...t.rate_limits, ...agyLimits] });
     }
     case '/usage/summary': {
       return send(res, 200, store.summary(q, tz));
@@ -294,7 +296,7 @@ function handle(req: IncomingMessage, res: ServerResponse, next: Connect.NextFun
     case '/stats/limits': {
       const bucket = url.searchParams.get('bucket') ?? 'day';
       if (!BUCKETS.includes(bucket)) return fail(res, 400, 'bad_request', 'unknown bucket: ' + bucket);
-      return send(res, 200, limitStats(q, bucket, tz));
+      return send(res, 200, limitStats(q, bucket, tz, agyLimits));
     }
     case '/sessions': {
       const limit = Math.min(200, Math.max(1, num(url, 'limit') ?? 50));
@@ -320,6 +322,14 @@ function handle(req: IncomingMessage, res: ServerResponse, next: Connect.NextFun
   if (path === '/settings') return send(res, 200, getSettings());
   if (path === '/pricing' && method === 'GET') return send(res, 200, priceList());
   if (path === '/pricing/refresh' && method === 'POST') return send(res, 200, priceList());
+  if (path === '/limits/agy/refresh' && method === 'POST') {
+    agyLimits = [
+      { agent: 'agy', name: 'gemini-5h', ts: now, used_percent: 0, window_minutes: 300, resets_at: now + 300 * 60_000, plan_type: '' },
+      { agent: 'agy', name: 'gemini-weekly', ts: now, used_percent: 25, window_minutes: 10080, resets_at: now + 10080 * 60_000, plan_type: '' },
+    ];
+    for (const c of clients) sse(c.res, 'changed', { kind: 'changed', progress: progress(c.mode) });
+    return send(res, 200, { ok: true });
+  }
   const priceMatch = /^\/pricing\/(.+)$/.exec(path);
   if (priceMatch && path !== '/pricing/refresh') {
     const model = decodeURIComponent(priceMatch[1]!);

@@ -23,6 +23,10 @@ const maxLine = 64 << 20
 // offset can point past the output), the file is scanned instead. found is
 // false when the file does not hold the span.
 func ErrorText(agent, path, id string, off int64) (text string, found bool, err error) {
+	if agent == model.AgentAgy {
+		c, found, err := ToolContent(agent, path, id)
+		return c.Output, found && c.Output != "", err
+	}
 	line, err := lineAt(path, off)
 	if err != nil && !isShortRead(err) {
 		return "", false, err

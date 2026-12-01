@@ -138,6 +138,7 @@ function UsageView({ state, update, span }: { state: HashState; update: Update; 
 
   const shared = { state, update, scope, bucket, summary: summary.data, canCompare, range };
   const turnShared = { res: turns, canCompare, range, update };
+  const limits = <LimitsBlock from={from} to={to} agent={state.agent} bucket={bucket} ignored={!!(state.model || state.origin || state.project)} />;
 
   return (
     <SessionHost state={state} update={update}>
@@ -216,7 +217,10 @@ function UsageView({ state, update, span }: { state: HashState; update: Update; 
       {heads.error && <ErrorBlock what={t('block.summary')} error={heads.error} onRetry={heads.retry} />}
 
       {scopeEmpty ? (
-        <EmptyState>{scopeEmptyText(t, status, filtered)}</EmptyState>
+        <>
+          <EmptyState>{scopeEmptyText(t, status, filtered)}</EmptyState>
+          {state.section === 'cost' && state.agent === 'agy' && <div className="stat-grid">{limits}</div>}
+        </>
       ) : state.section === 'cost' ? (
         <>
           <div className="stat-grid" data-section-blocks="cost">
@@ -234,7 +238,7 @@ function UsageView({ state, update, span }: { state: HashState; update: Update; 
                 </>
               }
             />
-            <LimitsBlock from={from} to={to} agent={state.agent} bucket={bucket} ignored={!!(state.model || state.origin || state.project)} />
+            {limits}
             <CompositionBlock scope={scope} />
             <CacheBlock scope={scope} bucket={bucket} cost={heads.data?.current.cost_usd} canCompare={canCompare} range={range} update={update} onOpenSession={openSession} />
             <ContextBlock scope={scope} bucket={bucket} canCompare={canCompare} range={range} update={update} />

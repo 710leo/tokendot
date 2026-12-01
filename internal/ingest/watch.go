@@ -47,8 +47,8 @@ func (s *Service) watch(ctx context.Context, w *fsnotify.Watcher) {
 	// pending maps a changed file to when it has been quiet long enough.
 	pending := map[string]time.Time{}
 	schedule := func(path string) {
-		if s.adapterFor(path) != nil {
-			pending[path] = time.Now().Add(s.o.Debounce)
+		if main := s.watchPath(path); main != "" {
+			pending[main] = time.Now().Add(s.o.Debounce)
 		}
 	}
 	rearm := func() {

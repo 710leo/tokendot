@@ -21,7 +21,21 @@ type ParseResult struct {
 	UnknownTypes map[string]int
 }
 
-// Adapter turns one agent's session files into records.
+// Adapter discovers one agent's session files. It implements either
+// StreamAdapter or SnapshotAdapter to turn them into records.
+type Adapter interface {
+	// Name is the agent constant, e.g. AgentClaudeCode.
+	Name() string
+	// Version changes whenever parsing output would differ for the same
+	// input. A changed version makes ingest re-read every file from zero.
+	Version() int
+	// Roots lists the directories to watch. Missing directories are fine.
+	Roots() []string
+	// Match reports whether path is one of this agent's session files.
+	Match(path string) bool
+}
+
+// StreamAdapter reads an append-only log.
 //
 // Parse always reads r from the start so it can rebuild its state in memory,
 // but it calls emit only for records that were created or changed by lines at
@@ -33,17 +47,18 @@ type ParseResult struct {
 // (count them in ParseResult.UnknownTypes) and a truncated last line (leave
 // it for the next run). It returns an error only when r cannot be read.
 //
-// Adapters do not touch the database and do not compute costs.
-type Adapter interface {
-	// Name is the agent constant, e.g. AgentClaudeCode.
-	Name() string
-	// Version changes whenever parsing output would differ for the same
-	// input. A changed version makes ingest re-read every file from zero.
-	Version() int
-	// Roots lists the directories to watch. It honors CLAUDE_CONFIG_DIR and
-	// CODEX_HOME. Missing directories are fine.
-	Roots() []string
-	// Match reports whether path is one of this agent's session files.
-	Match(path string) bool
+// Adapters do not touch TokenDot's database and do not compute costs.
+type StreamAdapter interface {
+	Adapter
 	Parse(ctx context.Context, f SourceFile, r io.Reader, since int64, emit func(Record)) (ParseResult, error)
+}
+
+// SnapshotAdapter reads a consistent view of a mutable source such as a
+// SQLite database. It emits the observed records with stable IDs on each
+// read, so ingest can upsert them and keep previously observed history
+// across compaction and parser upgrades.
+type SnapshotAdapter interface {
+	Adapter
+	CompanionSuffixes() []string
+	ParseSnapshot(ctx context.Context, f SourceFile, emit func(Record)) (ParseResult, error)
 }

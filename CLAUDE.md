@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-TokenDot has three parts: a Go core (`cmd/tokendot`, `internal/`) that reads Claude Code and Codex session files into SQLite and serves an HTTP API; a React interface (`web/`) that the core embeds; and a Tauri shell (`desktop/`) that runs the core as a sidecar.
+TokenDot has three parts: a Go core (`cmd/tokendot`, `internal/`) that reads Claude Code, Codex and Antigravity sessions into SQLite and serves an HTTP API; a React interface (`web/`) that the core embeds; and a Tauri shell (`desktop/`) that runs the core as a sidecar.
 
 ## Commands
 
@@ -23,7 +23,7 @@ TokenDot has three parts: a Go core (`cmd/tokendot`, `internal/`) that reads Cla
 - A new API endpoint or field also needs the mock in `web/mock/`, which serves both `pnpm dev` and e2e.
 - Schema change: add the next `migrate_NNN.sql` and append it to `migrations` in `internal/store/store.go`. Never edit an existing migration.
 - Parsing change: bump the adapter's `Version()` (`internal/adapter/*/`), so stored files are re-read.
-- Dependencies point one way. `adapter/*`, `pricing` and `project` depend only on `model`. Adapters never touch the database, and `store` knows no agent's file format.
+- Dependencies point one way. `adapter/*`, `pricing` and `project` depend only on `model` within the repo. Adapters never touch TokenDot's database, and `store` knows no agent's file format.
 - The database stores numbers, titles and paths, never prompt or response text. Session content is read from the agent's file on request, masked and not kept.
 - `tokendot serve` reserves the first stdout line for the listening notice, which the desktop shell parses. Logs go to stderr.
 

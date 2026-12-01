@@ -8,6 +8,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -22,6 +24,7 @@ type job struct {
 	path  string
 	size  int64
 	mtime int64 // unix ms
+	stamp string
 	prev  store.FileState
 	known bool // prev came from the store
 }
@@ -33,14 +36,16 @@ func (j job) changed() bool {
 		j.prev.ParserVersion != j.ad.Version() ||
 		j.prev.MissingSince != 0 ||
 		j.size != j.prev.Size ||
-		j.mtime != j.prev.MtimeMS
+		j.mtime != j.prev.MtimeMS ||
+		j.stamp != j.prev.Stamp ||
+		(j.stamp != "" && j.prev.LastError != "") // a SQLite lock can clear without changing either file
 }
 
 // resetReason says why the stored data of a known file must be thrown away
 // before reading it again, or "" when an incremental read is fine.
 func (j job) resetReason() string {
 	switch {
-	case !j.known:
+	case !j.known || j.stamp != "":
 		return ""
 	case j.prev.ParserVersion != j.ad.Version():
 		return "parser version changed"
@@ -48,6 +53,23 @@ func (j job) resetReason() string {
 		return "file shrank"
 	}
 	return ""
+}
+
+func (j *job) stat(info fs.FileInfo) {
+	j.size, j.mtime = info.Size(), info.ModTime().UnixMilli()
+	ad, snapshot := j.ad.(model.SnapshotAdapter)
+	if !snapshot {
+		return
+	}
+	j.stamp = strconv.FormatInt(info.ModTime().UnixNano(), 10)
+	for _, suffix := range ad.CompanionSuffixes() {
+		info, err := os.Lstat(j.path + suffix)
+		j.stamp += ":"
+		// SQLite can create an empty WAL when opening a read-only connection.
+		if err == nil && info.Mode().IsRegular() && info.Size() > 0 {
+			j.stamp += fmt.Sprintf("%d/%d", info.Size(), info.ModTime().UnixNano())
+		}
+	}
 }
 
 // SyncOnce does one full pass over every root: parse what changed, store it,
@@ -136,7 +158,8 @@ func (s *Service) discover(known map[string]store.FileState) ([]job, map[string]
 				}
 				seen[path] = true
 				prev, ok := known[path]
-				j := job{ad: ad, path: path, size: info.Size(), mtime: info.ModTime().UnixMilli(), prev: prev, known: ok}
+				j := job{ad: ad, path: path, prev: prev, known: ok}
+				j.stat(info)
 				if j.changed() {
 					jobs = append(jobs, j)
 				}
@@ -210,7 +233,8 @@ func (s *Service) syncPath(ctx context.Context, path string) {
 	case !info.Mode().IsRegular():
 		return
 	}
-	j := job{ad: ad, path: path, size: info.Size(), mtime: info.ModTime().UnixMilli(), prev: prev, known: known}
+	j := job{ad: ad, path: path, prev: prev, known: known}
+	j.stat(info)
 	if j.changed() {
 		s.syncFile(ctx, j)
 	}
@@ -223,6 +247,23 @@ func (s *Service) adapterFor(path string) model.Adapter {
 		}
 	}
 	return nil
+}
+
+// watchPath routes events on a companion (e.g. a SQLite WAL) to its source.
+func (s *Service) watchPath(path string) string {
+	for _, ad := range s.o.Adapters {
+		if ad.Match(path) {
+			return path
+		}
+		if snapshot, ok := ad.(model.SnapshotAdapter); ok {
+			for _, suffix := range snapshot.CompanionSuffixes() {
+				if main, ok := strings.CutSuffix(path, suffix); ok && ad.Match(main) {
+					return main
+				}
+			}
+		}
+	}
+	return ""
 }
 
 // syncFile reads one changed file and stores what it yields. Failures are
@@ -251,11 +292,10 @@ func (s *Service) syncFile(ctx context.Context, j job) {
 	}
 	defer f.Close()
 
-	// Size and mtime are taken before reading and the read is capped at that
-	// size, so whatever the agent appends meanwhile shows up as a change on
-	// the next pass instead of being half counted.
+	// Record the state before reading, so concurrent writes are picked up on
+	// the next pass. The stream read is capped at the same size.
 	if info, err := f.Stat(); err == nil {
-		j.size, j.mtime = info.Size(), info.ModTime().UnixMilli()
+		j.stat(info)
 	}
 	if reason := j.resetReason(); reason != "" {
 		s.log.Info("ingest: rereading file", "path", j.path, "reason", reason)
@@ -279,6 +319,7 @@ func (s *Service) syncFile(ctx context.Context, j job) {
 		SessionID:     prev.SessionID,
 		Size:          j.size,
 		MtimeMS:       j.mtime,
+		Stamp:         j.stamp,
 		CommittedOff:  res.NextOffset,
 		ParserVersion: ad.Version(),
 		UnknownTypes:  res.UnknownTypes,
@@ -294,12 +335,12 @@ func (s *Service) syncFile(ctx context.Context, j job) {
 	s.fileStored(j.path, stored)
 }
 
-// parse runs the adapter over the first size bytes of f and collects what it
-// emits into a batch with costs and projects filled in.
+// parse collects the adapter's records into a batch with costs and projects
+// filled in.
 func (s *Service) parse(ctx context.Context, ad model.Adapter, f *os.File, size, since int64) (store.Batch, model.ParseResult, error) {
 	var b store.Batch
 	src := model.SourceFile{Path: f.Name(), Agent: ad.Name()}
-	res, err := ad.Parse(ctx, src, io.LimitReader(f, size), since, func(r model.Record) {
+	emit := func(r model.Record) {
 		switch v := r.(type) {
 		case model.Session:
 			b.Sessions = append(b.Sessions, v)
@@ -318,7 +359,17 @@ func (s *Service) parse(ctx context.Context, ad model.Adapter, f *os.File, size,
 		default:
 			s.log.Warn("ingest: adapter emitted an unsupported record", "agent", ad.Name(), "type", fmt.Sprintf("%T", r))
 		}
-	})
+	}
+	var res model.ParseResult
+	var err error
+	switch parser := ad.(type) {
+	case model.StreamAdapter:
+		res, err = parser.Parse(ctx, src, io.LimitReader(f, size), since, emit)
+	case model.SnapshotAdapter:
+		res, err = parser.ParseSnapshot(ctx, src, emit)
+	default:
+		err = fmt.Errorf("agent %s has no parser", ad.Name())
+	}
 	if err != nil {
 		return store.Batch{}, res, err
 	}
@@ -350,8 +401,8 @@ func (s *Service) parse(ctx context.Context, ad model.Adapter, f *os.File, size,
 
 // fail records err on the file's row and keeps the previous committed
 // offset, so the next change resumes where the last good read stopped. The
-// observed size and mtime are saved too: a broken file is retried only once
-// it changes, not on every pass.
+// observed size and mtime are saved too, so broken logs are retried when they
+// change. Mutable snapshots are retried on the next pass.
 func (s *Service) fail(ctx context.Context, j job, prev store.FileState, err error) {
 	if ctx.Err() != nil {
 		return // cancelled, not broken
@@ -360,6 +411,7 @@ func (s *Service) fail(ctx context.Context, j job, prev store.FileState, err err
 	st := prev
 	st.Size = j.size
 	st.MtimeMS = j.mtime
+	st.Stamp = j.stamp
 	st.LastError = err.Error()
 	st.MissingSince = 0
 	if err := s.write(ctx, func(ctx context.Context) error { return s.o.Store.Apply(ctx, store.Batch{File: st}) }); err != nil {

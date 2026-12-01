@@ -212,7 +212,7 @@ func parseLiteLLM(r io.Reader) (map[string]Price, error) {
 	}
 	out := make(map[string]Price)
 	for name, raw := range all {
-		if strings.Contains(name, "/") || !bytes.HasPrefix(bytes.TrimSpace(raw), []byte("{")) {
+		if !bytes.HasPrefix(bytes.TrimSpace(raw), []byte("{")) {
 			continue
 		}
 		var e liteLLMEntry
@@ -222,7 +222,14 @@ func parseLiteLLM(r io.Reader) (map[string]Price, error) {
 		if err := json.Unmarshal(raw, &e); err != nil {
 			continue
 		}
-		if e.Provider != "anthropic" && e.Provider != "openai" {
+		rawName := name
+		if e.Provider == "gemini" {
+			// LiteLLM gives the Google AI Studio prices a gemini/ prefix.
+			name = strings.TrimPrefix(name, "gemini/")
+		} else if e.Provider != "anthropic" && e.Provider != "openai" {
+			continue
+		}
+		if strings.Contains(name, "/") {
 			continue
 		}
 		if e.Mode != "" && e.Mode != "chat" && e.Mode != "responses" {
@@ -247,7 +254,9 @@ func parseLiteLLM(r io.Reader) (map[string]Price, error) {
 		if !ok {
 			continue
 		}
-		out[name] = withFallbacks(*vals[0], *vals[1], vals[2], vals[3], vals[4])
+		if _, exists := out[name]; !exists || name == rawName {
+			out[name] = withFallbacks(*vals[0], *vals[1], vals[2], vals[3], vals[4])
+		}
 	}
 	return out, nil
 }
