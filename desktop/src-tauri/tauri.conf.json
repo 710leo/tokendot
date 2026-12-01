@@ -15,6 +15,9 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "macOS": {
+      "minimumSystemVersion": "12.0"
+    },
     "externalBin": ["binaries/tokendot"],
     "icon": [
       "icons/32x32.png",

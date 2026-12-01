@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds and verifies a Developer ID release for the Apple Silicon host.
+# Builds and verifies a Developer ID release for macOS.
 set -euo pipefail
 
 fail() {
@@ -10,9 +10,14 @@ fail() {
 [[ -n "${NOTARY_PROFILE:-}" ]] ||
   fail 'Set NOTARY_PROFILE. To create a profile, run: xcrun notarytool store-credentials <name> ...'
 
-arch="$(uname -m)"
-[[ "$(uname -s)" == Darwin && "$arch" == arm64 ]] ||
-  fail 'make dmg requires an Apple Silicon Mac.'
+[[ "$(uname -s)" == Darwin ]] || fail 'make dmg requires a Mac.'
+
+arch="${MACOS_ARCH:-universal}"
+case "$arch" in
+  universal) target=universal-apple-darwin; architectures=(arm64 x86_64) ;;
+  arm64) target=aarch64-apple-darwin; architectures=(arm64) ;;
+  *) fail 'MACOS_ARCH must be universal or arm64.' ;;
+esac
 
 identity="${SIGN_IDENTITY:-}"
 if [[ -z "$identity" ]]; then
@@ -46,12 +51,13 @@ make -C "$root" web
   rustflags="--remap-path-prefix=$cargo_home=/cargo${sep}--remap-path-prefix=$rustup_home=/rustup"
   rustflags+="${sep}--remap-path-prefix=$work=/build${sep}--remap-path-prefix=$root=/tokendot"
   unset RUSTFLAGS
+  TAURI_ENV_TARGET_TRIPLE="$target" TOKENDOT_VERSION="$version" pnpm prepare-sidecar
   CARGO_ENCODED_RUSTFLAGS="$rustflags" \
-    CARGO_TARGET_DIR="$work/target" TOKENDOT_VERSION="$version" \
-    APPLE_SIGNING_IDENTITY="$identity" pnpm build --target aarch64-apple-darwin
+    CARGO_TARGET_DIR="$work/target" APPLE_SIGNING_IDENTITY="$identity" \
+    pnpm tauri build --target "$target" --bundles app
 )
 
-app="$work/target/aarch64-apple-darwin/release/bundle/macos/TokenDot.app"
+app="$work/target/$target/release/bundle/macos/TokenDot.app"
 shell_binary="$app/Contents/MacOS/tokendot-desktop"
 sidecar="$app/Contents/MacOS/tokendot"
 bundle_id=com.tokendot.desktop
@@ -64,11 +70,18 @@ done
 
 signature_ok() {
   local details
-  details="$(codesign -dv --verbose=4 "$1" 2>&1)" || return 1
+  details="$(codesign -dv --verbose=4 --arch "$2" "$1" 2>&1)" || return 1
   grep -q '^Authority=Developer ID Application:' <<<"$details" &&
     grep -Eq '^TeamIdentifier=[A-Z0-9]+$' <<<"$details" &&
     grep -Eq '^CodeDirectory .*flags=[^ ]*[(,]runtime[,)]' <<<"$details" &&
     grep -q '^Timestamp=.' <<<"$details"
+}
+
+signatures_ok() {
+  local cpu
+  for cpu in "${architectures[@]}"; do
+    signature_ok "$sidecar" "$cpu" && signature_ok "$shell_binary" "$cpu" || return 1
+  done
 }
 
 app_identifier_ok() {
@@ -77,7 +90,7 @@ app_identifier_ok() {
   grep -Fxq "Identifier=$bundle_id" <<<"$details"
 }
 
-if signature_ok "$sidecar" && signature_ok "$shell_binary" && app_identifier_ok; then
+if signatures_ok && app_identifier_ok; then
   printf '%s\n' 'Tauri signing passed the Developer ID and hardened runtime checks.'
 else
   printf '%s\n' 'Tauri signing did not pass all checks. Re-signing the sidecar and app.'
@@ -86,14 +99,16 @@ else
 fi
 
 for binary in "$shell_binary" "$sidecar"; do
-  [[ "$(lipo -archs "$binary")" == "$arch" ]] || fail "Unexpected architecture for ${binary##*/}."
-  signature_ok "$binary" || fail "Developer ID signature check failed for ${binary##*/}."
-  printf '%s\n' "${binary##*/}"
-  codesign -dv --verbose=4 "$binary" 2>&1 |
-    grep -E '^(Authority=Developer ID Application:|TeamIdentifier=|CodeDirectory |Timestamp=)'
+  for cpu in "${architectures[@]}"; do
+    lipo "$binary" -verify_arch "$cpu" || fail "Missing architecture in ${binary##*/} ($cpu)."
+    signature_ok "$binary" "$cpu" || fail "Developer ID signature check failed for ${binary##*/} ($cpu)."
+    printf '%s (%s)\n' "${binary##*/}" "$cpu"
+    codesign -dv --verbose=4 --arch "$cpu" "$binary" 2>&1 |
+      grep -E '^(Authority=Developer ID Application:|TeamIdentifier=|CodeDirectory |Timestamp=)'
+  done
 done
 app_identifier_ok || fail "Expected signing identifier $bundle_id."
-codesign --verify --deep --strict "$app"
+codesign --verify --deep --strict --all-architectures "$app"
 
 notarize() {
   local artifact="$1" id status result=0

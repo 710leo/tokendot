@@ -10,6 +10,17 @@ root="$(cd "$desktop/.." && pwd)"
 # `pnpm build` runs this before Tauri starts, so fall back to the host.
 triple="${TAURI_ENV_TARGET_TRIPLE:-$(rustc -vV | sed -n 's/^host: //p')}"
 
+sidecar="$desktop/src-tauri/binaries/tokendot"
+out="$sidecar-$triple"
+if [[ "$triple" == universal-apple-darwin ]]; then
+  # Tauri builds the Rust app for each architecture before bundling the universal app.
+  TAURI_ENV_TARGET_TRIPLE=aarch64-apple-darwin bash "${BASH_SOURCE[0]}"
+  TAURI_ENV_TARGET_TRIPLE=x86_64-apple-darwin bash "${BASH_SOURCE[0]}"
+  lipo -create "$sidecar-aarch64-apple-darwin" "$sidecar-x86_64-apple-darwin" -output "$out"
+  echo "prepare-sidecar: $out"
+  exit 0
+fi
+
 case "$triple" in
   aarch64-apple-darwin)       goos=darwin  goarch=arm64 ;;
   x86_64-apple-darwin)        goos=darwin  goarch=amd64 ;;
@@ -24,7 +35,7 @@ ext=""
 [ "$goos" = windows ] && ext=".exe"
 
 version="${TOKENDOT_VERSION:-$(git -C "$root" describe --tags --always --dirty 2>/dev/null || echo dev)}"
-out="$desktop/src-tauri/binaries/tokendot-$triple$ext"
+out+="$ext"
 mkdir -p "$(dirname "$out")"
 
 # The core uses pure-Go SQLite, so it cross-compiles without cgo.

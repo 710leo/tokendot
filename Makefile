@@ -25,7 +25,7 @@ desktop: web ## build the desktop app for this machine
 	cd desktop && pnpm install --frozen-lockfile && pnpm build
 
 .PHONY: dmg
-dmg: ## build a signed and notarized macOS arm64 disk image
+dmg: ## build a signed and notarized universal macOS disk image
 	+@bash desktop/scripts/release-macos.sh
 
 .PHONY: test
