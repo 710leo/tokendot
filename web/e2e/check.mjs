@@ -548,12 +548,15 @@ try {
   await go('#/?section=speed');
   await waitFor(speedSettled, 8000);
   const turnsApi = await apiOf('/stats/turns');
-  const tb = await ev(`(()=>{const b=document.querySelector('[data-block="turns"]');const head=document.querySelector('.tile[data-section="speed"]');return {p50:b.querySelector('[data-testid="turn-p50"] .num-value').textContent, head:head.querySelector('.tile-value').textContent, delta:b.querySelector('[data-testid="turn-p50"] .num-delta')?.textContent||'', samples:b.querySelector('[data-testid="turn-samples"]').textContent, dashed:b.querySelectorAll('.chart svg path[stroke-dasharray]').length, lines:b.querySelectorAll('.chart svg path[fill="none"]').length, ticks:[...b.querySelectorAll('.chart svg .axis-text')].map(t=>t.textContent).filter(x=>/秒|分|时/.test(x))}})()`);
+  const tb = await ev(`(()=>{const b=document.querySelector('[data-block="turns"]');return {samples:b.querySelector('[data-testid="turn-samples"]').textContent, lines:b.querySelectorAll('.chart svg path[fill="none"]').length, legend:[...b.querySelectorAll('[data-testid="pick-legend"] button')].map(x=>x.dataset.key), rows:[...b.querySelectorAll('[data-testid="turns-model-table"] tbody tr')].map(r=>({model:r.dataset.model, turns:r.querySelector('[data-col="turns"]').textContent})), ticks:[...b.querySelectorAll('.chart svg .axis-text')].map(t=>t.textContent).filter(x=>/秒|分|时/.test(x))}})()`);
+  const wantTurnModels = turnsApi.by_model.filter(m => m.current.timed > 0).slice(0, 8);
   check(
-    '回合耗时：P50 和分区头一致并带对比，P90，样本数等于接口的有耗时回合数；P50 实线、P90 虚线，纵轴是整的时长',
-    tb.p50 === tb.head && tb.delta.startsWith('对比前 30 天') && tb.samples === `${turnsApi.current.timed.toLocaleString('en-US')} 个回合` && tb.lines === 2 && tb.dashed === 1 &&
+    '回合耗时：按模型拆线并带每模型表，样本数等于接口的有耗时回合数，折线数和表行与接口一致，纵轴是整的时长',
+    tb.samples === `${turnsApi.current.timed.toLocaleString('en-US')} 个回合` && tb.lines === wantTurnModels.length &&
+      tb.rows.length === Math.min(10, turnsApi.by_model.length) &&
+      wantTurnModels.every((m, i) => tb.rows[i]?.model === m.model && tb.rows[i]?.turns === m.current.timed.toLocaleString('en-US')) &&
       tb.ticks.length >= 3 && tb.ticks.every(x => /^\d+ (秒|分|时)$/.test(x)),
-    JSON.stringify(tb),
+    JSON.stringify({ tb, models: turnsApi.by_model.map(m => [m.model, m.current.timed]) }),
   );
   const tp = await ev(`(()=>{const b=document.querySelector('[data-block="time-parts"]');return {parts:[...b.querySelectorAll('[data-testid="time-shares"] [data-part]')].map(s=>s.dataset.part+':'+s.querySelector('b').textContent), fills:[...new Set([...b.querySelectorAll('.chart svg g[opacity] path')].map(p=>p.getAttribute('fill')))].sort(), note:b.querySelector('.block-note').textContent}})()`);
   const partShares = tp.parts.map(p => parseInt(p.split(':')[1], 10));

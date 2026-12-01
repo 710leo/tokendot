@@ -559,20 +559,28 @@ func TestStatsPhase2(t *testing.T) {
 		t.Errorf("turns query = %+v, want %+v", st.gotStats, want)
 	}
 	body := w.Body.String()
-	for _, f := range []string{"buckets", "turns", "timed", "p50", "p90", "interrupted", "interrupt_rate", "time"} {
+	for _, f := range []string{"buckets", "turns", "timed", "p50", "p90", "interrupted", "interrupt_rate", "time", "by_model"} {
 		if !strings.Contains(body, `"`+f+`":[]`) {
 			t.Errorf("turns %s is not []: %s", f, body)
 		}
 	}
-	st.turnsRes = store.TurnStats{Time: []store.TimeSeries{{Part: store.TimeModel}}}
-	if body := get(h, "/api/v1/stats/turns?from=1&to=2&bucket=day").Body.String(); !strings.Contains(body, `"values":[]`) {
-		t.Errorf("time values not []: %s", body)
+	st.turnsRes = store.TurnStats{
+		Time:    []store.TimeSeries{{Part: store.TimeModel}},
+		ByModel: []store.TurnModelSeries{{Model: "m1"}},
+	}
+	if body := get(h, "/api/v1/stats/turns?from=1&to=2&bucket=day").Body.String(); !strings.Contains(body, `"values":[]`) ||
+		!strings.Contains(body, `"by_model":[{"model":"m1","timed":[],"p50":[],"p90":[]`) {
+		t.Errorf("turns nested slices not []: %s", body)
 	}
 	st.turnsRes = store.TurnStats{
 		Buckets: []int64{1}, Turns: []int64{4}, Timed: []int64{3}, P50: []*int64{&p50}, P90: []*int64{nil},
 		Interrupted: []int64{1}, InterruptRate: []*float64{nil},
 		Time: []store.TimeSeries{{Part: store.TimeWait, Values: []int64{3}, TotalMS: 3},
 			{Part: store.TimeModel, Values: []int64{7}, TotalMS: 7}, {Part: store.TimeOther, Values: []int64{2}, TotalMS: 2}},
+		ByModel: []store.TurnModelSeries{{
+			Model: "m1", Timed: []int64{3}, P50: []*int64{&p50}, P90: []*int64{nil},
+			Current: store.TurnModelTotals{Turns: 4, Timed: 3, P50MS: &p50},
+		}},
 		Current: store.TurnTotals{Turns: 4, Timed: 3, P50MS: &p50, Interrupted: 1, WaitMS: 3, ModelMS: 7, OtherMS: 2},
 	}
 	if got := decode[store.TurnStats](t, get(h, "/api/v1/stats/turns?from=1&to=2&bucket=day")); !reflect.DeepEqual(got, st.turnsRes) {

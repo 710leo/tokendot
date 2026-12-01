@@ -300,8 +300,29 @@ export interface TurnStats {
   interrupt_rate: (number | null)[];
   /** One item per TIME_PARTS entry, in that order; a bucket's parts add up to its timed turns' durations. */
   time: TimeSeries[];
+  /** Waited-turn durations split by turns.model ("" when unknown), most timed turns first. */
+  by_model: TurnModelSeries[];
   current: TurnTotals;
   previous: TurnTotals;
+}
+
+export interface TurnModelSeries {
+  /** turns.model, "" when unknown. */
+  model: string;
+  timed: number[];
+  /** null when timed is 0. */
+  p50: (number | null)[];
+  /** null when timed is below MIN_RATE_SAMPLES. */
+  p90: (number | null)[];
+  current: TurnModelTotals;
+  previous: TurnModelTotals;
+}
+
+export interface TurnModelTotals {
+  turns: number;
+  timed: number;
+  p50_ms: number | null;
+  p90_ms: number | null;
 }
 
 export interface TimeSeries {

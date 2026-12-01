@@ -18,6 +18,7 @@ h1:focus { outline: none; }
 .num { font-variant-numeric: tabular-nums; }
 .mono { font: 12px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace; word-break: break-all; }
 .muted { color: var(--ink-3); }
+.good-text { color: var(--good-text); }
 .bad-text { color: var(--bad-text); }
 [hidden] { display: none !important; }
 /* Links stay in the text colors; the underline marks them. */
@@ -175,6 +176,11 @@ input[type="date"] {
 .chart-title { font-size: 12px; color: var(--ink-2); }
 .legend { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 16px; font-size: 12px; color: var(--ink-2); }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
+/* Added: clickable legend entries that isolate one line on a multi-line chart. */
+.legend button { display: inline-flex; align-items: center; gap: 6px; padding: 1px 6px; margin: -1px -6px; border: 0; border-radius: 4px; background: none; color: inherit; font: inherit; }
+.legend button:hover { background: var(--hover); color: var(--ink); }
+.legend button[aria-pressed="true"] { background: var(--selected); color: var(--ink); font-weight: 600; }
+.legend button.off { opacity: 0.4; }
 .dot { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%; }
 .chart { position: relative; margin-top: 6px; min-height: 248px; }
 .chart svg { display: block; width: 100%; overflow: visible; }
@@ -193,6 +199,8 @@ input[type="date"] {
 .tip-key { flex: none; width: 10px; height: 2px; border-radius: 1px; }
 .tip-name { color: var(--ink-2); }
 .tip-val { margin-left: auto; padding-left: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
+/* Added: secondary detail beside a tooltip row's value, such as its sample count. */
+.tip-sub { color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tip-total { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--line); }
 .tip-hint { margin-top: 4px; color: var(--ink-3); }
 
@@ -282,6 +290,12 @@ table.band-table tbody tr:hover td { background: none; }
 .hbar-sub { text-align: right; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* The model speed table: each model's generation speed as a bar scaled to the fastest, then its value. */
 table.speed-table td.speed-cell { width: 44%; }
+/* Added: per-model turn duration table: P50 bar scaled to the slowest model, with row focus matching the chart legend. */
+table.turn-model-table td.turn-bar-cell { width: 34%; }
+.turn-val { min-width: 72px; text-align: right; font-weight: 600; }
+tr.selected-row td { background: var(--selected); }
+tr.selected-row:hover td { background: var(--selected); }
+table.turn-model-table tr.dim { opacity: 0.45; }
 .speed-bar { display: flex; align-items: center; gap: 10px; }
 .speed-bar .hbar-track { flex: 1; min-width: 48px; }
 .speed-val { min-width: 76px; text-align: right; font-weight: 600; }

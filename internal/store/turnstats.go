@@ -19,7 +19,7 @@ func (s *Store) TurnStats(ctx context.Context, q StatsQuery) (TurnStats, error) 
 	n := len(bs)
 	out := TurnStats{Buckets: bs, Turns: make([]int64, n), Timed: make([]int64, n), P50: make([]*int64, n),
 		P90: make([]*int64, n), Interrupted: make([]int64, n), InterruptRate: make([]*float64, n),
-		Time: make([]TimeSeries, len(TimeParts))}
+		Time: make([]TimeSeries, len(TimeParts)), ByModel: []TurnModelSeries{}}
 	for i, p := range TimeParts {
 		out.Time[i] = TimeSeries{Part: p, Values: make([]int64, n)}
 	}
@@ -40,6 +40,24 @@ func (s *Store) TurnStats(ctx context.Context, q StatsQuery) (TurnStats, error) 
 		return TurnStats{}, err
 	}
 
+	type modelAcc struct {
+		model     string
+		curTurns  int64
+		prevTurns int64
+		curDurs   []int64
+		prevDurs  []int64
+		per       [][]int64
+	}
+	byModel := map[string]*modelAcc{}
+	modelOf := func(name string) *modelAcc {
+		m := byModel[name]
+		if m == nil {
+			m = &modelAcc{model: name}
+			byModel[name] = m
+		}
+		return m
+	}
+
 	per := make([][]int64, n)
 	var curDurs, prevDurs []int64
 	for _, t := range turns {
@@ -48,10 +66,14 @@ func (s *Store) TurnStats(ctx context.Context, q StatsQuery) (TurnStats, error) 
 		if cur {
 			tot = &out.Current
 		}
+		m := modelOf(t.model)
 		i := bucketIndex(bs, t.started)
 		tot.Turns++
 		if cur {
 			out.Turns[i]++
+			m.curTurns++
+		} else {
+			m.prevTurns++
 		}
 		if t.interrupted {
 			tot.Interrupted++
@@ -71,10 +93,16 @@ func (s *Store) TurnStats(ctx context.Context, q StatsQuery) (TurnStats, error) 
 		tot.OtherMS += parts[4]
 		if !cur {
 			prevDurs = append(prevDurs, t.dur.Int64)
+			m.prevDurs = append(m.prevDurs, t.dur.Int64)
 			continue
 		}
 		curDurs = append(curDurs, t.dur.Int64)
 		per[i] = append(per[i], t.dur.Int64)
+		m.curDurs = append(m.curDurs, t.dur.Int64)
+		if m.per == nil {
+			m.per = make([][]int64, n)
+		}
+		m.per[i] = append(m.per[i], t.dur.Int64)
 		for k, v := range parts {
 			out.Time[k].Values[i] += v
 			out.Time[k].TotalMS += v
@@ -93,6 +121,44 @@ func (s *Store) TurnStats(ctx context.Context, q StatsQuery) (TurnStats, error) 
 		p.t.P50MS, p.t.P90MS = p50p90(p.durs)
 		p.t.InterruptRate = rate(p.t.Interrupted, p.t.Turns)
 	}
+	models := make([]*modelAcc, 0, len(byModel))
+	for _, m := range byModel {
+		if m.curTurns > 0 {
+			models = append(models, m)
+		}
+	}
+	slices.SortFunc(models, func(a, b *modelAcc) int {
+		if c := cmp.Compare(len(b.curDurs), len(a.curDurs)); c != 0 {
+			return c
+		}
+		if c := cmp.Compare(b.curTurns, a.curTurns); c != 0 {
+			return c
+		}
+		return cmp.Compare(a.model, b.model)
+	})
+	for _, m := range models {
+		ms := TurnModelSeries{
+			Model: m.model,
+			Timed: make([]int64, n),
+			P50:   make([]*int64, n),
+			P90:   make([]*int64, n),
+			Current: TurnModelTotals{
+				Turns: m.curTurns,
+				Timed: int64(len(m.curDurs)),
+			},
+			Previous: TurnModelTotals{
+				Turns: m.prevTurns,
+				Timed: int64(len(m.prevDurs)),
+			},
+		}
+		ms.Current.P50MS, ms.Current.P90MS = p50p90(m.curDurs)
+		ms.Previous.P50MS, ms.Previous.P90MS = p50p90(m.prevDurs)
+		for i, xs := range m.per {
+			ms.Timed[i] = int64(len(xs))
+			ms.P50[i], ms.P90[i] = p50p90(xs)
+		}
+		out.ByModel = append(out.ByModel, ms)
+	}
 	return out, nil
 }
 
@@ -102,6 +168,7 @@ type waitedTurn struct {
 	started     int64
 	dur         sql.NullInt64
 	interrupted bool
+	model       string
 }
 
 // waitedTurns returns the finished turns of origin human, or of the filtered
@@ -110,11 +177,11 @@ func (s *Store) waitedTurns(ctx context.Context, f Filter) ([]waitedTurn, error)
 	sc := scope{Filter: f}
 	w, args := where(sc, turnFilter, "t.ended != 'open'", "t.origin = ?")
 	var out []waitedTurn
-	err := s.each(ctx, `SELECT t.id, t.started_at, t.duration_ms, t.ended = ? FROM turns t`+sessionJoin(sc, "", "t")+w,
+	err := s.each(ctx, `SELECT t.id, t.started_at, t.duration_ms, t.ended = ?, COALESCE(t.model, '') FROM turns t`+sessionJoin(sc, "", "t")+w,
 		append([]any{model.TurnInterrupted, cmp.Or(f.Origin, string(model.OriginHuman))}, args...),
 		func(scan func(...any) error) error {
 			var t waitedTurn
-			if err := scan(&t.id, &t.started, &t.dur, &t.interrupted); err != nil {
+			if err := scan(&t.id, &t.started, &t.dur, &t.interrupted, &t.model); err != nil {
 				return err
 			}
 			out = append(out, t)

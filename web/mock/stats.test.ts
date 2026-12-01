@@ -79,6 +79,7 @@ describe('mock statistics', () => {
     expect(toolRows(store, none, tz)).toEqual([]);
     const tr = turnStats(store, none, 'day', tz);
     expect(tr.time.map(x => x.part)).toEqual([...TIME_PARTS]);
+    expect(tr.by_model).toEqual([]);
     expect(tr.current.p50_ms).toBeNull();
     const e = errorStats(store, none, 'day', tz);
     expect(e.series).toEqual([]);
@@ -105,6 +106,8 @@ describe('mock statistics', () => {
       for (const x of e.series) expect(sum(x.values)).toBe(x.total);
       // Each bucket's parts are its timed turns' time; the totals are the series' sums.
       expect(TIME_PARTS.map(p => tr.current[`${p}_ms` as const])).toEqual(tr.time.map(x => x.total_ms));
+      expect(sum(tr.by_model.map(m => m.current.turns))).toBe(tr.current.turns);
+      expect(tr.by_model.every((m, i) => i === 0 || tr.by_model[i - 1]!.current.timed >= m.current.timed)).toBe(true);
       for (const t of tools) expect(t.loop_failures).toBeLessThanOrEqual(t.failures);
     }
     expect(errorStats(store, { ...q, agent: 'codex' }, 'day', tz).current.api_errors).toBeNull();

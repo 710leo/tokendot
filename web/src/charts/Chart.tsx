@@ -44,6 +44,8 @@ interface Props {
   xTicks?: number[];
   /** The tooltip's heading for a bucket; the date or slot by default. */
   tipTitle?: (index: number) => string;
+  /** Secondary text shown beside a series' value in the tooltip, such as its sample count. */
+  tipSub?: (series: ChartSeries, index: number) => string | undefined;
   /** More lines at the bottom of the tooltip, such as the denominators of a rate. */
   tipExtra?: (index: number) => ReactNode;
   /** The tooltip of a bucket with no value, such as one with too few samples for a rate. */
@@ -71,7 +73,7 @@ export function useWidth() {
   return [ref, w] as const;
 }
 
-export function Chart({ buckets, bucket, series, line, log = false, integer, height: H = 248, endRoom = 118, endLabels = true, fmt, tick, scale: fit, xTicks, tipTitle, tipExtra, gapTip, ariaLabel, onPick, lang, t }: Props) {
+export function Chart({ buckets, bucket, series, line, log = false, integer, height: H = 248, endRoom = 118, endLabels = true, fmt, tick, scale: fit, xTicks, tipTitle, tipSub, tipExtra, gapTip, ariaLabel, onPick, lang, t }: Props) {
   const [box, width] = useWidth();
   const ML = log ? 64 : 42;
   // 0 for day buckets, which are labelled by date, not by time of day.
@@ -241,13 +243,17 @@ export function Chart({ buckets, bucket, series, line, log = false, integer, hei
       {active >= 0 && (
         <div className="tip" role="status" ref={tipRef} style={{ left: tipLeft, top: 12 }}>
           <div className="tip-date">{tipTitle ? tipTitle(active) : slotMs ? fmtSlot(buckets[active]!, slotMs, lang) : fmtDayWeek(buckets[active]!, lang)}</div>
-          {tipList.map(x => (
-            <div className="tip-row" key={x.key}>
-              <i className={x.dash ? 'tip-key dash' : 'tip-key'} style={{ color: x.color, background: x.dash ? undefined : x.color }} />
-              <span className="tip-name">{x.name}</span>
-              <span className="tip-val">{fmt(x.values[active]!)}</span>
-            </div>
-          ))}
+          {tipList.map(x => {
+            const sub = tipSub?.(x, active);
+            return (
+              <div className="tip-row" key={x.key}>
+                <i className={x.dash ? 'tip-key dash' : 'tip-key'} style={{ color: x.color, background: x.dash ? undefined : x.color }} />
+                <span className="tip-name">{x.name}</span>
+                <span className="tip-val">{fmt(x.values[active]!)}</span>
+                {sub && <span className="tip-sub">{sub}</span>}
+              </div>
+            );
+          })}
           {tipList.length === 0 ? (
             <div className="tip-name">{gapTip ?? t(slotMs ? 'chart.noUsageSlot' : 'chart.noUsageDay')}</div>
           ) : (

@@ -1,24 +1,34 @@
-// The blocks drawn from GET /stats/turns: how long a waited turn takes, what
-// that time went to, and how often a turn was interrupted. The page fetches
-// the turns once for its section and hands the result to each block.
+// The blocks drawn from GET /stats/turns: how long a waited turn takes by
+// model, what that time went to, and how often a turn was interrupted. The
+// page fetches the turns once for its section and hands the result to each block.
+import { useState } from 'react';
 import { useI18n } from '../../app/i18n';
 import type { Update } from '../../app/route';
 import type { Resource } from '../../app/useResource';
 import { Chart, type ChartSeries } from '../../charts/Chart';
 import { Block } from '../../components/Block';
-import { Dot } from '../../components/controls';
+import { Dot, Segmented, SortIcon } from '../../components/controls';
 import { ChartSkeleton } from '../../components/Skeleton';
 import { MIN_RATE_SAMPLES, TIME_PARTS, type Bucket, type TimePart, type TurnStats } from '../../lib/api-types';
 import { delta } from '../../lib/delta';
-import { fmtDuration, fmtDurationTick, fmtInt, fmtRate, fmtSpan, roundShares, type Translate } from '../../lib/format';
+import { DASH, fmtDuration, fmtDurationTick, fmtInt, fmtRate, fmtSpan, roundShares, type Translate } from '../../lib/format';
 import { durationScale, fitScale } from '../../lib/scale';
 import { dayKey } from '../../lib/time';
 import { EmptyState } from '../EmptyState';
-import { Num, Nums, StatBlock } from './StatBlock';
+import { colorsFor } from './colors';
+import { PickLegend } from './PickLegend';
+import { Num, Nums, ShowAll, StatBlock } from './StatBlock';
 
 export type TurnsData = TurnStats & { bucket: Bucket };
+type TurnStat = 'p50' | 'p90';
 
 const LINE_COLOR = 'var(--s1)';
+/** At most this many models are drawn on the chart at once; all models stay in the table below. */
+const MAX_MODEL_LINES = 8;
+/** Model rows shown before "show all". */
+const FIRST_MODELS = 10;
+const UNKNOWN_MODEL = '__unknown__';
+const TURN_STATS: readonly TurnStat[] = ['p50', 'p90'];
 /**
  * Fixed colors by part. Model and tool time are the two parts worth acting
  * on and take the first two data colors; waiting for the first token is the
@@ -49,54 +59,202 @@ function ariaOf(t: Translate, d: TurnsData, title: string): string {
   return t(d.bucket === 'day' ? 'chart.aria' : 'chart.ariaSlots', { title, n: d.buckets.length });
 }
 
-/** How long one waits after a prompt: P50 and P90 of waited turns over time, with the sample size. */
+/** How long one waits after a prompt, split by model: one percentile line per model over time and a per-model summary table below. */
 export function TurnsBlock({ res, canCompare, range, update }: Shared) {
   const { t, lang } = useI18n();
   const pickDay = usePickDay(res, update);
+  const [stat, setStat] = useState<TurnStat>('p50');
+  const [pickedModel, setPickedModel] = useState<string | null>(null);
+  const [showAll, setShowAll] = useState(false);
+
+  const tools = (
+    <Segmented
+      label={t('usage.stat')}
+      value={stat}
+      onChange={setStat}
+      options={TURN_STATS.map(s => ({ value: s, label: s.toUpperCase() }))}
+    />
+  );
+
   return (
-    <StatBlock id="turns" title={t('stats.turns.title')} note={t('stats.turns.note', { n: MIN_RATE_SAMPLES })}>
+    <StatBlock id="turns" title={t('stats.turns.title')} tools={tools} note={t('stats.turns.note', { n: MIN_RATE_SAMPLES })} wide>
       <Block res={res} what={t('block.turns')} skeleton={<ChartSkeleton height={200} />} minHeight={260}>
         {data => {
           const cur = data.current;
           if (!cur.turns) return <EmptyState>{t('stats.turns.none')}</EmptyState>;
-          const series: ChartSeries[] = [
-            { key: 'p50', name: 'P50', color: LINE_COLOR, values: data.p50 },
-            { key: 'p90', name: 'P90', color: LINE_COLOR, values: data.p90, dash: true },
-          ];
+          const models = data.by_model;
+          const color = colorsFor('model', models.map(m => m.model).filter(Boolean));
+          const colorOf = (model: string) => (model ? color(model) : 'var(--s-other)');
+          const labelOf = (model: string) => model || t('stats.turns.unknownModel');
+          const keyOf = (model: string) => model || UNKNOWN_MODEL;
+          const timedModels = models.filter(m => m.current.timed > 0);
+          const activePick = pickedModel != null && timedModels.some(m => keyOf(m.model) === pickedModel) ? pickedModel : null;
+          const topModels = timedModels.slice(0, MAX_MODEL_LINES);
+          const pickedExtra = activePick && !topModels.some(m => keyOf(m.model) === activePick) ? timedModels.find(m => keyOf(m.model) === activePick) : undefined;
+          const legendModels = pickedExtra ? [...topModels, pickedExtra] : topModels;
+          const allSeries: ChartSeries[] = legendModels.map(m => ({
+            key: keyOf(m.model),
+            name: labelOf(m.model),
+            color: colorOf(m.model),
+            values: stat === 'p50' ? m.p50 : m.p90,
+          }));
+          const shownSeries = activePick ? allSeries.filter(s => s.key === activePick) : allSeries;
+          const timedByKey = new Map(timedModels.map(m => [keyOf(m.model), m.timed]));
+          const anyPoint = shownSeries.some(s => s.values.some(v => v != null));
+          const toggleModel = (key: string) => setPickedModel(activePick === key ? null : key);
+          const statLabel = stat.toUpperCase();
+          const legend =
+            allSeries.length > 1 ? (
+              <PickLegend series={allSeries} picked={activePick} onToggle={toggleModel} stale={res.stale} />
+            ) : allSeries.length === 1 ? (
+              <div className={res.stale ? 'legend stale' : 'legend'}>
+                <span>
+                  <Dot color={allSeries[0]!.color} />
+                  {allSeries[0]!.name}
+                </span>
+              </div>
+            ) : undefined;
+          const maxP50 = Math.max(0, ...models.map(m => m.current.p50_ms ?? 0));
+          const shownRows = showAll ? models : models.slice(0, FIRST_MODELS);
+          const canPick = timedModels.length > 1;
           return (
             <>
-              <Nums legend={<LineLegend />}>
-                <Num
-                  testId="turn-p50"
-                  label="P50"
-                  value={fmtDuration(cur.p50_ms, t)}
-                  title={cur.p50_ms == null ? t('heads.why.noTimed') : undefined}
-                  delta={canCompare ? delta(cur.p50_ms, data.previous.p50_ms, { polarity: true, kind: 'duration' }, t) : null}
-                  range={range}
-                />
-                <Num label="P90" value={fmtDuration(cur.p90_ms, t)} title={cur.p90_ms == null ? t('heads.why.fewTimed', { n: MIN_RATE_SAMPLES }) : undefined} />
+              <Nums legend={legend}>
+                <span className="chart-title">{t('stats.turns.chartHeading', { stat: statLabel })}</span>
                 <span className="num-item" data-testid="turn-samples">
                   {t('stats.turns.samples', { n: cur.timed, count: fmtInt(cur.timed) })}
                 </span>
               </Nums>
-              <Chart
-                buckets={data.buckets}
-                bucket={data.bucket}
-                series={series}
-                line
-                integer={false}
-                height={200}
-                endRoom={44}
-                fmt={v => fmtDuration(v, t)}
-                tick={v => fmtDurationTick(v, t)}
-                scale={max => durationScale(max)}
-                gapTip={t('stats.turns.gap')}
-                tipExtra={i => <div className="tip-note">{t('stats.turns.samples', { n: data.timed[i]!, count: fmtInt(data.timed[i]) })}</div>}
-                ariaLabel={ariaOf(t, data, t('stats.turns.chartTitle'))}
-                onPick={pickDay}
-                lang={lang}
-                t={t}
-              />
+              {anyPoint ? (
+                <Chart
+                  buckets={data.buckets}
+                  bucket={data.bucket}
+                  series={shownSeries}
+                  line
+                  integer={false}
+                  height={200}
+                  endLabels={false}
+                  fmt={v => fmtDuration(v, t)}
+                  tick={v => fmtDurationTick(v, t)}
+                  scale={max => durationScale(max)}
+                  gapTip={stat === 'p50' ? t('stats.turns.gap') : t('stats.turns.gapP90', { n: MIN_RATE_SAMPLES })}
+                  tipSub={(s, i) => {
+                    const n = timedByKey.get(s.key)?.[i];
+                    return n ? t('stats.turns.samples', { n, count: fmtInt(n) }) : undefined;
+                  }}
+                  tipExtra={i => {
+                    if (activePick) {
+                      const n = timedByKey.get(activePick)?.[i] ?? 0;
+                      if (!n || shownSeries[0]?.values[i] != null) return null;
+                      return <div className="tip-note">{t('stats.turns.samples', { n, count: fmtInt(n) })}</div>;
+                    }
+                    const total = data.timed[i]!;
+                    if (!total) return null;
+                    const visible = shownSeries.filter(s => s.values[i] != null);
+                    if (visible.length === 1 && timedByKey.get(visible[0]!.key)?.[i] === total) return null;
+                    return <div className="tip-note">{t('stats.turns.tipTotal', { n: total, count: fmtInt(total) })}</div>;
+                  }}
+                  ariaLabel={ariaOf(t, data, t('stats.turns.chartTitle', { stat: statLabel }))}
+                  onPick={pickDay}
+                  lang={lang}
+                  t={t}
+                />
+              ) : (
+                <EmptyState>{stat === 'p90' && cur.timed > 0 ? t('stats.turns.noP90', { n: MIN_RATE_SAMPLES }) : t('stats.turns.noTimed')}</EmptyState>
+              )}
+              {timedModels.length > MAX_MODEL_LINES && !activePick && (
+                <p className="foot-note" data-testid="turns-more-models">
+                  {t('stats.turns.moreModels', { shown: MAX_MODEL_LINES, total: timedModels.length })}
+                </p>
+              )}
+              {models.length > 0 && (
+                <div className="table-wrap">
+                  <table className="turn-model-table" data-testid="turns-model-table">
+                    <thead>
+                      <tr>
+                        <th>{t('group.model')}</th>
+                        <th>P50</th>
+                        {canCompare && <th>{t('usage.vsPrevious', { range })}</th>}
+                        <th>P90</th>
+                        <th aria-sort="descending">
+                          {t('stats.turns.col.turns')}
+                          <SortIcon />
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {shownRows.map(m => {
+                        const key = keyOf(m.model);
+                        const c = colorOf(m.model);
+                        const pickable = canPick && m.current.timed > 0;
+                        const selected = activePick === key;
+                        const dimmed = activePick != null && !selected;
+                        const d =
+                          canCompare && m.current.p50_ms != null && m.previous.p50_ms != null
+                            ? delta(m.current.p50_ms, m.previous.p50_ms, { polarity: true, kind: 'duration' }, t)
+                            : null;
+                        const p50Why = m.current.p50_ms == null ? t('heads.why.noTimed') : undefined;
+                        const p90Why = m.current.p90_ms == null ? (m.current.timed ? t('heads.why.fewTimed', { n: MIN_RATE_SAMPLES }) : t('heads.why.noTimed')) : undefined;
+                        const untimedNote =
+                          m.current.turns > m.current.timed ? t('stats.turns.timedOf', { timed: fmtInt(m.current.timed), total: fmtInt(m.current.turns) }) : undefined;
+                        const rowClass = [pickable ? 'clickable' : '', selected ? 'selected-row' : '', dimmed ? 'dim' : ''].filter(Boolean).join(' ') || undefined;
+                        return (
+                          <tr
+                            key={key}
+                            data-model={m.model}
+                            data-selected={selected ? 'true' : undefined}
+                            className={rowClass}
+                            tabIndex={pickable ? 0 : undefined}
+                            title={pickable ? t(selected ? 'legend.all' : 'legend.only') : undefined}
+                            onClick={pickable ? () => toggleModel(key) : undefined}
+                            onKeyDown={
+                              pickable
+                                ? e => {
+                                    if (e.key === 'Enter' || e.key === ' ') {
+                                      e.preventDefault();
+                                      toggleModel(key);
+                                    }
+                                  }
+                                : undefined
+                            }
+                          >
+                            <td className={m.model ? 'name' : 'name muted'}>
+                              <span className="ident">
+                                <Dot color={c} />
+                                {labelOf(m.model)}
+                              </span>
+                            </td>
+                            <td className={p50Why ? 'turn-bar-cell muted' : 'turn-bar-cell'} title={p50Why} data-col="p50">
+                              <span className="speed-bar">
+                                <span className="hbar-track" aria-hidden="true">
+                                  {m.current.p50_ms != null && maxP50 > 0 && <i style={{ width: Math.max(1, (m.current.p50_ms / maxP50) * 100) + '%', background: c }} />}
+                                </span>
+                                <span className="turn-val">{fmtDuration(m.current.p50_ms, t)}</span>
+                              </span>
+                            </td>
+                            {canCompare && (
+                              <td
+                                className={d ? (d.tone === 'bad' ? 'bad-text' : d.tone === 'good' ? 'good-text' : 'muted') : 'muted'}
+                                title={d && m.previous.p50_ms != null ? t('stats.turns.prevP50', { value: fmtDuration(m.previous.p50_ms, t) }) : undefined}
+                                data-col="delta"
+                              >
+                                {d ? d.text : DASH}
+                              </td>
+                            )}
+                            <td className={p90Why ? 'muted' : undefined} title={p90Why} data-col="p90">
+                              {fmtDuration(m.current.p90_ms, t)}
+                            </td>
+                            <td className={m.current.timed === 0 ? 'muted' : undefined} title={untimedNote} data-col="turns">
+                              {fmtInt(m.current.timed)}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              {models.length > FIRST_MODELS && <ShowAll open={showAll} total={models.length} onToggle={() => setShowAll(o => !o)} testId="turns-all" />}
             </>
           );
         }}
@@ -110,7 +268,7 @@ export function TimePartsBlock({ res, update }: Shared) {
   const { t, lang } = useI18n();
   const pickDay = usePickDay(res, update);
   return (
-    <StatBlock id="time-parts" title={t('stats.parts.title')} note={t('stats.parts.note')}>
+    <StatBlock id="time-parts" title={t('stats.parts.title')} note={t('stats.parts.note')} wide>
       <Block res={res} what={t('block.turns')} skeleton={<ChartSkeleton height={200} />} minHeight={260}>
         {data => {
           const totals = TIME_PARTS.map(p => data.time.find(x => x.part === p)?.total_ms ?? 0);
@@ -209,21 +367,5 @@ export function InterruptsBlock({ res, canCompare, range, update }: Shared) {
         }}
       </Block>
     </StatBlock>
-  );
-}
-
-/** P50 solid, P90 dashed, in one hue: two statistics of the same thing. */
-export function LineLegend() {
-  return (
-    <div className="legend">
-      <span>
-        <i className="line-key" style={{ color: LINE_COLOR }} aria-hidden="true" />
-        P50
-      </span>
-      <span>
-        <i className="line-key dash" style={{ color: LINE_COLOR }} aria-hidden="true" />
-        P90
-      </span>
-    </div>
   );
 }

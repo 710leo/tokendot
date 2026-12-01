@@ -233,6 +233,75 @@ func TestTurnStats(t *testing.T) {
 	}
 }
 
+func TestTurnStatsByModel(t *testing.T) {
+	ctx := context.Background()
+	s := statsStore(t)
+	from := base + day
+	b := Batch{Projects: statsProjects, Sessions: []model.Session{
+		sess("claude-code:a", "", "/w/a", "/a.jsonl", from-day, from),
+		sess("codex:x", "", "/w/b", "/x.jsonl", from-day, from),
+	}}
+	add := func(id, sid, mdl string, start int64, dur *int64) {
+		b.Turns = append(b.Turns, model.Turn{
+			ID: id, SessionID: sid, Agent: agentOf(sid), StartedAt: start, DurationMS: dur,
+			Model: mdl, Origin: model.OriginHuman, Ended: model.TurnCompleted, SrcOff: 1,
+		})
+	}
+	// m-fast: 20 timed turns in bucket 0 (so P90 is computed), 2 in previous period.
+	for i := range 20 {
+		add(t.Name()+"-f-"+string(rune('a'+i)), "claude-code:a", "m-fast", from+int64(i)*minute, i64(int64(i+1)*sec))
+	}
+	add("f-prev-1", "claude-code:a", "m-fast", from-2*hourMS, i64(5*sec))
+	add("f-prev-2", "claude-code:a", "m-fast", from-hourMS, i64(15*sec))
+	// m-slow: 2 timed turns across both buckets, 1 untimed in current, none in previous.
+	add("s-1", "codex:x", "m-slow", from+hourMS, i64(120*sec))
+	add("s-2", "codex:x", "m-slow", from+day+hourMS, i64(180*sec))
+	add("s-3", "codex:x", "m-slow", from+day+2*hourMS, nil)
+	// Unknown model: 1 timed turn in bucket 1.
+	add("u-1", "claude-code:a", "", from+day+3*hourMS, i64(40*sec))
+	// Previous-only model: must not appear in ByModel.
+	add("old-1", "claude-code:a", "m-old", from-3*hourMS, i64(90*sec))
+	// Untimed-only model in current period: appears last with Timed 0.
+	add("nt-1", "claude-code:a", "m-untimed", from+2*hourMS, nil)
+	applyOK(t, s, b)
+
+	got, err := s.TurnStats(ctx, StatsQuery{Filter: Filter{From: from, To: from + 2*day}, Bucket: BucketDay})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.ByModel) != 4 {
+		t.Fatalf("by_model = %d, want 4: %+v", len(got.ByModel), got.ByModel)
+	}
+	wantOrder := []string{"m-fast", "m-slow", "", "m-untimed"}
+	for i, w := range wantOrder {
+		if got.ByModel[i].Model != w {
+			t.Errorf("by_model[%d].Model = %q, want %q", i, got.ByModel[i].Model, w)
+		}
+	}
+	fast := got.ByModel[0]
+	if fast.Current.Turns != 20 || fast.Current.Timed != 20 || fmtI(fast.Current.P50MS) != "10500" || fast.Current.P90MS == nil ||
+		fast.Previous.Turns != 2 || fast.Previous.Timed != 2 || fmtI(fast.Previous.P50MS) != "10000" || fast.Previous.P90MS != nil {
+		t.Errorf("m-fast totals = cur %+v prev %+v", fast.Current, fast.Previous)
+	}
+	if !slices.Equal(fast.Timed, []int64{20, 0}) || fmtI(fast.P50[0]) != "10500" || fast.P90[0] == nil || fast.P50[1] != nil {
+		t.Errorf("m-fast buckets = timed %v p50 %s/%s p90 %s/%s", fast.Timed, fmtI(fast.P50[0]), fmtI(fast.P50[1]), fmtI(fast.P90[0]), fmtI(fast.P90[1]))
+	}
+	slow := got.ByModel[1]
+	if slow.Current.Turns != 3 || slow.Current.Timed != 2 || fmtI(slow.Current.P50MS) != "150000" || slow.Current.P90MS != nil ||
+		slow.Previous.Turns != 0 || slow.Previous.P50MS != nil ||
+		!slices.Equal(slow.Timed, []int64{1, 1}) || fmtI(slow.P50[0]) != "120000" || fmtI(slow.P50[1]) != "180000" {
+		t.Errorf("m-slow = %+v", slow)
+	}
+	unk := got.ByModel[2]
+	if unk.Current.Turns != 1 || unk.Current.Timed != 1 || fmtI(unk.Current.P50MS) != "40000" || !slices.Equal(unk.Timed, []int64{0, 1}) {
+		t.Errorf("unknown = %+v", unk)
+	}
+	nt := got.ByModel[3]
+	if nt.Current.Turns != 1 || nt.Current.Timed != 0 || nt.Current.P50MS != nil || !slices.Equal(nt.Timed, []int64{0, 0}) {
+		t.Errorf("m-untimed = %+v", nt)
+	}
+}
+
 // TestTurnStatsAgreesWithHeads checks TurnStats against the waited turns of
 // Heads, and that the time parts always add up to the turns' durations.
 func TestTurnStatsAgreesWithHeads(t *testing.T) {
@@ -280,6 +349,40 @@ func TestTurnStatsAgreesWithHeads(t *testing.T) {
 		}
 		if turns != got.Current.Turns || timed != got.Current.Timed {
 			t.Errorf("%+v: buckets add up to %d turns, %d timed; totals %+v", f, turns, timed, got.Current)
+		}
+		var mTurns, mTimed int64
+		mBucketTimed := make([]int64, len(got.Buckets))
+		for i, m := range got.ByModel {
+			if m.Current.Turns <= 0 {
+				t.Errorf("%+v: by_model[%d] %q has %d current turns", f, i, m.Model, m.Current.Turns)
+			}
+			if i > 0 {
+				prev := got.ByModel[i-1]
+				if prev.Current.Timed < m.Current.Timed ||
+					(prev.Current.Timed == m.Current.Timed && prev.Current.Turns < m.Current.Turns) {
+					t.Errorf("%+v: by_model out of order at %d: %+v before %+v", f, i, prev.Current, m.Current)
+				}
+			}
+			mTurns += m.Current.Turns
+			mTimed += m.Current.Timed
+			var mt int64
+			for b, v := range m.Timed {
+				mt += v
+				mBucketTimed[b] += v
+			}
+			if mt != m.Current.Timed {
+				t.Errorf("%+v: model %q bucket timed %d != total %d", f, m.Model, mt, m.Current.Timed)
+			}
+		}
+		if mTurns != got.Current.Turns || mTimed != got.Current.Timed || !slices.Equal(mBucketTimed, got.Timed) {
+			t.Errorf("%+v: by_model sums turns=%d/%d timed=%d/%d buckets=%v/%v", f, mTurns, got.Current.Turns, mTimed, got.Current.Timed, mBucketTimed, got.Timed)
+		}
+		if f.Model != "" && len(got.ByModel) == 1 {
+			m := got.ByModel[0]
+			if m.Model != f.Model || !eqPtr(m.Current.P50MS, got.Current.P50MS) || !eqPtr(m.Current.P90MS, got.Current.P90MS) ||
+				!eqPtr(m.Previous.P50MS, got.Previous.P50MS) || !eqPtr(m.Previous.P90MS, got.Previous.P90MS) {
+				t.Errorf("%+v: single-model by_model %+v disagrees with totals %+v / %+v", f, m, got.Current, got.Previous)
+			}
 		}
 		// The waited turns' durations, from the oracle.
 		waited := f.Origin

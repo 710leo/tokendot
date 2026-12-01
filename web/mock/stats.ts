@@ -32,6 +32,8 @@ import {
   type StartContext,
   type TimePart,
   type ToolRow,
+  type TurnModelSeries,
+  type TurnModelTotals,
   type TurnStats,
   type TurnTotals,
 } from '../src/lib/api-types';
@@ -619,17 +621,54 @@ function turnTotals(rows: Row[], q: Query): TurnTotals {
   };
 }
 
+function turnModelTotalsOf(a: TurnAcc): TurnModelTotals {
+  const t = turnTotalsOf(a);
+  return { turns: t.turns, timed: t.timed, p50_ms: t.p50_ms, p90_ms: t.p90_ms };
+}
+
 /** GET /stats/turns. */
 export function turnStats(store: MockStore, q: Query, bucket: string, tz: string): TurnStats {
   const rows = store.scopedRows(q, tz);
+  const prevRows = store.scopedRows(previousOf(q), tz);
   const buckets = bucketStarts(q.from, q.to, bucket, tz);
   const per = buckets.map(emptyTurnAcc);
-  for (const r of rows) if (waited(r, q)) addTurns(per[bucketIndex(buckets, r.ts)]!, r);
+  const byModel = new Map<string, { cur: TurnAcc; prev: TurnAcc; per: TurnAcc[] }>();
+  const modelOf = (name: string) => {
+    let m = byModel.get(name);
+    if (!m) byModel.set(name, (m = { cur: emptyTurnAcc(), prev: emptyTurnAcc(), per: buckets.map(emptyTurnAcc) }));
+    return m;
+  };
+  for (const r of rows) {
+    if (!waited(r, q)) continue;
+    const i = bucketIndex(buckets, r.ts);
+    addTurns(per[i]!, r);
+    const m = modelOf(r.model);
+    addTurns(m.cur, r);
+    addTurns(m.per[i]!, r);
+  }
+  for (const r of prevRows) {
+    if (!waited(r, q)) continue;
+    const m = byModel.get(r.model);
+    if (m) addTurns(m.prev, r);
+  }
   const stats = per.map(turnTotalsOf);
   const time = TIME_PARTS.map(part => {
     const values = per.map(a => Math.round(a.parts[part]));
     return { part, values, total_ms: values.reduce((x, y) => x + y, 0) };
   });
+  const by_model: TurnModelSeries[] = [...byModel.entries()]
+    .map(([model, m]) => {
+      const mStats = m.per.map(turnModelTotalsOf);
+      return {
+        model,
+        timed: mStats.map(s => s.timed),
+        p50: mStats.map(s => s.p50_ms),
+        p90: mStats.map(s => s.p90_ms),
+        current: turnModelTotalsOf(m.cur),
+        previous: turnModelTotalsOf(m.prev),
+      };
+    })
+    .sort((a, b) => b.current.timed - a.current.timed || b.current.turns - a.current.turns || (a.model < b.model ? -1 : a.model > b.model ? 1 : 0));
   const current = turnTotals(rows, q);
   // The totals are the series' sums, so the share line under the chart and the bars agree to the millisecond.
   for (const x of time) current[`${x.part}_ms`] = x.total_ms;
@@ -642,8 +681,9 @@ export function turnStats(store: MockStore, q: Query, bucket: string, tz: string
     interrupted: stats.map(s => s.interrupted),
     interrupt_rate: stats.map(s => s.interrupt_rate),
     time,
+    by_model,
     current,
-    previous: turnTotals(store.scopedRows(previousOf(q), tz), q),
+    previous: turnTotals(prevRows, q),
   };
 }
 

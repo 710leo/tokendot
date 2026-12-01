@@ -208,6 +208,12 @@ func (s *server) statsTurns(w http.ResponseWriter, r *http.Request) {
 	for i := range res.Time {
 		res.Time[i].Values = nonNil(res.Time[i].Values)
 	}
+	res.ByModel = nonNil(res.ByModel)
+	for i := range res.ByModel {
+		res.ByModel[i].Timed = nonNil(res.ByModel[i].Timed)
+		res.ByModel[i].P50 = nonNil(res.ByModel[i].P50)
+		res.ByModel[i].P90 = nonNil(res.ByModel[i].P90)
+	}
 	writeJSON(w, http.StatusOK, res)
 }
 

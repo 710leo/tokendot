@@ -560,9 +560,31 @@ type TurnStats struct {
 	// Time splits the duration of the timed turns, one item per TimeParts
 	// entry in that order. The parts of a bucket add up to the sum of its
 	// timed turns' durations.
-	Time     []TimeSeries `json:"time"`
-	Current  TurnTotals   `json:"current"`
-	Previous TurnTotals   `json:"previous"`
+	Time []TimeSeries `json:"time"`
+	// ByModel splits waited-turn durations by turns.model ("" when unknown),
+	// ordered by current timed turns descending, then current turns descending,
+	// then model name. Only models with waited turns in the current period appear.
+	ByModel  []TurnModelSeries `json:"by_model"`
+	Current  TurnTotals        `json:"current"`
+	Previous TurnTotals        `json:"previous"`
+}
+
+// TurnModelSeries is one model's waited-turn durations per bucket and totals.
+type TurnModelSeries struct {
+	Model    string          `json:"model"` // turns.model, "" when unknown
+	Timed    []int64         `json:"timed"`
+	P50      []*int64        `json:"p50"`
+	P90      []*int64        `json:"p90"`
+	Current  TurnModelTotals `json:"current"`
+	Previous TurnModelTotals `json:"previous"`
+}
+
+// TurnModelTotals are one model's waited-turn duration summary for one period.
+type TurnModelTotals struct {
+	Turns int64  `json:"turns"`
+	Timed int64  `json:"timed"`
+	P50MS *int64 `json:"p50_ms"`
+	P90MS *int64 `json:"p90_ms"`
 }
 
 // TimeSeries is one part of the turns' time per bucket.
