@@ -13,9 +13,11 @@ TokenDot is a desktop app in development for tracking token usage, estimated cos
 
 Each metric will have a historical trend chart and can be broken down by model, agent, project, or source (interactive use, automation, and subagents). TokenDot keeps its own history, so the charts can reach further back than the session records an agent keeps on disk.
 
-TokenDot reads local session records for Claude Code, Codex, and Antigravity. It uses native telemetry where available.
+TokenDot reads local session records for Claude Code, Codex, Antigravity, and Kimi Code. It uses native telemetry where available.
 
 TokenDot detects Antigravity CLI sessions in `~/.gemini/antigravity-cli/conversations/` and App sessions in `~/.gemini/antigravity/conversations/`. Set `AGY_HOME` to scan the `conversations/` folder of a custom data directory. The Usage page's **Antigravity** filter shows both sources together, counting each request once. Gemini's shared weekly and five-hour limits are queried through the installed agy CLI when you open the tray panel or click **Refresh Gemini quota**.
+
+TokenDot detects Kimi Code sessions in `~/.kimi-code/sessions/` (or `$KIMI_CODE_HOME/sessions/`) in read-only mode without modifying Kimi Code files or requiring hooks. Kimi Code's five-hour and weekly limits are queried from its usage endpoint using the local login token when you open the tray panel or click **Refresh Kimi quota**, and optional local `statusline-quota.json` snapshots are read passively when present.
 
 ### Usage insights
 

@@ -142,3 +142,42 @@ func TestCodexOutputPrefix(t *testing.T) {
 		t.Fatalf("tool: %+v %v", c, ok)
 	}
 }
+
+func TestKimiTranscriptAndSpans(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "sessions", "wd_x", "session_k1", "agents", "main")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "wire.jsonl")
+	lines := strings.Join([]string{
+		`{"type":"turn.prompt","input":[{"type":"text","text":"Check tests"}],"origin":{"kind":"user"},"time":1000}`,
+		`{"type":"context.append_loop_event","event":{"type":"step.begin","uuid":"step-1","turnId":"0","step":1},"time":1010}`,
+		`{"type":"context.append_loop_event","event":{"type":"content.part","stepUuid":"step-1","part":{"type":"think","think":"hidden"}},"time":1020}`,
+		`{"type":"context.append_loop_event","event":{"type":"content.part","stepUuid":"step-1","part":{"type":"text","text":"Running tests."}},"time":1021}`,
+		`{"type":"context.append_loop_event","event":{"type":"tool.call","stepUuid":"step-1","toolCallId":"tool_1","name":"Bash","args":{"command":"go test ./..."}},"time":1022}`,
+		`{"type":"context.append_loop_event","event":{"type":"tool.result","toolCallId":"tool_1","result":{"output":"PASS\nok","durationMs":50}},"time":1072}`,
+		`{"type":"context.append_loop_event","event":{"type":"step.end","uuid":"step-1","turnId":"0","step":1,"finishReason":"end_turn"},"time":1075}`,
+	}, "\n") + "\n"
+	if err := os.WriteFile(path, []byte(lines), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	turns, err := TurnTexts(model.AgentKimiCode, path, []string{"km:t:session_k1:0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tt := turns["km:t:session_k1:0"]
+	if tt.Prompt != "Check tests" || tt.Last != "Running tests." {
+		t.Fatalf("TurnTexts = %+v", tt)
+	}
+
+	tc, ok, err := ToolContent(model.AgentKimiCode, path, "km:tool:tool_1")
+	if err != nil || !ok || tc.Input != "{\n  \"command\": \"go test ./...\"\n}" || tc.Output != "PASS\nok" {
+		t.Fatalf("ToolContent = %+v %v %v", tc, ok, err)
+	}
+
+	rc, ok, err := RequestContent(model.AgentKimiCode, path, "km:r:step-1")
+	if err != nil || !ok || rc.Output != "Running tests." || !reflect.DeepEqual(rc.Calls, []string{"Bash"}) {
+		t.Fatalf("RequestContent = %+v %v %v", rc, ok, err)
+	}
+}

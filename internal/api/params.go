@@ -20,7 +20,7 @@ const (
 )
 
 var (
-	agents   = []string{model.AgentClaudeCode, model.AgentCodex, model.AgentAgy}
+	agents   = []string{model.AgentClaudeCode, model.AgentCodex, model.AgentAgy, model.AgentKimiCode}
 	origins  = []string{string(model.OriginHuman), string(model.OriginAutomation), string(model.OriginSubagent), string(model.OriginTokenDot)}
 	measures = []string{
 		store.MeasureCost, store.MeasureTokens, store.MeasureRequests, store.MeasureErrors,

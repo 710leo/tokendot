@@ -141,15 +141,31 @@ feed:
 	return ctx.Err()
 }
 
+// dirSkipper is an optional Adapter extension for skipping subdirectories that
+// never contain session files.
+type dirSkipper interface {
+	SkipDir(path string) bool
+}
+
 // discover walks every root and returns the matching files that changed
 // since they were stored, and the set of all matching files.
 func (s *Service) discover(known map[string]store.FileState) ([]job, map[string]bool) {
 	var jobs []job
 	seen := map[string]bool{}
 	for _, ad := range s.o.Adapters {
+		skipper, _ := ad.(dirSkipper)
 		for _, root := range ad.Roots() {
 			walk(root, func(path string, d fs.DirEntry, err error) error {
-				if err != nil || !d.Type().IsRegular() || seen[path] || !ad.Match(path) {
+				if err != nil {
+					return nil
+				}
+				if d.IsDir() {
+					if path != root && skipper != nil && skipper.SkipDir(path) {
+						return filepath.SkipDir
+					}
+					return nil
+				}
+				if !d.Type().IsRegular() || seen[path] || !ad.Match(path) {
 					return nil
 				}
 				info, err := d.Info()

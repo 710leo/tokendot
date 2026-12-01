@@ -5,10 +5,13 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/fsnotify/fsnotify"
+	"github.com/710leo/tokendot/internal/model"
 )
 
 // openWatcher creates the watcher and watches every root, or returns nil
@@ -77,7 +80,7 @@ func (s *Service) watch(ctx context.Context, w *fsnotify.Watcher) {
 				if info, err := os.Lstat(ev.Name); err == nil && info.IsDir() {
 					// Files may land in a new directory before its watch
 					// exists, so pick up whatever is already there.
-					s.addTree(w, ev.Name, schedule)
+					s.addTree(w, s.adapterForDir(ev.Name), ev.Name, schedule)
 					rearm()
 					continue
 				}
@@ -122,16 +125,31 @@ func (s *Service) watchRoots(w *fsnotify.Watcher) {
 	for _, ad := range s.o.Adapters {
 		for _, root := range ad.Roots() {
 			if !slices.Contains(watched, root) {
-				s.addTree(w, root, nil)
+				s.addTree(w, ad, root, nil)
 			}
 		}
 	}
 }
 
+func (s *Service) adapterForDir(dir string) model.Adapter {
+	for _, ad := range s.o.Adapters {
+		for _, root := range ad.Roots() {
+			if rel, err := filepath.Rel(root, dir); err == nil && !strings.HasPrefix(rel, "..") {
+				return ad
+			}
+		}
+	}
+	return nil
+}
+
 // addTree watches root and every directory below it, and hands each regular
 // file to onFile when it is not nil. Directories that vanish meanwhile are
 // ignored.
-func (s *Service) addTree(w *fsnotify.Watcher, root string, onFile func(path string)) {
+func (s *Service) addTree(w *fsnotify.Watcher, ad model.Adapter, root string, onFile func(path string)) {
+	skipper, _ := ad.(dirSkipper)
+	if skipper != nil && skipper.SkipDir(root) {
+		return
+	}
 	var failed int
 	var firstErr error
 	walk(root, func(path string, d fs.DirEntry, err error) error {
@@ -139,6 +157,9 @@ func (s *Service) addTree(w *fsnotify.Watcher, root string, onFile func(path str
 			return nil
 		}
 		if d.IsDir() {
+			if path != root && skipper != nil && skipper.SkipDir(path) {
+				return filepath.SkipDir
+			}
 			if err := w.Add(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
 				failed++
 				if firstErr == nil {

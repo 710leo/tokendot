@@ -44,6 +44,8 @@ type Deps struct {
 	RefreshPrices func(ctx context.Context) error
 	// RefreshAgyLimits fetches quota through the local Antigravity CLI.
 	RefreshAgyLimits func(ctx context.Context) error
+	// RefreshKimiLimits fetches quota from Kimi Code's usage endpoint using local credentials.
+	RefreshKimiLimits func(ctx context.Context) error
 	// Findings is the detection engine. Nil makes the findings endpoints
 	// return 501.
 	Findings Findings
@@ -98,9 +100,9 @@ type server struct {
 	// and can take seconds; two at once would only fight over the write
 	// connection, and interleaved override reloads could install a stale set.
 	priceMu sync.Mutex
-	// The main window and tray can both ask for quota during the CLI call.
-	agyLimitsMu sync.Mutex
-	agyLimits   *agyLimitRead
+	// The main window and tray can both ask for quota during an active refresh.
+	agyLimits  limitRefresher
+	kimiLimits limitRefresher
 }
 
 // New returns the handler for the whole local server: the API under /api/v1,
@@ -146,6 +148,7 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("GET /api/v1/stats/output", s.statsOutput)
 	mux.HandleFunc("GET /api/v1/stats/limits", s.statsLimits)
 	mux.HandleFunc("POST /api/v1/limits/agy/refresh", s.refreshAgyLimits)
+	mux.HandleFunc("POST /api/v1/limits/kimi-code/refresh", s.refreshKimiLimits)
 	mux.HandleFunc("GET /api/v1/usage/spans", s.spans)
 	mux.HandleFunc("GET /api/v1/usage/spans/series", s.spanSeries)
 	mux.HandleFunc("GET /api/v1/spans", s.turnSpans)

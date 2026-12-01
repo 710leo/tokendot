@@ -21,6 +21,37 @@ function limitScale(max: number): FitScale {
   return max > 100 ? { lo: 0, ...niceScale(max, true) } : { lo: 0, top: 100, ticks: [0, 25, 50, 75, 100] };
 }
 
+const REFRESH_LIMITS = {
+  agy: {
+    endpoint: '/limits/agy/refresh',
+    testId: 'refresh-agy-limits',
+    prefix: 'agy-limit-',
+    note: 'stats.limits.agyNote',
+    refresh: 'stats.limits.agyRefresh',
+    refreshing: 'stats.limits.agyRefreshing',
+    failed: 'stats.limits.agyFailed',
+    empty: 'stats.limits.agy',
+    noHistory: 'stats.limits.agyNoHistory',
+  },
+  'kimi-code': {
+    endpoint: '/limits/kimi-code/refresh',
+    testId: 'refresh-kimi-limits',
+    prefix: 'kimi-limit-',
+    note: 'stats.limits.kimiNote',
+    refresh: 'stats.limits.kimiRefresh',
+    refreshing: 'stats.limits.kimiRefreshing',
+    failed: 'stats.limits.kimiFailed',
+    empty: 'stats.limits.kimi',
+    noHistory: 'stats.limits.kimiNoHistory',
+  },
+} as const;
+
+type RefreshableAgent = keyof typeof REFRESH_LIMITS;
+
+function refreshConfig(agent: string) {
+  return agent in REFRESH_LIMITS ? REFRESH_LIMITS[agent as RefreshableAgent] : null;
+}
+
 /**
  * How close each plan-limit window came to its cap: the highest share in use
  * in each bucket, one line per agent and window (implementation-plan.md
@@ -34,20 +65,21 @@ export function LimitsBlock({ from, to, agent, bucket, ignored }: { from: number
   const res = useResource<LimitStats & { bucket: Bucket }>('limits' + JSON.stringify(params), s =>
     apiGet<LimitStats>('/stats/limits', params, s).then(d => ({ ...d, bucket })),
   );
-  const agy = agent === 'agy';
-  const today = useResource<Today>(agy ? 'agy-quota' : null, s => apiGet<Today>('/today', { tz: timeZone() }, s));
+  const cfg = refreshConfig(agent);
+  const today = useResource<Today>(cfg ? agent + '-quota' : null, s => apiGet<Today>('/today', { tz: timeZone() }, s));
   const [refreshing, setRefreshing] = useState(false);
-  const [refreshFailed, setRefreshFailed] = useState(false);
-  const latest = today.data?.rate_limits.filter(r => r.agent === 'agy').sort((a, b) => a.window_minutes - b.window_minutes) ?? [];
+  const [failedAgent, setFailedAgent] = useState<string | null>(null);
+  const latest = cfg ? (today.data?.rate_limits.filter(r => r.agent === agent).sort((a, b) => a.window_minutes - b.window_minutes) ?? []) : [];
   const refresh = async () => {
+    if (!cfg) return;
     setRefreshing(true);
-    setRefreshFailed(false);
+    setFailedAgent(null);
     try {
-      await apiSend('POST', '/limits/agy/refresh');
+      await apiSend('POST', cfg.endpoint);
       today.retry();
       res.retry();
     } catch {
-      setRefreshFailed(true);
+      setFailedAgent(agent);
     } finally {
       setRefreshing(false);
     }
@@ -58,16 +90,16 @@ export function LimitsBlock({ from, to, agent, bucket, ignored }: { from: number
       id="limits"
       title={t('stats.limits.title')}
       wide
-      note={t(agy ? 'stats.limits.agyNote' : 'stats.limits.note')}
-      tools={agy && <button type="button" className="btn" disabled={refreshing} onClick={refresh} data-testid="refresh-agy-limits">{t(refreshing ? 'stats.limits.agyRefreshing' : 'stats.limits.agyRefresh')}</button>}
+      note={t(cfg ? cfg.note : 'stats.limits.note')}
+      tools={cfg && <button type="button" className="btn" disabled={refreshing} onClick={refresh} data-testid={cfg.testId}>{t(refreshing ? cfg.refreshing : cfg.refresh)}</button>}
     >
-      {agy && refreshFailed && <p className="bad-text" role="status">{t('stats.limits.agyFailed')}</p>}
-      {agy && today.data && latest.length > 0 && (
+      {cfg && failedAgent === agent && <p className="bad-text" role="status">{t(cfg.failed)}</p>}
+      {cfg && today.data && latest.length > 0 && (
         <Nums>
           {latest.map(r => (
             <Num
               key={r.name}
-              testId={'agy-limit-' + r.name}
+              testId={cfg.prefix + r.name}
               label={t('stats.limits.agyRemaining', { window: windowName(r.window_minutes, t) })}
               value={r.resets_at > 0 && r.resets_at <= today.data!.now ? t('popover.limitReset') : fmtRate(100 - r.used_percent)}
               title={t('stats.limits.agyReadAt', { time: fmtFullDateTime(r.ts, lang) })}
@@ -78,7 +110,7 @@ export function LimitsBlock({ from, to, agent, bucket, ignored }: { from: number
       )}
       <Block res={res} what={t('block.limits')} skeleton={<ChartSkeleton height={200} />} minHeight={280}>
         {data => {
-          if (!data.series.length) return <EmptyState>{t(agy ? (latest.length ? 'stats.limits.agyNoHistory' : 'stats.limits.agy') : 'stats.limits.none')}</EmptyState>;
+          if (!data.series.length) return <EmptyState>{t(cfg ? (latest.length ? cfg.noHistory : cfg.empty) : 'stats.limits.none')}</EmptyState>;
           const color = colorsFor('agent', [...new Set(data.series.map(x => x.agent))]);
           const series: ChartSeries[] = data.series.map(x => ({
             key: x.agent + ':' + x.window_minutes,

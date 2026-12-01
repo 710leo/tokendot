@@ -37,6 +37,9 @@ func ErrorText(agent, path, id string, off int64) (text string, found bool, err 
 	if strings.HasPrefix(id, "cc:err:") {
 		return claudeError(path, strings.TrimPrefix(id, "cc:err:"))
 	}
+	if strings.HasPrefix(id, "km:err:") {
+		return kimiError(path, id)
+	}
 	c, found, err := ToolContent(agent, path, id)
 	return c.Output, found, err
 }
@@ -102,6 +105,19 @@ func errorFromLine(agent, id string, line []byte) (string, bool) {
 		if p.Type == "function_call_output" || p.Type == "custom_tool_call_output" {
 			return pretty(cxText(p.Output)), true
 		}
+	case model.AgentKimiCode:
+		if strings.HasPrefix(id, "km:err:") {
+			return kimiErrorLine(line, id)
+		}
+		raw, ok := strings.CutPrefix(id, "km:tool:")
+		if !ok || raw == "" || !bytes.Contains(line, []byte(`"`+raw+`"`)) {
+			return "", false
+		}
+		var rec kmLoopLine
+		if json.Unmarshal(line, &rec) != nil || rec.Type != "context.append_loop_event" || rec.Event.Type != "tool.result" || rec.Event.ToolCallID != raw || rec.Event.Result == nil {
+			return "", false
+		}
+		return pretty(rec.Event.Result.Output), true
 	}
 	return "", false
 }
@@ -154,6 +170,100 @@ func claudeError(path, uuid string) (string, bool, error) {
 			text, found = claudeErrorLine(bytes.TrimSuffix(line, []byte("\n")), uuid)
 		}
 		return !found
+	})
+	return text, found, err
+}
+
+func kimiErrorLine(line []byte, id string) (string, bool) {
+	var rec struct {
+		Type         string `json:"type"`
+		StepID       string `json:"stepId"`
+		ErrorMessage string `json:"errorMessage"`
+		Reason       string `json:"reason"`
+		Error        *struct {
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if json.Unmarshal(line, &rec) != nil {
+		return "", false
+	}
+	switch rec.Type {
+	case "turn.step.retrying":
+		if rec.ErrorMessage == "" {
+			return "", false
+		}
+		if stepID := kimiErrStepID(id); stepID != "" && rec.StepID != "" && rec.StepID != stepID {
+			return "", false
+		}
+		return rec.ErrorMessage, true
+	case "turn.ended":
+		if rec.Reason == "failed" && rec.Error != nil && rec.Error.Message != "" {
+			return rec.Error.Message, true
+		}
+	}
+	return "", false
+}
+
+func kimiErrStepID(id string) string {
+	raw, ok := strings.CutPrefix(id, "km:err:")
+	if !ok || raw == "" {
+		return ""
+	}
+	if rest, ok := strings.CutPrefix(raw, "retry:"); ok {
+		if i := strings.LastIndexByte(rest, ':'); i > 0 {
+			return rest[:i]
+		}
+		return rest
+	}
+	if strings.Contains(raw, ":@") {
+		return ""
+	}
+	return raw
+}
+
+func kimiError(path, id string) (string, bool, error) {
+	if _, offStr, ok := strings.Cut(id, ":@"); ok && offStr != "" {
+		n, err := strconv.ParseInt(offStr, 10, 64)
+		if err != nil {
+			return "", false, nil
+		}
+		line, err := lineAt(path, n)
+		if err != nil {
+			if isShortRead(err) {
+				err = nil
+			}
+			return "", false, err
+		}
+		text, found := kimiErrorLine(line, id)
+		return text, found, nil
+	}
+	stepID := kimiErrStepID(id)
+	if stepID == "" {
+		return "", false, nil
+	}
+	var text string
+	var found bool
+	inStep := false
+	stepNeedle := []byte(`"` + stepID + `"`)
+	err := eachLineUntil(path, func(line []byte) bool {
+		if bytes.Contains(line, []byte(`"turn.step.retrying"`)) && bytes.Contains(line, stepNeedle) {
+			if msg, ok := kimiErrorLine(bytes.TrimSuffix(line, []byte("\n")), id); ok {
+				text, found = msg, true
+				return false
+			}
+		}
+		if bytes.Contains(line, stepNeedle) && bytes.Contains(line, []byte(`"step.begin"`)) {
+			inStep = true
+			return true
+		}
+		if inStep && bytes.Contains(line, []byte(`"turn.ended"`)) {
+			if msg, ok := kimiErrorLine(bytes.TrimSuffix(line, []byte("\n")), id); ok {
+				text, found = msg, true
+				return false
+			}
+			inStep = false
+		}
+		return true
 	})
 	return text, found, err
 }

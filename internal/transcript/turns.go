@@ -10,8 +10,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 
@@ -306,6 +308,102 @@ func TurnTexts(agent, path string, turnIDs []string) (map[string]TurnText, error
 			out[id] = TurnText{Prompt: text.Prompt, Last: text.Reply}
 		}
 		return out, err
+	case model.AgentKimiCode:
+		return readKimiText(path, turnIDs)
 	}
 	return nil, nil
+}
+
+// ---- Kimi Code
+
+func kimiSessionKey(path string, turnIDs []string) string {
+	for _, id := range turnIDs {
+		if rest, ok := strings.CutPrefix(id, "km:t:"); ok {
+			if i := strings.LastIndexByte(rest, ':'); i > 0 {
+				return rest[:i]
+			}
+		}
+	}
+	agentDir := filepath.Dir(path)
+	agentID := filepath.Base(agentDir)
+	agentsDir := filepath.Dir(agentDir)
+	if filepath.Base(agentsDir) == "agents" {
+		rawSession := filepath.Base(filepath.Dir(agentsDir))
+		if agentID != "" && agentID != "main" {
+			return rawSession + "/" + agentID
+		}
+		return rawSession
+	}
+	stem := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
+	if stem == "" {
+		return "unknown"
+	}
+	return stem
+}
+
+func kimiPromptText(raw json.RawMessage) string {
+	raw = bytes.TrimSpace(raw)
+	if len(raw) == 0 {
+		return ""
+	}
+	if raw[0] == '"' {
+		var s string
+		_ = json.Unmarshal(raw, &s)
+		return s
+	}
+	var parts []struct {
+		Type string `json:"type"`
+		Text string `json:"text"`
+	}
+	if json.Unmarshal(raw, &parts) != nil {
+		return ""
+	}
+	var texts []string
+	for _, p := range parts {
+		if p.Type == "text" && strings.TrimSpace(p.Text) != "" {
+			texts = append(texts, p.Text)
+		}
+	}
+	return strings.Join(texts, "\n")
+}
+
+func readKimiText(path string, turnIDs []string) (map[string]TurnText, error) {
+	key := kimiSessionKey(path, turnIDs)
+	out := map[string]TurnText{}
+	cur := ""
+	seq := 0
+	err := eachLine(path, func(line []byte) {
+		isPrompt := bytes.Contains(line, []byte(`"turn.prompt"`))
+		isPart := bytes.Contains(line, []byte(`"content.part"`))
+		if !isPrompt && !isPart {
+			return
+		}
+		var env struct {
+			Type  string          `json:"type"`
+			Input json.RawMessage `json:"input"`
+			Event struct {
+				Type string `json:"type"`
+				Part struct {
+					Type string `json:"type"`
+					Text string `json:"text"`
+				} `json:"part"`
+			} `json:"event"`
+		}
+		if json.Unmarshal(line, &env) != nil {
+			return
+		}
+		switch env.Type {
+		case "turn.prompt":
+			cur = fmt.Sprintf("km:t:%s:%d", key, seq)
+			seq++
+			out[cur] = TurnText{Prompt: kimiPromptText(env.Input)}
+		case "context.append_loop_event":
+			if cur != "" && env.Event.Type == "content.part" && env.Event.Part.Type == "text" && strings.TrimSpace(env.Event.Part.Text) != "" {
+				t := out[cur]
+				t.Last = env.Event.Part.Text
+				out[cur] = t
+			}
+		}
+	})
+	return out, err
 }

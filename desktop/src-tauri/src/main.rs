@@ -199,7 +199,9 @@ fn toggle_panel(app: &AppHandle, icon: tauri::Rect) {
     }
     // Focus also activates the app, without which the panel never gets the blur that hides it.
     let _ = panel.set_focus();
-    app.state::<Arc<Core>>().refresh_agy_limits();
+    let core = app.state::<Arc<Core>>();
+    core.refresh_agy_limits();
+    core.refresh_kimi_limits();
 }
 
 /// Centers the panel on the tray icon, below it on macOS (menu bar at the

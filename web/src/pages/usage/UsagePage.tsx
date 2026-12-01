@@ -219,7 +219,7 @@ function UsageView({ state, update, span }: { state: HashState; update: Update; 
       {scopeEmpty ? (
         <>
           <EmptyState>{scopeEmptyText(t, status, filtered)}</EmptyState>
-          {state.section === 'cost' && state.agent === 'agy' && <div className="stat-grid">{limits}</div>}
+          {state.section === 'cost' && (state.agent === 'agy' || state.agent === 'kimi-code') && <div className="stat-grid">{limits}</div>}
         </>
       ) : state.section === 'cost' ? (
         <>

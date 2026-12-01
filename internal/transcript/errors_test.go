@@ -94,3 +94,33 @@ func TestCodexErrorText(t *testing.T) {
 		}
 	}
 }
+
+func TestKimiErrorText(t *testing.T) {
+	path := writeLines(t,
+		`{"type":"context.append_loop_event","event":{"type":"step.begin","uuid":"s1","turnId":"0","step":1},"time":1000}`,
+		`{"type":"context.append_loop_event","event":{"type":"tool.call","stepUuid":"s1","toolCallId":"tool_1","name":"Bash","args":{"command":"false"}},"time":1010}`,
+		`{"type":"context.append_loop_event","event":{"type":"tool.result","toolCallId":"tool_1","result":{"output":"exit status 1","isError":true}},"time":1020}`,
+		`{"type":"turn.step.retrying","stepId":"s2","failedAttempt":1,"errorMessage":"429 overloaded","statusCode":429,"time":1030}`,
+		`{"type":"context.append_loop_event","event":{"type":"step.begin","uuid":"s3","turnId":"1","step":1},"time":1040}`,
+		`{"type":"turn.ended","turnId":1,"reason":"failed","error":{"message":"403 quota reached"},"time":1050}`,
+	)
+	off := offsets(t, path)
+
+	for _, c := range []struct {
+		name, id string
+		off      int64
+		want     string
+	}{
+		{"tool at offset", "km:tool:tool_1", off[2], "exit status 1"},
+		{"tool fallback scan", "km:tool:tool_1", off[0], "exit status 1"},
+		{"retry at offset", "km:err:s2", off[3], "429 overloaded"},
+		{"retry fallback scan", "km:err:s2", off[0], "429 overloaded"},
+		{"turn failed at offset", "km:err:s3", off[5], "403 quota reached"},
+		{"turn failed fallback scan", "km:err:s3", off[0], "403 quota reached"},
+	} {
+		text, found, err := ErrorText(model.AgentKimiCode, path, c.id, c.off)
+		if err != nil || !found || text != c.want {
+			t.Errorf("%s: got %q %v %v, want %q true", c.name, text, found, err, c.want)
+		}
+	}
+}

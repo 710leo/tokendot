@@ -88,9 +88,10 @@ func runServe(args []string) error {
 		DBPath:           c.dbPath,
 		Token:            *token,
 		Static:           ui,
-		RefreshPrices:    c.refreshPrices,
-		RefreshAgyLimits: c.refreshAgyLimits,
-		Statusline:       c.statusline,
+		RefreshPrices:     c.refreshPrices,
+		RefreshAgyLimits:  c.refreshAgyLimits,
+		RefreshKimiLimits: c.refreshKimiLimits,
+		Statusline:        c.statusline,
 		Logger:           log,
 	})
 

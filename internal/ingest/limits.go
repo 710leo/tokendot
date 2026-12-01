@@ -27,13 +27,26 @@ type limitStamp struct {
 	mtime int64
 }
 
-// pollLimits stores the limit file's snapshot when the file changed since
+// pollLimits stores each limit file's snapshot when the file changed since
 // the last good read. A file that fails to parse, usually one caught halfway
 // through being rewritten, is tried again on the next poll; the stored
 // values stay as they were meanwhile.
 func (s *Service) pollLimits(ctx context.Context) {
-	lf := s.o.LimitFile
-	if lf == nil || ctx.Err() != nil {
+	if ctx.Err() != nil {
+		return
+	}
+	if s.o.LimitFile != nil {
+		s.pollLimitFile(ctx, s.o.LimitFile)
+	}
+	for _, lf := range s.o.ExtraLimitFiles {
+		if lf != nil {
+			s.pollLimitFile(ctx, lf)
+		}
+	}
+}
+
+func (s *Service) pollLimitFile(ctx context.Context, lf *LimitFile) {
+	if ctx.Err() != nil {
 		return
 	}
 	path := lf.Path(ctx)
@@ -48,21 +61,21 @@ func (s *Service) pollLimits(ctx context.Context) {
 
 	s.limitMu.Lock()
 	defer s.limitMu.Unlock()
-	if stamp == s.limitSeen {
+	if stamp == s.limitSeen[lf] {
 		return
 	}
 	limits, _, err := lf.Read(path)
 	if err != nil {
-		if stamp != s.limitFailed {
-			s.limitFailed = stamp
+		if stamp != s.limitFailed[lf] {
+			s.limitFailed[lf] = stamp
 			s.log.Debug("ingest: limit file unreadable", "path", path, "err", err)
 		}
 		return
 	}
-	s.limitSeen = stamp
+	s.limitSeen[lf] = stamp
 	if err := s.RecordLimits(ctx, limits); err != nil {
 		s.log.Error("ingest: store limits", "path", path, "err", err)
-		s.limitSeen = limitStamp{}
+		delete(s.limitSeen, lf)
 	}
 }
 

@@ -20,9 +20,10 @@ type Options struct {
 	Adapters    []model.Adapter
 	Store       store.API
 	Prices      *pricing.Table                // nil means leave costs nil
-	Resolve     func(cwd string) project.Info // nil means no projects; must be safe for concurrent use
-	LimitFile   *LimitFile                    // nil means no limit file to poll
-	LimitPoll   time.Duration                 // how often LimitFile is checked; default 5s
+	Resolve         func(cwd string) project.Info // nil means no projects; must be safe for concurrent use
+	LimitFile       *LimitFile                    // nil means no limit file to poll
+	ExtraLimitFiles []*LimitFile                  // optional additional local limit snapshot files
+	LimitPoll       time.Duration                 // how often limit files are checked; default 5s
 	Debounce    time.Duration                 // default 2s
 	RescanEvery time.Duration                 // default 60s
 	Workers     int                           // parallel parsers during backfill; default min(4, NumCPU)
@@ -63,10 +64,10 @@ type Service struct {
 	nextSub      int
 
 	// limitMu guards the limit file state: the version last stored and the
-	// version whose failure was last logged.
+	// version whose failure was last logged, per configured LimitFile.
 	limitMu     sync.Mutex
-	limitSeen   limitStamp
-	limitFailed limitStamp
+	limitSeen   map[*LimitFile]limitStamp
+	limitFailed map[*LimitFile]limitStamp
 }
 
 // New returns a Service. It does nothing until SyncOnce or Run is called.
@@ -87,12 +88,14 @@ func New(o Options) *Service {
 		o.Logger = slog.Default()
 	}
 	return &Service{
-		o:          o,
-		log:        o.Logger,
-		newWatcher: fsnotify.NewWatcher,
-		progress:   Progress{State: StateIdle},
-		errFiles:   map[string]bool{},
-		subs:       map[int]chan Event{},
+		o:           o,
+		log:         o.Logger,
+		newWatcher:  fsnotify.NewWatcher,
+		progress:    Progress{State: StateIdle},
+		errFiles:    map[string]bool{},
+		subs:        map[int]chan Event{},
+		limitSeen:   map[*LimitFile]limitStamp{},
+		limitFailed: map[*LimitFile]limitStamp{},
 	}
 }
 

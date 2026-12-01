@@ -747,6 +747,72 @@
    "output": 25.0,
    "cache_read": 0.5
   },
+  "k3": {
+   "input": 3.0,
+   "output": 15.0,
+   "cache_read": 0.3,
+   "cache_write_5m": 3.0,
+   "cache_write_1h": 6.0
+  },
+  "k3-256k": {
+   "input": 3.0,
+   "output": 15.0,
+   "cache_read": 0.3,
+   "cache_write_5m": 3.0,
+   "cache_write_1h": 6.0
+  },
+  "k3.1-pro": {
+   "input": 2.0,
+   "output": 10.0,
+   "cache_read": 0.2
+  },
+  "k3.1-pro-highspeed": {
+   "input": 4.0,
+   "output": 20.0,
+   "cache_read": 0.2
+  },
+  "kimi-for-coding": {
+   "input": 0.95,
+   "output": 4.0,
+   "cache_read": 0.15
+  },
+  "kimi-for-coding-highspeed": {
+   "input": 1.9,
+   "output": 8.0,
+   "cache_read": 0.15
+  },
+  "kimi-k2-0905-preview": {
+   "input": 0.6,
+   "output": 2.5,
+   "cache_read": 0.15
+  },
+  "kimi-k2-thinking": {
+   "input": 0.6,
+   "output": 2.5,
+   "cache_read": 0.15
+  },
+  "kimi-k2-turbo-preview": {
+   "input": 1.15,
+   "output": 8.0,
+   "cache_read": 0.15
+  },
+  "kimi-k2.5": {
+   "input": 0.6,
+   "output": 3.0,
+   "cache_read": 0.1
+  },
+  "kimi-k3": {
+   "input": 3.0,
+   "output": 15.0,
+   "cache_read": 0.3,
+   "cache_write_5m": 3.0,
+   "cache_write_1h": 6.0
+  },
+  "kimi-k3.1-pro": {
+   "input": 2.0,
+   "output": 10.0,
+   "cache_read": 0.2
+  },
   "o1": {
    "input": 15.0,
    "output": 60.0,

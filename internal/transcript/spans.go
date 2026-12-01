@@ -38,6 +38,10 @@ func ToolContent(agent, path, id string) (c Content, found bool, err error) {
 		}
 	case model.AgentAgy:
 		return agySpan(path, id, true)
+	case model.AgentKimiCode:
+		if raw, ok := strings.CutPrefix(id, "km:tool:"); ok && raw != "" {
+			return kimiTool(path, raw)
+		}
 	}
 	return Content{}, false, nil
 }
@@ -63,6 +67,14 @@ func RequestContent(agent, path, id string) (c Content, found bool, err error) {
 		}
 	case model.AgentAgy:
 		return agySpan(path, id, false)
+	case model.AgentKimiCode:
+		if strings.HasPrefix(id, "km:err:") {
+			text, found, err := kimiError(path, id)
+			return Content{Output: text}, found, err
+		}
+		if raw, ok := strings.CutPrefix(id, "km:r:"); ok && raw != "" {
+			return kimiRequest(path, raw)
+		}
 	}
 	return Content{}, false, nil
 }
@@ -341,6 +353,102 @@ func codexRequest(path, responseID string) (Content, bool, error) {
 				c.Calls = append(c.Calls, cxToolName(p.Name, p.Namespace))
 			case "function_call_output", "custom_tool_call_output":
 				reset()
+			}
+		}
+		return true
+	})
+	if !found {
+		return Content{}, false, err
+	}
+	c.Output = strings.Join(texts, "\n\n")
+	return c, true, err
+}
+
+// ---- Kimi Code
+
+type kmLoopLine struct {
+	Type  string `json:"type"`
+	Event struct {
+		Type       string          `json:"type"`
+		UUID       string          `json:"uuid"`
+		StepUUID   string          `json:"stepUuid"`
+		ToolCallID string          `json:"toolCallId"`
+		Name       string          `json:"name"`
+		Args       json.RawMessage `json:"args"`
+		Part       struct {
+			Type string `json:"type"`
+			Text string `json:"text"`
+		} `json:"part"`
+		Result *struct {
+			Output string `json:"output"`
+		} `json:"result"`
+	} `json:"event"`
+}
+
+func kimiTool(path, toolCallID string) (Content, bool, error) {
+	var c Content
+	var call, result bool
+	needle := []byte(`"` + toolCallID + `"`)
+	err := eachLineUntil(path, func(line []byte) bool {
+		if !bytes.Contains(line, needle) {
+			return true
+		}
+		var rec kmLoopLine
+		if json.Unmarshal(line, &rec) != nil || rec.Type != "context.append_loop_event" || rec.Event.ToolCallID != toolCallID {
+			return true
+		}
+		switch rec.Event.Type {
+		case "tool.call":
+			if !call {
+				call = true
+				c.Input = pretty(string(rec.Event.Args))
+			}
+		case "tool.result":
+			if !result && rec.Event.Result != nil {
+				result = true
+				c.Output = pretty(rec.Event.Result.Output)
+			}
+		}
+		return !(call && result)
+	})
+	return c, call, err
+}
+
+func kimiRequest(path, stepUUID string) (Content, bool, error) {
+	var c Content
+	var texts []string
+	found := false
+	inStep := false
+	needle := []byte(`"` + stepUUID + `"`)
+	err := eachLineUntil(path, func(line []byte) bool {
+		if !inStep && !bytes.Contains(line, needle) {
+			return true
+		}
+		var rec kmLoopLine
+		if json.Unmarshal(line, &rec) != nil || rec.Type != "context.append_loop_event" {
+			return true
+		}
+		ev := rec.Event
+		switch ev.Type {
+		case "step.begin":
+			if ev.UUID == stepUUID {
+				inStep = true
+				found = true
+			}
+		case "step.end":
+			if ev.UUID == stepUUID {
+				found = true
+				return false
+			}
+		case "content.part":
+			if (inStep || ev.StepUUID == stepUUID) && ev.Part.Type == "text" && strings.TrimSpace(ev.Part.Text) != "" {
+				found = true
+				texts = append(texts, ev.Part.Text)
+			}
+		case "tool.call":
+			if (inStep || ev.StepUUID == stepUUID) && ev.Name != "" {
+				found = true
+				c.Calls = append(c.Calls, ev.Name)
 			}
 		}
 		return true

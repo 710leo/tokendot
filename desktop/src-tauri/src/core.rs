@@ -67,18 +67,20 @@ impl Core {
     /// While the panel shows its saved quota, refresh it off the UI thread.
     /// An open during startup can wait for the core to become ready.
     pub fn refresh_agy_limits(self: &Arc<Self>) {
+        self.refresh_limits("/api/v1/limits/agy/refresh");
+    }
+
+    pub fn refresh_kimi_limits(self: &Arc<Self>) {
+        self.refresh_limits("/api/v1/limits/kimi-code/refresh");
+    }
+
+    fn refresh_limits(self: &Arc<Self>, path: &'static str) {
         let core = self.clone();
         thread::spawn(move || {
             let deadline = Instant::now() + READY_TIMEOUT;
             while !core.quitting.load(SeqCst) {
                 if let Some(port) = core.port() {
-                    let _ = request(
-                        "POST",
-                        port,
-                        "/api/v1/limits/agy/refresh",
-                        &core.token,
-                        QUOTA_RESPONSE_TIMEOUT,
-                    );
+                    let _ = request("POST", port, path, &core.token, QUOTA_RESPONSE_TIMEOUT);
                     return;
                 }
                 if Instant::now() >= deadline {
@@ -440,6 +442,35 @@ mod tests {
         let mut headers = String::new();
         while reader.read_line(&mut headers).unwrap() > 0 && !headers.ends_with("\r\n\r\n") {}
         assert!(headers.starts_with("POST /api/v1/limits/agy/refresh HTTP/1.0\r\n"));
+        assert!(headers.contains(&format!("Authorization: Bearer {}\r\n", core.token)));
+        assert!(headers.contains("Content-Length: 0\r\n"));
+        socket.write_all(b"HTTP/1.0 200 OK\r\nContent-Length: 0\r\n\r\n").unwrap();
+    }
+
+    #[test]
+    fn kimi_quota_refresh_posts_when_core_becomes_ready() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let core = Arc::new(Core::new());
+        core.refresh_kimi_limits();
+        core.port.store(listener.local_addr().unwrap().port(), SeqCst);
+
+        let deadline = Instant::now() + Duration::from_secs(3);
+        let (mut socket, _) = loop {
+            match listener.accept() {
+                Ok(conn) => break conn,
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock && Instant::now() < deadline => {
+                    thread::sleep(Duration::from_millis(10));
+                }
+                Err(e) => panic!("waiting for kimi quota refresh: {e}"),
+            }
+        };
+        socket.set_nonblocking(false).unwrap();
+        socket.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+        let mut reader = BufReader::new(&mut socket);
+        let mut headers = String::new();
+        while reader.read_line(&mut headers).unwrap() > 0 && !headers.ends_with("\r\n\r\n") {}
+        assert!(headers.starts_with("POST /api/v1/limits/kimi-code/refresh HTTP/1.0\r\n"));
         assert!(headers.contains(&format!("Authorization: Bearer {}\r\n", core.token)));
         assert!(headers.contains("Content-Length: 0\r\n"));
         socket.write_all(b"HTTP/1.0 200 OK\r\nContent-Length: 0\r\n\r\n").unwrap();

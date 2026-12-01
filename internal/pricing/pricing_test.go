@@ -15,8 +15,8 @@ func TestBuiltinKnownModels(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := len(tab.Entries()); n != 158 {
-		t.Errorf("builtin has %d models, want 158", n)
+	if n := len(tab.Entries()); n != 170 {
+		t.Errorf("builtin has %d models, want 170", n)
 	}
 	cases := map[string]Price{
 		"claude-opus-5-5": {Input: 4, Output: 20, CacheRead: 0.2, CacheWrite5m: 5, CacheWrite1h: 8},
@@ -25,6 +25,8 @@ func TestBuiltinKnownModels(t *testing.T) {
 		// No cache-write prices at all: both tiers fall back to input.
 		"chat-latest":   {Input: 5, Output: 30, CacheRead: 0.5, CacheWrite5m: 5, CacheWrite1h: 5},
 		"gemini-4-neon": {Input: 3, Output: 15, CacheRead: 0.15, CacheWrite5m: 3, CacheWrite1h: 3},
+		"k3":            {Input: 3, Output: 15, CacheRead: 0.3, CacheWrite5m: 3, CacheWrite1h: 6},
+		"k3.1-pro":      {Input: 2, Output: 10, CacheRead: 0.2, CacheWrite5m: 2, CacheWrite1h: 2},
 	}
 	for name, want := range cases {
 		got, ok := tab.Lookup(name)
@@ -240,6 +242,8 @@ const liteLLMSample = `{
   "openai/gpt-x": {"litellm_provider": "openai", "mode": "chat", "input_cost_per_token": 1e-06, "output_cost_per_token": 1e-06},
   "gemini/gemini-4-neon": {"litellm_provider": "gemini", "mode": "chat",
     "input_cost_per_token": 3e-06, "output_cost_per_token": 1.5e-05, "cache_read_input_token_cost": 1.5e-07},
+  "moonshot/kimi-k3": {"litellm_provider": "moonshot", "mode": "chat",
+    "input_cost_per_token": 3e-06, "output_cost_per_token": 1.5e-05, "cache_read_input_token_cost": 3e-07},
   "no-output": {"litellm_provider": "openai", "mode": "chat", "input_cost_per_token": 1e-06},
   "no-input": {"litellm_provider": "anthropic", "mode": "chat", "output_cost_per_token": 1e-06},
   "bad-type": {"litellm_provider": "openai", "mode": "chat", "input_cost_per_token": "cheap", "output_cost_per_token": 1e-06},
@@ -258,6 +262,7 @@ func TestParseLiteLLM(t *testing.T) {
 		"read-only-cache": {Input: 1.75, Output: 14, CacheRead: 0.175, CacheWrite5m: 1.75, CacheWrite1h: 1.75},
 		"no-cache":        {Input: 1.1, Output: 4.4, CacheRead: 1.1, CacheWrite5m: 1.1, CacheWrite1h: 1.1},
 		"gemini-4-neon":   {Input: 3, Output: 15, CacheRead: 0.15, CacheWrite5m: 3, CacheWrite1h: 3},
+		"kimi-k3":         {Input: 3, Output: 15, CacheRead: 0.3, CacheWrite5m: 3, CacheWrite1h: 3},
 		// A present zero is a price, not a missing field.
 		"free": {},
 	}

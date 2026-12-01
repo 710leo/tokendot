@@ -33,6 +33,7 @@ const failures = new Map<string, number>();
 const delays = new Map<string, { ms: number; count: number }>();
 const clients = new Set<{ res: ServerResponse; mode: Mode }>();
 let agyLimits: RateLimitRow[] = [];
+let kimiLimits: RateLimitRow[] = [];
 const startedAt = Date.now();
 const BACKFILL_TOTAL = 412;
 
@@ -154,6 +155,7 @@ function handle(req: IncomingMessage, res: ServerResponse, next: Connect.NextFun
       resetInsight();
       resetSettings();
       agyLimits = [];
+      kimiLimits = [];
     }
     const emit = url.searchParams.get('emit');
     if (emit) for (const c of clients) sse(c.res, emit, { kind: emit, progress: progress(c.mode) });
@@ -213,10 +215,11 @@ function handle(req: IncomingMessage, res: ServerResponse, next: Connect.NextFun
       return send(res, 200, status(store, now, tz, mode === 'backfill' ? { done: backfillDone(), total: BACKFILL_TOTAL } : null, mode === 'empty'));
     case '/today': {
       const t = store.today(now, tz);
+      const refreshed = [...agyLimits, ...kimiLimits];
       if (noData) {
-        return send(res, 200, { ...t, totals: emptyTotals(), baseline_cost_usd: null, baseline_tokens: null, by_model: [], rate_limits: agyLimits });
+        return send(res, 200, { ...t, totals: emptyTotals(), baseline_cost_usd: null, baseline_tokens: null, by_model: [], rate_limits: refreshed });
       }
-      return send(res, 200, { ...t, rate_limits: [...t.rate_limits, ...agyLimits] });
+      return send(res, 200, { ...t, rate_limits: [...t.rate_limits, ...refreshed] });
     }
     case '/usage/summary': {
       return send(res, 200, store.summary(q, tz));
@@ -296,7 +299,7 @@ function handle(req: IncomingMessage, res: ServerResponse, next: Connect.NextFun
     case '/stats/limits': {
       const bucket = url.searchParams.get('bucket') ?? 'day';
       if (!BUCKETS.includes(bucket)) return fail(res, 400, 'bad_request', 'unknown bucket: ' + bucket);
-      return send(res, 200, limitStats(q, bucket, tz, agyLimits));
+      return send(res, 200, limitStats(q, bucket, tz, [...agyLimits, ...kimiLimits]));
     }
     case '/sessions': {
       const limit = Math.min(200, Math.max(1, num(url, 'limit') ?? 50));
@@ -326,6 +329,14 @@ function handle(req: IncomingMessage, res: ServerResponse, next: Connect.NextFun
     agyLimits = [
       { agent: 'agy', name: 'gemini-5h', ts: now, used_percent: 0, window_minutes: 300, resets_at: now + 300 * 60_000, plan_type: '' },
       { agent: 'agy', name: 'gemini-weekly', ts: now, used_percent: 25, window_minutes: 10080, resets_at: now + 10080 * 60_000, plan_type: '' },
+    ];
+    for (const c of clients) sse(c.res, 'changed', { kind: 'changed', progress: progress(c.mode) });
+    return send(res, 200, { ok: true });
+  }
+  if (path === '/limits/kimi-code/refresh' && method === 'POST') {
+    kimiLimits = [
+      { agent: 'kimi-code', name: 'limit_5h', ts: now, used_percent: 9, window_minutes: 300, resets_at: now + 300 * 60_000, plan_type: '' },
+      { agent: 'kimi-code', name: 'limit_7d', ts: now, used_percent: 24, window_minutes: 10080, resets_at: now + 10080 * 60_000, plan_type: '' },
     ];
     for (const c of clients) sse(c.res, 'changed', { kind: 'changed', progress: progress(c.mode) });
     return send(res, 200, { ok: true });

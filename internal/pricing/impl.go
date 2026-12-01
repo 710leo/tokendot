@@ -106,6 +106,12 @@ func candidates(name string) []string {
 	add(noTag)
 	add(stripDate(name))
 	add(stripDate(noTag))
+	// Kimi Code records short names such as "k3" and "k3.1-pro", while
+	// LiteLLM indexes Moonshot models under "kimi-k3" / "kimi-k3.1-pro".
+	if len(name) >= 2 && name[0] == 'k' && name[1] >= '0' && name[1] <= '9' {
+		add("kimi-" + name)
+		add("kimi-" + noTag)
+	}
 	return out
 }
 
@@ -226,6 +232,9 @@ func parseLiteLLM(r io.Reader) (map[string]Price, error) {
 		if e.Provider == "gemini" {
 			// LiteLLM gives the Google AI Studio prices a gemini/ prefix.
 			name = strings.TrimPrefix(name, "gemini/")
+		} else if e.Provider == "moonshot" {
+			// LiteLLM gives Moonshot AI prices a moonshot/ prefix.
+			name = strings.TrimPrefix(name, "moonshot/")
 		} else if e.Provider != "anthropic" && e.Provider != "openai" {
 			continue
 		}

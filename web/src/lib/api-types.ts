@@ -2,7 +2,7 @@
 // Contract file: keep it in step with the Go types, field for field.
 // Timestamps are UTC unix milliseconds. Costs are US dollars.
 
-export type Agent = 'claude-code' | 'codex' | 'agy';
+export type Agent = 'claude-code' | 'codex' | 'agy' | 'kimi-code';
 export type Origin = 'human' | 'automation' | 'subagent' | 'tokendot';
 export type RequestKind = 'message' | 'advisor' | 'unrecorded';
 
@@ -478,6 +478,7 @@ export interface SpanRow {
 export const GEN_MIN_TOKENS_CLAUDE = 200;
 export const GEN_MIN_TOKENS_CODEX = 50;
 export const GEN_MIN_TOKENS_AGY = 200;
+export const GEN_MIN_TOKENS_KIMI = 200;
 
 export interface SpanStats {
   /** The finished turns in scope, for comparison. */
@@ -673,7 +674,7 @@ export interface SessionDetail extends SessionRow {
 export interface RateLimitRow {
   agent: Agent;
   /** Native window ID. */
-  name: 'primary' | 'secondary' | 'five_hour' | 'seven_day' | 'gemini-5h' | 'gemini-weekly';
+  name: 'primary' | 'secondary' | 'five_hour' | 'seven_day' | 'gemini-5h' | 'gemini-weekly' | 'limit_5h' | 'limit_7d';
   ts: number;
   used_percent: number;
   window_minutes: number;

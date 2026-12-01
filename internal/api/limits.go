@@ -3,11 +3,43 @@ package api
 import (
 	"context"
 	"net/http"
+	"sync"
 )
 
-type agyLimitRead struct {
+type limitRead struct {
 	done chan struct{}
 	err  error
+}
+
+// limitRefresher coalesces concurrent quota refreshes for one agent so a tray
+// open and a manual button click share a single request.
+type limitRefresher struct {
+	mu     sync.Mutex
+	active *limitRead
+}
+
+func (l *limitRefresher) run(ctx context.Context, fn func(context.Context) error) (err error) {
+	l.mu.Lock()
+	if active := l.active; active != nil {
+		l.mu.Unlock()
+		select {
+		case <-active.done:
+			return active.err
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	active := &limitRead{done: make(chan struct{})}
+	l.active = active
+	l.mu.Unlock()
+	defer func() {
+		l.mu.Lock()
+		active.err = err
+		l.active = nil
+		close(active.done)
+		l.mu.Unlock()
+	}()
+	return fn(ctx)
 }
 
 func (s *server) refreshAgyLimits(w http.ResponseWriter, r *http.Request) {
@@ -23,27 +55,23 @@ func (s *server) refreshAgyLimits(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
-// An open or a manual refresh can share the reading already in progress.
-func (s *server) readAgyLimits(ctx context.Context) (err error) {
-	s.agyLimitsMu.Lock()
-	if active := s.agyLimits; active != nil {
-		s.agyLimitsMu.Unlock()
-		select {
-		case <-active.done:
-			return active.err
-		case <-ctx.Done():
-			return ctx.Err()
-		}
+func (s *server) readAgyLimits(ctx context.Context) error {
+	return s.agyLimits.run(ctx, s.RefreshAgyLimits)
+}
+
+func (s *server) refreshKimiLimits(w http.ResponseWriter, r *http.Request) {
+	if s.RefreshKimiLimits == nil {
+		writeError(w, http.StatusNotImplemented, codeNotImplemented, "refreshing Kimi Code quota is not available")
+		return
 	}
-	active := &agyLimitRead{done: make(chan struct{})}
-	s.agyLimits = active
-	s.agyLimitsMu.Unlock()
-	defer func() {
-		s.agyLimitsMu.Lock()
-		active.err = err
-		s.agyLimits = nil
-		close(active.done)
-		s.agyLimitsMu.Unlock()
-	}()
-	return s.RefreshAgyLimits(ctx)
+	if err := s.readKimiLimits(r.Context()); err != nil {
+		s.Logger.Warn("refresh Kimi Code quota", "err", err)
+		writeError(w, http.StatusServiceUnavailable, codeUnavailable, "could not read Kimi Code quota")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+func (s *server) readKimiLimits(ctx context.Context) error {
+	return s.kimiLimits.run(ctx, s.RefreshKimiLimits)
 }

@@ -216,6 +216,9 @@ function TodayView({ d }: { d: Today }) {
         {limits('agy').map(r => (
           <LimitRow key={r.name} agent="Gemini" r={r} now={d.now} />
         ))}
+        {limits('kimi-code').map(r => (
+          <LimitRow key={r.name} agent="Kimi Code" r={r} now={d.now} />
+        ))}
       </section>
     </>
   );

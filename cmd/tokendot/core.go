@@ -19,6 +19,7 @@ import (
 	"github.com/710leo/tokendot/internal/adapter/agy"
 	"github.com/710leo/tokendot/internal/adapter/claudecode"
 	"github.com/710leo/tokendot/internal/adapter/codex"
+	"github.com/710leo/tokendot/internal/adapter/kimicode"
 	"github.com/710leo/tokendot/internal/detect"
 	"github.com/710leo/tokendot/internal/ingest"
 	"github.com/710leo/tokendot/internal/insight"
@@ -48,6 +49,14 @@ type core struct {
 
 func (c *core) refreshAgyLimits(ctx context.Context) error {
 	limits, err := agy.ReadLimits(ctx, c.dataDir)
+	if err != nil {
+		return err
+	}
+	return c.ingest.RecordLimits(ctx, limits)
+}
+
+func (c *core) refreshKimiLimits(ctx context.Context) error {
+	limits, err := kimicode.ReadLimits(ctx)
 	if err != nil {
 		return err
 	}
@@ -122,12 +131,18 @@ func openCore(ctx context.Context, dataDir string, log *slog.Logger) (*core, err
 	}
 
 	c.ingest = ingest.New(ingest.Options{
-		Adapters:  []model.Adapter{claudecode.New(), codex.New(), agy.New()},
+		Adapters:  []model.Adapter{claudecode.New(), codex.New(), agy.New(), kimicode.New()},
 		Store:     st,
 		Prices:    prices,
 		Resolve:   project.Resolve,
 		LimitFile: &ingest.LimitFile{Path: c.statuslinePath, Read: claudecode.ReadStatusline},
-		Logger:    log,
+		ExtraLimitFiles: []*ingest.LimitFile{
+			{
+				Path: func(context.Context) string { return kimicode.StatuslineQuotaPath() },
+				Read: kimicode.ReadStatuslineQuota,
+			},
+		},
+		Logger: log,
 	})
 	c.detect = detect.New(st.Reader(), findingStates{st}, prices)
 	// The model analysis stays idle unless the user switched it on in settings.

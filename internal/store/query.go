@@ -518,6 +518,8 @@ func agentName(k string) string {
 		return "Codex"
 	case model.AgentAgy:
 		return "Antigravity"
+	case model.AgentKimiCode:
+		return "Kimi Code"
 	}
 	return k
 }

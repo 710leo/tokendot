@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-TokenDot has three parts: a Go core (`cmd/tokendot`, `internal/`) that reads Claude Code, Codex and Antigravity sessions into SQLite and serves an HTTP API; a React interface (`web/`) that the core embeds; and a Tauri shell (`desktop/`) that runs the core as a sidecar.
+TokenDot has three parts: a Go core (`cmd/tokendot`, `internal/`) that reads Claude Code, Codex, Antigravity and Kimi Code sessions into SQLite and serves an HTTP API; a React interface (`web/`) that the core embeds; and a Tauri shell (`desktop/`) that runs the core as a sidecar.
 
 ## Commands
 
