@@ -5,7 +5,7 @@ import { fmtCountTick, fmtInt, fmtLatency, fmtTok, fmtTokTick, fmtUSD, fmtUSDTic
 import type { HashState, Range, SpanBy, UsageGroup } from '../../lib/hash';
 import type { UsageMeasure } from '../../lib/metrics';
 import { OTHER_KEY } from '../../lib/colors';
-import { customDays, rangeHours } from '../../lib/time';
+import { customDays, customHasTime, customHours, rangeHours } from '../../lib/time';
 
 export interface MeasureView {
   fmt: (v: number) => string;
@@ -40,9 +40,18 @@ export function rangeLabel(range: Range, t: Translate): string {
   return h ? t('usage.hours', { n: h }) : t('usage.days', { n: range });
 }
 
+/** The length of a custom range ("9 小时", "7 天", "2 天 6 小时"), for comparison lines and picker previews. */
+export function customPeriodLabel(from: string, to: string, t: Translate): string {
+  if (!customHasTime(from, to)) return t('usage.days', { n: customDays(from, to) });
+  const h = customHours(from, to);
+  if (h < 48) return t('usage.hours', { n: h });
+  const d = Math.floor(h / 24), r = h % 24;
+  return r ? t('usage.dayHours', { days: t('usage.days', { n: d }), hours: t('usage.hours', { n: r }) }) : t('usage.days', { n: d });
+}
+
 /** The length of the selected period, "24 小时" or "12 天", as the comparison line names it. */
 export function periodLabel(s: Pick<HashState, 'range' | 'from' | 'to'>, t: Translate): string {
-  return s.range === 'custom' ? t('usage.days', { n: customDays(s.from, s.to) }) : rangeLabel(s.range, t);
+  return s.range === 'custom' ? customPeriodLabel(s.from, s.to, t) : rangeLabel(s.range, t);
 }
 
 /**

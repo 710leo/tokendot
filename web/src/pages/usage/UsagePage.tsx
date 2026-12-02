@@ -1,4 +1,4 @@
-import { useEffect, useState, type ChangeEvent } from 'react';
+import { useEffect, useState } from 'react';
 import { useI18n } from '../../app/i18n';
 import { useLive } from '../../app/live';
 import type { Update } from '../../app/route';
@@ -9,11 +9,11 @@ import { ErrorBlock } from '../../components/Block';
 import { FilterChip, Hint, Segmented } from '../../components/controls';
 import { apiGet, type Params } from '../../lib/api';
 import type { Habits, HeadSummary, Project, Summary, TableRow, Totals, TurnStats } from '../../lib/api-types';
-import { fmtDay, fmtDayTime, fmtPct, fmtUSD, type Translate } from '../../lib/format';
-import { AGENTS, GROUPS, ORIGINS, RANGES, UNITS, type HashState, type Range } from '../../lib/hash';
+import { fmtDay, fmtDayTime, fmtFullDateTime, fmtFullDay, fmtPct, fmtUSD, type Translate } from '../../lib/format';
+import { AGENTS, GROUPS, ORIGINS, UNITS, type HashState } from '../../lib/hash';
 import { hasUsage } from '../../lib/metrics';
 import { comparable, earliestData, previousFrom } from '../../lib/compare';
-import { BUCKET_MS, dayKey, rangeHours, spanOf, timeZone } from '../../lib/time';
+import { BUCKET_MS, customHasTime, rangeHours, spanOf, timeZone } from '../../lib/time';
 import { EmptyState, scopeEmptyText } from '../EmptyState';
 import { SessionHost } from '../sessions/SessionView';
 import { useSessionReturn } from '../sessions/useSessionReturn';
@@ -25,10 +25,11 @@ import { HabitsBlock, PressureBlock } from './HabitBlocks';
 import { Heads } from './Heads';
 import { LatencyBlock } from './LatencyBlock';
 import { LimitsBlock } from './LimitsBlock';
-import { groupName, periodLabel, rangeLabel } from './measures';
+import { groupName, periodLabel } from './measures';
 import { ModelSpeedBlock } from './ModelSpeedBlock';
 import { ModelsBlock } from './ModelsBlock';
 import { OutputBlock } from './OutputBlock';
+import { RangePicker } from './RangePicker';
 import { GroupSelect, SpendBlock } from './SpendBlock';
 import { ToolHealthBlock } from './ToolHealthBlock';
 import { ToolResultsBlock, useToolRows } from './ToolResultsBlock';
@@ -77,7 +78,9 @@ function UsageView({ state, update, span }: { state: HashState; update: Update; 
   const { t, lang } = useI18n();
   const { status } = useLive();
   const { from, to, bucket } = span;
-  const hours = rangeHours(state.range);
+  const hasTime = rangeHours(state.range) > 0 || (state.range === 'custom' && customHasTime(state.from, state.to));
+  const nowYear = new Date().getFullYear();
+  const fmtBound = (ts: number, showYear: boolean) => (hasTime ? (showYear ? fmtFullDateTime(ts, lang) : fmtDayTime(ts, lang)) : showYear ? fmtFullDay(ts, lang) : fmtDay(ts, lang));
   const scope: Params = { from, to, agent: state.agent, origin: state.origin, model: state.model, project_id: state.project };
   const scopeKey = JSON.stringify(scope);
   const openSession = useSessionReturn(state.session, update, id =>
@@ -115,16 +118,12 @@ function UsageView({ state, update, span }: { state: HashState; update: Update; 
   // Comparing with a period the agents' files no longer cover would only show a huge, meaningless ratio.
   const prevFrom = previousFrom(from, to);
   const canCompare = comparable(prevFrom, earliestData(status?.overview.agents, state.agent));
-  const previous = hours ? { from: fmtDayTime(prevFrom, lang), to: fmtDayTime(from, lang) } : { from: fmtDay(prevFrom, lang), to: fmtDay(from - 1, lang) };
+  const showYear = new Date(from).getFullYear() !== nowYear || new Date(to - 1).getFullYear() !== nowYear;
+  const showPrevYear = new Date(prevFrom).getFullYear() !== nowYear || new Date(from - 1).getFullYear() !== nowYear;
+  const previous = { from: fmtBound(prevFrom, showPrevYear), to: fmtBound(hasTime ? from : from - 1, showPrevYear) };
   const range = periodLabel(state, t);
   const filtered = !!(state.agent || state.origin || state.model || state.project);
   const scopeEmpty = !!summary.data && !hasUsage(summary.data.current);
-
-  const pickRange = (r: Range) => {
-    if (r !== 'custom') update({ range: r });
-    // Custom days start as the period on screen, so the chart does not jump.
-    else if (state.range !== 'custom') update({ range: 'custom', from: dayKey(from), to: dayKey(to - 1) });
-  };
 
   const modelOptions = filterOptions(t, models.data, state.model, r => r.key, () => state.model);
   // "No project" cannot be a filter: the API reads project 0 as none.
@@ -146,14 +145,18 @@ function UsageView({ state, update, span }: { state: HashState; update: Update; 
         <div className="head">
           <h1 tabIndex={-1}>{t('nav.usage')}</h1>
           <div className="tools">
-            <Segmented label={t('usage.range')} value={state.range} onChange={pickRange} options={RANGES.map(r => ({ value: r, label: rangeLabel(r, t) }))} />
-            {state.range === 'custom' && <CustomRange from={state.from} to={state.to} onChange={(first, last) => update({ from: first, to: last })} />}
+            <RangePicker
+              range={state.range}
+              from={state.from}
+              to={state.to}
+              span={span}
+              onPickPreset={r => update({ range: r })}
+              onPickCustom={(first, last) => update({ range: 'custom', from: first, to: last })}
+            />
           </div>
         </div>
         <p className="sub" data-testid="range-sub">
-          {hours
-            ? t('usage.rangeSub', { from: fmtDayTime(from, lang), to: fmtDayTime(to, lang) })
-            : t('usage.rangeSub', { from: fmtDay(from, lang), to: fmtDay(to - 1, lang) })}
+          {t('usage.rangeSub', { from: fmtBound(from, showYear), to: fmtBound(hasTime ? to : to - 1, showYear) })}
           {summary.data && (
             <>
               <span className="sub-sep">·</span>
@@ -311,49 +314,4 @@ function filterOptions(
   const opts = (rows ?? []).map(r => ({ value: r.key, label: name(r) }));
   if (selected && !opts.some(o => o.value === selected)) opts.push({ value: selected, label: selectedName() });
   return [{ value: '', label: t('filter.all') }, ...opts];
-}
-
-/** Earliest day the pickers accept; anything before is a year still being typed. */
-const MIN_DAY = '2000-01-01';
-
-/** The first and last day of a custom range. Picking one past the other moves both. */
-function CustomRange({ from, to, onChange }: { from: string; to: string; onChange: (from: string, to: string) => void }) {
-  const { t } = useI18n();
-  const today = dayKey(Date.now());
-  return (
-    <div className="range-custom">
-      <DayInput label={t('usage.customFrom')} testId="range-from" value={from} max={today} onChange={v => onChange(v, v > to ? v : to)} />
-      <span aria-hidden="true">–</span>
-      <DayInput label={t('usage.customTo')} testId="range-to" value={to} max={today} onChange={v => onChange(v < from ? v : from, v)} />
-    </div>
-  );
-}
-
-/**
- * A date field that reports only whole days between MIN_DAY and `max`. While
- * a year is typed digit by digit the field passes through years like 0002,
- * which it keeps to itself instead of loading.
- */
-function DayInput({ value, max, label, testId, onChange }: { value: string; max: string; label: string; testId: string; onChange: (v: string) => void }) {
-  const [draft, setDraft] = useState(value);
-  useEffect(() => {
-    setDraft(value);
-  }, [value]);
-  const change = (e: ChangeEvent<HTMLInputElement>) => {
-    setDraft(e.target.value);
-    if (e.target.value && e.target.validity.valid) onChange(e.target.value);
-  };
-  return (
-    <input
-      type="date"
-      aria-label={label}
-      data-testid={testId}
-      value={draft}
-      min={MIN_DAY}
-      max={max}
-      required
-      onChange={change}
-      onBlur={() => setDraft(value)}
-    />
-  );
 }

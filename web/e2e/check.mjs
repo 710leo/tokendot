@@ -890,40 +890,53 @@ try {
   await ev(`[...document.querySelectorAll('.seg button')].find(b=>b.textContent==='1 小时').click()`);
   check('切到 1 小时后是 12 个 5 分钟的桶', await waitFor(`location.hash.includes('range=1h') && !document.querySelector('.stale')`) && (await ev(`performance.getEntriesByType('resource').some(e=>e.name.includes('/usage/series') && e.name.includes('bucket=5m'))`)));
 
-  // Custom ranges. React tracks an input's value, so a date is set through the native setter.
+  // Custom ranges: popover with calendar, shortcuts, date inputs and hour selectors.
   const setDate = (testId, v) =>
     ev(`(()=>{const el=document.querySelector('[data-testid="${testId}"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,${JSON.stringify(v)});el.dispatchEvent(new Event('input',{bubbles:true}));return true})()`);
   const sub = `document.querySelector('[data-testid="range-sub"]').innerText`;
-  // A series request for the local day `key` with bucket `b`.
-  const seriesFrom = (key, b) => `performance.getEntriesByType('resource').some(e=>e.name.includes('/usage/series') && e.name.includes('bucket=${b}') && e.name.includes('from='+new Date(${JSON.stringify(key)}.replace(/-/g,'/')).getTime()))`;
+  // A series request for the local day or hour `key` with bucket `b`.
+  const seriesFrom = (key, b) =>
+    `performance.getEntriesByType('resource').some(e=>e.name.includes('/usage/series') && e.name.includes('bucket=${b}') && e.name.includes('from='+new Date(${JSON.stringify(key.includes('T') ? key.replace('T', ' ') + ':00' : key)}.replace(/-/g,'/')).getTime()))`;
   await go('#/?range=7');
   await waitFor(chartReady);
-  await ev(`[...document.querySelectorAll('.seg button')].find(b=>b.textContent==='自定义').click()`);
-  const d = { m13: await ev(dayKey(-13)), m6: await ev(dayKey(-6)), m20: await ev(dayKey(-20)), today: await ev(dayKey(0)) };
-  const customStart = await waitFor(`location.hash.includes('range=custom&from=${d.m6}&to=${d.today}') && document.querySelector('[data-testid="range-from"]')?.value === '${d.m6}' && document.querySelector('[data-testid="range-to"]')?.value === '${d.today}'`);
-  check('点“自定义”后从当前范围开始，出现两个日期框', customStart, await ev('location.hash'));
+  await ev(`document.querySelector('[data-testid="range-custom-trigger"]').click()`);
+  const d = { m13: await ev(dayKey(-13)), m6: await ev(dayKey(-6)), m20: await ev(dayKey(-20)), m1: await ev(dayKey(-1)), today: await ev(dayKey(0)) };
+  const customStart = await waitFor(`!!document.querySelector('[data-testid="range-popover"]') && location.hash === '#/?range=7' && document.querySelector('[data-testid="range-from"]')?.value === '${d.m6}' && document.querySelector('[data-testid="range-to"]')?.value === '${d.today}' && document.querySelector('[data-testid="range-from-hour"]')?.value === '0' && document.querySelector('[data-testid="range-to-hour"]')?.value === '24'`);
+  check('点“自定义”打开弹层并从当前范围开始，未应用时不改地址', customStart, await ev('location.hash'));
   await setDate('range-from', d.m13);
+  await ev(`document.querySelector('[data-testid="range-apply"]').click()`);
   const want13 = await ev(zhDay(-13));
-  const custom14 = await waitFor(`location.hash.includes('from=${d.m13}') && ${sub}.startsWith(${JSON.stringify(want13)}) && !document.querySelector('.stale')`);
-  check('改开始日期后范围、说明和对比都跟着变', custom14 && (await ev(vsText)).includes('14 天'), `${await ev(sub)} / ${await ev(vsText)}`);
+  const custom14 = await waitFor(`!document.querySelector('[data-testid="range-popover"]') && location.hash.includes('range=custom&from=${d.m13}&to=${d.today}') && ${sub}.startsWith(${JSON.stringify(want13)}) && !document.querySelector('.stale')`);
+  check('改开始日期并应用后范围、说明和对比都跟着变', custom14 && (await ev(vsText)).includes('14 天'), `${await ev(sub)} / ${await ev(vsText)}`);
   check('超过两天的自定义范围按天分桶', await waitFor(seriesFrom(d.m13, 'day')));
   // A headless page never has focus, so focus and blur fire only with focus emulated.
+  await ev(`document.querySelector('[data-testid="range-custom-trigger"]').click()`);
+  await waitFor(`!!document.querySelector('[data-testid="range-popover"]')`);
   await c.send('Emulation.setFocusEmulationEnabled', { enabled: true });
   await ev(`document.querySelector('[data-testid="range-from"]').focus()`);
   await setDate('range-from', '0002-11-01');
-  await sleep(300);
-  check('年份没输完时不取数', (await ev('location.hash')).includes('from=' + d.m13), await ev('location.hash'));
+  await sleep(150);
+  check('无效日期时禁用应用且不改地址', (await ev(`document.querySelector('[data-testid="range-apply"]').disabled`)) && (await ev('location.hash')).includes('from=' + d.m13), await ev('location.hash'));
   await ev(`document.querySelector('[data-testid="range-from"]').blur()`);
-  check('离开日期框后显示回已生效的日期', await waitFor(`document.querySelector('[data-testid="range-from"]').value === '${d.m13}'`));
+  check('离开日期框后显示回有效日期', await waitFor(`document.querySelector('[data-testid="range-from"]').value === '${d.m13}'`));
   await c.send('Emulation.setFocusEmulationEnabled', { enabled: false });
   await setDate('range-to', d.m20);
+  await select('range-from-hour', '9');
+  await select('range-to-hour', '15');
+  const previewOk = await waitFor(`document.querySelector('[data-testid="range-preview"]')?.textContent?.includes('6 小时')`);
+  await ev(`document.querySelector('[data-testid="range-apply"]').click()`);
   const want20 = await ev(zhDay(-20));
-  const oneDay = await waitFor(`location.hash.includes('from=${d.m20}&to=${d.m20}') && ${sub}.startsWith(${JSON.stringify(want20 + ' 至 ' + want20 + '·')}) && /费用按 API 价格折算|部分费用未计入/.test(${sub})`);
-  check('结束日期早于开始日期时两端一起移；单天按小时分桶', oneDay && (await waitFor(seriesFrom(d.m20, 'hour'))), `${await ev('location.hash')} / ${await ev(sub)}`);
+  const sixHours = await waitFor(`location.hash.includes('from=${d.m20}T09&to=${d.m20}T15') && ${sub}.startsWith(${JSON.stringify(want20 + ' 09:00 至 ' + want20 + ' 15:00')}) && /费用按 API 价格折算|部分费用未计入/.test(${sub})`);
+  check('支持小时粒度筛选，6 小时按 15 分钟分桶', previewOk && sixHours && (await waitFor(seriesFrom(d.m20 + 'T09', '15m'))), `${await ev('location.hash')} / ${await ev(sub)}`);
   await c.send('Page.reload');
-  check('刷新后自定义范围保留', await waitFor(`document.querySelector('[data-testid="range-from"]')?.value === '${d.m20}' && document.querySelector('.seg button[aria-pressed="true"]')?.textContent === '自定义'`, 6000));
+  check('刷新后自定义小时范围保留', await waitFor(`location.hash.includes('from=${d.m20}T09&to=${d.m20}T15') && document.querySelector('[data-testid="range-custom-trigger"]')?.getAttribute('aria-pressed') === 'true' && document.querySelector('[data-testid="range-custom-trigger"]')?.textContent?.includes('09:00–15:00')`, 6000));
+  await ev(`document.querySelector('[data-testid="range-custom-trigger"]').click()`);
+  await waitFor(`!!document.querySelector('[data-shortcut="yesterday"]')`);
+  await ev(`document.querySelector('[data-shortcut="yesterday"]').click()`);
+  const yestOk = await waitFor(`!document.querySelector('[data-testid="range-popover"]') && location.hash.includes('from=${d.m1}&to=${d.m1}') && !document.querySelector('.stale')`);
+  check('快捷选项“昨天”一键生效并按小时分桶', yestOk && (await waitFor(seriesFrom(d.m1, 'hour'))), await ev('location.hash'));
   await ev(`[...document.querySelectorAll('.seg button')].find(b=>b.textContent==='30 天').click()`);
-  check('换回预设范围后地址里不留日期', await waitFor(`location.hash === '' && !document.querySelector('[data-testid="range-from"]')`), await ev('location.hash'));
+  check('换回预设范围后地址里不留日期', await waitFor(`location.hash === '' && document.querySelector('[data-testid="range-custom-trigger"]')?.textContent === '自定义'`), await ev('location.hash'));
 
   // Filters on every dimension, and narrowing to a row of the table.
   await go('');

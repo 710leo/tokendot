@@ -2,7 +2,7 @@
 // Shape: "#/<page>?range=7&section=speed". Defaults are left out, so the
 // home page with default settings has an empty hash.
 import type { Agent, Origin } from './api-types';
-import { daySpan } from './time';
+import { customSpan } from './time';
 
 export type Page = 'usage' | 'sessions' | 'findings' | 'report' | 'settings' | 'status' | 'popover';
 /** A rolling window of hours, or a number of calendar days ending today. */
@@ -26,7 +26,7 @@ export type TableView = 'total' | 'time';
 export interface HashState {
   page: Page;
   range: Range;
-  /** First and last local day of a custom range, "YYYY-MM-DD"; "" for a preset. */
+  /** Bounds of a custom range: local days "YYYY-MM-DD" (inclusive) or hours "YYYY-MM-DDTHH" ([from, to)); "" for a preset. */
   from: string;
   to: string;
   section: Section;
@@ -130,11 +130,11 @@ export function decodeHash(hash: string): HashState {
   const day = p.get('day') ?? '';
   const m = p.get('measure');
   const old = m && Object.hasOwn(OLD_MEASURES, m) ? OLD_MEASURES[m] : undefined;
-  // A custom range with a missing or backwards day falls back to the default range.
+  // A custom range with malformed or backwards bounds falls back to the default range.
   const from = p.get('from') ?? '';
   const to = p.get('to') ?? '';
   let range = pick(RANGES, p.get('range'), DEFAULTS.range);
-  const custom = range === 'custom' && !!daySpan(from) && !!daySpan(to) && from <= to;
+  const custom = range === 'custom' && !!customSpan(from, to);
   if (range === 'custom' && !custom) range = DEFAULTS.range;
   const project = p.get('project') ?? '';
   return {

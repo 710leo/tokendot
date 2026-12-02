@@ -22,6 +22,7 @@ describe('hash state', () => {
       { ...DEFAULTS, section: 'speed', by: 'name', stat: 'p99', range: '6h', origin: 'automation', session: 'id with spaces&=?' },
       { ...DEFAULTS, page: 'findings', session: 'claude-code:a/b', turn: 'cc:t:1', span: 'cc:tool:toolu_1' },
       { ...DEFAULTS, range: 'custom', from: '2026-10-01', to: '2026-10-31', model: 'claude-opus-5-5', project: '12', view: 'time' },
+      { ...DEFAULTS, range: 'custom', from: '2026-11-20T09', to: '2026-11-20T18' },
       { ...DEFAULTS, page: 'sessions', range: 'custom', from: '2026-11-20', to: '2026-11-20', model: 'a b&c', day: '2026-11-20' },
       { ...DEFAULTS, section: 'quality', block: 'tool-health' },
       { ...DEFAULTS, page: 'findings', finding: 'tool_failure_loop' },
@@ -59,9 +60,20 @@ describe('hash state', () => {
     expect(encodeHash(decodeHash('#/?measure=cost'))).toBe('#/?unit=cost');
   });
 
-  it('keeps a custom range only with valid days in order', () => {
+  it('keeps a custom range only with valid days or hours in order', () => {
     expect(decodeHash('#/?range=custom&from=2026-11-01&to=2026-11-07')).toMatchObject({ range: 'custom', from: '2026-11-01', to: '2026-11-07' });
-    for (const bad of ['range=custom', 'range=custom&from=2026-11-07&to=2026-11-01', 'range=custom&from=2026-02-30&to=2026-03-01', 'range=custom&from=x&to=y']) {
+    expect(decodeHash('#/?range=custom&from=2026-11-01T09&to=2026-11-01T18')).toMatchObject({ range: 'custom', from: '2026-11-01T09', to: '2026-11-01T18' });
+    expect(decodeHash('#/?range=custom&from=2026-11-01T09&to=2026-11-02T00')).toMatchObject({ range: 'custom', from: '2026-11-01T09', to: '2026-11-02T00' });
+    for (const bad of [
+      'range=custom',
+      'range=custom&from=2026-11-07&to=2026-11-01',
+      'range=custom&from=2026-02-30&to=2026-03-01',
+      'range=custom&from=x&to=y',
+      'range=custom&from=2026-11-01T18&to=2026-11-01T18',
+      'range=custom&from=2026-11-01T18&to=2026-11-01T09',
+      'range=custom&from=2026-11-01T09&to=2026-11-01T24',
+      'range=custom&from=2026-02-30T09&to=2026-03-01T09',
+    ]) {
       expect(decodeHash('#/?' + bad)).toMatchObject({ range: DEFAULTS.range, from: '', to: '' });
     }
     // Days left over from a custom range are dropped once a preset is picked.

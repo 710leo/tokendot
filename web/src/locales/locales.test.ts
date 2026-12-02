@@ -65,6 +65,7 @@ describe('locale files', () => {
       ...[1, 2, 3, 4, 5].map(x => 'autonomy.level.' + x),
       ...['first_try', 'minor_fixes', 'rework', 'abandoned_or_unclear'].map(x => 'outcome.' + x),
       ...['sampling', 'reviewing', 'writing'].map(x => 'report.step.' + x),
+      ...['today', 'yesterday', 'thisWeek', 'lastWeek', 'thisMonth', 'lastMonth'].map(x => 'usage.shortcut.' + x),
       ...['zh', 'en'].map(x => 'lang.' + x),
     ];
     expect(need.filter(k => !(k in z))).toEqual([]);

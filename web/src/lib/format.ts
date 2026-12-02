@@ -162,6 +162,16 @@ export function fmtDay(ts: number, lang: Lang): string {
   return dtf(lang, { month: lang === 'zh' ? 'long' : 'short', day: 'numeric' }).format(ts);
 }
 
+/** With the year: "2025年11月18日" / "Nov 18, 2025". */
+export function fmtFullDay(ts: number, lang: Lang): string {
+  return dtf(lang, { year: 'numeric', month: lang === 'zh' ? 'long' : 'short', day: 'numeric' }).format(ts);
+}
+
+/** Calendar month heading: "2026年12月" / "December 2026". */
+export function fmtMonthYear(year: number, month: number, lang: Lang): string {
+  return dtf(lang, { year: 'numeric', month: 'long' }).format(new Date(year, month, 1));
+}
+
 /** "11月18日 周二" / "Tue, Nov 18". */
 export function fmtDayWeek(ts: number, lang: Lang): string {
   const wd = dtf(lang, { weekday: 'short' }).format(ts);

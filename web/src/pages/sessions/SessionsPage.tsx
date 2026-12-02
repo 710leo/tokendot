@@ -11,7 +11,7 @@ import type { Project, SessionPage, SessionRow } from '../../lib/api-types';
 import { slotColor, slotsFor } from '../../lib/colors';
 import { fmtDay, fmtDayTime, fmtInt, fmtLatency, fmtSpan, fmtTime, fmtTok, fmtUSD, type Translate } from '../../lib/format';
 import type { HashState } from '../../lib/hash';
-import { daySpan, spanOf } from '../../lib/time';
+import { customHasTime, daySpan, spanOf } from '../../lib/time';
 import { rangeLabel } from '../usage/measures';
 import { EmptyState, scopeEmptyText } from '../EmptyState';
 import { SessionHost } from './SessionView';
@@ -108,7 +108,12 @@ export function SessionsPage({ state, update }: { state: HashState; update: Upda
         {day
           ? t('sessions.subDay', { day: fmtDay(day.from, lang) })
           : state.range === 'custom'
-            ? t('sessions.subCustom', { from: fmtDay(span.from, lang), to: fmtDay(span.to - 1, lang) })
+            ? t(
+                'sessions.subCustom',
+                customHasTime(state.from, state.to)
+                  ? { from: fmtDayTime(span.from, lang), to: fmtDayTime(span.to, lang) }
+                  : { from: fmtDay(span.from, lang), to: fmtDay(span.to - 1, lang) },
+              )
             : t('sessions.subRange', { range: rangeLabel(state.range, t) })}
       </p>
 

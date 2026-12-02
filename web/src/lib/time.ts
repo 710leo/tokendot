@@ -38,21 +38,129 @@ export function rangeSpan(range: Preset, now: number = Date.now()): Span & { buc
   return { from: to - h.hours * HOUR_MS, to, bucket: h.bucket };
 }
 
-/** Custom ranges up to this many days get a bar per hour; longer ones a bar per day. */
+/** Custom ranges up to this many days get hourly (or finer) buckets; longer ones a bar per day. */
 const CUSTOM_HOURLY_DAYS = 2;
+
+export interface CustomDraft {
+  startDay: string;
+  /** Start hour of startDay, 0..23. */
+  startHour: number;
+  endDay: string;
+  /** End hour of endDay, 1..24 (24 is the end of endDay, i.e. midnight of the next day). */
+  endHour: number;
+}
+
+function pad2(n: number): string {
+  return String(n).padStart(2, '0');
+}
+
+/** True when either bound of a custom range specifies an hour ("YYYY-MM-DDTHH"). */
+export function customHasTime(from: string, to: string): boolean {
+  return from.includes('T') || to.includes('T');
+}
+
+/** Parse a local hour key "YYYY-MM-DDTHH" (00..23) to ms, or null when malformed. */
+export function hourTime(key: string): number | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2})$/.exec(key);
+  if (!m) return null;
+  const y = +m[1]!, mo = +m[2]! - 1, d = +m[3]!, h = +m[4]!;
+  if (h > 23) return null;
+  // Validate the calendar date separately from the hour so a DST spring-forward gap hour stays accepted.
+  const mid = new Date(y, mo, d);
+  if (mid.getFullYear() !== y || mid.getMonth() !== mo || mid.getDate() !== d) return null;
+  return new Date(y, mo, d, h).getTime();
+}
+
+/** Shift a "YYYY-MM-DD" key by `delta` calendar days. */
+export function addLocalDays(day: string, delta: number): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
+  if (!m) return day;
+  return dayKey(new Date(+m[1]!, +m[2]! - 1, +m[3]! + delta).getTime());
+}
+
+/**
+ * Encode a picker draft into hash bounds. Whole-day selections (00:00–24:00)
+ * stay as "YYYY-MM-DD" pairs; hour-level selections use "YYYY-MM-DDTHH" with
+ * standard 00..23 hours (24:00 becomes next day's T00).
+ */
+export function encodeCustomRange(d: CustomDraft): { from: string; to: string } {
+  if (d.startHour === 0 && d.endHour === 24) return { from: d.startDay, to: d.endDay };
+  const from = `${d.startDay}T${pad2(d.startHour)}`;
+  const to = d.endHour === 24 ? `${addLocalDays(d.endDay, 1)}T00` : `${d.endDay}T${pad2(d.endHour)}`;
+  return { from, to };
+}
+
+/** Decode valid hash bounds (day or hour keys) into a picker draft, or null when malformed/empty. */
+export function decodeCustomRange(from: string, to: string): CustomDraft | null {
+  let startDay: string, startHour: number;
+  if (daySpan(from)) {
+    startDay = from;
+    startHour = 0;
+  } else if (hourTime(from) != null) {
+    startDay = from.slice(0, 10);
+    startHour = +from.slice(11, 13);
+  } else {
+    return null;
+  }
+  let endDay: string, endHour: number;
+  if (daySpan(to)) {
+    endDay = to;
+    endHour = 24;
+  } else if (hourTime(to) != null) {
+    const h = +to.slice(11, 13);
+    if (h === 0) {
+      endDay = addLocalDays(to.slice(0, 10), -1);
+      endHour = 24;
+    } else {
+      endDay = to.slice(0, 10);
+      endHour = h;
+    }
+  } else {
+    return null;
+  }
+  if (startDay > endDay || (startDay === endDay && startHour >= endHour)) return null;
+  return { startDay, startHour, endDay, endHour };
+}
+
+/** Build an initial picker draft matching the currently shown preset span. */
+export function draftFromSpan(span: Span, hourly: boolean): CustomDraft {
+  if (!hourly) return { startDay: dayKey(span.from), startHour: 0, endDay: dayKey(span.to - 1), endHour: 24 };
+  const hours = Math.max(1, Math.round((span.to - span.from) / HOUR_MS));
+  const endMs = Math.ceil(span.to / HOUR_MS) * HOUR_MS;
+  const startMs = endMs - hours * HOUR_MS;
+  return decodeCustomRange(hourKey(startMs), hourKey(endMs))!;
+}
 
 /** The number of calendar days from `from` to `to`, both included; 0 when either is malformed. */
 export function customDays(from: string, to: string): number {
-  const a = daySpan(from), b = daySpan(to);
+  const s = customSpan(from, to);
   // Rounding absorbs the hour a daylight-saving change adds or removes.
-  return a && b && b.to > a.from ? Math.round((b.to - a.from) / BUCKET_MS.day) : 0;
+  return s ? Math.round((s.to - s.from) / BUCKET_MS.day) : 0;
 }
 
-/** From the start of `from` to the end of `to`, or null when the days are malformed or backwards. */
+/** The number of hours from `from` to `to`; 0 when malformed or backwards. */
+export function customHours(from: string, to: string): number {
+  const s = customSpan(from, to);
+  return s ? Math.max(1, Math.round((s.to - s.from) / HOUR_MS)) : 0;
+}
+
+/**
+ * Span and chart bucket of a custom range ("YYYY-MM-DD" or "YYYY-MM-DDTHH"),
+ * or null when either bound is malformed or not in order.
+ */
 export function customSpan(from: string, to: string): (Span & { bucket: Bucket }) | null {
-  const a = daySpan(from), b = daySpan(to);
-  if (!a || !b || b.to <= a.from) return null;
-  return { from: a.from, to: b.to, bucket: customDays(from, to) <= CUSTOM_HOURLY_DAYS ? 'hour' : 'day' };
+  const fromMs = daySpan(from)?.from ?? hourTime(from);
+  const toMs = daySpan(to)?.to ?? hourTime(to);
+  if (fromMs == null || toMs == null || toMs <= fromMs) return null;
+  let bucket: Bucket;
+  if (!customHasTime(from, to)) {
+    const days = Math.round((toMs - fromMs) / BUCKET_MS.day);
+    bucket = days <= CUSTOM_HOURLY_DAYS ? 'hour' : 'day';
+  } else {
+    const hours = Math.max(1, Math.round((toMs - fromMs) / HOUR_MS));
+    bucket = hours <= 2 ? '5m' : hours <= 6 ? '15m' : hours <= CUSTOM_HOURLY_DAYS * 24 ? 'hour' : 'day';
+  }
+  return { from: fromMs, to: toMs, bucket };
 }
 
 /** The period the page's range selects, a preset or custom days. */
@@ -81,7 +189,13 @@ export function lastDays(days: number, now: number = Date.now()): Span {
 /** "YYYY-MM-DD" of the local day containing ts. */
 export function dayKey(ts: number): string {
   const d = new Date(ts);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+
+/** "YYYY-MM-DDTHH" of the local hour containing ts. */
+export function hourKey(ts: number): string {
+  const d = new Date(ts);
+  return `${dayKey(ts)}T${pad2(d.getHours())}`;
 }
 
 /** The local day for a "YYYY-MM-DD" key, or null when the key is malformed. */

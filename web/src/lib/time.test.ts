@@ -1,5 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { customDays, customSpan, dayKey, daySpan, lastDays, rangeHours, rangeSpan, spanOf } from './time';
+import {
+  addLocalDays,
+  customDays,
+  customHasTime,
+  customHours,
+  customSpan,
+  dayKey,
+  daySpan,
+  decodeCustomRange,
+  draftFromSpan,
+  encodeCustomRange,
+  hourKey,
+  hourTime,
+  lastDays,
+  rangeHours,
+  rangeSpan,
+  spanOf,
+} from './time';
 
 describe('ranges', () => {
   it('ends at the start of tomorrow and spans N local days', () => {
@@ -55,5 +72,63 @@ describe('ranges', () => {
     const now = Date.UTC(2026, 10, 19, 6, 32);
     expect(spanOf({ range: 7, from: '', to: '' }, now)).toEqual(rangeSpan(7, now));
     expect(spanOf({ range: 'custom', from: '2026-10-01', to: '2026-10-31' }, now)).toEqual(customSpan('2026-10-01', '2026-10-31'));
+  });
+
+  it('parses and spans hour-granularity custom ranges with matching buckets', () => {
+    const h9 = new Date(2026, 10, 20, 9).getTime();
+    const h10 = new Date(2026, 10, 20, 10).getTime();
+    const h11 = new Date(2026, 10, 20, 11).getTime();
+    const h15 = new Date(2026, 10, 20, 15).getTime();
+    const h18 = new Date(2026, 10, 20, 18).getTime();
+    expect(hourKey(h9 + 25 * 60_000)).toBe('2026-11-20T09');
+    expect(hourTime('2026-11-20T09')).toBe(h9);
+    expect(hourTime('2026-11-20T24')).toBeNull();
+    expect(hourTime('2026-02-30T09')).toBeNull();
+    expect(hourTime('2026-11-20T9')).toBeNull();
+    expect(customHasTime('2026-11-20', '2026-11-21')).toBe(false);
+    expect(customHasTime('2026-11-20T09', '2026-11-20T18')).toBe(true);
+
+    // Bucket sizing mirrors the rolling presets: <=2h -> 5m, <=6h -> 15m, <=48h -> hour, >48h -> day.
+    expect(customSpan('2026-11-20T09', '2026-11-20T10')).toEqual({ from: h9, to: h10, bucket: '5m' });
+    expect(customSpan('2026-11-20T09', '2026-11-20T11')).toEqual({ from: h9, to: h11, bucket: '5m' });
+    expect(customSpan('2026-11-20T09', '2026-11-20T15')).toEqual({ from: h9, to: h15, bucket: '15m' });
+    expect(customSpan('2026-11-20T09', '2026-11-20T18')).toEqual({ from: h9, to: h18, bucket: 'hour' });
+    expect(customSpan('2026-11-20T09', '2026-11-22T09')?.bucket).toBe('hour');
+    expect(customSpan('2026-11-20T09', '2026-11-22T10')?.bucket).toBe('day');
+    expect(customHours('2026-11-20T09', '2026-11-20T18')).toBe(9);
+    expect(customHours('2026-11-20T18', '2026-11-20T18')).toBe(0);
+    expect(customSpan('2026-11-20T18', '2026-11-20T18')).toBeNull();
+    expect(customSpan('2026-11-20T18', '2026-11-20T09')).toBeNull();
+  });
+
+  it('round-trips picker drafts between whole-day and hourly hash bounds', () => {
+    // Whole days omit the hour suffix.
+    expect(encodeCustomRange({ startDay: '2026-11-01', startHour: 0, endDay: '2026-11-07', endHour: 24 })).toEqual({ from: '2026-11-01', to: '2026-11-07' });
+    expect(decodeCustomRange('2026-11-01', '2026-11-07')).toEqual({ startDay: '2026-11-01', startHour: 0, endDay: '2026-11-07', endHour: 24 });
+
+    // End of day (24:00) encodes as next day's T00 and decodes back to endHour 24 across month/year boundaries.
+    expect(addLocalDays('2026-12-31', 1)).toBe('2027-01-01');
+    const cases = [
+      { draft: { startDay: '2026-11-20', startHour: 9, endDay: '2026-11-20', endHour: 18 }, hash: { from: '2026-11-20T09', to: '2026-11-20T18' } },
+      { draft: { startDay: '2026-11-20', startHour: 9, endDay: '2026-11-20', endHour: 24 }, hash: { from: '2026-11-20T09', to: '2026-11-21T00' } },
+      { draft: { startDay: '2026-12-31', startHour: 22, endDay: '2026-12-31', endHour: 24 }, hash: { from: '2026-12-31T22', to: '2027-01-01T00' } },
+      { draft: { startDay: '2026-11-20', startHour: 20, endDay: '2026-11-21', endHour: 3 }, hash: { from: '2026-11-20T20', to: '2026-11-21T03' } },
+    ];
+    for (const c of cases) {
+      expect(encodeCustomRange(c.draft)).toEqual(c.hash);
+      expect(decodeCustomRange(c.hash.from, c.hash.to)).toEqual(c.draft);
+    }
+    expect(decodeCustomRange('2026-11-20T12', '2026-11-20T12')).toBeNull();
+  });
+
+  it('initializes picker drafts from preset spans without jumping', () => {
+    const now = new Date(2026, 11, 2, 11, 42).getTime();
+    expect(draftFromSpan(rangeSpan(7, now), false)).toEqual({ startDay: '2026-11-26', startHour: 0, endDay: '2026-12-02', endHour: 24 });
+    expect(draftFromSpan(rangeSpan('24h', now), true)).toEqual({ startDay: '2026-12-01', startHour: 12, endDay: '2026-12-02', endHour: 12 });
+    expect(draftFromSpan(rangeSpan('6h', now), true)).toEqual({ startDay: '2026-12-02', startHour: 6, endDay: '2026-12-02', endHour: 12 });
+    expect(draftFromSpan(rangeSpan('1h', now), true)).toEqual({ startDay: '2026-12-02', startHour: 11, endDay: '2026-12-02', endHour: 12 });
+    // Near midnight, the end hour maps to today's 24:00 instead of tomorrow.
+    const late = new Date(2026, 11, 2, 23, 30).getTime();
+    expect(draftFromSpan(rangeSpan('1h', late), true)).toEqual({ startDay: '2026-12-02', startHour: 23, endDay: '2026-12-02', endHour: 24 });
   });
 });
