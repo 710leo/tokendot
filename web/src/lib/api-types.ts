@@ -400,17 +400,6 @@ export interface ErrorTotals {
   tool_failure_rate: number | null;
 }
 
-/** GET /stats/output (§16.15): lines count the calls that did not fail; commits and PRs the successful ones. */
-export interface OutputStats {
-  buckets: number[];
-  lines_added: number[];
-  lines_removed: number[];
-  commits: number[];
-  prs: number[];
-  current: OutputTotals;
-  previous: OutputTotals;
-}
-
 /** GET /stats/limits (§16.18). Limits belong to the account: only the agent filter applies. */
 export interface LimitStats {
   buckets: number[];
@@ -427,15 +416,6 @@ export interface LimitSeries {
   max: number;
   /** Time of the window's earliest stored reading, unix ms. */
   first: number;
-}
-
-export interface OutputTotals {
-  /** Calls with a known number of changed lines. */
-  edit_calls: number;
-  lines_added: number;
-  lines_removed: number;
-  commits: number;
-  prs: number;
 }
 
 /**

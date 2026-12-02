@@ -17,6 +17,7 @@ import { BUCKET_MS, customHasTime, rangeHours, spanOf, timeZone } from '../../li
 import { EmptyState, scopeEmptyText } from '../EmptyState';
 import { SessionHost } from '../sessions/SessionView';
 import { useSessionReturn } from '../sessions/useSessionReturn';
+import { ActivityBlock } from './ActivityBlock';
 import { CacheBlock } from './CacheBlock';
 import { CompositionBlock } from './CompositionBlock';
 import { ContextBlock } from './ContextBlock';
@@ -28,7 +29,6 @@ import { LimitsBlock } from './LimitsBlock';
 import { groupName, periodLabel } from './measures';
 import { ModelSpeedBlock } from './ModelSpeedBlock';
 import { ModelsBlock } from './ModelsBlock';
-import { OutputBlock } from './OutputBlock';
 import { RangePicker } from './RangePicker';
 import { GroupSelect, SpendBlock } from './SpendBlock';
 import { ToolHealthBlock } from './ToolHealthBlock';
@@ -247,16 +247,8 @@ function UsageView({ state, update, span }: { state: HashState; update: Update; 
             <CacheBlock scope={scope} bucket={bucket} cost={heads.data?.current.cost_usd} canCompare={canCompare} range={range} update={update} onOpenSession={openSession} />
             <ContextBlock scope={scope} bucket={bucket} canCompare={canCompare} range={range} update={update} />
             <ModelsBlock scope={scope} update={update} />
-            <OutputBlock
-              scope={scope}
-              bucket={bucket}
-              cost={heads.data?.current.cost_usd}
-              prevCost={heads.data?.previous.cost_usd}
-              canCompare={canCompare}
-              range={range}
-              update={update}
-            />
             <ToolResultsBlock res={tools} update={update} />
+            <ActivityBlock scope={scope} update={update} />
           </div>
         </>
       ) : state.section === 'speed' ? (

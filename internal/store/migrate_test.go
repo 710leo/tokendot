@@ -311,12 +311,8 @@ func TestMigrateFromV4(t *testing.T) {
 			t.Fatalf("context band of old rows = %+v", b)
 		}
 	}
-	out, err := s.OutputStats(ctx, q)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if out.Current != (OutputTotals{}) || out.LinesAdded[0] != 0 || out.Commits[0] != 0 {
-		t.Fatalf("output of old rows = %+v", out)
+	if countRows(t, s, "SELECT COUNT(*) FROM tool_calls WHERE id = 'c4' AND lines_added IS NULL AND lines_removed IS NULL AND git_commit = 0 AND pr_create = 0") != 1 {
+		t.Fatal("v5 tool_calls columns of old row are not default")
 	}
 
 	// The reread replaces the old rows with ones that carry the new fields.
@@ -334,11 +330,8 @@ func TestMigrateFromV4(t *testing.T) {
 	if c := ts.Current; c.WaitMS != 500 || c.ModelMS != 1500 {
 		t.Fatalf("turn stats after the reread = %+v", c)
 	}
-	if out, err = s.OutputStats(ctx, q); err != nil {
-		t.Fatal(err)
-	}
-	if want := (OutputTotals{EditCalls: 1, LinesAdded: 7, LinesRemoved: 2}); out.Current != want {
-		t.Fatalf("output after the reread = %+v", out.Current)
+	if countRows(t, s, "SELECT COUNT(*) FROM tool_calls WHERE id = 'c4' AND lines_added = 7 AND lines_removed = 2") != 1 {
+		t.Fatal("reread tool_calls lines not stored")
 	}
 }
 

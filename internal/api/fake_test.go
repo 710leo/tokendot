@@ -64,7 +64,6 @@ type fakeStore struct {
 	toolRows   []store.ToolRow
 	turnsRes   store.TurnStats
 	errorsRes  store.ErrorStats
-	outputRes  store.OutputStats
 	limitRes   store.LimitStats
 
 	panicOnProjects bool
@@ -188,12 +187,6 @@ func (f *fakeStore) ErrorStats(_ context.Context, q store.StatsQuery) (store.Err
 	defer f.lock()()
 	f.gotStats = q
 	return f.errorsRes, f.err
-}
-
-func (f *fakeStore) OutputStats(_ context.Context, q store.StatsQuery) (store.OutputStats, error) {
-	defer f.lock()()
-	f.gotStats = q
-	return f.outputRes, f.err
 }
 
 func (f *fakeStore) LimitStats(_ context.Context, q store.StatsQuery) (store.LimitStats, error) {

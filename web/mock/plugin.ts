@@ -19,7 +19,7 @@ import { appendFileSync } from 'node:fs';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import type { Connect, Plugin } from 'vite';
 import { BUCKETS, MockStore, MEASURES, GROUP_FNS, GROUP_MEASURES, PROJECTS, status, emptyTotals, type Query } from './data';
-import { cacheStats, contextStats, errorStats, habitStats, headSummary, limitStats, modelStats, outputStats, toolRows, turnStats } from './stats';
+import { cacheStats, contextStats, errorStats, habitStats, headSummary, limitStats, modelStats, toolRows, turnStats } from './stats';
 import { addDays, startOfDay, validZone } from './tz';
 import { findingsResult, resetFindings, setFindingState } from './findings';
 import { cancelRun, insightPreview, insightStatus, reportById, reportList, resetInsight, startRun, type InsightMode } from './insight';
@@ -287,12 +287,10 @@ function handle(req: IncomingMessage, res: ServerResponse, next: Connect.NextFun
     case '/stats/tools':
       return send(res, 200, toolRows(store, q, tz));
     case '/stats/turns':
-    case '/stats/errors':
-    case '/stats/output': {
+    case '/stats/errors': {
       const bucket = url.searchParams.get('bucket') ?? 'day';
       if (!BUCKETS.includes(bucket)) return fail(res, 400, 'bad_request', 'unknown bucket: ' + bucket);
-      const fn = path === '/stats/turns' ? turnStats : path === '/stats/errors' ? errorStats : outputStats;
-      return send(res, 200, fn(store, q, bucket, tz));
+      return send(res, 200, (path === '/stats/turns' ? turnStats : errorStats)(store, q, bucket, tz));
     }
     case '/stats/habits':
       return send(res, 200, habitStats(store, q, tz));

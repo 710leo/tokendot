@@ -200,10 +200,6 @@ func TestScale(t *testing.T) {
 			_, err := s.ErrorStats(ctx, StatsQuery{Filter: p.f, Bucket: BucketDay, TZ: "Asia/Shanghai"})
 			return err
 		})
-		timeIt("OutputStats/day "+p.name, func() error {
-			_, err := s.OutputStats(ctx, StatsQuery{Filter: p.f, Bucket: BucketDay, TZ: "Asia/Shanghai"})
-			return err
-		})
 		timeIt("Spans by name "+p.name, func() error { _, err := s.Spans(ctx, SpanQuery{Filter: p.f, By: SpanByName}); return err })
 	}
 	// The new columns are in use, so the timings above include them.

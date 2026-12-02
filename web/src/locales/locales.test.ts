@@ -57,6 +57,7 @@ describe('locale files', () => {
       ...['agent', 'edit', 'exec', 'mcp', 'other', 'read', 'search', 'web'].map(k => 'toolKind.' + k),
       ...['output', 'context', 'cache'].map(x => 'stats.composition.look.' + x),
       ...['cost', 'tokens'].map(u => 'stats.spend.note.' + u),
+      ...['daily', 'weekly', 'cumulative'].map(m => 'stats.activity.' + m),
       ...['compaction', 'interrupt', 'mode_change'].map(x => 'event.' + x),
       'event.trigger.auto', 'event.trigger.manual', 'nav.usage', 'nav.sessions', 'nav.status', 'nav.findings', 'nav.report', 'nav.settings',
       ...['prompting', 'context', 'tooling', 'iteration', 'workflow', 'quality', 'knowledge', 'autonomy'].map(x => 'dimension.' + x),

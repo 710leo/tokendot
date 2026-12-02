@@ -632,42 +632,6 @@ func TestStatsPhase2(t *testing.T) {
 	}
 }
 
-func TestStatsOutput(t *testing.T) {
-	st := newFakeStore()
-	h := New(testDeps(st))
-
-	w := get(h, "/api/v1/stats/output?from=5&to=9&bucket=week&tz=Asia/Tokyo&agent=codex&origin=human&model=gpt-5&project_id=3")
-	if w.Code != http.StatusOK {
-		t.Fatalf("output: %d %s", w.Code, w.Body)
-	}
-	want := store.StatsQuery{Filter: store.Filter{From: 5, To: 9, Agent: "codex", Origin: "human", Model: "gpt-5", ProjectID: 3},
-		Bucket: "week", TZ: "Asia/Tokyo"}
-	if st.gotStats != want {
-		t.Errorf("output query = %+v, want %+v", st.gotStats, want)
-	}
-	body := w.Body.String()
-	for _, f := range []string{"buckets", "lines_added", "lines_removed", "commits", "prs"} {
-		if !strings.Contains(body, `"`+f+`":[]`) {
-			t.Errorf("output %s is not []: %s", f, body)
-		}
-	}
-	if !strings.Contains(body, `"current":{"edit_calls":0,"lines_added":0,"lines_removed":0,"commits":0,"prs":0}`) {
-		t.Errorf("output zero totals: %s", body)
-	}
-	st.outputRes = store.OutputStats{
-		Buckets: []int64{5, 7}, LinesAdded: []int64{120, 0}, LinesRemoved: []int64{30, 4}, Commits: []int64{2, 0}, PRs: []int64{0, 1},
-		Current:  store.OutputTotals{EditCalls: 6, LinesAdded: 120, LinesRemoved: 34, Commits: 2, PRs: 1},
-		Previous: store.OutputTotals{EditCalls: 1, LinesAdded: 9},
-	}
-	if got := decode[store.OutputStats](t, get(h, "/api/v1/stats/output?from=5&to=9&bucket=day")); !reflect.DeepEqual(got, st.outputRes) {
-		t.Errorf("output body = %+v", got)
-	}
-
-	useStoreErrors(t)
-	st.err = errBadQuery
-	wantError(t, get(h, "/api/v1/stats/output?from=5&to=9&bucket=day"), http.StatusBadRequest, codeBadRequest)
-}
-
 func TestStatsLimits(t *testing.T) {
 	st := newFakeStore()
 	h := New(testDeps(st))
@@ -857,11 +821,6 @@ func TestValidation(t *testing.T) {
 		"/api/v1/stats/errors?" + r + "&bucket=year":                                "bucket",
 		"/api/v1/stats/errors?from=1&bucket=day":                                    "to",
 		"/api/v1/stats/errors?" + r + "&bucket=day&agent=gemini":                    "agent",
-		"/api/v1/stats/output?" + r:                                                 "bucket",
-		"/api/v1/stats/output?to=2&bucket=day":                                      "from",
-		"/api/v1/stats/output?from=1&bucket=day":                                    "to",
-		"/api/v1/stats/output?" + r + "&bucket=day&tz=Nowhere/City":                 "tz",
-		"/api/v1/stats/output?" + r + "&bucket=day&origin=robot":                    "origin",
 		"/api/v1/stats/limits?" + r:                                                 "bucket",
 		"/api/v1/stats/limits?to=2&bucket=day":                                      "from",
 	} {

@@ -22,6 +22,8 @@ interface Props {
   bucket: Bucket;
   series: ChartSeries[];
   line: boolean;
+  /** Fill softly beneath each line down to the baseline (for cumulative series). */
+  area?: boolean;
   /** A logarithmic y axis, for lines only. Its tick labels carry units, so they need more room. */
   log?: boolean;
   /** Counts get whole-number ticks. */
@@ -42,6 +44,8 @@ interface Props {
   scale?: (max: number, values: number[]) => FitScale;
   /** Which buckets get an x label, when the buckets are not days or slots (7-day windows). */
   xTicks?: number[];
+  /** Custom x-axis tick label formatter for a bucket index; defaults to the bucket's date or time. */
+  xLabel?: (index: number) => string;
   /** The tooltip's heading for a bucket; the date or slot by default. */
   tipTitle?: (index: number) => string;
   /** Secondary text shown beside a series' value in the tooltip, such as its sample count. */
@@ -73,13 +77,15 @@ export function useWidth() {
   return [ref, w] as const;
 }
 
-export function Chart({ buckets, bucket, series, line, log = false, integer, height: H = 248, endRoom = 118, endLabels = true, fmt, tick, scale: fit, xTicks, tipTitle, tipSub, tipExtra, gapTip, ariaLabel, onPick, lang, t }: Props) {
+export function Chart({ buckets, bucket, series, line, area = false, log = false, integer, height: H = 248, endRoom = 118, endLabels = true, fmt, tick, scale: fit, xTicks, xLabel: customXLabel, tipTitle, tipSub, tipExtra, gapTip, ariaLabel, onPick, lang, t }: Props) {
   const [box, width] = useWidth();
   const ML = log ? 64 : 42;
   // 0 for day buckets, which are labelled by date, not by time of day.
   const slotMs = bucket === 'day' || bucket === 'week' ? 0 : BUCKET_MS[bucket];
   // Under a slot: the time, or the date where a new day starts.
-  const xLabel = (ts: number) => {
+  const xLabel = (i: number) => {
+    if (customXLabel) return customXLabel(i);
+    const ts = buckets[i]!;
     if (!slotMs) return fmtDay(ts, lang);
     const d = new Date(ts);
     return d.getHours() === 0 && d.getMinutes() === 0 ? fmtDay(ts, lang) : fmtTime(ts);
@@ -182,26 +188,41 @@ export function Chart({ buckets, bucket, series, line, log = false, integer, hei
           ))}
           {(xTicks ?? xTickIndexes(buckets, slotMs)).map(i => (
             <text key={i} x={X(i)} y={H - 6} textAnchor="middle" className="axis-text">
-              {xLabel(buckets[i]!)}
+              {xLabel(i)}
             </text>
           ))}
           {line ? (
             <>
               {series.map(x => {
-                let d = '', pen = false;
+                let d = '', fillD = '', pen = false, segStart = -1, segEnd = -1;
+                const baseY = Y(scale.lo).toFixed(1);
+                const flushFill = () => {
+                  if (area && segStart >= 0 && segEnd > segStart) {
+                    fillD += `L${X(segEnd).toFixed(1)} ${baseY}L${X(segStart).toFixed(1)} ${baseY}Z`;
+                  }
+                  segStart = -1;
+                  segEnd = -1;
+                };
                 x.values.forEach((v, i) => {
                   if (v == null) {
                     pen = false;
+                    flushFill();
                     return;
                   }
-                  d += (pen ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(v).toFixed(1);
+                  const pt = X(i).toFixed(1) + ' ' + Y(v).toFixed(1);
+                  d += (pen ? 'L' : 'M') + pt;
+                  if (area) fillD += (pen ? 'L' : 'M') + pt;
+                  if (!pen) segStart = i;
+                  segEnd = i;
                   pen = true;
                 });
+                flushFill();
                 // A value with no neighbour on either side has no segment to
                 // show it, so it gets a dot of its own.
                 const alone = x.values.flatMap((v, i) => (v != null && x.values[i - 1] == null && x.values[i + 1] == null ? [i] : []));
                 return (
                   <g key={x.key}>
+                    {area && fillD && <path d={fillD} fill={x.color} fillOpacity={0.1} stroke="none" />}
                     <path d={d} fill="none" stroke={x.color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" strokeDasharray={x.dash ? '5 4' : undefined} />
                     {alone.map(i => (
                       <circle key={i} cx={X(i)} cy={Y(x.values[i]!)} r={2.5} fill={x.color} />

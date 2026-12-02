@@ -145,7 +145,6 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("GET /api/v1/stats/turns", s.statsTurns)
 	mux.HandleFunc("GET /api/v1/stats/errors", s.statsErrors)
 	mux.HandleFunc("GET /api/v1/stats/habits", s.statsHabits)
-	mux.HandleFunc("GET /api/v1/stats/output", s.statsOutput)
 	mux.HandleFunc("GET /api/v1/stats/limits", s.statsLimits)
 	mux.HandleFunc("POST /api/v1/limits/agy/refresh", s.refreshAgyLimits)
 	mux.HandleFunc("POST /api/v1/limits/kimi-code/refresh", s.refreshKimiLimits)

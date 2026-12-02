@@ -51,7 +51,7 @@ try {
   const chartReady = `!!document.querySelector('.chart svg') && !document.querySelector('.stale')`;
   const tableKeys = `[...document.querySelectorAll('[data-testid="usage-table"] tbody tr')].map(r=>r.dataset.key)`;
   // Everything the cost section asked for has arrived before the timings are cleared.
-  const costSettled = `!document.querySelector('.tile-value.sk') && !!document.querySelector('[data-testid="composition"] li') && !!document.querySelector('[data-block="cache"] .chart svg') && !!document.querySelector('[data-block="context"] .chart svg') && !!document.querySelector('[data-testid="usage-table"]') && !!document.querySelector('[data-testid="models-table"] tbody tr') && !!document.querySelector('[data-testid="result-bars"] li') && !!document.querySelector('[data-block="output"] .chart svg') && !!document.querySelector('[data-block="limits"] .chart svg') && !document.querySelector('.stale') && !document.querySelector('[aria-busy="true"]')`;
+  const costSettled = `!document.querySelector('.tile-value.sk') && !!document.querySelector('[data-testid="composition"] li') && !!document.querySelector('[data-block="cache"] .chart svg') && !!document.querySelector('[data-block="context"] .chart svg') && !!document.querySelector('[data-testid="usage-table"]') && !!document.querySelector('[data-testid="models-table"] tbody tr') && !!document.querySelector('[data-testid="result-bars"] li') && !!document.querySelector('[data-block="activity"] .chart svg') && !!document.querySelector('[data-block="limits"] .chart svg') && !document.querySelector('.stale') && !document.querySelector('[aria-busy="true"]')`;
   const speedSettled = `!document.querySelector('.tile-value.sk') && !!document.querySelector('[data-block="turns"] .chart svg') && !!document.querySelector('[data-block="time-parts"] .chart svg') && !!document.querySelector('[data-testid="speed-table"] tbody tr') && !!document.querySelector('[data-testid="span-table"] tbody tr') && !document.querySelector('.stale') && !document.querySelector('[aria-busy="true"]')`;
   const qualitySettled = `!document.querySelector('.tile-value.sk') && !!document.querySelector('[data-block="interrupts"] .chart svg') && !!document.querySelector('[data-testid="error-groups"] li') && !!document.querySelector('[data-testid="tool-health"] tbody tr') && !!document.querySelector('[data-testid="habit-unverified"]') && !!document.querySelector('[data-testid="pressure-compacted"]') && !document.querySelector('.stale') && !document.querySelector('[aria-busy="true"]')`;
   // The page's own request to an endpoint, made again from the page: the API's numbers for what is on screen.
@@ -164,7 +164,7 @@ try {
   check('语言切换到英文', enOk && (await ev(`document.querySelector('.tile-label').textContent`)) === 'Usage', await ev(`document.querySelector('main h1')?.textContent`));
 
   await viewport(880, 820);
-  await waitFor(`!!document.querySelector('[data-block="context"] [data-testid="bands"]') && !!document.querySelector('[data-block="cache"] .chart svg') && !!document.querySelector('[data-block="output"] .chart svg') && !document.querySelector('[aria-busy="true"]')`);
+  await waitFor(`!!document.querySelector('[data-block="context"] [data-testid="bands"]') && !!document.querySelector('[data-block="cache"] .chart svg') && !!document.querySelector('[data-block="activity"] .chart svg') && !document.querySelector('[aria-busy="true"]')`);
   await sleep(300);
   const overflow = `(()=>{const bad=[];for(const el of document.querySelectorAll('.tile-label,.tile-value,.tile-delta,.tile-sub,.seg button,.btn,.nav button,.chip,.filter-chip,.field,th,.legend span,.side-foot label,.block-head h2,.num-item,.comp-rows li > span,.band-label,.rebuild-nums,.block-note,.hbar-val,.hbar-sub,.share-line span,.err-kind,.err-count,.err-share,.finding-links a,.block-flag,.block-sentence,.band-sentence,.band-table td,.err-panel-head h3')){if(el.scrollWidth>el.clientWidth+1)bad.push((el.className||el.tagName)+': '+el.textContent.trim().slice(0,40))}for(const b of document.querySelectorAll('.stat-block')){if(b.scrollWidth>b.clientWidth+1)bad.push('block '+b.dataset.block+' is wider than its column')}if(document.documentElement.scrollWidth>innerWidth+1)bad.push('page scrolls sideways');return bad})()`;
   const ov1 = await ev(overflow);
@@ -453,7 +453,7 @@ try {
   await ev('performance.clearResourceTimings()');
   await select('filter-project', '1');
   await waitFor(`location.hash.includes('project=1') && !document.querySelector('.stale') && !document.querySelector('[aria-busy="true"]')`);
-  const statsReq = await ev(`['/stats/heads?','/stats/cache?','/stats/context?','/stats/models?','/stats/output?','/stats/tools?','group=token_type'].map(p=>[p, performance.getEntriesByType('resource').some(e=>e.name.includes(p)&&e.name.includes('project_id=1'))])`);
+  const statsReq = await ev(`['/stats/heads?','/stats/cache?','/stats/context?','/stats/models?','measure=tokens&group=agent&bucket=day','/stats/tools?','group=token_type'].map(p=>[p, performance.getEntriesByType('resource').some(e=>e.name.includes(p)&&e.name.includes('project_id=1'))])`);
   check('筛选（项目）带到统计接口的请求里', statsReq.every(x => x[1]), JSON.stringify(statsReq));
   // The plan-limit block: one line per window, the weekly ones dashed; it follows only the agent filter and says so.
   await waitFor(`document.querySelectorAll('[data-block="limits"] .chart svg path[fill="none"]').length === 3`);
@@ -500,35 +500,28 @@ try {
   );
   check('缓存图块显示相关发现', await ev(`[...document.querySelectorAll('[data-block="cache"] [data-finding-link]')].map(a=>a.dataset.findingLink).join() === 'cache_rebuild' && !document.querySelector('[data-block="context"] [data-finding-link]')`));
 
-  // The output block: the API's totals, the two ratios from the cost head, neutral changes, and the tooltip's commits and PRs.
-  const outApi = await apiOf('/stats/output');
-  const headsApi = await apiOf('/stats/heads');
-  const out = await ev(`(()=>{const b=document.querySelector('[data-block="output"]');const v=id=>b.querySelector('[data-testid="'+id+'"] .num-value')?.textContent;return {lines:v('output-lines'), commits:v('output-commits'), prs:v('output-prs'), perCommit:v('cost-per-commit'), perK:v('cost-per-klines'), delta:b.querySelector('[data-testid="output-lines"] .num-delta')?.textContent||'', tones:[...b.querySelectorAll('.num-delta b')].map(x=>x.className), legend:[...b.querySelectorAll('.legend span')].map(x=>x.textContent), fills:[...new Set([...b.querySelectorAll('.chart svg g[opacity] path')].map(p=>p.getAttribute('fill')))].sort(), note:b.querySelector('.block-note').textContent, head:'$'+document.querySelector('.tile[data-section="cost"] .tile-sub').firstChild.textContent.split('$')[1]}})()`);
-  const oc = outApi.current;
-  const cost = headsApi.current.cost_usd;
+  // The Token activity block sits at the bottom of the cost section: fixed trailing 53-week heatmap, weekly bars, and cumulative curve.
+  const actApi = await ev(`(async()=>{const u=performance.getEntriesByType('resource').map(e=>e.name).filter(n=>n.includes('/api/v1/usage/series?')&&n.includes('measure=tokens&group=agent&bucket=day')).pop();return u?fetch(u).then(r=>r.json()):null})()`);
+  const act = await ev(`(()=>{const b=document.querySelector('[data-block="activity"]');const v=id=>b.querySelector('[data-testid="'+id+'"] .num-value')?.textContent;const cells=[...b.querySelectorAll('rect[data-day]')];return {isLast:b===document.querySelector('[data-section-blocks="cost"]').lastElementChild, total:v('activity-total'), days:v('activity-days'), avg:v('activity-avg'), cells:cells.length, levels:[...new Set(cells.map(c=>Number(c.dataset.level)))].sort(), scale:b.querySelectorAll('.activity-scale i').length, modes:[...b.querySelectorAll('.seg button')].map(x=>x.textContent), note:b.querySelector('.block-note').textContent}})()`);
+  const actDayTotals = actApi.buckets.map((_, i) => actApi.series.reduce((a, s) => a + (s.values[i] || 0), 0));
+  const actActive = actDayTotals.filter(v => v > 0).length;
   check(
-    '产出：增删行数、提交、PR 等于接口，带对比且不上色；每次提交的费用 = 费用 ÷ 提交数，每千行改动的费用 = 费用 ÷ 千行（增加加删除）',
-    out.lines === `+${fmtN(oc.lines_added)} / −${fmtN(oc.lines_removed)}` && out.commits === fmtN(oc.commits) && out.prs === fmtN(oc.prs) &&
-      out.perCommit === usd(cost / oc.commits) && out.perK === usd(cost / ((oc.lines_added + oc.lines_removed) / 1000)) && out.head === usd(cost) &&
-      out.delta.startsWith('对比前 30 天') && out.tones.length === 5 && out.tones.every(x => x === '') &&
-      out.legend.join() === '增加的行,删除的行' && out.fills.join() === 'var(--s1),var(--s5)' && out.note.includes('exec') && out.note.includes('全部费用') &&
-      [outApi.lines_added, outApi.lines_removed, outApi.commits, outApi.prs].every((xs, k) => xs.reduce((a, x) => a + x, 0) === [oc.lines_added, oc.lines_removed, oc.commits, oc.prs][k]),
-    JSON.stringify({ out, oc, cost }),
+    'Token 活跃度在用量区底部：53 周热力图（365–371 天、0–5 级色阶），活跃天数等于接口，支持按天/按周/累计切换',
+    act.isLast && act.cells >= 365 && act.cells <= 371 && act.days === fmtN(actActive) && act.levels.includes(0) && act.levels.includes(5) && act.scale === 6 && act.modes.join() === '按天,按周,累计' && act.note.includes('不受顶部时间范围限制'),
+    JSON.stringify({ act, actActive }),
   );
-  // Hover the busiest of the last 14 days: its added and removed lines, their total, and the commits and PRs below.
-  const busiest = outApi.lines_added.map((v, i) => [v + outApi.lines_removed[i], i]).slice(-14).sort((a, b) => b[0] - a[0])[0][1];
-  const outBox = await ev(`(()=>{const s=document.querySelector('[data-block="output"] .chart svg');s.scrollIntoView({block:'center'});const r=s.getBoundingClientRect();return [r.left,r.top,r.width,r.height]})()`);
-  // Columns sit in a plot 42px from the left and 4px from the right edge.
-  const band = (outBox[2] - 46) / outApi.buckets.length;
-  await mouse('mouseMoved', outBox[0] + 42 + band * (busiest + 0.5), outBox[1] + outBox[3] * 0.5);
-  const outTip = `(()=>{const t=document.querySelector('[data-block="output"] .tip');return t && {rows:[...t.querySelectorAll('.tip-row')].map(r=>r.querySelector('.tip-name').textContent+'='+r.querySelector('.tip-val').textContent), note:t.querySelector('.tip-note')?.textContent}})()`;
-  const wantTip = {
-    rows: [`增加的行=${fmtN(outApi.lines_added[busiest])}`, `删除的行=${fmtN(outApi.lines_removed[busiest])}`, `合计=${fmtN(outApi.lines_added[busiest] + outApi.lines_removed[busiest])}`],
-    note: `提交 ${fmtN(outApi.commits[busiest])} · PR ${fmtN(outApi.prs[busiest])}`,
-  };
-  check('产出的悬停提示：增加、删除、合计，下面是提交和 PR', await waitFor(`JSON.stringify(${outTip}) === ${JSON.stringify(JSON.stringify(wantTip))}`), JSON.stringify({ got: await ev(outTip), wantTip }));
+  // Hover an active cell on the heatmap, then switch to Weekly and Cumulative views.
+  const activeCell = await ev(`(()=>{const r=[...document.querySelectorAll('[data-block="activity"] rect[data-level="5"]')].pop();r.scrollIntoView({block:'center'});const b=r.getBoundingClientRect();return {day:r.dataset.day, x:b.left+b.width/2, y:b.top+b.height/2}})()`);
+  await mouse('mouseMoved', activeCell.x, activeCell.y);
+  const actTip = `(()=>{const t=document.querySelector('[data-block="activity"] .tip');return t && {date:t.querySelector('.tip-date')?.textContent, rows:t.querySelectorAll('.tip-row').length, hint:t.querySelector('.tip-hint')?.textContent}})()`;
+  check('Token 活跃度悬停提示：显示日期、用量和跳转提示', await waitFor(`(()=>{const t=${actTip};return !!t && !!t.date && t.rows >= 1 && t.hint === '点击查看当天的会话'})()`), JSON.stringify(await ev(actTip)));
   await mouse('mouseMoved', 5, 5);
-  // A hash change keeps the scroll position; the checks after this hover near the top of a page.
+  await ev(`document.querySelectorAll('[data-block="activity"] .seg button')[1].click()`);
+  const weeklyOk = await waitFor(`document.querySelectorAll('[data-block="activity"] .chart svg g[opacity]').length === 53`);
+  await ev(`document.querySelectorAll('[data-block="activity"] .seg button')[2].click()`);
+  const cumOk = await waitFor(`document.querySelectorAll('[data-block="activity"] .chart svg path[fill="none"]').length === 1 && document.querySelectorAll('[data-block="activity"] .chart svg path[fill-opacity]').length === 1`);
+  check('Token 活跃度切换到按周（53 周柱图）和累计（面积折线图）', weeklyOk && cumOk);
+  await ev(`document.querySelectorAll('[data-block="activity"] .seg button')[0].click()`);
   await ev('window.scrollTo(0, 0)');
 
   // Codex records no time to first token: every band shows "–" and there is no sentence.

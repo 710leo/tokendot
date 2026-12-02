@@ -25,8 +25,6 @@ import {
   type LimitSeries,
   type LimitStats,
   type ModelEffortRow,
-  type OutputStats,
-  type OutputTotals,
   type RateLimitRow,
   type SessionRow,
   type StartContext,
@@ -374,96 +372,6 @@ export function bashLarge(store: MockStore, q: Query, tz: string): { count: numb
   const bash = toolRows(store, q, tz).find(r => r.agent === 'claude-code' && r.name === 'Bash');
   const count = bash?.large_results ?? 0;
   return { count, chars: count * LARGE_MEAN };
-}
-
-// ----------------------------------------------------------------- output
-
-/** Lines one call changes on average, added and removed: an edit, a Codex patch, a Claude Code command that edited files. */
-const EDIT_LINES: Record<string, [number, number]> = { Edit: [9, 4], apply_patch: [16, 7], Bash: [6, 3] };
-/** Claude Code commands whose result says they edited files (§16.14). */
-const BASH_EDIT_SHARE = 0.015;
-/** About one commit per this many edit calls, and a PR for about one commit in eight. */
-const EDITS_PER_COMMIT = 15;
-const PRS_PER_COMMIT = 0.12;
-
-interface Output {
-  edits: number;
-  added: number;
-  removed: number;
-  commits: number;
-  prs: number;
-}
-
-/** A count rounded up or down by a stable draw, so many small rows add up to the right total. */
-function whole(x: number, r: Row, salt: string): number {
-  return Math.floor(x + unit(r, salt));
-}
-
-/**
- * What a row's tool calls changed: its successful edit calls and the commands
- * that edited files, with their lines, then the commits and PRs its commands
- * made. Whole numbers per row, so the buckets add up to the totals exactly.
- */
-function outputOf(r: Row): Output {
-  let edits = 0, added = 0, removed = 0, editCalls = 0;
-  for (const d of TOOL_DEFS[r.agent]) {
-    const lines = EDIT_LINES[d.name];
-    if (!lines) continue;
-    const calls = callsOf(r, d);
-    if (d.kind === 'edit') editCalls += calls;
-    // Failed edits have no patch and count no lines.
-    const counted = d.kind === 'edit' ? calls * (1 - d.fail) : calls * BASH_EDIT_SHARE;
-    const wobble = 0.7 + 0.6 * unit(r, 'lines:' + d.name);
-    edits += counted;
-    added += counted * lines[0] * wobble;
-    removed += counted * lines[1] * (1.3 - 0.6 * unit(r, 'removed:' + d.name)) * wobble;
-  }
-  const commits = whole((editCalls / EDITS_PER_COMMIT) * (0.7 + 0.6 * unit(r, 'commits')), r, 'commit');
-  return {
-    edits: whole(edits, r, 'edits'),
-    added: whole(added, r, 'added'),
-    removed: whole(removed, r, 'removed'),
-    commits,
-    prs: whole(commits * PRS_PER_COMMIT, r, 'prs'),
-  };
-}
-
-function outputTotals(rows: Row[]): OutputTotals {
-  const t: OutputTotals = { edit_calls: 0, lines_added: 0, lines_removed: 0, commits: 0, prs: 0 };
-  for (const r of requestRows(rows)) {
-    const o = outputOf(r);
-    t.edit_calls += o.edits;
-    t.lines_added += o.added;
-    t.lines_removed += o.removed;
-    t.commits += o.commits;
-    t.prs += o.prs;
-  }
-  return t;
-}
-
-/** GET /stats/output (§16.15): lines, commits and PRs by the bucket of the call. */
-export function outputStats(store: MockStore, q: Query, bucket: string, tz: string): OutputStats {
-  const rows = requestRows(store.scopedRows(q, tz));
-  const buckets = bucketStarts(q.from, q.to, bucket, tz);
-  const zeros = () => buckets.map(() => 0);
-  const out: OutputStats = {
-    buckets,
-    lines_added: zeros(),
-    lines_removed: zeros(),
-    commits: zeros(),
-    prs: zeros(),
-    current: outputTotals(rows),
-    previous: outputTotals(store.scopedRows(previousOf(q), tz)),
-  };
-  for (const r of rows) {
-    const i = bucketIndex(buckets, r.ts);
-    const o = outputOf(r);
-    out.lines_added[i]! += o.added;
-    out.lines_removed[i]! += o.removed;
-    out.commits[i]! += o.commits;
-    out.prs[i]! += o.prs;
-  }
-  return out;
 }
 
 // ----------------------------------------------------------------- limits

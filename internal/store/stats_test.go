@@ -997,8 +997,5 @@ func TestPhase2BadQueries(t *testing.T) {
 		if _, err := s.ErrorStats(ctx, q); !errors.Is(err, ErrBadQuery) {
 			t.Errorf("errors %d: %v", i, err)
 		}
-		if _, err := s.OutputStats(ctx, q); !errors.Is(err, ErrBadQuery) {
-			t.Errorf("output %d: %v", i, err)
-		}
 	}
 }

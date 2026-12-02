@@ -238,25 +238,6 @@ func (s *server) statsErrors(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, res)
 }
 
-func (s *server) statsOutput(w http.ResponseWriter, r *http.Request) {
-	q, err := parseStatsQuery(r.URL.Query())
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	res, err := s.Store.OutputStats(r.Context(), q)
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	res.Buckets = nonNil(res.Buckets)
-	res.LinesAdded = nonNil(res.LinesAdded)
-	res.LinesRemoved = nonNil(res.LinesRemoved)
-	res.Commits = nonNil(res.Commits)
-	res.PRs = nonNil(res.PRs)
-	writeJSON(w, http.StatusOK, res)
-}
-
 func (s *server) statsLimits(w http.ResponseWriter, r *http.Request) {
 	q, err := parseStatsQuery(r.URL.Query())
 	if err != nil {

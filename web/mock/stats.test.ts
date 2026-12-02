@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { GEN_MIN_TOKENS_CLAUDE, GEN_MIN_TOKENS_CODEX, MISS_CAUSES, TIME_PARTS } from '../src/lib/api-types';
 import { MockStore, type Query } from './data';
 import { findingsResult } from './findings';
-import { cacheStats, contextStats, errorStats, habitStats, headSummary, limitStats, modelStats, outputStats, toolRows, turnStats } from './stats';
+import { cacheStats, contextStats, errorStats, habitStats, headSummary, limitStats, modelStats, toolRows, turnStats } from './stats';
 import { addDays, startOfDay } from './tz';
 
 const tz = 'Asia/Shanghai';
@@ -246,32 +246,6 @@ describe('mock statistics', () => {
     expect(share(cxTraced.filter(s => s.ttft_ms != null).length, cxTraced.length)).toBeGreaterThan(15);
     expect(share(cxTraced.filter(s => s.ttft_ms != null).length, cxTraced.length)).toBeLessThan(45);
     expect(cxTraced.every(s => s.ttft_ms == null || s.ttft_ms < s.duration_ms!)).toBe(true);
-  });
-
-  it('counts the agents\' output: lines, commits and PRs (§16.15)', () => {
-    for (const scope of [q, { ...q, agent: 'codex' }, { ...q, project_id: 3 }, { ...q, origin: 'subagent' }]) {
-      const o = outputStats(store, scope, 'day', tz);
-      expect(o.buckets.length).toBeGreaterThanOrEqual(30);
-      // The buckets add up to the totals.
-      expect([sum(o.lines_added), sum(o.lines_removed), sum(o.commits), sum(o.prs)]).toEqual([o.current.lines_added, o.current.lines_removed, o.current.commits, o.current.prs]);
-      expect(o.current.lines_added).toBeGreaterThan(o.current.lines_removed);
-      expect(o.current.commits).toBeGreaterThan(0);
-    }
-    const o = outputStats(store, q, 'day', tz);
-    // About one commit per 15 edit calls, and some PRs.
-    expect(o.current.edit_calls / o.current.commits).toBeGreaterThan(10);
-    expect(o.current.edit_calls / o.current.commits).toBeLessThan(22);
-    expect(o.current.prs).toBeGreaterThan(0);
-    expect(o.current.prs).toBeLessThan(o.current.commits);
-    expect(o.previous.commits).toBeGreaterThan(0);
-    // Hours follow the range and the bucket.
-    const hourly = outputStats(store, { from: to - 2 * day, to: to - day }, 'hour', tz);
-    expect(hourly.buckets.length).toBe(24);
-    expect(hourly.lines_added.some(v => v === 0)).toBe(true);
-    // An empty scope answers with zeros.
-    const none = outputStats(store, { ...q, agent: '__none__' }, 'day', tz);
-    expect(none.current).toEqual({ edit_calls: 0, lines_added: 0, lines_removed: 0, commits: 0, prs: 0 });
-    expect(none.lines_added.every(v => v === 0)).toBe(true);
   });
 
   it('draws the plan-limit windows, Claude Code\'s only from when they start (§16.18)', () => {

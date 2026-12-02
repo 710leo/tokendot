@@ -172,10 +172,21 @@ export function fmtMonthYear(year: number, month: number, lang: Lang): string {
   return dtf(lang, { year: 'numeric', month: 'long' }).format(new Date(year, month, 1));
 }
 
+/** Short month label: "11月" / "Nov". */
+export function fmtMonth(ts: number, lang: Lang): string {
+  return dtf(lang, { month: 'short' }).format(ts);
+}
+
 /** "11月18日 周二" / "Tue, Nov 18". */
 export function fmtDayWeek(ts: number, lang: Lang): string {
   const wd = dtf(lang, { weekday: 'short' }).format(ts);
   return lang === 'zh' ? fmtDay(ts, lang) + ' ' + wd : wd + ', ' + fmtDay(ts, lang);
+}
+
+/** With the year: "2025年11月18日 周二" / "Tue, Nov 18, 2025". */
+export function fmtFullDayWeek(ts: number, lang: Lang): string {
+  const wd = dtf(lang, { weekday: 'short' }).format(ts);
+  return lang === 'zh' ? fmtFullDay(ts, lang) + ' ' + wd : wd + ', ' + fmtFullDay(ts, lang);
 }
 
 /** "14:32". */

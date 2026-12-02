@@ -71,9 +71,6 @@ type API interface {
 	// ErrorStats returns the failures by ErrorGroup key over time, with the
 	// API error rate and the tool failure rate.
 	ErrorStats(ctx context.Context, q StatsQuery) (ErrorStats, error)
-	// OutputStats returns the lines the agents changed and the commits and
-	// pull requests their commands made.
-	OutputStats(ctx context.Context, q StatsQuery) (OutputStats, error)
 	// LimitStats returns how much of each plan-limit window was in use over
 	// time. Limits belong to the account, so only the agent filter applies.
 	LimitStats(ctx context.Context, q StatsQuery) (LimitStats, error)
@@ -666,28 +663,6 @@ type ErrorTotals struct {
 	ToolCalls       int64    `json:"tool_calls"`
 	ToolFailures    int64    `json:"tool_failures"`
 	ToolFailureRate *float64 `json:"tool_failure_rate"`
-}
-
-// OutputStats is what the agents produced over time; §16.15. Lines count the
-// calls that did not fail; commits and pull requests the successful ones.
-type OutputStats struct {
-	Buckets      []int64      `json:"buckets"` // start of each bucket, unix ms
-	LinesAdded   []int64      `json:"lines_added"`
-	LinesRemoved []int64      `json:"lines_removed"`
-	Commits      []int64      `json:"commits"`
-	PRs          []int64      `json:"prs"`
-	Current      OutputTotals `json:"current"`
-	Previous     OutputTotals `json:"previous"`
-}
-
-// OutputTotals are the output of one period.
-type OutputTotals struct {
-	// EditCalls counts the calls with a known number of changed lines.
-	EditCalls    int64 `json:"edit_calls"`
-	LinesAdded   int64 `json:"lines_added"`
-	LinesRemoved int64 `json:"lines_removed"`
-	Commits      int64 `json:"commits"`
-	PRs          int64 `json:"prs"`
 }
 
 // LimitStats is the plan-limit block; §16.18.
