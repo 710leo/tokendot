@@ -129,6 +129,7 @@ export function ActivityBlock({ scope, update }: { scope: Params; update: Update
                 />
               ) : mode === 'weekly' ? (
                 <Chart
+                  key="weekly"
                   buckets={weeks.map(w => w.startTs)}
                   bucket="week"
                   series={weeklySeries}
@@ -155,6 +156,7 @@ export function ActivityBlock({ scope, update }: { scope: Params; update: Update
                 />
               ) : (
                 <Chart
+                  key="cumulative"
                   buckets={days.map(d => d.ts)}
                   bucket="day"
                   series={cumulativeSeries}

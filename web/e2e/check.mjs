@@ -520,8 +520,12 @@ try {
   const weeklyOk = await waitFor(`document.querySelectorAll('[data-block="activity"] .chart svg g[opacity]').length === 53`);
   await ev(`document.querySelectorAll('[data-block="activity"] .seg button')[2].click()`);
   const cumOk = await waitFor(`document.querySelectorAll('[data-block="activity"] .chart svg path[fill="none"]').length === 1 && document.querySelectorAll('[data-block="activity"] .chart svg path[fill-opacity]').length === 1`);
-  check('Token 活跃度切换到按周（53 周柱图）和累计（面积折线图）', weeklyOk && cumOk);
   await ev(`document.querySelectorAll('[data-block="activity"] .seg button')[0].click()`);
+  const backDailyOk = await waitFor(`document.querySelectorAll('[data-block="activity"] rect[data-day]').length >= 365`);
+  await mouse('mouseMoved', activeCell.x, activeCell.y);
+  const backTipOk = await waitFor(`!!document.querySelector('[data-block="activity"] .tip')`);
+  await mouse('mouseMoved', 5, 5);
+  check('Token 活跃度切换到按周（53 周柱图）、累计（面积折线图）再切回按天并悬停不报错', weeklyOk && cumOk && backDailyOk && backTipOk);
   await ev('window.scrollTo(0, 0)');
 
   // Codex records no time to first token: every band shows "–" and there is no sentence.

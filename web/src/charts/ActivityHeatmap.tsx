@@ -62,11 +62,11 @@ export function ActivityHeatmap({ days, cols, months, agentName, agentColor, mul
     const tw = tipRef.current.offsetWidth;
     const th = tipRef.current.offsetHeight;
     const right = cx + 14;
-    const left = right + tw > bwidth ? Math.max(0, cx - 14 - tw) : right;
+    const left = Math.round(right + tw > bwidth ? Math.max(0, cx - 14 - tw) : right);
     const maxTop = Math.max(0, renderedH - th);
     const top = Math.max(0, Math.min(maxTop, Math.round(cy - 6)));
-    setTipPos({ left: Math.round(left), top });
-  });
+    setTipPos(p => (p.left === left && p.top === top ? p : { left, top }));
+  }, [activeDay, width, W, step, size, renderedH]);
 
   const at = (e: ReactMouseEvent<SVGSVGElement>): number => {
     const b = e.currentTarget.getBoundingClientRect();

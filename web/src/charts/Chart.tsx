@@ -91,9 +91,10 @@ export function Chart({ buckets, bucket, series, line, area = false, log = false
     return d.getHours() === 0 && d.getMinutes() === 0 ? fmtDay(ts, lang) : fmtTime(ts);
   };
   const tipRef = useRef<HTMLDivElement>(null);
-  const [active, setActive] = useState(-1);
+  const [rawActive, setActive] = useState(-1);
   const [tipLeft, setTipLeft] = useState(0);
   const n = buckets.length;
+  const active = rawActive >= 0 && rawActive < n ? rawActive : -1;
   const W = Math.max(width, 480);
 
   const stacks = buckets.map((_, i) => series.reduce((a, x) => a + (x.values[i] ?? 0), 0));
@@ -151,7 +152,7 @@ export function Chart({ buckets, bucket, series, line, area = false, log = false
   const onKey = (e: KeyboardEvent<SVGSVGElement>) => {
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
       e.preventDefault();
-      setActive(a => (a < 0 ? n - 1 : Math.max(0, Math.min(n - 1, a + (e.key === 'ArrowRight' ? 1 : -1)))));
+      setActive(a => (a < 0 || a >= n ? n - 1 : Math.max(0, Math.min(n - 1, a + (e.key === 'ArrowRight' ? 1 : -1)))));
     } else if (e.key === 'Enter' && active >= 0 && onPick) {
       onPick(active);
     } else if (e.key === 'Escape') {
