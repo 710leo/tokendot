@@ -5,30 +5,76 @@ import (
 	"context"
 	"database/sql"
 	"slices"
+	"time"
 
 	"github.com/710leo/tokendot/internal/model"
 )
 
+const dayMS = 24 * hourMS
+
+// dayCompareSpan returns the two windows for per-model day-over-day comparison:
+// when [from, to) covers at least a day, the last day vs the day before it
+// (calendar-aligned when to falls on local midnight, 24h windows otherwise);
+// when shorter than a day, [from, to) vs the same window 24 hours earlier.
+func dayCompareSpan(from, to int64, loc *time.Location) TurnDayCompare {
+	t := time.UnixMilli(to).In(loc)
+	if t.Hour() == 0 && t.Minute() == 0 && t.Second() == 0 && t.Nanosecond() == 0 {
+		y, m, d := t.Date()
+		curFrom := time.Date(y, m, d-1, 0, 0, 0, 0, loc).UnixMilli()
+		if curFrom >= from {
+			prevFrom := time.Date(y, m, d-2, 0, 0, 0, 0, loc).UnixMilli()
+			return TurnDayCompare{CurrentFrom: curFrom, CurrentTo: to, PreviousFrom: prevFrom, PreviousTo: curFrom}
+		}
+	}
+	if to-from >= dayMS {
+		curFrom := to - dayMS
+		return TurnDayCompare{CurrentFrom: curFrom, CurrentTo: to, PreviousFrom: curFrom - dayMS, PreviousTo: curFrom}
+	}
+	if to <= dayMS {
+		return TurnDayCompare{CurrentFrom: from, CurrentTo: to}
+	}
+	return TurnDayCompare{CurrentFrom: from, CurrentTo: to, PreviousFrom: max(from-dayMS, 0), PreviousTo: to - dayMS}
+}
+
 // TurnStats returns the turns somebody waited for that started in [from, to),
 // and those of the period before it for the totals; §16.10.
 func (s *Store) TurnStats(ctx context.Context, q StatsQuery) (TurnStats, error) {
-	bs, err := statsBuckets(q)
+	if err := statsRange(q.Filter); err != nil {
+		return TurnStats{}, err
+	}
+	loc, err := loadLocation(q.TZ)
 	if err != nil {
 		return TurnStats{}, err
 	}
+	bs, err := buckets(q.From, q.To, q.Bucket, loc)
+	if err != nil {
+		return TurnStats{}, err
+	}
+	dc := dayCompareSpan(q.From, q.To, loc)
 	n := len(bs)
 	out := TurnStats{Buckets: bs, Turns: make([]int64, n), Timed: make([]int64, n), P50: make([]*int64, n),
 		P90: make([]*int64, n), Interrupted: make([]int64, n), InterruptRate: make([]*float64, n),
-		Time: make([]TimeSeries, len(TimeParts)), ByModel: []TurnModelSeries{}}
+		Time: make([]TimeSeries, len(TimeParts)), ByModel: []TurnModelSeries{}, DayCompare: dc}
 	for i, p := range TimeParts {
 		out.Time[i] = TimeSeries{Part: p, Values: make([]int64, n)}
 	}
 
 	span := q.Filter
-	span.From = previous(q.Filter).From
+	prevFrom := previous(q.Filter).From
+	span.From = prevFrom
 	turns, err := s.waitedTurns(ctx, span)
 	if err != nil {
 		return TurnStats{}, err
+	}
+	// When the selected range is shorter than a day, the 24h-earlier comparison
+	// window starts before prevFrom; read only the non-overlapping prefix.
+	var extraDayPrev []waitedTurn
+	if extraTo := min(dc.PreviousTo, prevFrom); dc.PreviousFrom < extraTo {
+		ef := q.Filter
+		ef.From, ef.To = dc.PreviousFrom, extraTo
+		if extraDayPrev, err = s.waitedTurns(ctx, ef); err != nil {
+			return TurnStats{}, err
+		}
 	}
 	timed := map[string]*turnTime{}
 	for _, t := range turns {
@@ -41,12 +87,14 @@ func (s *Store) TurnStats(ctx context.Context, q StatsQuery) (TurnStats, error) 
 	}
 
 	type modelAcc struct {
-		model     string
-		curTurns  int64
-		prevTurns int64
-		curDurs   []int64
-		prevDurs  []int64
-		per       [][]int64
+		model       string
+		curTurns    int64
+		prevTurns   int64
+		curDurs     []int64
+		prevDurs    []int64
+		dayCurDurs  []int64
+		dayPrevDurs []int64
+		per         [][]int64
 	}
 	byModel := map[string]*modelAcc{}
 	modelOf := func(name string) *modelAcc {
@@ -85,6 +133,12 @@ func (s *Store) TurnStats(ctx context.Context, q StatsQuery) (TurnStats, error) 
 		if tt == nil {
 			continue
 		}
+		if t.started >= dc.CurrentFrom && t.started < dc.CurrentTo {
+			m.dayCurDurs = append(m.dayCurDurs, t.dur.Int64)
+		}
+		if t.started >= dc.PreviousFrom && t.started < dc.PreviousTo {
+			m.dayPrevDurs = append(m.dayPrevDurs, t.dur.Int64)
+		}
 		parts := tt.split()
 		tot.WaitMS += parts[0]
 		tot.ModelMS += parts[1]
@@ -106,6 +160,16 @@ func (s *Store) TurnStats(ctx context.Context, q StatsQuery) (TurnStats, error) 
 		for k, v := range parts {
 			out.Time[k].Values[i] += v
 			out.Time[k].TotalMS += v
+		}
+	}
+	for _, t := range extraDayPrev {
+		if !t.dur.Valid {
+			continue
+		}
+		if t.started >= dc.PreviousFrom && t.started < dc.PreviousTo {
+			if m := byModel[t.model]; m != nil {
+				m.dayPrevDurs = append(m.dayPrevDurs, t.dur.Int64)
+			}
 		}
 	}
 	for i, xs := range per {
@@ -150,6 +214,8 @@ func (s *Store) TurnStats(ctx context.Context, q StatsQuery) (TurnStats, error) 
 				Turns: m.prevTurns,
 				Timed: int64(len(m.prevDurs)),
 			},
+			DayCurrentP50MS:  median(m.dayCurDurs),
+			DayPreviousP50MS: median(m.dayPrevDurs),
 		}
 		ms.Current.P50MS, ms.Current.P90MS = p50p90(m.curDurs)
 		ms.Previous.P50MS, ms.Previous.P90MS = p50p90(m.prevDurs)

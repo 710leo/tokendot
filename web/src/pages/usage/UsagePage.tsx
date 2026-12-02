@@ -117,7 +117,8 @@ function UsageView({ state, update, span }: { state: HashState; update: Update; 
 
   // Comparing with a period the agents' files no longer cover would only show a huge, meaningless ratio.
   const prevFrom = previousFrom(from, to);
-  const canCompare = comparable(prevFrom, earliestData(status?.overview.agents, state.agent));
+  const earliest = earliestData(status?.overview.agents, state.agent);
+  const canCompare = comparable(prevFrom, earliest);
   const showYear = new Date(from).getFullYear() !== nowYear || new Date(to - 1).getFullYear() !== nowYear;
   const showPrevYear = new Date(prevFrom).getFullYear() !== nowYear || new Date(from - 1).getFullYear() !== nowYear;
   const previous = { from: fmtBound(prevFrom, showPrevYear), to: fmtBound(hasTime ? from : from - 1, showPrevYear) };
@@ -136,7 +137,7 @@ function UsageView({ state, update, span }: { state: HashState; update: Update; 
   );
 
   const shared = { state, update, scope, bucket, summary: summary.data, canCompare, range };
-  const turnShared = { res: turns, canCompare, range, update };
+  const turnShared = { res: turns, canCompare, earliest, range, update };
   const limits = <LimitsBlock from={from} to={to} agent={state.agent} bucket={bucket} ignored={!!(state.model || state.origin || state.project)} />;
 
   return (

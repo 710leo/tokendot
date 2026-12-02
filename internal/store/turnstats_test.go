@@ -300,6 +300,46 @@ func TestTurnStatsByModel(t *testing.T) {
 	if nt.Current.Turns != 1 || nt.Current.Timed != 0 || nt.Current.P50MS != nil || !slices.Equal(nt.Timed, []int64{0, 0}) {
 		t.Errorf("m-untimed = %+v", nt)
 	}
+	// Day-over-day comparison on a 2-day midnight-aligned range: day 2 [from+day, from+2*day) vs day 1 [from, from+day).
+	wantDC := TurnDayCompare{CurrentFrom: from + day, CurrentTo: from + 2*day, PreviousFrom: from, PreviousTo: from + day}
+	if got.DayCompare != wantDC {
+		t.Errorf("day_compare = %+v, want %+v", got.DayCompare, wantDC)
+	}
+	// m-fast only ran on day 1 (prev), m-slow ran on both day 1 (120s) and day 2 (180s), unknown ran only on day 2 (40s).
+	if fast.DayCurrentP50MS != nil || fmtI(fast.DayPreviousP50MS) != "10500" {
+		t.Errorf("m-fast day compare = cur %s prev %s", fmtI(fast.DayCurrentP50MS), fmtI(fast.DayPreviousP50MS))
+	}
+	if fmtI(slow.DayCurrentP50MS) != "180000" || fmtI(slow.DayPreviousP50MS) != "120000" {
+		t.Errorf("m-slow day compare = cur %s prev %s", fmtI(slow.DayCurrentP50MS), fmtI(slow.DayPreviousP50MS))
+	}
+	if fmtI(unk.DayCurrentP50MS) != "40000" || unk.DayPreviousP50MS != nil {
+		t.Errorf("unknown day compare = cur %s prev %s", fmtI(unk.DayCurrentP50MS), fmtI(unk.DayPreviousP50MS))
+	}
+
+	// Sub-day range (< 24h) compares [from, to) against the same window 24 hours earlier.
+	subFrom, subTo := from+day, from+day+6*hourMS
+	sub, err := s.TurnStats(ctx, StatsQuery{Filter: Filter{From: subFrom, To: subTo}, Bucket: Bucket15Min})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantSubDC := TurnDayCompare{CurrentFrom: subFrom, CurrentTo: subTo, PreviousFrom: subFrom - day, PreviousTo: subTo - day}
+	if sub.DayCompare != wantSubDC {
+		t.Errorf("sub-day day_compare = %+v, want %+v", sub.DayCompare, wantSubDC)
+	}
+	// m-slow has s-2 (180s) in [subFrom, subTo) and s-1 (120s) in [subFrom-day, subTo-day).
+	if len(sub.ByModel) != 2 || sub.ByModel[0].Model != "m-slow" ||
+		fmtI(sub.ByModel[0].DayCurrentP50MS) != "180000" || fmtI(sub.ByModel[0].DayPreviousP50MS) != "120000" {
+		t.Errorf("sub-day by_model = %+v", sub.ByModel)
+	}
+	// Partial overlap between [subFrom-day, subTo-day) and previous(q) on a 15-hour range must not double-count.
+	partFrom, partTo := from+day, from+day+15*hourMS
+	part, err := s.TurnStats(ctx, StatsQuery{Filter: Filter{From: partFrom, To: partTo}, Bucket: BucketHour})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(part.ByModel) != 2 || fmtI(part.ByModel[0].DayCurrentP50MS) != "180000" || fmtI(part.ByModel[0].DayPreviousP50MS) != "120000" {
+		t.Errorf("15h overlap by_model = %+v", part.ByModel)
+	}
 }
 
 // TestTurnStatsAgreesWithHeads checks TurnStats against the waited turns of

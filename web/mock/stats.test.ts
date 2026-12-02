@@ -108,8 +108,27 @@ describe('mock statistics', () => {
       expect(TIME_PARTS.map(p => tr.current[`${p}_ms` as const])).toEqual(tr.time.map(x => x.total_ms));
       expect(sum(tr.by_model.map(m => m.current.turns))).toBe(tr.current.turns);
       expect(tr.by_model.every((m, i) => i === 0 || tr.by_model[i - 1]!.current.timed >= m.current.timed)).toBe(true);
+      expect(tr.day_compare).toEqual({ current_from: to - day, current_to: to, previous_from: to - 2 * day, previous_to: to - day });
       for (const t of tools) expect(t.loop_failures).toBeLessThanOrEqual(t.failures);
     }
+    // For a local-midnight-aligned range, each model's day_current/day_previous match the last two daily buckets.
+    const localTo = addDays(startOfDay(Date.now(), tz), 1, tz);
+    const localTr = turnStats(store, { from: addDays(localTo, -7, tz), to: localTo }, 'day', tz);
+    expect(localTr.day_compare).toEqual({
+      current_from: addDays(localTo, -1, tz),
+      current_to: localTo,
+      previous_from: addDays(localTo, -2, tz),
+      previous_to: addDays(localTo, -1, tz),
+    });
+    const bn = localTr.buckets.length;
+    for (const m of localTr.by_model) {
+      expect(m.day_current_p50_ms).toBe(m.p50[bn - 1]);
+      expect(m.day_previous_p50_ms).toBe(m.p50[bn - 2]);
+    }
+    // For a sub-day range, day_compare shifts [from, to) back 24 hours.
+    const subTo = localTo - 6 * 3600_000, subFrom = subTo - 6 * 3600_000;
+    const subTr = turnStats(store, { from: subFrom, to: subTo }, '15m', tz);
+    expect(subTr.day_compare).toEqual({ current_from: subFrom, current_to: subTo, previous_from: subFrom - day, previous_to: subTo - day });
     expect(errorStats(store, { ...q, agent: 'codex' }, 'day', tz).current.api_errors).toBeNull();
     // Every failure belongs to a real session of its agent, so its link opens.
     const ids = new Set(store.sessionsIn({ from: 0, to: to + day }, tz).map(s => s.id + s.agent));

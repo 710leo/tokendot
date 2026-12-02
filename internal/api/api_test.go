@@ -579,9 +579,11 @@ func TestStatsPhase2(t *testing.T) {
 			{Part: store.TimeModel, Values: []int64{7}, TotalMS: 7}, {Part: store.TimeOther, Values: []int64{2}, TotalMS: 2}},
 		ByModel: []store.TurnModelSeries{{
 			Model: "m1", Timed: []int64{3}, P50: []*int64{&p50}, P90: []*int64{nil},
-			Current: store.TurnModelTotals{Turns: 4, Timed: 3, P50MS: &p50},
+			Current:         store.TurnModelTotals{Turns: 4, Timed: 3, P50MS: &p50},
+			DayCurrentP50MS: &p50,
 		}},
-		Current: store.TurnTotals{Turns: 4, Timed: 3, P50MS: &p50, Interrupted: 1, WaitMS: 3, ModelMS: 7, OtherMS: 2},
+		DayCompare: store.TurnDayCompare{CurrentFrom: 100, CurrentTo: 200, PreviousFrom: 10, PreviousTo: 100},
+		Current:    store.TurnTotals{Turns: 4, Timed: 3, P50MS: &p50, Interrupted: 1, WaitMS: 3, ModelMS: 7, OtherMS: 2},
 	}
 	if got := decode[store.TurnStats](t, get(h, "/api/v1/stats/turns?from=1&to=2&bucket=day")); !reflect.DeepEqual(got, st.turnsRes) {
 		t.Errorf("turns body = %+v", got)

@@ -564,19 +564,33 @@ type TurnStats struct {
 	// ByModel splits waited-turn durations by turns.model ("" when unknown),
 	// ordered by current timed turns descending, then current turns descending,
 	// then model name. Only models with waited turns in the current period appear.
-	ByModel  []TurnModelSeries `json:"by_model"`
-	Current  TurnTotals        `json:"current"`
-	Previous TurnTotals        `json:"previous"`
+	ByModel []TurnModelSeries `json:"by_model"`
+	// DayCompare names the two periods compared by each model's day_current_p50_ms
+	// and day_previous_p50_ms: the last day of the range against the day before
+	// it, or [from, to) against the same window 24 hours earlier when shorter than a day.
+	DayCompare TurnDayCompare `json:"day_compare"`
+	Current    TurnTotals     `json:"current"`
+	Previous   TurnTotals     `json:"previous"`
+}
+
+// TurnDayCompare is the pair of windows used for per-model day-over-day P50 comparison.
+type TurnDayCompare struct {
+	CurrentFrom  int64 `json:"current_from"`
+	CurrentTo    int64 `json:"current_to"`
+	PreviousFrom int64 `json:"previous_from"`
+	PreviousTo   int64 `json:"previous_to"`
 }
 
 // TurnModelSeries is one model's waited-turn durations per bucket and totals.
 type TurnModelSeries struct {
-	Model    string          `json:"model"` // turns.model, "" when unknown
-	Timed    []int64         `json:"timed"`
-	P50      []*int64        `json:"p50"`
-	P90      []*int64        `json:"p90"`
-	Current  TurnModelTotals `json:"current"`
-	Previous TurnModelTotals `json:"previous"`
+	Model            string          `json:"model"` // turns.model, "" when unknown
+	Timed            []int64         `json:"timed"`
+	P50              []*int64        `json:"p50"`
+	P90              []*int64        `json:"p90"`
+	Current          TurnModelTotals `json:"current"`
+	Previous         TurnModelTotals `json:"previous"`
+	DayCurrentP50MS  *int64          `json:"day_current_p50_ms"`
+	DayPreviousP50MS *int64          `json:"day_previous_p50_ms"`
 }
 
 // TurnModelTotals are one model's waited-turn duration summary for one period.

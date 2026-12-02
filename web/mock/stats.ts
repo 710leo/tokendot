@@ -32,6 +32,7 @@ import {
   type StartContext,
   type TimePart,
   type ToolRow,
+  type TurnDayCompare,
   type TurnModelSeries,
   type TurnModelTotals,
   type TurnStats,
@@ -626,16 +627,41 @@ function turnModelTotalsOf(a: TurnAcc): TurnModelTotals {
   return { turns: t.turns, timed: t.timed, p50_ms: t.p50_ms, p90_ms: t.p90_ms };
 }
 
+const DAY_MS = 24 * 3600_000;
+
+function dayCompareSpan(from: number, to: number, tz: string): TurnDayCompare {
+  const p = parts(to, tz);
+  if (p.h === 0 && p.mi === 0 && p.s === 0 && to % 1000 === 0) {
+    const curFrom = addDays(to, -1, tz);
+    if (curFrom >= from) {
+      const prevFrom = addDays(to, -2, tz);
+      return { current_from: curFrom, current_to: to, previous_from: prevFrom, previous_to: curFrom };
+    }
+  }
+  if (to - from >= DAY_MS) {
+    const curFrom = to - DAY_MS;
+    return { current_from: curFrom, current_to: to, previous_from: curFrom - DAY_MS, previous_to: curFrom };
+  }
+  if (to <= DAY_MS) return { current_from: from, current_to: to, previous_from: 0, previous_to: 0 };
+  return { current_from: from, current_to: to, previous_from: Math.max(from - DAY_MS, 0), previous_to: to - DAY_MS };
+}
+
 /** GET /stats/turns. */
 export function turnStats(store: MockStore, q: Query, bucket: string, tz: string): TurnStats {
   const rows = store.scopedRows(q, tz);
   const prevRows = store.scopedRows(previousOf(q), tz);
+  const day_compare = dayCompareSpan(q.from, q.to, tz);
+  const dayCurRows = store.scopedRows({ ...q, from: day_compare.current_from, to: day_compare.current_to }, tz);
+  const dayPrevRows =
+    day_compare.previous_to > day_compare.previous_from
+      ? store.scopedRows({ ...q, from: day_compare.previous_from, to: day_compare.previous_to }, tz)
+      : [];
   const buckets = bucketStarts(q.from, q.to, bucket, tz);
   const per = buckets.map(emptyTurnAcc);
-  const byModel = new Map<string, { cur: TurnAcc; prev: TurnAcc; per: TurnAcc[] }>();
+  const byModel = new Map<string, { cur: TurnAcc; prev: TurnAcc; dayCur: TurnAcc; dayPrev: TurnAcc; per: TurnAcc[] }>();
   const modelOf = (name: string) => {
     let m = byModel.get(name);
-    if (!m) byModel.set(name, (m = { cur: emptyTurnAcc(), prev: emptyTurnAcc(), per: buckets.map(emptyTurnAcc) }));
+    if (!m) byModel.set(name, (m = { cur: emptyTurnAcc(), prev: emptyTurnAcc(), dayCur: emptyTurnAcc(), dayPrev: emptyTurnAcc(), per: buckets.map(emptyTurnAcc) }));
     return m;
   };
   for (const r of rows) {
@@ -650,6 +676,16 @@ export function turnStats(store: MockStore, q: Query, bucket: string, tz: string
     if (!waited(r, q)) continue;
     const m = byModel.get(r.model);
     if (m) addTurns(m.prev, r);
+  }
+  for (const r of dayCurRows) {
+    if (!waited(r, q)) continue;
+    const m = byModel.get(r.model);
+    if (m) addTurns(m.dayCur, r);
+  }
+  for (const r of dayPrevRows) {
+    if (!waited(r, q)) continue;
+    const m = byModel.get(r.model);
+    if (m) addTurns(m.dayPrev, r);
   }
   const stats = per.map(turnTotalsOf);
   const time = TIME_PARTS.map(part => {
@@ -666,6 +702,8 @@ export function turnStats(store: MockStore, q: Query, bucket: string, tz: string
         p90: mStats.map(s => s.p90_ms),
         current: turnModelTotalsOf(m.cur),
         previous: turnModelTotalsOf(m.prev),
+        day_current_p50_ms: turnModelTotalsOf(m.dayCur).p50_ms,
+        day_previous_p50_ms: turnModelTotalsOf(m.dayPrev).p50_ms,
       };
     })
     .sort((a, b) => b.current.timed - a.current.timed || b.current.turns - a.current.turns || (a.model < b.model ? -1 : a.model > b.model ? 1 : 0));
@@ -682,6 +720,7 @@ export function turnStats(store: MockStore, q: Query, bucket: string, tz: string
     interrupt_rate: stats.map(s => s.interrupt_rate),
     time,
     by_model,
+    day_compare,
     current,
     previous: turnTotals(prevRows, q),
   };

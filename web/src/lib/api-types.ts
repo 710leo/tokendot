@@ -302,8 +302,17 @@ export interface TurnStats {
   time: TimeSeries[];
   /** Waited-turn durations split by turns.model ("" when unknown), most timed turns first. */
   by_model: TurnModelSeries[];
+  /** The two windows compared by each model's day_current_p50_ms and day_previous_p50_ms. */
+  day_compare: TurnDayCompare;
   current: TurnTotals;
   previous: TurnTotals;
+}
+
+export interface TurnDayCompare {
+  current_from: number;
+  current_to: number;
+  previous_from: number;
+  previous_to: number;
 }
 
 export interface TurnModelSeries {
@@ -316,6 +325,8 @@ export interface TurnModelSeries {
   p90: (number | null)[];
   current: TurnModelTotals;
   previous: TurnModelTotals;
+  day_current_p50_ms: number | null;
+  day_previous_p50_ms: number | null;
 }
 
 export interface TurnModelTotals {

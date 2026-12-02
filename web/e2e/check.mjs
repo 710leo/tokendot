@@ -548,11 +548,12 @@ try {
   await go('#/?section=speed');
   await waitFor(speedSettled, 8000);
   const turnsApi = await apiOf('/stats/turns');
-  const tb = await ev(`(()=>{const b=document.querySelector('[data-block="turns"]');return {samples:b.querySelector('[data-testid="turn-samples"]').textContent, lines:b.querySelectorAll('.chart svg path[fill="none"]').length, legend:[...b.querySelectorAll('[data-testid="pick-legend"] button')].map(x=>x.dataset.key), rows:[...b.querySelectorAll('[data-testid="turns-model-table"] tbody tr')].map(r=>({model:r.dataset.model, turns:r.querySelector('[data-col="turns"]').textContent})), ticks:[...b.querySelectorAll('.chart svg .axis-text')].map(t=>t.textContent).filter(x=>/秒|分|时/.test(x))}})()`);
+  const tb = await ev(`(()=>{const b=document.querySelector('[data-block="turns"]');return {samples:b.querySelector('[data-testid="turn-samples"]').textContent, lines:b.querySelectorAll('.chart svg path[fill="none"]').length, legend:[...b.querySelectorAll('[data-testid="pick-legend"] button')].map(x=>x.dataset.key), headers:[...b.querySelectorAll('[data-testid="turns-model-table"] thead th')].map(x=>x.querySelector('.hint')?.textContent ?? x.textContent), rows:[...b.querySelectorAll('[data-testid="turns-model-table"] tbody tr')].map(r=>({model:r.dataset.model, turns:r.querySelector('[data-col="turns"]').textContent, delta:r.querySelector('[data-col="delta"]')?.textContent ?? null})), ticks:[...b.querySelectorAll('.chart svg .axis-text')].map(t=>t.textContent).filter(x=>/秒|分|时/.test(x))}})()`);
   const wantTurnModels = turnsApi.by_model.filter(m => m.current.timed > 0).slice(0, 8);
   check(
-    '回合耗时：按模型拆线并带每模型表，样本数等于接口的有耗时回合数，折线数和表行与接口一致，纵轴是整的时长',
+    '回合耗时：按模型拆线并带每模型表（含对比一天前列），样本数、折线数和表行与接口一致，纵轴是整的时长',
     tb.samples === `${turnsApi.current.timed.toLocaleString('en-US')} 个回合` && tb.lines === wantTurnModels.length &&
+      tb.headers.includes('对比一天前') &&
       tb.rows.length === Math.min(10, turnsApi.by_model.length) &&
       wantTurnModels.every((m, i) => tb.rows[i]?.model === m.model && tb.rows[i]?.turns === m.current.timed.toLocaleString('en-US')) &&
       tb.ticks.length >= 3 && tb.ticks.every(x => /^\d+ (秒|分|时)$/.test(x)),

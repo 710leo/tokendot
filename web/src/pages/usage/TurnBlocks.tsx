@@ -7,11 +7,12 @@ import type { Update } from '../../app/route';
 import type { Resource } from '../../app/useResource';
 import { Chart, type ChartSeries } from '../../charts/Chart';
 import { Block } from '../../components/Block';
-import { Dot, Segmented, SortIcon } from '../../components/controls';
+import { Dot, Hint, Segmented, SortIcon } from '../../components/controls';
 import { ChartSkeleton } from '../../components/Skeleton';
 import { MIN_RATE_SAMPLES, TIME_PARTS, type Bucket, type TimePart, type TurnStats } from '../../lib/api-types';
+import { comparable } from '../../lib/compare';
 import { delta } from '../../lib/delta';
-import { DASH, fmtDuration, fmtDurationTick, fmtInt, fmtRate, fmtSpan, roundShares, type Translate } from '../../lib/format';
+import { DASH, fmtDay, fmtDayTime, fmtDuration, fmtDurationTick, fmtInt, fmtRate, fmtSpan, fmtTime, roundShares, type Lang, type Translate } from '../../lib/format';
 import { durationScale, fitScale } from '../../lib/scale';
 import { dayKey } from '../../lib/time';
 import { EmptyState } from '../EmptyState';
@@ -44,8 +45,24 @@ const RATE_MIN_SPAN = 10;
 interface Shared {
   res: Resource<TurnsData>;
   canCompare: boolean;
+  earliest: number | null;
   range: string;
   update: Update;
+}
+
+function isLocalMidnight(ts: number): boolean {
+  const d = new Date(ts);
+  return d.getHours() === 0 && d.getMinutes() === 0 && d.getSeconds() === 0 && d.getMilliseconds() === 0;
+}
+
+function fmtComparePeriod(from: number, to: number, lang: Lang, t: Translate): string {
+  if (isLocalMidnight(from) && isLocalMidnight(to) && dayKey(from) === dayKey(to - 1)) {
+    return fmtDay(from, lang);
+  }
+  if (dayKey(from) === dayKey(to - 1) && !isLocalMidnight(to)) {
+    return fmtDay(from, lang) + ' ' + fmtTime(from) + '–' + fmtTime(to);
+  }
+  return t('usage.rangeSub', { from: fmtDayTime(from, lang), to: fmtDayTime(to, lang) });
 }
 
 function usePickDay(res: Resource<TurnsData>, update: Update) {
@@ -60,7 +77,7 @@ function ariaOf(t: Translate, d: TurnsData, title: string): string {
 }
 
 /** How long one waits after a prompt, split by model: one percentile line per model over time and a per-model summary table below. */
-export function TurnsBlock({ res, canCompare, range, update }: Shared) {
+export function TurnsBlock({ res, earliest, update }: Shared) {
   const { t, lang } = useI18n();
   const pickDay = usePickDay(res, update);
   const [stat, setStat] = useState<TurnStat>('p50');
@@ -117,6 +134,10 @@ export function TurnsBlock({ res, canCompare, range, update }: Shared) {
           const maxP50 = Math.max(0, ...models.map(m => m.current.p50_ms ?? 0));
           const shownRows = showAll ? models : models.slice(0, FIRST_MODELS);
           const canPick = timedModels.length > 1;
+          const dc = data.day_compare;
+          const canDayCompare = dc.previous_to > dc.previous_from && comparable(dc.previous_from, earliest);
+          const curCompareLabel = canDayCompare ? fmtComparePeriod(dc.current_from, dc.current_to, lang, t) : '';
+          const prevCompareLabel = canDayCompare ? fmtComparePeriod(dc.previous_from, dc.previous_to, lang, t) : '';
           return (
             <>
               <Nums legend={legend}>
@@ -174,7 +195,11 @@ export function TurnsBlock({ res, canCompare, range, update }: Shared) {
                       <tr>
                         <th>{t('group.model')}</th>
                         <th>P50</th>
-                        {canCompare && <th>{t('usage.vsPrevious', { range })}</th>}
+                        {canDayCompare && (
+                          <th>
+                            <Hint tip={t('stats.turns.vsOneDayTip', { cur: curCompareLabel, prev: prevCompareLabel })}>{t('stats.turns.vsOneDay')}</Hint>
+                          </th>
+                        )}
                         <th>P90</th>
                         <th aria-sort="descending">
                           {t('stats.turns.col.turns')}
@@ -190,8 +215,8 @@ export function TurnsBlock({ res, canCompare, range, update }: Shared) {
                         const selected = activePick === key;
                         const dimmed = activePick != null && !selected;
                         const d =
-                          canCompare && m.current.p50_ms != null && m.previous.p50_ms != null
-                            ? delta(m.current.p50_ms, m.previous.p50_ms, { polarity: true, kind: 'duration' }, t)
+                          canDayCompare && m.day_current_p50_ms != null && m.day_previous_p50_ms != null
+                            ? delta(m.day_current_p50_ms, m.day_previous_p50_ms, { polarity: true, kind: 'duration' }, t)
                             : null;
                         const p50Why = m.current.p50_ms == null ? t('heads.why.noTimed') : undefined;
                         const p90Why = m.current.p90_ms == null ? (m.current.timed ? t('heads.why.fewTimed', { n: MIN_RATE_SAMPLES }) : t('heads.why.noTimed')) : undefined;
@@ -232,10 +257,15 @@ export function TurnsBlock({ res, canCompare, range, update }: Shared) {
                                 <span className="turn-val">{fmtDuration(m.current.p50_ms, t)}</span>
                               </span>
                             </td>
-                            {canCompare && (
+                            {canDayCompare && (
                               <td
                                 className={d ? (d.tone === 'bad' ? 'bad-text' : d.tone === 'good' ? 'good-text' : 'muted') : 'muted'}
-                                title={d && m.previous.p50_ms != null ? t('stats.turns.prevP50', { value: fmtDuration(m.previous.p50_ms, t) }) : undefined}
+                                title={t('stats.turns.dayCompareDetail', {
+                                  cur: curCompareLabel,
+                                  curValue: fmtDuration(m.day_current_p50_ms, t),
+                                  prev: prevCompareLabel,
+                                  prevValue: fmtDuration(m.day_previous_p50_ms, t),
+                                })}
                                 data-col="delta"
                               >
                                 {d ? d.text : DASH}
