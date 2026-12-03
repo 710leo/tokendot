@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+
+	"github.com/710leo/tokendot/internal/model"
 )
 
 // limitReading is one stored reading of a plan-limit window.
@@ -19,7 +21,7 @@ func (r limitReading) until(window int64) int64 {
 	return r.ts + window*60_000
 }
 
-// LimitStats returns how much of each plan-limit window was in use in each
+// LimitStats returns how much of each plan-limit window was consumed in each
 // bucket of [from, to). §16.18. Limits belong to the account, so of the
 // filter only the period and the agent apply.
 func (s *Store) LimitStats(ctx context.Context, q StatsQuery) (LimitStats, error) {
@@ -28,9 +30,11 @@ func (s *Store) LimitStats(ctx context.Context, q StatsQuery) (LimitStats, error
 		return LimitStats{}, err
 	}
 	out := LimitStats{Buckets: bs, Series: []LimitSeries{}}
-	byAgent, args := "", []any{q.From, q.To, q.From}
+	byAgent := ""
+	args := []any{q.To, q.From, q.From, q.From}
 	if q.Agent != "" {
-		byAgent, args = " AND agent = ?", []any{q.From, q.To, q.Agent, q.From, q.Agent}
+		byAgent = " AND agent = ?"
+		args = append(args, q.Agent)
 	}
 
 	type window struct {
@@ -39,14 +43,12 @@ func (s *Store) LimitStats(ctx context.Context, q StatsQuery) (LimitStats, error
 	}
 	var keys []window
 	readings := map[window][]limitReading{}
-	// The readings in the period, then per window the newest one before it,
-	// which may still be in force when the period begins. SQLite takes the
-	// bare columns of a MAX() query from the row that holds the maximum.
+	// Load every reading inside [from, to) plus every earlier reading whose
+	// cycle is still active at `from`, so each cycle's high-water mark before
+	// `from` is exact even when concurrent sessions log out-of-order drops.
 	err = s.each(ctx, `SELECT agent, window_minutes, ts, used_percent, resets_at FROM rate_limit_samples
-		WHERE ts >= ? AND ts < ?`+byAgent+`
-		UNION ALL
-		SELECT agent, window_minutes, MAX(ts), used_percent, resets_at FROM rate_limit_samples
-		WHERE ts < ?`+byAgent+` GROUP BY agent, window_minutes
+		WHERE ts < ?
+		  AND (ts >= ? OR resets_at > ? OR (resets_at = 0 AND ts >= ? - window_minutes * 60000))`+byAgent+`
 		ORDER BY 1, 2, 3`, args, func(scan func(...any) error) error {
 		var w window
 		var r limitReading
@@ -64,11 +66,17 @@ func (s *Store) LimitStats(ctx context.Context, q StatsQuery) (LimitStats, error
 	}
 
 	for _, w := range keys {
-		peak := limitPeaks(bs, q.From, q.To, w.minutes, readings[w])
-		ls := LimitSeries{Agent: w.agent, WindowMinutes: w.minutes, Peak: peak}
+		var first int64
+		if err := s.r.QueryRowContext(ctx, "SELECT MIN(ts) FROM rate_limit_samples WHERE agent = ? AND window_minutes = ?",
+			w.agent, w.minutes).Scan(&first); err != nil {
+			return LimitStats{}, err
+		}
+		used := limitDeltas(bs, q.From, q.To, w.minutes, first, readings[w])
+		ls := LimitSeries{Agent: w.agent, WindowMinutes: w.minutes, Used: used, First: first}
 		known := false
-		for _, p := range peak {
+		for _, p := range used {
 			if p != nil {
+				ls.Total += *p
 				ls.Max = max(ls.Max, *p)
 				known = true
 			}
@@ -76,40 +84,115 @@ func (s *Store) LimitStats(ctx context.Context, q StatsQuery) (LimitStats, error
 		if !known {
 			continue
 		}
-		if err := s.r.QueryRowContext(ctx, "SELECT MIN(ts) FROM rate_limit_samples WHERE agent = ? AND window_minutes = ?",
-			w.agent, w.minutes).Scan(&ls.First); err != nil {
-			return LimitStats{}, err
-		}
 		out.Series = append(out.Series, ls)
 	}
 	return out, nil
 }
 
-// limitPeaks is the highest share in use in each bucket: the reading in
-// force when the bucket begins, if the window has not reset since, and every
-// reading taken in the bucket. rs is in time order.
-func limitPeaks(bs []int64, from, to, window int64, rs []limitReading) []*float64 {
-	peak := make([]*float64, len(bs))
-	note := func(i int, v float64) {
-		if peak[i] == nil || v > *peak[i] {
-			peak[i] = &v
+// limitCycle tracks the monotonic high-water mark of one active quota cycle.
+// Concurrent sessions can report slightly older lower percentages for the same
+// resets_at, so tracking the high-water mark per cycle prevents double counting.
+type limitCycle struct {
+	resetsAt int64
+	until    int64
+	hwm      float64
+}
+
+// limitDeltas computes quota percentage points consumed inside each bucket of
+// [from, to) from time-ordered readings rs. Buckets before any active cycle or
+// after all active cycles have expired without a new reading stay nil; idle
+// buckets while a cycle is in force report 0.
+func limitDeltas(bs []int64, from, to, window, first int64, rs []limitReading) []*float64 {
+	out := make([]*float64, len(bs))
+	var cycles []limitCycle
+
+	pruneCycles := func(at int64) {
+		n := 0
+		for _, c := range cycles {
+			if c.until > at {
+				cycles[n] = c
+				n++
+			}
 		}
+		cycles = cycles[:n]
 	}
-	j := 0 // the first reading at or after the bucket's start
+
+	applyReading := func(r limitReading, bucketStart int64) float64 {
+		pruneCycles(r.ts)
+		idx := -1
+		for i := range cycles {
+			c := &cycles[i]
+			if r.resetsAt > 0 && c.resetsAt > 0 {
+				if abs64(c.resetsAt-r.resetsAt) <= model.ResetSlack {
+					idx = i
+					break
+				}
+			} else if r.resetsAt == 0 && c.resetsAt == 0 {
+				idx = i
+				break
+			}
+		}
+		if idx >= 0 {
+			c := &cycles[idx]
+			if r.resetsAt > c.resetsAt {
+				c.resetsAt = r.resetsAt
+				c.until = r.resetsAt
+			}
+			if r.used > c.hwm {
+				delta := r.used - c.hwm
+				c.hwm = r.used
+				return delta
+			}
+			return 0
+		}
+
+		// New cycle. Seed from 0% unless this is the window's earliest ever
+		// reading and its cycle began before the current bucket (meaning prior
+		// usage happened before TokenDot started recording).
+		c := limitCycle{resetsAt: r.resetsAt, until: r.until(window), hwm: r.used}
+		cycles = append(cycles, c)
+		if r.used <= 0 {
+			return 0
+		}
+		if r.ts <= first {
+			if r.resetsAt <= 0 || r.resetsAt-window*60_000 < bucketStart {
+				return 0
+			}
+		}
+		return r.used
+	}
+
+	j := 0
+	for j < len(rs) && rs[j].ts < from {
+		applyReading(rs[j], from)
+		j++
+	}
+
 	for i, b := range bs {
 		start, end := max(b, from), to
 		if i+1 < len(bs) {
 			end = min(bs[i+1], to)
 		}
-		for j < len(rs) && rs[j].ts < start {
+		pruneCycles(start)
+		activeAtStart := len(cycles) > 0
+		var sum float64
+		hasReading := false
+		for j < len(rs) && rs[j].ts < end {
+			sum += applyReading(rs[j], start)
+			hasReading = true
 			j++
 		}
-		if j > 0 && start < rs[j-1].until(window) {
-			note(i, rs[j-1].used)
-		}
-		for k := j; k < len(rs) && rs[k].ts < end; k++ {
-			note(i, rs[k].used)
+		if hasReading || activeAtStart {
+			v := sum
+			out[i] = &v
 		}
 	}
-	return peak
+	return out
+}
+
+func abs64(v int64) int64 {
+	if v < 0 {
+		return -v
+	}
+	return v
 }

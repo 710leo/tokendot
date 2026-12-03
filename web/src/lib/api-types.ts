@@ -410,9 +410,11 @@ export interface LimitStats {
 export interface LimitSeries {
   agent: Agent;
   window_minutes: number;
-  /** Highest share of the window in use in each bucket, in percent; null where nothing is known (before the first reading, or from a reset to the next reading). */
-  peak: (number | null)[];
-  /** The highest peak. */
+  /** Share of the window consumed in each bucket, in percent (can exceed 100% if a window resets within a bucket); null where nothing is known. */
+  used: (number | null)[];
+  /** Total share consumed across the period, in percent. */
+  total: number;
+  /** Highest single-bucket consumption in `used`, in percent. */
   max: number;
   /** Time of the window's earliest stored reading, unix ms. */
   first: number;

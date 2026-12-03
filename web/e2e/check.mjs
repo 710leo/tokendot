@@ -459,7 +459,7 @@ try {
   await waitFor(`document.querySelectorAll('[data-block="limits"] .chart svg path[fill="none"]').length === 3`);
   const limits = await ev(`(()=>{const b=document.querySelector('[data-block="limits"]');return {lines:b.querySelectorAll('.chart svg path[fill="none"]').length, dashed:b.querySelectorAll('.chart svg path[stroke-dasharray]').length, nums:[...b.querySelectorAll('.num-item')].map(n=>n.dataset.testid), flag:!!b.querySelector('[data-testid="limits-filter"]'), since:b.querySelector('[data-testid="limits-since"]')?.textContent||'', project:performance.getEntriesByType('resource').some(e=>e.name.includes('/stats/limits?')&&e.name.includes('project_id'))}})()`);
   check('额度图块：每个窗口一条线、周额度虚线，只跟随 Agent 筛选并说明，写出 Claude Code 从何时开始有读数',
-    limits.lines === 3 && limits.dashed === 2 && limits.nums.join() === 'limit-max-claude-code:300,limit-max-claude-code:10080,limit-max-codex:10080' && limits.flag && limits.since.includes('Claude Code') && !limits.project,
+    limits.lines === 3 && limits.dashed === 2 && limits.nums.join() === 'limit-used-claude-code:300,limit-used-claude-code:10080,limit-used-codex:10080' && limits.flag && limits.since.includes('Claude Code') && !limits.project,
     JSON.stringify(limits));
 
   // ---- statistics page, phase 2: the cost section's models and tool results ----

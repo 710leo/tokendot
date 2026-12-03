@@ -677,13 +677,15 @@ type LimitStats struct {
 type LimitSeries struct {
 	Agent         string `json:"agent"`
 	WindowMinutes int64  `json:"window_minutes"`
-	// Peak is the highest share of the window in use in each bucket, in
-	// percent: the readings taken in the bucket and the one in force when it
-	// began. A reading stays in force until the window resets. Nil where
-	// nothing is known: before the first reading, and from a reset to the
-	// next reading.
-	Peak []*float64 `json:"peak"`
-	// Max is the highest Peak.
+	// Used is the share of the window consumed in each bucket, in percent:
+	// positive advances of each quota cycle's high-water mark summed across
+	// the bucket. A window that resets within a bucket can exceed 100%. Nil
+	// where nothing is known: before the first reading, and from a reset to
+	// the next reading.
+	Used []*float64 `json:"used"`
+	// Total is the sum of Used over the period, in percent.
+	Total float64 `json:"total"`
+	// Max is the highest single-bucket value in Used, in percent.
 	Max float64 `json:"max"`
 	// First is the time of the window's earliest stored reading, unix ms.
 	First int64 `json:"first"`

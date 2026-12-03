@@ -252,20 +252,21 @@ describe('mock statistics', () => {
     const l = limitStats(q, 'day', tz);
     expect(l.series.map(x => `${x.agent}:${x.window_minutes}`)).toEqual(['claude-code:300', 'claude-code:10080', 'codex:10080']);
     for (const x of l.series) {
-      expect(x.peak.length).toBe(l.buckets.length);
-      const known = x.peak.filter((v): v is number => v != null);
-      expect(known.every(v => v >= 0 && v <= 100)).toBe(true);
+      expect(x.used.length).toBe(l.buckets.length);
+      const known = x.used.filter((v): v is number => v != null);
+      expect(known.every(v => v >= 0)).toBe(true);
       expect(x.max).toBe(Math.max(...known));
+      expect(x.total).toBe(known.reduce((a, b) => a + b, 0));
     }
     // Claude Code's readings begin inside the 30 days, so its first days are blank.
     const cc = l.series[0]!;
     expect(cc.first).toBeGreaterThan(q.from);
-    expect(cc.peak[0]).toBeNull();
+    expect(cc.used[0]).toBeNull();
     expect(l.series[2]!.first).toBeLessThan(q.from);
     // The 5-hour window resets, leaving blank hours.
     const hourly = limitStats({ from: to - 2 * day, to: to - day }, 'hour', tz);
     expect(hourly.buckets.length).toBe(24);
-    expect(hourly.series[0]!.peak.some(v => v == null)).toBe(true);
+    expect(hourly.series[0]!.used.some(v => v == null)).toBe(true);
     expect(limitStats({ ...q, agent: 'codex' }, 'day', tz).series.map(x => x.agent)).toEqual(['codex']);
     expect(limitStats({ ...q, agent: '__none__' }, 'day', tz).series).toEqual([]);
   });

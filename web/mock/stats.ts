@@ -402,45 +402,74 @@ export function limitStats(q: Query, bucket: string, tz: string, refreshed: Rate
   for (const w of LIMIT_WINDOWS) {
     if (q.agent && q.agent !== w.agent) continue;
     const first = Math.floor(now / HOUR) * HOUR - w.days * 86_400_000;
-    const known = new Map<number, number>();
-    let used = 0, resetAt = 0, open = false;
+    const deltaByHour = new Map<number, number>();
+    let level = 0, resetAt = 0, open = false;
     for (let h = Math.max(first, Math.floor(q.from / HOUR) * HOUR - 7 * 86_400_000); h < Math.min(q.to, now); h += HOUR) {
       if (open && h >= resetAt) open = false;
       const p = parts(h, tz);
       const active = p.h >= 9 && hash(`${w.agent}:${w.minutes}:${p.y}-${p.m}-${p.d}`) % 7 !== 0;
       if (active && !open) {
         open = true;
-        used = 0;
+        level = 0;
         if (w.minutes === 300) resetAt = h + 5 * HOUR;
         else {
           const monday = startOfWeek(h, tz) + 10 * HOUR;
           resetAt = (h < monday ? monday : addDays(startOfWeek(h, tz), 7, tz) + 10 * HOUR);
         }
       }
+      let delta = 0;
       if (active) {
         const weekend = p.wd === 0 || p.wd === 6 ? 0.3 : 1;
-        used = Math.min(100, used + w.perHour * weekend * (0.4 + 1.2 * ((hash(`${w.agent}:${h}`) % 1000) / 1000)));
+        const next = Math.min(100, level + w.perHour * weekend * (0.4 + 1.2 * ((hash(`${w.agent}:${h}`) % 1000) / 1000)));
+        delta = next - level;
+        level = next;
       }
-      if (open) known.set(h, Math.round(used));
+      if (open) deltaByHour.set(h, delta);
     }
-    const peak = buckets.map((b, i) => {
+    const used = buckets.map((b, i) => {
       const end = Math.min(buckets[i + 1] ?? q.to, q.to);
-      let top: number | null = null;
+      let sum = 0, seen = false;
       for (let h = Math.floor(Math.max(b, q.from) / HOUR) * HOUR; h < end; h += HOUR) {
-        const v = known.get(h);
-        if (v != null && (top == null || v > top)) top = v;
+        const v = deltaByHour.get(h);
+        if (v != null) {
+          sum += v;
+          seen = true;
+        }
       }
-      return top;
+      return seen ? Math.round(sum) : null;
     });
-    const values = peak.filter((v): v is number => v != null);
-    if (values.length) series.push({ agent: w.agent, window_minutes: w.minutes, peak, max: Math.max(...values), first });
+    const values = used.filter((v): v is number => v != null);
+    if (values.length) {
+      series.push({
+        agent: w.agent,
+        window_minutes: w.minutes,
+        used,
+        total: values.reduce((a, b) => a + b, 0),
+        max: Math.max(...values),
+        first,
+      });
+    }
   }
   for (const r of refreshed) {
     if (q.agent && q.agent !== r.agent) continue;
-    const peak = buckets.map((b, i) =>
-      r.ts < Math.min(q.to, buckets[i + 1] ?? q.to) && r.resets_at > Math.max(b, q.from) ? r.used_percent : null,
-    );
-    if (peak.some(v => v != null)) series.push({ agent: r.agent, window_minutes: r.window_minutes, peak, max: r.used_percent, first: r.ts });
+    const used = buckets.map((b, i) => {
+      const start = Math.max(b, q.from);
+      const end = Math.min(buckets[i + 1] ?? q.to, q.to);
+      if (r.ts >= start && r.ts < end) return r.used_percent;
+      if (r.ts < start && r.resets_at > start) return 0;
+      return null;
+    });
+    const values = used.filter((v): v is number => v != null);
+    if (values.length) {
+      series.push({
+        agent: r.agent,
+        window_minutes: r.window_minutes,
+        used,
+        total: values.reduce((a, b) => a + b, 0),
+        max: Math.max(...values),
+        first: r.ts,
+      });
+    }
   }
   return { buckets, series };
 }

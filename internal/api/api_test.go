@@ -649,7 +649,7 @@ func TestStatsLimits(t *testing.T) {
 	}
 	pct := 40.0
 	st.limitRes = store.LimitStats{Buckets: []int64{5, 7}, Series: []store.LimitSeries{
-		{Agent: "codex", WindowMinutes: 10080, Peak: []*float64{nil, &pct}, Max: 40, First: 3},
+		{Agent: "codex", WindowMinutes: 10080, Used: []*float64{nil, &pct}, Total: 40, Max: 40, First: 3},
 	}}
 	if got := decode[store.LimitStats](t, get(h, "/api/v1/stats/limits?from=5&to=9&bucket=day")); !reflect.DeepEqual(got, st.limitRes) {
 		t.Errorf("limits body = %+v", got)

@@ -16,9 +16,9 @@ import { Num, Nums, StatBlock } from './StatBlock';
 
 const fmtLimit = (v: number) => Math.round(v) + '%';
 
-/** Always 0 to 100%, so the lines read against the cap; a reading over the cap widens it. */
+/** Starts at 0 and fits the largest bucket consumption; all-zero charts default to 0–100%. */
 function limitScale(max: number): FitScale {
-  return max > 100 ? { lo: 0, ...niceScale(max, true) } : { lo: 0, top: 100, ticks: [0, 25, 50, 75, 100] };
+  return max <= 0 ? { lo: 0, top: 100, ticks: [0, 25, 50, 75, 100] } : { lo: 0, ...niceScale(max, true) };
 }
 
 const REFRESH_LIMITS = {
@@ -53,11 +53,10 @@ function refreshConfig(agent: string) {
 }
 
 /**
- * How close each plan-limit window came to its cap: the highest share in use
- * in each bucket, one line per agent and window (implementation-plan.md
- * §16.18). The agent picks the color and a window of a day or more is dashed.
- * Limits belong to the account, so only the agent filter applies; `ignored`
- * says another filter is set.
+ * Share of each plan-limit window consumed in each time bucket
+ * (implementation-plan.md §16.18). The agent picks the color and a window of a
+ * day or more is dashed. Limits belong to the account, so only the agent filter
+ * applies; `ignored` says another filter is set.
  */
 export function LimitsBlock({ from, to, agent, bucket, ignored }: { from: number; to: number; agent: string; bucket: Bucket; ignored: boolean }) {
   const { t, lang } = useI18n();
@@ -116,7 +115,7 @@ export function LimitsBlock({ from, to, agent, bucket, ignored }: { from: number
             key: x.agent + ':' + x.window_minutes,
             name: t('popover.limitOf', { agent: t('agent.' + x.agent), window: windowName(x.window_minutes, t) }),
             color: color(x.agent),
-            values: x.peak,
+            values: x.used,
             dash: x.window_minutes >= 1440,
           }));
           // Windows whose readings begin inside the period, as Claude Code's do from the day TokenDot first read its status line.
@@ -137,7 +136,13 @@ export function LimitsBlock({ from, to, agent, bucket, ignored }: { from: number
                 }
               >
                 {data.series.map((x, i) => (
-                  <Num key={series[i]!.key} testId={'limit-max-' + series[i]!.key} label={t('stats.limits.max', { name: series[i]!.name })} value={fmtLimit(x.max)} />
+                  <Num
+                    key={series[i]!.key}
+                    testId={'limit-used-' + series[i]!.key}
+                    label={t('stats.limits.used', { name: series[i]!.name })}
+                    value={fmtLimit(x.total)}
+                    sub={t(data.bucket === 'day' ? 'stats.limits.peakDay' : 'stats.limits.peakSlot', { pct: fmtLimit(x.max) })}
+                  />
                 ))}
               </Nums>
               {ignored && (
