@@ -120,6 +120,11 @@ fn create_panel(app: &AppHandle) -> tauri::Result<()> {
         .title("TokenDot") // never drawn, but read by accessibility tools
         .inner_size(340.0, 440.0)
         .decorations(false)
+        // The page defines the panel's rounded shape.
+        .transparent(true)
+        // The native shadow draws a dark stroke around the panel on macOS.
+        .shadow(false)
+        .no_redirection_bitmap(cfg!(windows))
         .resizable(false)
         .skip_taskbar(true)
         .always_on_top(true)
