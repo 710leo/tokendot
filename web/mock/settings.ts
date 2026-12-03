@@ -19,6 +19,7 @@ const RULES: Record<string, Rule> = {
   insight_review_model: null,
   insight_review_effort: oneOf('', 'low', 'medium', 'high', 'xhigh', 'max'),
   claude_statusline_file: filePath,
+  codex_reset_forecast: oneOf('', 'true', 'false'),
 };
 const KEYS = Object.keys(RULES).sort();
 

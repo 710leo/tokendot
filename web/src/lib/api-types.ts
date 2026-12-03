@@ -706,6 +706,42 @@ export interface Today {
   rate_limits: RateLimitRow[];
 }
 
+export type CodexResetState = 'announced' | 'rolling_out' | 'confirmed_recent' | 'quiet' | 'unavailable' | 'disabled';
+
+export interface CodexResetTypicalWindow {
+  start_hour: number;
+  end_hour: number;
+  timezone: string;
+}
+
+export interface CodexResetSignal {
+  target_kind: 'deadline' | 'around' | 'window' | 'unknown';
+  target_at: number | null;
+  end_at: number | null;
+  window_expired: boolean;
+  window_label: string;
+  summary: string;
+  url: string;
+  score: number | null;
+  pending?: 'done' | 'on_its_way' | '';
+}
+
+/** GET /codex/reset-forecast: cached Codex global reset forecast from codex-reset.com. */
+export interface CodexResetForecast {
+  enabled: boolean;
+  state: CodexResetState;
+  source: string;
+  fetched_at: number;
+  updated_at: number;
+  stale: boolean;
+  prob_24h: number | null;
+  prob_48h: number | null;
+  last_reset_at: number | null;
+  age_days: number | null;
+  typical_window?: CodexResetTypicalWindow | null;
+  signal?: CodexResetSignal | null;
+}
+
 export interface Project {
   id: number;
   root: string;

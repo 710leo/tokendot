@@ -6,6 +6,7 @@ import { Block } from '../../components/Block';
 import { LinesSkeleton } from '../../components/Skeleton';
 import { apiGet, apiSend } from '../../lib/api';
 import type { LangPref, ThemePref } from '../../lib/prefs';
+import { CodexResetSection } from './CodexResetSection';
 import { InsightSection } from './InsightSection';
 import { LimitsSection } from './LimitsSection';
 import { PricesSection } from './PricesSection';
@@ -36,6 +37,7 @@ export function SettingsPage({ update }: { update: Update }) {
             <GeneralSection s={s} save={save} />
             <InsightSection s={s} save={save} />
             <LimitsSection s={s} save={save} />
+            <CodexResetSection s={s} save={save} />
             <PricesSection />
             <section className="settings-section" data-section="data">
               <h2>{t('settings.data.title')}</h2>

@@ -812,6 +812,27 @@ body.popover-route { background: transparent; }
 .meter i { display: block; height: 4px; border-radius: 2px; background: var(--ink); }
 /* Added: a limit in two lines, its name and reset time, then the bar with the used share at its end. */
 .limit + .limit, .pop-limits > .limit + .pop-row { margin-top: 8px; }
+/* Added: single-line Codex global reset status under Codex's local limit rows. */
+.pop-reset + .limit, .pop-reset + .pop-row { margin-top: 8px; }
+.pop-reset-link {
+  padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.pop-reset-link:hover { text-decoration: underline; text-underline-offset: 2px; text-decoration-color: var(--ink-3); }
+.pop-reset-status { font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pop-reset-status.strong { font-weight: 600; color: var(--ink); }
+.pop-reset-status.good { font-weight: 500; color: var(--good-text); }
+.pop-reset-status.muted { color: var(--ink-3); }
+.pop-reset-tip { max-width: min(308px, calc(100vw - 16px)); }
+.pop-reset-tip-body { display: flex; flex-direction: column; gap: 4px; }
+.pop-reset-tip-line { display: block; color: var(--ink); }
+.pop-reset-tip-quote { display: block; color: var(--ink-2); }
+.pop-reset-tip-meta { display: block; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.pop-reset-tip-foot { display: block; margin-top: 2px; padding-top: 4px; border-top: 1px solid var(--line); color: var(--ink-3); font-size: 11px; }
+.pop-reset-tip-link {
+  padding: 0; border: 0; background: none; color: var(--ink); font: inherit;
+  text-decoration: underline; text-underline-offset: 2px; text-decoration-color: var(--ink-3); cursor: pointer;
+}
+.pop-reset-tip-link:hover { text-decoration-color: var(--ink); }
 .limit-reset { font-size: 12px; color: var(--ink-3); white-space: nowrap; }
 .limit-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; }
 .limit-bar .meter { margin: 0; }

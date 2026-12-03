@@ -52,6 +52,7 @@ if (location.protocol === "http:" && location.hostname === "127.0.0.1") {
   Object.defineProperty(window, "__TOKENDOT_SHELL__", {
     value: Object.freeze({
       open: (hash) => call("open", hash ? { hash } : {}),
+      openExternal: (url) => call("open_external", { url }),
       quit: () => call("quit"),
     }),
   });
@@ -64,7 +65,7 @@ fn main() {
         // before anything else (including the core) starts.
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show_main(app)))
         .manage(Arc::new(Core::new()))
-        .invoke_handler(tauri::generate_handler![open, quit, retry])
+        .invoke_handler(tauri::generate_handler![open, open_external, quit, retry])
         .setup(|app| {
             let app = app.handle();
             create_main(app)?;
@@ -414,6 +415,55 @@ fn is_route(hash: &str) -> bool {
     hash.starts_with("#/") && hash.len() <= 2048 && !hash.chars().any(char::is_control)
 }
 
+/// Validates external URLs the panel is allowed to open in the default browser.
+fn parse_external_url(raw: &str) -> Result<Url, String> {
+    if raw.len() > 2048 || raw.chars().any(char::is_control) {
+        return Err("invalid external URL".into());
+    }
+    let parsed = Url::parse(raw).map_err(|_| "invalid external URL".to_string())?;
+    if parsed.scheme() != "https" || !parsed.username().is_empty() || parsed.password().is_some() || parsed.port().is_some() {
+        return Err("only standard https URLs are allowed".into());
+    }
+    match parsed.host_str() {
+        Some("codex-reset.com" | "www.codex-reset.com" | "x.com" | "www.x.com" | "twitter.com") => Ok(parsed),
+        _ => Err("external host is not allowed".into()),
+    }
+}
+
+#[tauri::command]
+fn open_external(webview: Webview, url: String) -> Result<(), String> {
+    from_core(&webview)?;
+    let parsed = parse_external_url(&url)?;
+    launch_browser(parsed.as_str()).map_err(|e| format!("cannot open browser: {e}"))?;
+    if let Some(panel) = webview.app_handle().get_webview_window(PANEL) {
+        let _ = panel.hide();
+    }
+    Ok(())
+}
+
+fn launch_browser(url: &str) -> std::io::Result<()> {
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open").arg(url).spawn()?;
+        return Ok(());
+    }
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        std::process::Command::new("rundll32")
+            .args(["url.dll,FileProtocolHandler", url])
+            .creation_flags(CREATE_NO_WINDOW)
+            .spawn()?;
+        return Ok(());
+    }
+    #[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
+    {
+        std::process::Command::new("xdg-open").arg(url).spawn()?;
+        return Ok(());
+    }
+}
+
 #[tauri::command]
 fn quit(webview: Webview) -> Result<(), String> {
     from_core(&webview)?;
@@ -465,5 +515,19 @@ mod tests {
         assert!(!is_core_url(&Url::parse("http://localhost:5000/").unwrap(), Some(5000)));
         assert!(!is_core_url(&Url::parse("https://127.0.0.1:5000/").unwrap(), Some(5000)));
         assert!(!is_core_url(&Url::parse("tauri://localhost/index.html").unwrap(), Some(5000)));
+    }
+
+    #[test]
+    fn external_url_allowlist() {
+        assert!(parse_external_url("https://codex-reset.com/").is_ok());
+        assert!(parse_external_url("https://x.com/thsottiaux/status/2127987172976529572").is_ok());
+        assert!(parse_external_url("http://codex-reset.com/").is_err());
+        assert!(parse_external_url("file:///etc/passwd").is_err());
+        assert!(parse_external_url("javascript:alert(1)").is_err());
+        assert!(parse_external_url("https://evil.example/").is_err());
+        assert!(parse_external_url("https://codex-reset.com.evil.example/").is_err());
+        assert!(parse_external_url("https://user@codex-reset.com/").is_err());
+        assert!(parse_external_url("https://codex-reset.com:8443/").is_err());
+        assert!(parse_external_url("https://codex-reset.com/\nfoo").is_err());
     }
 }

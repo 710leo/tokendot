@@ -1,16 +1,17 @@
 import { useEffect, useRef } from 'react';
 import { useI18n } from '../../app/i18n';
-import { shell } from '../../app/shellBridge';
+import { openExternalUrl, shell } from '../../app/shellBridge';
 import { useResource } from '../../app/useResource';
 import { Block } from '../../components/Block';
 import { Dot, Hint } from '../../components/controls';
 import { LinesSkeleton } from '../../components/Skeleton';
 import { apiGet } from '../../lib/api';
-import type { RateLimitRow, Today } from '../../lib/api-types';
+import type { CodexResetForecast, RateLimitRow, Today } from '../../lib/api-types';
 import { OTHER, OTHER_KEY, slotColor, slotsFor } from '../../lib/colors';
 import { fmtTime, fmtTok, fmtUSD, windowName, type Translate } from '../../lib/format';
 import { tokensOf } from '../../lib/metrics';
 import { timeZone } from '../../lib/time';
+import { codexResetView } from './codexReset';
 
 /**
  * The tray panel (ui-design.md §3.1): today's usage at a glance, like a
@@ -203,6 +204,7 @@ function TodayView({ d }: { d: Today }) {
         {codex.map(r => (
           <LimitRow key={r.name} agent="Codex" r={r} now={d.now} />
         ))}
+        {codex.length > 0 && <CodexResetRow codex={codex} now={d.now} />}
         {claude.length ? (
           claude.map(r => <LimitRow key={r.name} agent="Claude Code" r={r} now={d.now} />)
         ) : (
@@ -248,6 +250,51 @@ function LimitRow({ agent, r, now }: { agent: string; r: RateLimitRow; now: numb
         </div>
         <span className={reset ? 'limit-used l' : 'limit-used'}>{used}</span>
       </div>
+    </div>
+  );
+}
+
+/**
+ * Single-line Codex global reset forecast right below Codex's local quota rows.
+ * Loaded independently so slow or offline networks never block today's panel.
+ */
+function CodexResetRow({ codex, now }: { codex: RateLimitRow[]; now: number }) {
+  const { t, lang } = useI18n();
+  const tz = timeZone();
+  const res = useResource<CodexResetForecast>(`codex-reset:${lang}:${tz}`, s => apiGet('/codex/reset-forecast', { tz, lang }, s));
+  const latestCodexTs = codex.reduce((m, r) => Math.max(m, r.ts), 0) || null;
+  const view = codexResetView(res.data, now, latestCodexTs, lang, t);
+  if (!view || !res.data) return null;
+  const f = res.data;
+  const tip = (
+    <span className="pop-reset-tip-body">
+      {view.windowLabel && <span className="pop-reset-tip-line">{t('popover.codexReset.window', { label: view.windowLabel })}</span>}
+      {view.summary && <span className="pop-reset-tip-quote">{view.summary}</span>}
+      {view.postUrl && (
+        <span className="pop-reset-tip-line">
+          <button type="button" className="pop-reset-tip-link" onClick={() => openExternalUrl(view.postUrl!)}>
+            {t('popover.codexReset.viewPost')}
+          </button>
+        </span>
+      )}
+      {view.staleReading && <span className="pop-reset-tip-line">{t('popover.codexReset.staleReading')}</span>}
+      {f.prob_24h != null && f.prob_48h != null && (
+        <span className="pop-reset-tip-meta">{t('popover.codexReset.odds', { p24: f.prob_24h, p48: f.prob_48h })}</span>
+      )}
+      {view.typicalRange && <span className="pop-reset-tip-meta">{t('popover.codexReset.typical', { range: view.typicalRange })}</span>}
+      {view.lastResetText && <span className="pop-reset-tip-meta">{t('popover.codexReset.lastReset', { time: view.lastResetText })}</span>}
+      {f.stale && <span className="pop-reset-tip-meta">{t('popover.codexReset.cached')}</span>}
+      <span className="pop-reset-tip-foot">{t('popover.codexReset.disclaimer')}</span>
+    </span>
+  );
+  return (
+    <div className="pop-row pop-reset" data-testid="codex-reset" data-state={f.state}>
+      <button type="button" className="pop-reset-link" title={t('popover.codexReset.openSource')} onClick={() => openExternalUrl(f.source)}>
+        {t('popover.codexReset.label')}
+      </button>
+      <Hint className={`pop-reset-status ${view.tone}`} tipClass="pop-reset-tip" tip={tip} testId="codex-reset-status" tipTestId="codex-reset-tip">
+        {view.statusText}
+      </Hint>
     </div>
   );
 }

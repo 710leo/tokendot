@@ -24,7 +24,7 @@ import { addDays, startOfDay, validZone } from './tz';
 import { findingsResult, resetFindings, setFindingState } from './findings';
 import { cancelRun, insightPreview, insightStatus, reportById, reportList, resetInsight, startRun, type InsightMode } from './insight';
 import { getSettings, priceList, putPrice, putSettings, overrides, resetSettings } from './settings';
-import type { InsightRun, RateLimitRow } from '../src/lib/api-types';
+import type { CodexResetForecast, InsightRun, RateLimitRow } from '../src/lib/api-types';
 
 type Mode = 'normal' | 'backfill' | 'empty' | 'unauthorized' | 'recent';
 
@@ -137,6 +137,75 @@ function logRequest(req: IncomingMessage, res: ServerResponse): void {
   res.on('close', () => !res.writableFinished && line(`x ${req.method} ${req.url} closed after ${Date.now() - t0}ms`));
 }
 
+function mockCodexReset(req: IncomingMessage, url: URL, now: number, tz: string): CodexResetForecast {
+  if (getSettings().codex_reset_forecast === 'false') {
+    return {
+      enabled: false,
+      state: 'disabled',
+      source: 'https://codex-reset.com/',
+      fetched_at: 0,
+      updated_at: 0,
+      stale: false,
+      prob_24h: null,
+      prob_48h: null,
+      last_reset_at: null,
+      age_days: null,
+    };
+  }
+  const lang = url.searchParams.get('lang') === 'en' ? 'en' : 'zh';
+  let state = url.searchParams.get('reset_state');
+  if (!state && req.headers.referer) {
+    try {
+      state = new URL(req.headers.referer).searchParams.get('reset_state');
+    } catch {
+      state = null;
+    }
+  }
+  const kind = state === 'quiet' || state === 'rolling_out' || state === 'confirmed_recent' || state === 'unavailable' ? state : 'announced';
+  if (kind === 'unavailable') {
+    return {
+      enabled: true,
+      state: 'unavailable',
+      source: 'https://codex-reset.com/',
+      fetched_at: 0,
+      updated_at: 0,
+      stale: false,
+      prob_24h: null,
+      prob_48h: null,
+      last_reset_at: null,
+      age_days: null,
+    };
+  }
+  const targetAt = now + 3 * 3_600_000;
+  const lastResetAt = kind === 'confirmed_recent' ? now - 45 * 60_000 : now - 26 * 3_600_000;
+  return {
+    enabled: true,
+    state: kind,
+    source: 'https://codex-reset.com/',
+    fetched_at: now - 30_000,
+    updated_at: now - 60_000,
+    stale: false,
+    prob_24h: 12,
+    prob_48h: 23,
+    last_reset_at: lastResetAt,
+    age_days: kind === 'confirmed_recent' ? 0 : 1,
+    typical_window: { start_hour: 12, end_hour: 15, timezone: tz },
+    signal: kind === 'announced' || kind === 'rolling_out'
+      ? {
+          target_kind: 'deadline',
+          target_at: targetAt,
+          end_at: targetAt,
+          window_expired: false,
+          window_label: lang === 'zh' ? '今日结束前' : 'by end of day',
+          summary: lang === 'zh' ? '明天将再次进行全局重置，会在当天结束前完成。' : 'Tomorrow, we reset again by EOD.',
+          url: 'https://x.com/thsottiaux/status/2127987172976529572',
+          score: 93,
+          pending: kind === 'rolling_out' ? 'done' : '',
+        }
+      : null,
+  };
+}
+
 function handle(req: IncomingMessage, res: ServerResponse, next: Connect.NextFunction): void {
   if (!(req as { logged?: boolean }).logged) {
     (req as { logged?: boolean }).logged = true;
@@ -221,6 +290,8 @@ function handle(req: IncomingMessage, res: ServerResponse, next: Connect.NextFun
       }
       return send(res, 200, { ...t, rate_limits: [...t.rate_limits, ...refreshed] });
     }
+    case '/codex/reset-forecast':
+      return send(res, 200, mockCodexReset(req, url, now, tz));
     case '/usage/summary': {
       return send(res, 200, store.summary(q, tz));
     }

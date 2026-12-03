@@ -88,11 +88,12 @@ func runServe(args []string) error {
 		DBPath:           c.dbPath,
 		Token:            *token,
 		Static:           ui,
-		RefreshPrices:     c.refreshPrices,
-		RefreshAgyLimits:  c.refreshAgyLimits,
-		RefreshKimiLimits: c.refreshKimiLimits,
-		Statusline:        c.statusline,
-		Logger:           log,
+		RefreshPrices:      c.refreshPrices,
+		RefreshAgyLimits:   c.refreshAgyLimits,
+		RefreshKimiLimits:  c.refreshKimiLimits,
+		CodexResetForecast: c.codexReset.Get,
+		Statusline:         c.statusline,
+		Logger:             log,
 	})
 
 	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", *port))
