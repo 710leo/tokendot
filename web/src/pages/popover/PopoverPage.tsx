@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { useI18n } from '../../app/i18n';
 import { openExternalUrl, shell } from '../../app/shellBridge';
 import { useResource } from '../../app/useResource';
@@ -11,7 +11,7 @@ import { OTHER, OTHER_KEY, slotColor, slotsFor } from '../../lib/colors';
 import { fmtTime, fmtTok, fmtUSD, windowName, type Translate } from '../../lib/format';
 import { tokensOf } from '../../lib/metrics';
 import { timeZone } from '../../lib/time';
-import { codexResetView } from './codexReset';
+import { codexResetView, pickCodexResetHost } from './codexReset';
 
 /**
  * The tray panel (ui-design.md §3.1): today's usage at a glance, like a
@@ -158,6 +158,7 @@ function TodayView({ d }: { d: Today }) {
   const limits = (agent: string) => d.rate_limits.filter(r => r.agent === agent).sort((a, b) => a.window_minutes - b.window_minutes);
   const codex = limits('codex');
   const claude = limits('claude-code');
+  const codexResetHost = pickCodexResetHost(codex);
   return (
     <>
       <section className="pop-head">
@@ -202,9 +203,14 @@ function TodayView({ d }: { d: Today }) {
       </section>
       <section className="pop-limits" data-testid="limits">
         {codex.map(r => (
-          <LimitRow key={r.name} agent="Codex" r={r} now={d.now} />
+          <LimitRow
+            key={r.name}
+            agent="Codex"
+            r={r}
+            now={d.now}
+            badge={r.name === codexResetHost ? <CodexResetBadge codex={codex} now={d.now} /> : undefined}
+          />
         ))}
-        {codex.length > 0 && <CodexResetRow codex={codex} now={d.now} />}
         {claude.length ? (
           claude.map(r => <LimitRow key={r.name} agent="Claude Code" r={r} now={d.now} />)
         ) : (
@@ -231,7 +237,7 @@ function TodayView({ d }: { d: Today }) {
  * the window has started over and nothing newer was recorded, so the row
  * says so instead of showing the old percentage.
  */
-function LimitRow({ agent, r, now }: { agent: string; r: RateLimitRow; now: number }) {
+function LimitRow({ agent, r, now, badge }: { agent: string; r: RateLimitRow; now: number; badge?: ReactNode }) {
   const { t } = useI18n();
   const reset = r.resets_at > 0 && r.resets_at <= now;
   const pct = reset ? 0 : Math.max(0, Math.min(100, r.used_percent));
@@ -241,7 +247,10 @@ function LimitRow({ agent, r, now }: { agent: string; r: RateLimitRow; now: numb
   return (
     <div className="limit" data-agent={r.agent} data-name={r.name}>
       <div className="pop-row">
-        <span>{t('popover.limitOf', { agent, window: windowName(r.window_minutes, t) })}</span>
+        <span className="limit-head">
+          <span className="limit-name">{t('popover.limitOf', { agent, window: windowName(r.window_minutes, t) })}</span>
+          {badge}
+        </span>
         {r.resets_at > now && <span className="limit-reset">{t('popover.resetsIn', { span: countdown(r.resets_at - now, t) })}</span>}
       </div>
       <div className="limit-bar">
@@ -255,10 +264,11 @@ function LimitRow({ agent, r, now }: { agent: string; r: RateLimitRow; now: numb
 }
 
 /**
- * Single-line Codex global reset forecast right below Codex's local quota rows.
+ * Inline Codex global reset badge beside Codex's weekly (or first) limit label.
+ * Hover shows forecast details and post link; click opens codex-reset.com.
  * Loaded independently so slow or offline networks never block today's panel.
  */
-function CodexResetRow({ codex, now }: { codex: RateLimitRow[]; now: number }) {
+function CodexResetBadge({ codex, now }: { codex: RateLimitRow[]; now: number }) {
   const { t, lang } = useI18n();
   const tz = timeZone();
   const res = useResource<CodexResetForecast>(`codex-reset:${lang}:${tz}`, s => apiGet('/codex/reset-forecast', { tz, lang }, s));
@@ -268,6 +278,8 @@ function CodexResetRow({ codex, now }: { codex: RateLimitRow[]; now: number }) {
   const f = res.data;
   const tip = (
     <span className="pop-reset-tip-body">
+      <span className="pop-reset-tip-title">{t('popover.codexReset.label')}</span>
+      {view.quiet && <span className="pop-reset-tip-line">{t('popover.codexReset.quietTip')}</span>}
       {view.windowLabel && <span className="pop-reset-tip-line">{t('popover.codexReset.window', { label: view.windowLabel })}</span>}
       {view.summary && <span className="pop-reset-tip-quote">{view.summary}</span>}
       {view.postUrl && (
@@ -288,14 +300,25 @@ function CodexResetRow({ codex, now }: { codex: RateLimitRow[]; now: number }) {
     </span>
   );
   return (
-    <div className="pop-row pop-reset" data-testid="codex-reset" data-state={f.state}>
-      <button type="button" className="pop-reset-link" title={t('popover.codexReset.openSource')} onClick={() => openExternalUrl(f.source)}>
-        {t('popover.codexReset.label')}
-      </button>
-      <Hint className={`pop-reset-status ${view.tone}`} tipClass="pop-reset-tip" tip={tip} testId="codex-reset-status" tipTestId="codex-reset-tip">
-        {view.statusText}
+    <span className="pop-reset" data-testid="codex-reset" data-state={f.state}>
+      <Hint
+        focusable={false}
+        className={`pop-reset-status ${view.tone}`}
+        tipClass="pop-reset-tip"
+        tip={tip}
+        testId="codex-reset-status"
+        tipTestId="codex-reset-tip"
+      >
+        <button
+          type="button"
+          className="pop-reset-btn"
+          aria-label={`${t('popover.codexReset.label')}: ${view.statusText} — ${t('popover.codexReset.openSource')}`}
+          onClick={() => openExternalUrl(f.source)}
+        >
+          {view.statusText}
+        </button>
       </Hint>
-    </div>
+    </span>
   );
 }
 

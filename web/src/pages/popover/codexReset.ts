@@ -1,4 +1,4 @@
-import type { CodexResetForecast, CodexResetTypicalWindow } from '../../lib/api-types';
+import type { CodexResetForecast, CodexResetTypicalWindow, RateLimitRow } from '../../lib/api-types';
 import { fmtDayTime, fmtTime, type Lang, type Translate } from '../../lib/format';
 import { addLocalDays, dayKey } from '../../lib/time';
 
@@ -7,6 +7,7 @@ export type CodexResetTone = 'strong' | 'good' | 'muted';
 export interface CodexResetView {
   statusText: string;
   tone: CodexResetTone;
+  quiet: boolean;
   windowLabel: string | null;
   summary: string | null;
   postUrl: string | null;
@@ -16,10 +17,21 @@ export interface CodexResetView {
 }
 
 const MAX_SUMMARY_CHARS = 200;
+const WEEKLY_MINUTES = 10080;
 
 /**
- * Derives the single-line tray status text and tooltip details from a Codex
- * global reset forecast. Returns null when the row should stay hidden.
+ * Picks the single Codex limit row that hosts the inline global reset badge:
+ * prefer the weekly window (most affected by goodwill resets), falling back to
+ * the first Codex window when no weekly limit exists.
+ */
+export function pickCodexResetHost(codex: readonly RateLimitRow[]): string | null {
+  if (!codex.length) return null;
+  return (codex.find(r => r.window_minutes === WEEKLY_MINUTES) ?? codex[0]!).name;
+}
+
+/**
+ * Derives the compact inline badge text and tooltip details from a Codex global
+ * reset forecast. Returns null when the badge should stay hidden.
  */
 export function codexResetView(
   f: CodexResetForecast | undefined,
@@ -77,6 +89,7 @@ export function codexResetView(
   return {
     statusText,
     tone,
+    quiet: f.state === 'quiet',
     windowLabel: showSignal && sig?.window_label ? sig.window_label : null,
     summary: showSignal && sig?.summary ? clampText(sig.summary, MAX_SUMMARY_CHARS) : null,
     postUrl: showSignal && sig?.url ? sig.url : null,
@@ -97,7 +110,7 @@ function formatTargetClock(ts: number, now: number, lang: Lang, t: Translate): s
 function formatResetClock(ts: number, now: number, lang: Lang, t: Translate): string {
   const today = dayKey(now);
   const resetDay = dayKey(ts);
-  if (resetDay === today) return t('popover.codexReset.todayAt', { time: fmtTime(ts) });
+  if (resetDay === today) return fmtTime(ts);
   if (resetDay === addLocalDays(today, -1)) return t('popover.codexReset.yesterdayAt', { time: fmtTime(ts) });
   return fmtDayTime(ts, lang);
 }

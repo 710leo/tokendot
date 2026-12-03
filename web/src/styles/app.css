@@ -812,18 +812,29 @@ body.popover-route { background: transparent; }
 .meter i { display: block; height: 4px; border-radius: 2px; background: var(--ink); }
 /* Added: a limit in two lines, its name and reset time, then the bar with the used share at its end. */
 .limit + .limit, .pop-limits > .limit + .pop-row { margin-top: 8px; }
-/* Added: single-line Codex global reset status under Codex's local limit rows. */
-.pop-reset + .limit, .pop-reset + .pop-row { margin-top: 8px; }
-.pop-reset-link {
-  padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+.limit-head { display: inline-flex; align-items: baseline; gap: 6px; min-width: 0; }
+.limit-name { white-space: nowrap; flex: none; }
+/* Added: inline Codex global reset badge beside Codex's weekly limit title. */
+.pop-reset { display: inline-flex; min-width: 0; }
+.pop-reset-status {
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis;
+  font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap;
+  text-decoration: none; cursor: pointer;
 }
-.pop-reset-link:hover { text-decoration: underline; text-underline-offset: 2px; text-decoration-color: var(--ink-3); }
-.pop-reset-status { font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pop-reset-btn {
+  display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: baseline;
+  padding: 0; border: 0; background: none; color: inherit; font: inherit; white-space: nowrap; cursor: pointer;
+  text-decoration: underline dotted var(--ink-3); text-underline-offset: 3px;
+}
 .pop-reset-status.strong { font-weight: 600; color: var(--ink); }
 .pop-reset-status.good { font-weight: 500; color: var(--good-text); }
+.pop-reset-status.good .pop-reset-btn { text-decoration-color: currentColor; }
 .pop-reset-status.muted { color: var(--ink-3); }
+.pop-reset-status.muted .pop-reset-btn { text-decoration-color: transparent; }
+.pop-reset-status.muted .pop-reset-btn:hover { text-decoration-color: var(--ink-3); }
 .pop-reset-tip { max-width: min(308px, calc(100vw - 16px)); }
 .pop-reset-tip-body { display: flex; flex-direction: column; gap: 4px; }
+.pop-reset-tip-title { display: block; font-weight: 600; color: var(--ink); }
 .pop-reset-tip-line { display: block; color: var(--ink); }
 .pop-reset-tip-quote { display: block; color: var(--ink-2); }
 .pop-reset-tip-meta { display: block; color: var(--ink-3); font-variant-numeric: tabular-nums; }
@@ -833,7 +844,7 @@ body.popover-route { background: transparent; }
   text-decoration: underline; text-underline-offset: 2px; text-decoration-color: var(--ink-3); cursor: pointer;
 }
 .pop-reset-tip-link:hover { text-decoration-color: var(--ink); }
-.limit-reset { font-size: 12px; color: var(--ink-3); white-space: nowrap; }
+.limit-reset { flex: none; font-size: 12px; color: var(--ink-3); white-space: nowrap; }
 .limit-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; }
 .limit-bar .meter { margin: 0; }
 .limit .meter i { background: var(--ink-2); }

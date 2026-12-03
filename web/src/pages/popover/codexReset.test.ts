@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { CodexResetForecast } from '../../lib/api-types';
+import type { CodexResetForecast, RateLimitRow } from '../../lib/api-types';
 import { makeT } from '../../lib/i18n';
-import { codexResetView } from './codexReset';
+import { codexResetView, pickCodexResetHost } from './codexReset';
 
 const tZh = makeT('zh');
 const tEn = makeT('en');
@@ -20,6 +20,16 @@ const base: CodexResetForecast = {
   typical_window: { start_hour: 12, end_hour: 15, timezone: 'Asia/Shanghai' },
   signal: null,
 };
+
+describe('pickCodexResetHost', () => {
+  it('prefers weekly window and falls back to first row', () => {
+    const r5h: RateLimitRow = { agent: 'codex', name: 'primary', ts: 1, used_percent: 20, window_minutes: 300, resets_at: 2, plan_type: 'plus' };
+    const r7d: RateLimitRow = { agent: 'codex', name: 'secondary', ts: 1, used_percent: 40, window_minutes: 10080, resets_at: 3, plan_type: 'plus' };
+    expect(pickCodexResetHost([])).toBeNull();
+    expect(pickCodexResetHost([r5h])).toBe('primary');
+    expect(pickCodexResetHost([r5h, r7d])).toBe('secondary');
+  });
+});
 
 describe('codexResetView', () => {
   it('hides disabled and unavailable forecasts', () => {
@@ -68,7 +78,7 @@ describe('codexResetView', () => {
         score: 93,
       },
     }, now, null, 'en', tEn);
-    expect(vTomorrow?.statusText).toBe('Around tomorrow 08:00');
+    expect(vTomorrow?.statusText).toBe('Around tmrw 08:00');
     expect(vTomorrow?.tone).toBe('strong');
 
     const vExpired = codexResetView({
@@ -85,29 +95,35 @@ describe('codexResetView', () => {
         score: 93,
       },
     }, now, null, 'zh', tZh);
-    expect(vExpired?.statusText).toBe('预告窗口已过');
+    expect(vExpired?.statusText).toBe('窗口已过');
     expect(vExpired?.tone).toBe('muted');
   });
 
   it('formats rolling out, confirmed recent with stale-reading check, and quiet states', () => {
-    const now = new Date(2026, 11, 3, 14, 0).getTime();
-    const resetAt = new Date(2026, 11, 3, 12, 46).getTime();
+    const now = new Date(2026, 11, 3, 15, 35).getTime();
+    const resetAt = new Date(2026, 11, 3, 15, 27).getTime();
+    const yestAt = new Date(2026, 11, 2, 23, 30).getTime();
     const olderLimitTs = new Date(2026, 11, 3, 11, 0).getTime();
 
     const vRolling = codexResetView({ ...base, state: 'rolling_out' }, now, olderLimitTs, 'zh', tZh);
-    expect(vRolling?.statusText).toBe('正在生效中');
+    expect(vRolling?.statusText).toBe('重置中');
     expect(vRolling?.tone).toBe('good');
 
     const vConfirmed = codexResetView({ ...base, state: 'confirmed_recent', last_reset_at: resetAt }, now, olderLimitTs, 'zh', tZh);
-    expect(vConfirmed?.statusText).toBe('今日 12:46 已重置');
+    expect(vConfirmed?.statusText).toBe('15:27 已重置');
     expect(vConfirmed?.tone).toBe('good');
     expect(vConfirmed?.staleReading).toBe(true);
 
-    const vFresh = codexResetView({ ...base, state: 'confirmed_recent', last_reset_at: resetAt }, now, now, 'zh', tZh);
-    expect(vFresh?.staleReading).toBe(false);
+    const vConfirmedEn = codexResetView({ ...base, state: 'confirmed_recent', last_reset_at: resetAt }, now, now, 'en', tEn);
+    expect(vConfirmedEn?.statusText).toBe('Reset 15:27');
+    expect(vConfirmedEn?.staleReading).toBe(false);
+
+    const vYest = codexResetView({ ...base, state: 'confirmed_recent', last_reset_at: yestAt }, now, now, 'zh', tZh);
+    expect(vYest?.statusText).toBe('昨日 23:30 已重置');
 
     const vQuiet = codexResetView({ ...base, state: 'quiet' }, now, olderLimitTs, 'zh', tZh);
-    expect(vQuiet?.statusText).toBe('暂无预告 · 24h 12%');
+    expect(vQuiet?.statusText).toBe('24h 12%');
     expect(vQuiet?.tone).toBe('muted');
+    expect(vQuiet?.quiet).toBe(true);
   });
 });
