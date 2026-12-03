@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { CodexResetForecast, RateLimitRow } from '../../lib/api-types';
 import { makeT } from '../../lib/i18n';
-import { codexResetView, pickCodexResetHost } from './codexReset';
+import { codexResetView } from './codexReset';
+import { pickResetHost } from './resetReminder';
 
 const tZh = makeT('zh');
 const tEn = makeT('en');
@@ -21,13 +22,13 @@ const base: CodexResetForecast = {
   signal: null,
 };
 
-describe('pickCodexResetHost', () => {
+describe('pickResetHost', () => {
   it('prefers weekly window and falls back to first row', () => {
     const r5h: RateLimitRow = { agent: 'codex', name: 'primary', ts: 1, used_percent: 20, window_minutes: 300, resets_at: 2, plan_type: 'plus' };
     const r7d: RateLimitRow = { agent: 'codex', name: 'secondary', ts: 1, used_percent: 40, window_minutes: 10080, resets_at: 3, plan_type: 'plus' };
-    expect(pickCodexResetHost([])).toBeNull();
-    expect(pickCodexResetHost([r5h])).toBe('primary');
-    expect(pickCodexResetHost([r5h, r7d])).toBe('secondary');
+    expect(pickResetHost([])).toBeUndefined();
+    expect(pickResetHost([r5h])).toBe('primary');
+    expect(pickResetHost([r5h, r7d])).toBe('secondary');
   });
 });
 

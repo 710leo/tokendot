@@ -425,7 +425,7 @@ fn parse_external_url(raw: &str) -> Result<Url, String> {
         return Err("only standard https URLs are allowed".into());
     }
     match parsed.host_str() {
-        Some("codex-reset.com" | "www.codex-reset.com" | "x.com" | "www.x.com" | "twitter.com") => Ok(parsed),
+        Some("codex-reset.com" | "www.codex-reset.com" | "nextreset.org" | "x.com" | "www.x.com" | "twitter.com") => Ok(parsed),
         _ => Err("external host is not allowed".into()),
     }
 }
@@ -520,12 +520,14 @@ mod tests {
     #[test]
     fn external_url_allowlist() {
         assert!(parse_external_url("https://codex-reset.com/").is_ok());
+        assert!(parse_external_url("https://nextreset.org/gemini-reset/").is_ok());
         assert!(parse_external_url("https://x.com/thsottiaux/status/2127987172976529572").is_ok());
         assert!(parse_external_url("http://codex-reset.com/").is_err());
         assert!(parse_external_url("file:///etc/passwd").is_err());
         assert!(parse_external_url("javascript:alert(1)").is_err());
         assert!(parse_external_url("https://evil.example/").is_err());
         assert!(parse_external_url("https://codex-reset.com.evil.example/").is_err());
+        assert!(parse_external_url("https://nextreset.org.evil.example/").is_err());
         assert!(parse_external_url("https://user@codex-reset.com/").is_err());
         assert!(parse_external_url("https://codex-reset.com:8443/").is_err());
         assert!(parse_external_url("https://codex-reset.com/\nfoo").is_err());

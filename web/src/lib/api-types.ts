@@ -744,6 +744,29 @@ export interface CodexResetForecast {
   signal?: CodexResetSignal | null;
 }
 
+export interface GeminiResetEvent {
+  lifecycle: 'announced' | 'rolling_out' | 'expired_unconfirmed' | 'confirmed';
+  announcement_at?: number;
+  expected_at?: number;
+  expires_at?: number;
+  confirmed_at?: number;
+  all_models: boolean;
+  models?: string[];
+  affected_users: string;
+  affected_plans?: string[];
+  sources?: { url: string; published_at?: number }[];
+}
+
+/** GET /gemini/reset-status: public reset notices tracked by NextReset. */
+export interface GeminiResetStatus {
+  state: 'available' | 'unavailable' | 'disabled';
+  source: string;
+  updated_at: number;
+  stale: boolean;
+  notice?: GeminiResetEvent;
+  last_confirmed?: GeminiResetEvent;
+}
+
 export interface Project {
   id: number;
   root: string;

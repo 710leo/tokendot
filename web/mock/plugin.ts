@@ -9,6 +9,8 @@
 //   ?mock=recent        data starts 5 days ago, as after the agent deleted older files
 //   ?insight=off|none|two|fail|nocli   model analysis: off; on with no report; on with two
 //                       reports (default); runs fail midway; no command line found
+//   ?gemini_reset_state=quiet|rolling_out|confirmed_recent|expired_unconfirmed|unavailable
+//                       Gemini global reset, announced by default once quota has loaded
 // Test control, GET /__mock/control:
 //   ?fail=/usage/series&count=1   the next `count` matching requests fail with 500;
 //                                 "PUT /settings" limits it to one method
@@ -24,7 +26,7 @@ import { addDays, startOfDay, validZone } from './tz';
 import { findingsResult, resetFindings, setFindingState } from './findings';
 import { cancelRun, insightPreview, insightStatus, reportById, reportList, resetInsight, startRun, type InsightMode } from './insight';
 import { getSettings, priceList, putPrice, putSettings, overrides, resetSettings } from './settings';
-import type { CodexResetForecast, InsightRun, RateLimitRow } from '../src/lib/api-types';
+import type { CodexResetForecast, GeminiResetEvent, GeminiResetStatus, InsightRun, RateLimitRow } from '../src/lib/api-types';
 
 type Mode = 'normal' | 'backfill' | 'empty' | 'unauthorized' | 'recent';
 
@@ -137,6 +139,16 @@ function logRequest(req: IncomingMessage, res: ServerResponse): void {
   res.on('close', () => !res.writableFinished && line(`x ${req.method} ${req.url} closed after ${Date.now() - t0}ms`));
 }
 
+function resetState(req: IncomingMessage, url: URL, param: string): string | null {
+  const query = url.searchParams.get(param);
+  if (query || !req.headers.referer) return query;
+  try {
+    return new URL(req.headers.referer).searchParams.get(param);
+  } catch {
+    return null;
+  }
+}
+
 function mockCodexReset(req: IncomingMessage, url: URL, now: number, tz: string): CodexResetForecast {
   if (getSettings().codex_reset_forecast === 'false') {
     return {
@@ -153,14 +165,7 @@ function mockCodexReset(req: IncomingMessage, url: URL, now: number, tz: string)
     };
   }
   const lang = url.searchParams.get('lang') === 'en' ? 'en' : 'zh';
-  let state = url.searchParams.get('reset_state');
-  if (!state && req.headers.referer) {
-    try {
-      state = new URL(req.headers.referer).searchParams.get('reset_state');
-    } catch {
-      state = null;
-    }
-  }
+  const state = resetState(req, url, 'reset_state');
   const kind = state === 'quiet' || state === 'rolling_out' || state === 'confirmed_recent' || state === 'unavailable' ? state : 'announced';
   if (kind === 'unavailable') {
     return {
@@ -203,6 +208,39 @@ function mockCodexReset(req: IncomingMessage, url: URL, now: number, tz: string)
           pending: kind === 'rolling_out' ? 'done' : '',
         }
       : null,
+  };
+}
+
+function mockGeminiReset(req: IncomingMessage, url: URL, now: number): GeminiResetStatus {
+  const source = 'https://nextreset.org/gemini-reset/';
+  if (getSettings().gemini_reset_reminder === 'false') return { state: 'disabled', source, updated_at: 0, stale: false };
+  const state = resetState(req, url, 'gemini_reset_state');
+  if (state === 'unavailable') return { state: 'unavailable', source, updated_at: 0, stale: false };
+  const hour = 3_600_000;
+  const expired = state === 'expired_unconfirmed';
+  const announcementAt = now - (expired ? 49 : 1) * hour;
+  const confirmedAt = now - (state === 'confirmed_recent' ? hour / 2 : 96 * hour);
+  const scope = { all_models: false, models: ['Gemini'], affected_users: 'all_users' };
+  const notice: GeminiResetEvent = {
+    ...scope,
+    lifecycle: expired ? 'expired_unconfirmed' : state === 'rolling_out' ? 'rolling_out' : 'announced',
+    announcement_at: announcementAt,
+    expected_at: state === 'rolling_out' || expired ? undefined : now + 3 * hour,
+    expires_at: announcementAt + 48 * hour,
+    sources: [{ url: 'https://x.com/_mohansolo/status/2127648858826223888', published_at: announcementAt }],
+  };
+  return {
+    state: 'available',
+    source,
+    updated_at: now - 60_000,
+    stale: false,
+    notice: state === 'quiet' || state === 'confirmed_recent' ? undefined : notice,
+    last_confirmed: {
+      ...scope,
+      lifecycle: 'confirmed',
+      confirmed_at: confirmedAt,
+      sources: [{ url: 'https://x.com/kevinhou22/status/2125854270289240346', published_at: confirmedAt }],
+    },
   };
 }
 
@@ -292,6 +330,8 @@ function handle(req: IncomingMessage, res: ServerResponse, next: Connect.NextFun
     }
     case '/codex/reset-forecast':
       return send(res, 200, mockCodexReset(req, url, now, tz));
+    case '/gemini/reset-status':
+      return send(res, 200, mockGeminiReset(req, url, now));
     case '/usage/summary': {
       return send(res, 200, store.summary(q, tz));
     }

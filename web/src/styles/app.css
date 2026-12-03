@@ -812,9 +812,10 @@ body.popover-route { background: transparent; }
 .meter i { display: block; height: 4px; border-radius: 2px; background: var(--ink); }
 /* Added: a limit in two lines, its name and reset time, then the bar with the used share at its end. */
 .limit + .limit, .pop-limits > .limit + .pop-row { margin-top: 8px; }
+.limit > .pop-row { gap: 6px; }
 .limit-head { display: inline-flex; align-items: baseline; gap: 6px; min-width: 0; }
 .limit-name { white-space: nowrap; flex: none; }
-/* Added: inline Codex global reset badge beside Codex's weekly limit title. */
+/* Added: inline global reset badge beside the weekly limit title. */
 .pop-reset { display: inline-flex; min-width: 0; }
 .pop-reset-status {
   max-width: 100%; overflow: hidden; text-overflow: ellipsis;
@@ -835,6 +836,8 @@ body.popover-route { background: transparent; }
 .pop-reset-tip { max-width: min(308px, calc(100vw - 16px)); }
 .pop-reset-tip-body { display: flex; flex-direction: column; gap: 4px; }
 .pop-reset-tip-title { display: block; font-weight: 600; color: var(--ink); }
+.pop-reset-detail { display: flex; flex-direction: column; gap: 2px; }
+.pop-reset-tip-links { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 .pop-reset-tip-line { display: block; color: var(--ink); }
 .pop-reset-tip-quote { display: block; color: var(--ink-2); }
 .pop-reset-tip-meta { display: block; color: var(--ink-3); font-variant-numeric: tabular-nums; }

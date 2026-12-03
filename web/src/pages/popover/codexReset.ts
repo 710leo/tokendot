@@ -1,12 +1,10 @@
-import type { CodexResetForecast, CodexResetTypicalWindow, RateLimitRow } from '../../lib/api-types';
-import { fmtDayTime, fmtTime, type Lang, type Translate } from '../../lib/format';
-import { addLocalDays, dayKey } from '../../lib/time';
-
-export type CodexResetTone = 'strong' | 'good' | 'muted';
+import type { CodexResetForecast, CodexResetTypicalWindow } from '../../lib/api-types';
+import { fmtDayTime, type Lang, type Translate } from '../../lib/format';
+import { formatResetClock, type ResetTone } from './resetReminder';
 
 export interface CodexResetView {
   statusText: string;
-  tone: CodexResetTone;
+  tone: ResetTone;
   quiet: boolean;
   windowLabel: string | null;
   summary: string | null;
@@ -17,17 +15,6 @@ export interface CodexResetView {
 }
 
 const MAX_SUMMARY_CHARS = 200;
-const WEEKLY_MINUTES = 10080;
-
-/**
- * Picks the single Codex limit row that hosts the inline global reset badge:
- * prefer the weekly window (most affected by goodwill resets), falling back to
- * the first Codex window when no weekly limit exists.
- */
-export function pickCodexResetHost(codex: readonly RateLimitRow[]): string | null {
-  if (!codex.length) return null;
-  return (codex.find(r => r.window_minutes === WEEKLY_MINUTES) ?? codex[0]!).name;
-}
 
 /**
  * Derives the compact inline badge text and tooltip details from a Codex global
@@ -44,7 +31,7 @@ export function codexResetView(
 
   const sig = f.signal ?? null;
   let statusText: string;
-  let tone: CodexResetTone;
+  let tone: ResetTone;
 
   switch (f.state) {
     case 'announced':
@@ -52,7 +39,7 @@ export function codexResetView(
         statusText = t('popover.codexReset.windowPassed');
         tone = 'muted';
       } else if (sig?.target_at != null) {
-        const when = formatTargetClock(sig.target_at, now, lang, t);
+        const when = formatResetClock(sig.target_at, now, lang, t, 'expected');
         statusText = sig.target_kind === 'around'
           ? t('popover.codexReset.announcedAround', { when })
           : t('popover.codexReset.announcedBy', { when });
@@ -68,7 +55,7 @@ export function codexResetView(
       break;
     case 'confirmed_recent':
       statusText = f.last_reset_at != null
-        ? t('popover.codexReset.confirmedAt', { when: formatResetClock(f.last_reset_at, now, lang, t) })
+        ? t('popover.codexReset.confirmedAt', { when: formatResetClock(f.last_reset_at, now, lang, t, 'confirmed') })
         : t('popover.codexReset.confirmed');
       tone = 'good';
       break;
@@ -97,22 +84,6 @@ export function codexResetView(
     typicalRange: formatTypicalWindow(f.typical_window),
     lastResetText: f.last_reset_at != null ? fmtDayTime(f.last_reset_at, lang) : null,
   };
-}
-
-function formatTargetClock(ts: number, now: number, lang: Lang, t: Translate): string {
-  const today = dayKey(now);
-  const targetDay = dayKey(ts);
-  if (targetDay === today) return fmtTime(ts);
-  if (targetDay === addLocalDays(today, 1)) return t('popover.codexReset.tomorrowAt', { time: fmtTime(ts) });
-  return fmtDayTime(ts, lang);
-}
-
-function formatResetClock(ts: number, now: number, lang: Lang, t: Translate): string {
-  const today = dayKey(now);
-  const resetDay = dayKey(ts);
-  if (resetDay === today) return fmtTime(ts);
-  if (resetDay === addLocalDays(today, -1)) return t('popover.codexReset.yesterdayAt', { time: fmtTime(ts) });
-  return fmtDayTime(ts, lang);
 }
 
 function formatTypicalWindow(w: CodexResetTypicalWindow | null | undefined): string | null {

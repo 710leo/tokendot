@@ -22,11 +22,13 @@ import (
 	"github.com/710leo/tokendot/internal/adapter/kimicode"
 	"github.com/710leo/tokendot/internal/codexreset"
 	"github.com/710leo/tokendot/internal/detect"
+	"github.com/710leo/tokendot/internal/geminireset"
 	"github.com/710leo/tokendot/internal/ingest"
 	"github.com/710leo/tokendot/internal/insight"
 	"github.com/710leo/tokendot/internal/model"
 	"github.com/710leo/tokendot/internal/pricing"
 	"github.com/710leo/tokendot/internal/project"
+	"github.com/710leo/tokendot/internal/resetfeed"
 	"github.com/710leo/tokendot/internal/store"
 )
 
@@ -38,15 +40,16 @@ const (
 // core is everything both `serve` and `doctor` need: the database, the price
 // table and the ingest service.
 type core struct {
-	dataDir    string
-	dbPath     string
-	store      *store.Store
-	prices     *pricing.Table
-	ingest     *ingest.Service
-	detect     *detect.Engine
-	insight    *insight.Engine
-	codexReset *codexreset.Client
-	log        *slog.Logger
+	dataDir     string
+	dbPath      string
+	store       *store.Store
+	prices      *pricing.Table
+	ingest      *ingest.Service
+	detect      *detect.Engine
+	insight     *insight.Engine
+	codexReset  *codexreset.Client
+	geminiReset *geminireset.Client
+	log         *slog.Logger
 }
 
 func (c *core) refreshAgyLimits(ctx context.Context) error {
@@ -149,9 +152,15 @@ func openCore(ctx context.Context, dataDir string, log *slog.Logger) (*core, err
 	c.detect = detect.New(st.Reader(), findingStates{st}, prices)
 	// The model analysis stays idle unless the user switched it on in settings.
 	c.insight = insight.New(insight.Options{Store: insightStore{st}, Findings: c.detect, Prices: prices, Logger: log})
+	userAgent := fmt.Sprintf("TokenDot/%s (+https://github.com/710leo/tokendot)", version)
 	c.codexReset = codexreset.New(codexreset.Options{
 		CachePath: filepath.Join(c.dataDir, codexreset.CacheFilename),
-		UserAgent: fmt.Sprintf("TokenDot/%s (+https://github.com/710leo/tokendot)", version),
+		UserAgent: userAgent,
+		Logger:    log,
+	})
+	c.geminiReset = geminireset.New(resetfeed.Options{
+		CachePath: filepath.Join(c.dataDir, geminireset.CacheFilename),
+		UserAgent: userAgent,
 		Logger:    log,
 	})
 	return c, nil

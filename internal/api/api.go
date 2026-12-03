@@ -12,6 +12,7 @@ import (
 
 	"github.com/710leo/tokendot/internal/adapter/claudecode"
 	"github.com/710leo/tokendot/internal/codexreset"
+	"github.com/710leo/tokendot/internal/geminireset"
 	"github.com/710leo/tokendot/internal/ingest"
 	"github.com/710leo/tokendot/internal/pricing"
 	"github.com/710leo/tokendot/internal/store"
@@ -49,6 +50,8 @@ type Deps struct {
 	RefreshKimiLimits func(ctx context.Context) error
 	// CodexResetForecast returns the cached Codex global reset forecast from codex-reset.com.
 	CodexResetForecast func(ctx context.Context, tz, lang string) codexreset.Forecast
+	// GeminiResetStatus returns the cached public Antigravity reset notices from NextReset.
+	GeminiResetStatus func(ctx context.Context) geminireset.Status
 	// Findings is the detection engine. Nil makes the findings endpoints
 	// return 501.
 	Findings Findings
@@ -152,6 +155,7 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("POST /api/v1/limits/agy/refresh", s.refreshAgyLimits)
 	mux.HandleFunc("POST /api/v1/limits/kimi-code/refresh", s.refreshKimiLimits)
 	mux.HandleFunc("GET /api/v1/codex/reset-forecast", s.codexResetForecast)
+	mux.HandleFunc("GET /api/v1/gemini/reset-status", s.geminiResetStatus)
 	mux.HandleFunc("GET /api/v1/usage/spans", s.spans)
 	mux.HandleFunc("GET /api/v1/usage/spans/series", s.spanSeries)
 	mux.HandleFunc("GET /api/v1/spans", s.turnSpans)

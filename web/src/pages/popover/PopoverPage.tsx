@@ -6,12 +6,14 @@ import { Block } from '../../components/Block';
 import { Dot, Hint } from '../../components/controls';
 import { LinesSkeleton } from '../../components/Skeleton';
 import { apiGet } from '../../lib/api';
-import type { CodexResetForecast, RateLimitRow, Today } from '../../lib/api-types';
+import type { CodexResetForecast, GeminiResetEvent, GeminiResetStatus, RateLimitRow, Today } from '../../lib/api-types';
 import { OTHER, OTHER_KEY, slotColor, slotsFor } from '../../lib/colors';
-import { fmtTime, fmtTok, fmtUSD, windowName, type Translate } from '../../lib/format';
+import { fmtDayTime, fmtTime, fmtTok, fmtUSD, windowName, type Translate } from '../../lib/format';
 import { tokensOf } from '../../lib/metrics';
 import { timeZone } from '../../lib/time';
-import { codexResetView, pickCodexResetHost } from './codexReset';
+import { codexResetView } from './codexReset';
+import { geminiResetView } from './geminiReset';
+import { pickResetHost, type ResetTone } from './resetReminder';
 
 /**
  * The tray panel (ui-design.md §3.1): today's usage at a glance, like a
@@ -158,7 +160,9 @@ function TodayView({ d }: { d: Today }) {
   const limits = (agent: string) => d.rate_limits.filter(r => r.agent === agent).sort((a, b) => a.window_minutes - b.window_minutes);
   const codex = limits('codex');
   const claude = limits('claude-code');
-  const codexResetHost = pickCodexResetHost(codex);
+  const gemini = limits('agy');
+  const codexResetHost = pickResetHost(codex);
+  const geminiResetHost = pickResetHost(gemini);
   return (
     <>
       <section className="pop-head">
@@ -221,8 +225,14 @@ function TodayView({ d }: { d: Today }) {
             </Hint>
           </div>
         )}
-        {limits('agy').map(r => (
-          <LimitRow key={r.name} agent="Gemini" r={r} now={d.now} />
+        {gemini.map(r => (
+          <LimitRow
+            key={r.name}
+            agent="Gemini"
+            r={r}
+            now={d.now}
+            badge={r.name === geminiResetHost ? <GeminiResetBadge quotaAt={r.ts} now={d.now} /> : undefined}
+          />
         ))}
         {limits('kimi-code').map(r => (
           <LimitRow key={r.name} agent="Kimi Code" r={r} now={d.now} />
@@ -300,22 +310,95 @@ function CodexResetBadge({ codex, now }: { codex: RateLimitRow[]; now: number })
     </span>
   );
   return (
-    <span className="pop-reset" data-testid="codex-reset" data-state={f.state}>
+    <ResetBadge id="codex-reset" state={f.state} source={f.source} text={view.statusText} tone={view.tone}
+      label={t('popover.codexReset.label')} openSource={t('popover.codexReset.openSource')} tip={tip} />
+  );
+}
+
+function GeminiResetBadge({ quotaAt, now }: { quotaAt: number; now: number }) {
+  const { t, lang } = useI18n();
+  const { data } = useResource<GeminiResetStatus>('gemini-reset', s => apiGet('/gemini/reset-status', undefined, s));
+  const view = geminiResetView(data, now, lang, t);
+  if (!view || !data) return null;
+  const notice = data.notice;
+  const confirmedAt = data.last_confirmed?.confirmed_at;
+  const noticeAt = notice?.announcement_at;
+  const active = view.state === 'announced' || view.state === 'rolling_out';
+  const tip = (
+    <span className="pop-reset-tip-body">
+      <span className="pop-reset-tip-title">{t('popover.geminiReset.label')}</span>
+      {active && <span className="pop-reset-tip-line">
+        {notice?.expected_at && notice.expected_at > now && view.state === 'announced'
+          ? t('popover.geminiReset.expected', { when: fmtDayTime(notice.expected_at, lang) })
+          : view.text}
+      </span>}
+      {notice && noticeAt != null && (noticeAt > (confirmedAt ?? 0) || active) && (
+        <GeminiResetDetails event={notice} title={t(view.noticeExpired ? 'popover.geminiReset.expiredAt' : 'popover.geminiReset.announcedAt', { time: fmtDayTime(noticeAt, lang) })} />
+      )}
+      {data.last_confirmed && confirmedAt != null && (
+        <GeminiResetDetails event={data.last_confirmed} title={t('popover.geminiReset.lastConfirmed', { time: fmtDayTime(confirmedAt, lang) })} />
+      )}
+      {view.state === 'confirmed_recent' && confirmedAt != null && confirmedAt > quotaAt && (
+        <span className="pop-reset-tip-line">{t('popover.geminiReset.staleReading')}</span>
+      )}
+      <span className="pop-reset-tip-meta">{t('popover.geminiReset.personalQuota')}</span>
+      {data.stale && <span className="pop-reset-tip-meta">{t('popover.geminiReset.stale')}</span>}
+      <span className="pop-reset-tip-foot">{t('popover.geminiReset.source', { time: fmtDayTime(data.updated_at, lang) })}</span>
+    </span>
+  );
+  return (
+    <ResetBadge id="gemini-reset" state={view.state} source={data.source} text={view.text} tone={view.tone}
+      label={t('popover.geminiReset.label')} openSource={t('popover.geminiReset.openSource')} tip={tip} />
+  );
+}
+
+function GeminiResetDetails({ event, title }: { event: GeminiResetEvent; title: string }) {
+  const { t, lang } = useI18n();
+  const models = event.all_models ? t('popover.geminiReset.allModels') : event.models?.join(', ') || 'Gemini';
+  const plans = event.affected_plans?.join(', ');
+  return (
+    <span className="pop-reset-detail">
+      <span className="pop-reset-tip-line">{title}</span>
+      <span className="pop-reset-tip-meta">
+        {t('popover.geminiReset.models', { models })}
+        {event.affected_users === 'all_users' && <> · {t('popover.geminiReset.allUsers')}</>}
+        {plans && <> · {t('popover.geminiReset.plans', { plans })}</>}
+      </span>
+      {event.sources?.length ? (
+        <span className="pop-reset-tip-links">
+          {event.sources.map(post => (
+            <button key={post.url} type="button" className="pop-reset-tip-link" onClick={() => openExternalUrl(post.url)}
+              title={post.published_at ? fmtDayTime(post.published_at, lang) : undefined}>
+              {t(post.published_at != null && post.published_at === event.confirmed_at
+                ? 'popover.geminiReset.confirmationPost' : 'popover.geminiReset.sourcePost')}
+            </button>
+          ))}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+function ResetBadge({ id, state, source, text, tone, label, openSource, tip }: {
+  id: string; state: string; source: string; text: string; tone: ResetTone; label: string; openSource: string; tip: ReactNode;
+}) {
+  return (
+    <span className="pop-reset" data-testid={id} data-state={state}>
       <Hint
         focusable={false}
-        className={`pop-reset-status ${view.tone}`}
+        className={`pop-reset-status ${tone}`}
         tipClass="pop-reset-tip"
         tip={tip}
-        testId="codex-reset-status"
-        tipTestId="codex-reset-tip"
+        testId={`${id}-status`}
+        tipTestId={`${id}-tip`}
       >
         <button
           type="button"
           className="pop-reset-btn"
-          aria-label={`${t('popover.codexReset.label')}: ${view.statusText} — ${t('popover.codexReset.openSource')}`}
-          onClick={() => openExternalUrl(f.source)}
+          aria-label={`${label}, ${text}, ${openSource}`}
+          onClick={() => openExternalUrl(source)}
         >
-          {view.statusText}
+          {text}
         </button>
       </Hint>
     </span>

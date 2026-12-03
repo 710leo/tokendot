@@ -7,18 +7,12 @@ package codexreset
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"fmt"
-	"io"
-	"log/slog"
 	"math"
-	"net/http"
 	"net/url"
-	"os"
-	"strconv"
 	"strings"
-	"sync"
 	"time"
+
+	"github.com/710leo/tokendot/internal/resetfeed"
 )
 
 const (
@@ -29,14 +23,7 @@ const (
 	// CacheFilename is stored inside TokenDot's data directory alongside prices.json.
 	CacheFilename = "codex-reset-forecast.json"
 
-	DefaultTTL         = 3 * time.Minute
-	DefaultMinInterval = 60 * time.Second
-	DefaultMaxStale    = 30 * time.Minute
-	DefaultRetryAfter  = 5 * time.Minute
-	DefaultTimeout     = 5 * time.Second
-	MaxResponseBytes   = 256 << 10
-	maxRetryAfter      = time.Hour
-	recentResetWindow  = 12 * time.Hour
+	recentResetWindow = 12 * time.Hour
 
 	StateAnnounced       = "announced"
 	StateRollingOut      = "rolling_out"
@@ -94,278 +81,38 @@ func Unavailable() Forecast {
 	return Forecast{Enabled: true, State: StateUnavailable, Source: SourceURL}
 }
 
-// Options configures a Client. Zero values pick production defaults.
-type Options struct {
-	Endpoint    string
-	CachePath   string
-	UserAgent   string
-	HTTPClient  *http.Client
-	TTL         time.Duration
-	MinInterval time.Duration
-	MaxStale    time.Duration
-	Timeout     time.Duration
-	Now         func() time.Time
-	Logger      *slog.Logger
-}
+// Options configures the forecast cache. Zero values pick production defaults.
+type Options = resetfeed.Options
 
-// Client fetches, caches and classifies Codex global reset forecasts.
+// Client fetches and classifies Codex global reset forecasts.
 type Client struct {
-	endpoint    string
-	cachePath   string
-	userAgent   string
-	httpClient  *http.Client
-	ttl         time.Duration
-	minInterval time.Duration
-	maxStale    time.Duration
-	timeout     time.Duration
-	now         func() time.Time
-	log         *slog.Logger
-
-	mu           sync.Mutex
-	cached       *cachedSnapshot
-	lastAttempt  time.Time
-	backoffUntil time.Time
-	inflight     *fetchCall
+	feed *resetfeed.Client
+	now  func() time.Time
 }
 
-type fetchCall struct {
-	done chan struct{}
-	snap *cachedSnapshot
-	err  error
-}
-
-type cachedSnapshot struct {
-	Raw       json.RawMessage `json:"raw"`
-	Lang      string          `json:"lang"`
-	TZ        string          `json:"tz"`
-	FetchedAt int64           `json:"fetched_at"`
-}
-
-// New constructs a Client and loads any valid on-disk cache snapshot.
 func New(o Options) *Client {
 	if o.Endpoint == "" {
 		o.Endpoint = DefaultEndpoint
 	}
-	if o.UserAgent == "" {
-		o.UserAgent = "TokenDot/dev (+https://github.com/710leo/tokendot)"
-	}
-	if o.HTTPClient == nil {
-		o.HTTPClient = http.DefaultClient
-	}
-	if o.TTL <= 0 {
-		o.TTL = DefaultTTL
-	}
-	if o.MinInterval <= 0 {
-		o.MinInterval = DefaultMinInterval
-	}
-	if o.MaxStale <= 0 {
-		o.MaxStale = DefaultMaxStale
-	}
-	if o.Timeout <= 0 {
-		o.Timeout = DefaultTimeout
-	}
 	if o.Now == nil {
 		o.Now = time.Now
 	}
-	if o.Logger == nil {
-		o.Logger = slog.Default()
-	}
-	c := &Client{
-		endpoint:    o.Endpoint,
-		cachePath:   o.CachePath,
-		userAgent:   o.UserAgent,
-		httpClient:  o.HTTPClient,
-		ttl:         o.TTL,
-		minInterval: o.MinInterval,
-		maxStale:    o.MaxStale,
-		timeout:     o.Timeout,
-		now:         o.Now,
-		log:         o.Logger,
-	}
-	c.loadDiskCache()
-	return c
+	feed := resetfeed.New(o, func(raw []byte) error {
+		var probe upstreamForecast
+		return json.Unmarshal(raw, &probe)
+	})
+	return &Client{feed: feed, now: o.Now}
 }
 
-// Get returns the current forecast for lang ("zh" or "en") and tz (IANA name,
-// empty means UTC). Network failures fall back to a cached snapshot up to
-// MaxStale old, or return StateUnavailable.
+// Get returns the current forecast for lang ("zh" or "en") and an IANA time zone.
 func (c *Client) Get(ctx context.Context, tz, lang string) Forecast {
 	lang = normalizeLang(lang)
 	loc, tzName := loadLocation(tz)
-	now := c.now()
-
-	c.mu.Lock()
-	snap := c.cached
-	// Fresh matching cache: serve immediately without hitting upstream.
-	if snap != nil && c.isFresh(snap, now) && snap.Lang == lang && snap.TZ == tzName {
-		c.mu.Unlock()
-		return c.derive(snap, now, loc, tzName, lang, false)
-	}
-	// Coalesce concurrent upstream fetches before enforcing minInterval, since
-	// the leader has already recorded lastAttempt for the active request.
-	if call := c.inflight; call != nil {
-		c.mu.Unlock()
-		select {
-		case <-call.done:
-			if call.err == nil && call.snap != nil {
-				return c.derive(call.snap, c.now(), loc, tzName, lang, false)
-			}
-			return c.fallback(c.currentCache(), c.now(), loc, tzName, lang)
-		case <-ctx.Done():
-			return c.fallback(c.currentCache(), c.now(), loc, tzName, lang)
-		}
-	}
-	// Honor 429 Retry-After backoff or the minimum 60s upstream poll interval.
-	if (!c.backoffUntil.IsZero() && now.Before(c.backoffUntil)) ||
-		(!c.lastAttempt.IsZero() && now.Sub(c.lastAttempt) < c.minInterval) {
-		c.mu.Unlock()
-		return c.fallback(snap, now, loc, tzName, lang)
-	}
-	call := &fetchCall{done: make(chan struct{})}
-	c.inflight = call
-	c.lastAttempt = now
-	c.mu.Unlock()
-
-	fetched, retryAfter, err := c.fetch(ctx, tzName, lang)
-	finishNow := c.now()
-
-	c.mu.Lock()
-	if err == nil && fetched != nil {
-		c.cached = fetched
-		c.backoffUntil = time.Time{}
-		call.snap = fetched
-	} else {
-		call.err = err
-		if retryAfter > 0 {
-			c.backoffUntil = finishNow.Add(retryAfter)
-		}
-	}
-	c.inflight = nil
-	close(call.done)
-	latest := c.cached
-	c.mu.Unlock()
-
-	if err == nil && fetched != nil {
-		c.saveDiskCache(fetched)
-		return c.derive(fetched, finishNow, loc, tzName, lang, false)
-	}
-	if err != nil {
-		c.log.Warn("codexreset: upstream fetch failed", "err", err)
-	}
-	return c.fallback(latest, finishNow, loc, tzName, lang)
-}
-
-func (c *Client) currentCache() *cachedSnapshot {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.cached
-}
-
-func (c *Client) isFresh(snap *cachedSnapshot, now time.Time) bool {
-	age := now.Sub(time.UnixMilli(snap.FetchedAt))
-	return age >= 0 && age < c.ttl
-}
-
-func (c *Client) fallback(snap *cachedSnapshot, now time.Time, loc *time.Location, tzName, lang string) Forecast {
+	snap, stale := c.feed.Get(ctx, resetfeed.Locale{Lang: lang, TZ: tzName})
 	if snap == nil {
 		return Unavailable()
 	}
-	age := now.Sub(time.UnixMilli(snap.FetchedAt))
-	if age < 0 || age > c.maxStale {
-		return Unavailable()
-	}
-	return c.derive(snap, now, loc, tzName, lang, age >= c.ttl)
-}
-
-func (c *Client) fetch(ctx context.Context, tz, lang string) (*cachedSnapshot, time.Duration, error) {
-	u, err := url.Parse(c.endpoint)
-	if err != nil {
-		return nil, 0, err
-	}
-	q := u.Query()
-	q.Set("locale", lang)
-	q.Set("tz", tz)
-	u.RawQuery = q.Encode()
-
-	reqCtx, cancel := context.WithTimeout(ctx, c.timeout)
-	defer cancel()
-	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, u.String(), nil)
-	if err != nil {
-		return nil, 0, err
-	}
-	req.Header.Set("User-Agent", c.userAgent)
-	req.Header.Set("Accept", "application/json")
-
-	resp, err := c.httpClient.Do(req)
-	if err != nil {
-		return nil, 0, fmt.Errorf("request: %w", err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode == http.StatusTooManyRequests {
-		wait := parseRetryAfter(resp.Header.Get("Retry-After"), c.now())
-		return nil, wait, fmt.Errorf("HTTP 429 (retry after %s)", wait)
-	}
-	if resp.StatusCode != http.StatusOK {
-		return nil, 0, fmt.Errorf("HTTP %d", resp.StatusCode)
-	}
-
-	body, err := io.ReadAll(io.LimitReader(resp.Body, MaxResponseBytes+1))
-	if err != nil {
-		return nil, 0, fmt.Errorf("read body: %w", err)
-	}
-	if len(body) > MaxResponseBytes {
-		return nil, 0, errors.New("response exceeds size limit")
-	}
-	// Validate JSON structure before overwriting the working cache.
-	var probe upstreamForecast
-	if err := json.Unmarshal(body, &probe); err != nil {
-		return nil, 0, fmt.Errorf("decode json: %w", err)
-	}
-	return &cachedSnapshot{
-		Raw:       json.RawMessage(body),
-		Lang:      lang,
-		TZ:        tz,
-		FetchedAt: c.now().UnixMilli(),
-	}, 0, nil
-}
-
-func (c *Client) loadDiskCache() {
-	if c.cachePath == "" {
-		return
-	}
-	b, err := os.ReadFile(c.cachePath)
-	if err != nil {
-		return
-	}
-	var snap cachedSnapshot
-	if err := json.Unmarshal(b, &snap); err != nil || len(snap.Raw) == 0 || snap.FetchedAt <= 0 {
-		return
-	}
-	var probe upstreamForecast
-	if err := json.Unmarshal(snap.Raw, &probe); err != nil {
-		return
-	}
-	c.cached = &snap
-}
-
-func (c *Client) saveDiskCache(snap *cachedSnapshot) {
-	if c.cachePath == "" || snap == nil {
-		return
-	}
-	b, err := json.Marshal(snap)
-	if err != nil {
-		return
-	}
-	tmp := c.cachePath + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		c.log.Debug("codexreset: write temp cache", "err", err)
-		return
-	}
-	if err := os.Rename(tmp, c.cachePath); err != nil {
-		_ = os.Remove(tmp)
-		c.log.Debug("codexreset: replace cache", "err", err)
-	}
+	return c.derive(snap, c.now(), loc, tzName, lang, stale)
 }
 
 type upstreamWindow struct {
@@ -419,7 +166,7 @@ type upstreamForecast struct {
 	LatestAlert    *upstreamLatestAlert    `json:"latest_alert"`
 }
 
-func (c *Client) derive(snap *cachedSnapshot, now time.Time, loc *time.Location, tzName, lang string, stale bool) Forecast {
+func (c *Client) derive(snap *resetfeed.Snapshot, now time.Time, loc *time.Location, tzName, lang string, stale bool) Forecast {
 	var u upstreamForecast
 	if err := json.Unmarshal(snap.Raw, &u); err != nil {
 		return Unavailable()
@@ -621,32 +368,6 @@ func parseISO(s string) (time.Time, bool) {
 		return t, true
 	}
 	return time.Time{}, false
-}
-
-func parseRetryAfter(hdr string, now time.Time) time.Duration {
-	hdr = strings.TrimSpace(hdr)
-	if hdr == "" {
-		return DefaultRetryAfter
-	}
-	if secs, err := strconv.Atoi(hdr); err == nil && secs > 0 {
-		return clampRetry(time.Duration(secs) * time.Second)
-	}
-	if t, err := http.ParseTime(hdr); err == nil {
-		if d := t.Sub(now); d > 0 {
-			return clampRetry(d)
-		}
-	}
-	return DefaultRetryAfter
-}
-
-func clampRetry(d time.Duration) time.Duration {
-	if d < DefaultMinInterval {
-		return DefaultMinInterval
-	}
-	if d > maxRetryAfter {
-		return maxRetryAfter
-	}
-	return d
 }
 
 func validHour(h int) bool { return h >= 0 && h <= 23 }

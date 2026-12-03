@@ -6,10 +6,10 @@ import { Block } from '../../components/Block';
 import { LinesSkeleton } from '../../components/Skeleton';
 import { apiGet, apiSend } from '../../lib/api';
 import type { LangPref, ThemePref } from '../../lib/prefs';
-import { CodexResetSection } from './CodexResetSection';
 import { InsightSection } from './InsightSection';
 import { LimitsSection } from './LimitsSection';
 import { PricesSection } from './PricesSection';
+import { ResetReminderSection } from './ResetReminderSection';
 import { SaveStatus, useSave } from './Saving';
 
 /** GET/PUT /settings: a flat map of strings. Unset keys are absent and take the defaults here. */
@@ -37,7 +37,8 @@ export function SettingsPage({ update }: { update: Update }) {
             <GeneralSection s={s} save={save} />
             <InsightSection s={s} save={save} />
             <LimitsSection s={s} save={save} />
-            <CodexResetSection s={s} save={save} />
+            <ResetReminderSection provider="codex" s={s} save={save} />
+            <ResetReminderSection provider="gemini" s={s} save={save} />
             <PricesSection />
             <section className="settings-section" data-section="data">
               <h2>{t('settings.data.title')}</h2>

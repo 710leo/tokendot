@@ -11,6 +11,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/710leo/tokendot/internal/resetfeed"
 )
 
 type roundTripFunc func(*http.Request) (*http.Response, error)
@@ -72,6 +74,7 @@ func TestAnnouncedNormalizationAndHeaders(t *testing.T) {
 		Endpoint:   "https://codex-reset.example/api/forecast",
 		UserAgent:  "TokenDot/0.1.0 (+https://github.com/710leo/tokendot)",
 		HTTPClient: hc,
+		TTL:        4 * time.Hour,
 		Now:        func() time.Time { return now },
 	})
 
@@ -111,7 +114,6 @@ func TestAnnouncedNormalizationAndHeaders(t *testing.T) {
 
 	// Advancing clock past end_at flips window_expired even from cache.
 	now = time.Date(2026, 12, 3, 8, 1, 0, 0, time.UTC)
-	c.cached.FetchedAt = now.Add(-10 * time.Second).UnixMilli()
 	expired := c.Get(context.Background(), "Asia/Shanghai", "zh")
 	if expired.Signal == nil || !expired.Signal.WindowExpired {
 		t.Fatalf("expected window_expired=true past end_at, got %+v", expired.Signal)
@@ -334,7 +336,7 @@ func TestCoalescesConcurrentFetches(t *testing.T) {
 
 func TestRejectsOversizedOrBadResponse(t *testing.T) {
 	now := time.Date(2026, 12, 3, 4, 15, 0, 0, time.UTC)
-	huge := bytes.Repeat([]byte("a"), MaxResponseBytes+10)
+	huge := bytes.Repeat([]byte("a"), resetfeed.MaxResponseBytes+10)
 	hc := &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
 		return &http.Response{
 			StatusCode: http.StatusOK,
