@@ -34,7 +34,7 @@ const sampleAnnounced = `{
   "mode": "announced",
   "updated_at": "2026-12-03T04:10:50.231Z",
   "last_reset_at": "2026-12-02T04:46:02.000Z",
-  "age_days": 1,
+  "age_days": 1.1,
   "probabilities": {"rounded_24h": 12, "rounded_48h": 23},
   "time_window": {"start_hour": 12, "end_hour": 15, "timezone": "Asia/Shanghai"},
   "official_signal": {
@@ -84,6 +84,9 @@ func TestAnnouncedNormalizationAndHeaders(t *testing.T) {
 	}
 	if f.Prob24h == nil || *f.Prob24h != 12 || f.Prob48h == nil || *f.Prob48h != 23 {
 		t.Fatalf("unexpected probabilities: %+v", f)
+	}
+	if f.AgeDays == nil || *f.AgeDays != 1.1 {
+		t.Fatalf("age_days = %v, want 1.1", f.AgeDays)
 	}
 	if f.TypicalWindow == nil || f.TypicalWindow.StartHour != 12 || f.TypicalWindow.EndHour != 15 {
 		t.Fatalf("unexpected typical window: %+v", f.TypicalWindow)

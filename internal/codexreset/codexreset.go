@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"net/http"
 	"net/url"
 	"os"
@@ -77,7 +78,7 @@ type Forecast struct {
 	Prob24h       *int           `json:"prob_24h"`
 	Prob48h       *int           `json:"prob_48h"`
 	LastResetAt   *int64         `json:"last_reset_at"`
-	AgeDays       *int           `json:"age_days"`
+	AgeDays       *float64       `json:"age_days"`
 	TypicalWindow *TypicalWindow `json:"typical_window,omitempty"`
 	Signal        *Signal        `json:"signal,omitempty"`
 }
@@ -249,7 +250,7 @@ func (c *Client) Get(ctx context.Context, tz, lang string) Forecast {
 		return c.derive(fetched, finishNow, loc, tzName, lang, false)
 	}
 	if err != nil {
-		c.log.Debug("codexreset: upstream fetch failed", "err", err)
+		c.log.Warn("codexreset: upstream fetch failed", "err", err)
 	}
 	return c.fallback(latest, finishNow, loc, tzName, lang)
 }
@@ -382,7 +383,7 @@ type upstreamOfficialSignal struct {
 	LocalizedSummary string `json:"localized_summary"`
 	URL              string `json:"url"`
 	Score            *struct {
-		Value *int `json:"value"`
+		Value *float64 `json:"value"`
 	} `json:"score"`
 	Window *upstreamWindow `json:"window"`
 }
@@ -393,7 +394,7 @@ type upstreamLatestAlert struct {
 	Summary          string          `json:"summary"`
 	LocalizedSummary string          `json:"localized_summary"`
 	URL              string          `json:"url"`
-	Score            *int            `json:"score"`
+	Score            *float64        `json:"score"`
 	Pending          string          `json:"pending"`
 	Window           *upstreamWindow `json:"window"`
 	ObservedAt       string          `json:"observed_at"`
@@ -401,18 +402,18 @@ type upstreamLatestAlert struct {
 }
 
 type upstreamForecast struct {
-	Mode          string `json:"mode"`
-	UpdatedAt     string `json:"updated_at"`
-	LastResetAt   string `json:"last_reset_at"`
-	AgeDays       *int   `json:"age_days"`
+	Mode          string   `json:"mode"`
+	UpdatedAt     string   `json:"updated_at"`
+	LastResetAt   string   `json:"last_reset_at"`
+	AgeDays       *float64 `json:"age_days"`
 	Probabilities struct {
-		Rounded24h *int `json:"rounded_24h"`
-		Rounded48h *int `json:"rounded_48h"`
+		Rounded24h *float64 `json:"rounded_24h"`
+		Rounded48h *float64 `json:"rounded_48h"`
 	} `json:"probabilities"`
 	TimeWindow *struct {
-		StartHour int    `json:"start_hour"`
-		EndHour   int    `json:"end_hour"`
-		Timezone  string `json:"timezone"`
+		StartHour float64 `json:"start_hour"`
+		EndHour   float64 `json:"end_hour"`
+		Timezone  string  `json:"timezone"`
 	} `json:"time_window"`
 	OfficialSignal *upstreamOfficialSignal `json:"official_signal"`
 	LatestAlert    *upstreamLatestAlert    `json:"latest_alert"`
@@ -429,9 +430,9 @@ func (c *Client) derive(snap *cachedSnapshot, now time.Time, loc *time.Location,
 		Source:    SourceURL,
 		FetchedAt: snap.FetchedAt,
 		Stale:     stale,
-		Prob24h:   cloneInt(u.Probabilities.Rounded24h),
-		Prob48h:   cloneInt(u.Probabilities.Rounded48h),
-		AgeDays:   cloneInt(u.AgeDays),
+		Prob24h:   roundFloatPtr(u.Probabilities.Rounded24h),
+		Prob48h:   roundFloatPtr(u.Probabilities.Rounded48h),
+		AgeDays:   cloneFloat(u.AgeDays),
 	}
 	if ts, ok := parseISO(u.UpdatedAt); ok {
 		out.UpdatedAt = ts.UnixMilli()
@@ -448,24 +449,26 @@ func (c *Client) derive(snap *cachedSnapshot, now time.Time, loc *time.Location,
 			out.LastResetAt = &ms
 		}
 	}
-	if u.TimeWindow != nil && validHour(u.TimeWindow.StartHour) && validHour(u.TimeWindow.EndHour) {
-		twTZ := u.TimeWindow.Timezone
-		if twTZ == "" {
-			twTZ = snap.TZ
-		}
-		start, end := u.TimeWindow.StartHour, u.TimeWindow.EndHour
-		if twLoc, err := time.LoadLocation(twTZ); err == nil && twTZ != tzName {
-			_, srcOff := now.In(twLoc).Zone()
-			_, dstOff := now.In(loc).Zone()
-			delta := (dstOff - srcOff) / 3600
-			start = ((start+delta)%24 + 24) % 24
-			end = ((end+delta)%24 + 24) % 24
-			twTZ = tzName
-		}
-		out.TypicalWindow = &TypicalWindow{
-			StartHour: start,
-			EndHour:   end,
-			Timezone:  twTZ,
+	if u.TimeWindow != nil {
+		start, end := int(math.Round(u.TimeWindow.StartHour)), int(math.Round(u.TimeWindow.EndHour))
+		if validHour(start) && validHour(end) {
+			twTZ := u.TimeWindow.Timezone
+			if twTZ == "" {
+				twTZ = snap.TZ
+			}
+			if twLoc, err := time.LoadLocation(twTZ); err == nil && twTZ != tzName {
+				_, srcOff := now.In(twLoc).Zone()
+				_, dstOff := now.In(loc).Zone()
+				delta := (dstOff - srcOff) / 3600
+				start = ((start+delta)%24 + 24) % 24
+				end = ((end+delta)%24 + 24) % 24
+				twTZ = tzName
+			}
+			out.TypicalWindow = &TypicalWindow{
+				StartHour: start,
+				EndHour:   end,
+				Timezone:  twTZ,
+			}
 		}
 	}
 
@@ -503,7 +506,7 @@ func buildSignal(off *upstreamOfficialSignal, alert *upstreamLatestAlert, pendin
 		sig.Summary = pickText(lang, off.LocalizedSummary, off.Summary)
 		sig.URL = sanitizeHTTPSURL(off.URL)
 		if off.Score != nil && off.Score.Value != nil {
-			sig.Score = cloneInt(off.Score.Value)
+			sig.Score = roundFloatPtr(off.Score.Value)
 		}
 		win = off.Window
 	}
@@ -515,7 +518,7 @@ func buildSignal(off *upstreamOfficialSignal, alert *upstreamLatestAlert, pendin
 			sig.URL = sanitizeHTTPSURL(alert.URL)
 		}
 		if sig.Score == nil && alert.Score != nil {
-			sig.Score = cloneInt(alert.Score)
+			sig.Score = roundFloatPtr(alert.Score)
 		}
 		if win == nil {
 			win = alert.Window
@@ -648,11 +651,19 @@ func clampRetry(d time.Duration) time.Duration {
 
 func validHour(h int) bool { return h >= 0 && h <= 23 }
 
-func cloneInt(p *int) *int {
-	if p == nil {
+func cloneFloat(p *float64) *float64 {
+	if p == nil || math.IsNaN(*p) || math.IsInf(*p, 0) {
 		return nil
 	}
 	v := *p
+	return &v
+}
+
+func roundFloatPtr(p *float64) *int {
+	if p == nil || math.IsNaN(*p) || math.IsInf(*p, 0) {
+		return nil
+	}
+	v := int(math.Round(*p))
 	return &v
 }
 
