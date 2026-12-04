@@ -12,7 +12,7 @@ describe('hash state', () => {
     const states: HashState[] = [
       DEFAULTS,
       { ...DEFAULTS, page: 'sessions', day: '2026-11-18', session: 'cc-0a1b', agent: 'codex', origin: 'subagent' },
-      { ...DEFAULTS, range: 90, unit: 'cost', group: 'project' },
+      { ...DEFAULTS, range: 90, unit: 'cost', group: 'project', limitView: 'cumulative' },
       { ...DEFAULTS, group: 'token_type' },
       { ...DEFAULTS, section: 'quality', group: 'effort', unit: 'cost' },
       { ...DEFAULTS, page: 'status' },
@@ -35,7 +35,7 @@ describe('hash state', () => {
   });
 
   it('falls back to defaults for unknown or malformed values', () => {
-    const s = decodeHash('#/nowhere?range=12&measure=vibes&section=x&unit=usd&group=kind&agent=gemini&day=yesterday&block=Tool%20Health&finding=A-1');
+    const s = decodeHash('#/nowhere?range=12&measure=vibes&section=x&unit=usd&group=kind&agent=gemini&day=yesterday&block=Tool%20Health&finding=A-1&limitView=peak');
     expect(s).toEqual(DEFAULTS);
   });
 

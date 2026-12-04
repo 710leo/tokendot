@@ -22,6 +22,8 @@ export type SpanBy = 'type' | 'name';
 export type SpanStat = 'p50' | 'p90' | 'p99';
 /** The table under the chart: one row per group, or one row per bucket of the chart. */
 export type TableView = 'total' | 'time';
+/** Whether the weekly quota chart shows each bucket's usage or a running total. */
+export type LimitView = 'period' | 'cumulative';
 
 export interface HashState {
   page: Page;
@@ -42,6 +44,7 @@ export interface HashState {
   /** Project ID filter, or "". */
   project: string;
   view: TableView;
+  limitView: LimitView;
   /** Local calendar day, "YYYY-MM-DD", or "". */
   day: string;
   /** Open session id, or "". */
@@ -73,6 +76,7 @@ export const DEFAULTS: HashState = {
   model: '',
   project: '',
   view: 'total',
+  limitView: 'period',
   day: '',
   session: '',
   turn: '',
@@ -93,10 +97,11 @@ export const SPAN_STATS: readonly SpanStat[] = ['p50', 'p90', 'p99'];
 export const AGENTS: readonly Agent[] = ['claude-code', 'codex', 'agy', 'kimi-code'];
 export const ORIGINS: readonly Origin[] = ['human', 'automation', 'subagent', 'tokendot'];
 export const TABLE_VIEWS: readonly TableView[] = ['total', 'time'];
+export const LIMIT_VIEWS: readonly LimitView[] = ['period', 'cumulative'];
 
 const PARAM_KEYS = [
   'range', 'from', 'to', 'section', 'unit', 'group', 'by', 'stat', 'agent', 'origin', 'model', 'project', 'view', 'day', 'session', 'turn', 'span', 'report',
-  'block', 'finding',
+  'block', 'finding', 'limitView',
 ] as const;
 
 /**
@@ -153,6 +158,7 @@ export function decodeHash(hash: string): HashState {
     // Project IDs start at 1: the API reads 0 as no filter.
     project: /^[1-9]\d*$/.test(project) ? project : '',
     view: pick(TABLE_VIEWS, p.get('view'), DEFAULTS.view),
+    limitView: pick(LIMIT_VIEWS, p.get('limitView'), DEFAULTS.limitView),
     day: /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : '',
     session: p.get('session') ?? '',
     turn: p.get('turn') ?? '',

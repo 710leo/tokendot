@@ -138,7 +138,17 @@ function UsageView({ state, update, span }: { state: HashState; update: Update; 
 
   const shared = { state, update, scope, bucket, summary: summary.data, canCompare, range };
   const turnShared = { res: turns, canCompare, earliest, range, update };
-  const limits = <LimitsBlock from={from} to={to} agent={state.agent} bucket={bucket} ignored={!!(state.model || state.origin || state.project)} />;
+  const limits = (
+    <LimitsBlock
+      from={from}
+      to={to}
+      agent={state.agent}
+      bucket={bucket}
+      ignored={!!(state.model || state.origin || state.project)}
+      view={state.limitView}
+      onView={view => update({ limitView: view })}
+    />
+  );
 
   return (
     <SessionHost state={state} update={update}>

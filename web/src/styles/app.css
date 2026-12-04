@@ -314,6 +314,19 @@ select.active { border-color: var(--ink-2); font-weight: 600; }
 .line-key { display: inline-block; flex: none; width: 14px; height: 0; border-top: 2px solid currentColor; }
 .line-key.dash { border-top-style: dashed; }
 .tip-key.dash { background: repeating-linear-gradient(90deg, currentColor 0 3px, transparent 3px 5px); }
+/* Added: the weekly quota summaries also label the chart's lines. */
+.quota-summary {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 144px), 1fr));
+  gap: 8px 16px; margin: 10px 0 0; padding: 0; list-style: none;
+}
+.quota-summary li {
+  display: flex; flex-wrap: wrap; align-items: baseline; align-content: start; gap: 2px 8px;
+  min-width: 0; padding-bottom: 8px; border-bottom: 1px solid var(--line);
+  font-size: 12px; font-variant-numeric: tabular-nums;
+}
+.quota-agent { display: flex; align-items: center; gap: 6px; flex-basis: 100%; color: var(--ink-2); font-weight: 600; }
+.quota-summary .num-value { font-size: 20px; }
+.quota-since { flex-basis: 100%; }
 /* One bar of shares, with 2px surface gaps between the segments. */
 .share-strip { display: flex; gap: 2px; height: 10px; margin-top: 12px; border-radius: 3px; overflow: hidden; }
 .share-strip i { flex: 0 0 0; min-width: 2px; }

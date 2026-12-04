@@ -455,12 +455,19 @@ try {
   await waitFor(`location.hash.includes('project=1') && !document.querySelector('.stale') && !document.querySelector('[aria-busy="true"]')`);
   const statsReq = await ev(`['/stats/heads?','/stats/cache?','/stats/context?','/stats/models?','measure=tokens&group=agent&bucket=day','/stats/tools?','group=token_type'].map(p=>[p, performance.getEntriesByType('resource').some(e=>e.name.includes(p)&&e.name.includes('project_id=1'))])`);
   check('筛选（项目）带到统计接口的请求里', statsReq.every(x => x[1]), JSON.stringify(statsReq));
-  // The plan-limit block: one line per window, the weekly ones dashed; it follows only the agent filter and says so.
-  await waitFor(`document.querySelectorAll('[data-block="limits"] .chart svg path[fill="none"]').length === 3`);
-  const limits = await ev(`(()=>{const b=document.querySelector('[data-block="limits"]');return {lines:b.querySelectorAll('.chart svg path[fill="none"]').length, dashed:b.querySelectorAll('.chart svg path[stroke-dasharray]').length, nums:[...b.querySelectorAll('.num-item')].map(n=>n.dataset.testid), flag:!!b.querySelector('[data-testid="limits-filter"]'), since:b.querySelector('[data-testid="limits-since"]')?.textContent||'', project:performance.getEntriesByType('resource').some(e=>e.name.includes('/stats/limits?')&&e.name.includes('project_id'))}})()`);
-  check('额度图块：每个窗口一条线、周额度虚线，只跟随 Agent 筛选并说明，写出 Claude Code 从何时开始有读数',
-    limits.lines === 3 && limits.dashed === 2 && limits.nums.join() === 'limit-used-claude-code:300,limit-used-claude-code:10080,limit-used-codex:10080' && limits.flag && limits.since.includes('Claude Code') && !limits.project,
+  // Only weekly quota is drawn, even though the mock returns a five-hour window too.
+  const quotaBlock = '[data-block="limits"]';
+  await waitFor(`document.querySelectorAll('${quotaBlock} .chart svg path[fill="none"]').length === 2`);
+  const limits = await ev(`(()=>{const b=document.querySelector('${quotaBlock}');return {lines:b.querySelectorAll('.chart svg path[fill="none"]').length, nums:[...b.querySelectorAll('.quota-summary li')].map(n=>n.dataset.testid), flag:!!b.querySelector('[data-testid="limits-filter"]'), since:b.querySelector('[data-testid="limit-used-claude-code:10080"] .quota-since')?.textContent||'', project:performance.getEntriesByType('resource').some(e=>e.name.includes('/stats/limits?')&&e.name.includes('project_id'))}})()`);
+  check('周额度图块只画周额度，按 Agent 筛选并标注 Claude Code 的读数起点',
+    limits.lines === 2 && limits.nums.join() === 'limit-used-claude-code:10080,limit-used-codex:10080' && limits.flag && limits.since.startsWith('读数始于') && !limits.project,
     JSON.stringify(limits));
+  const quotaViews = `document.querySelectorAll('${quotaBlock} .block-head .seg button')`;
+  await ev(`${quotaViews}[1].click()`);
+  const quotaCumulative = await waitFor(`location.hash.includes('limitView=cumulative') && !!document.querySelector('${quotaBlock} svg[aria-label^="累计消耗"]')`);
+  await ev(`${quotaViews}[0].click()`);
+  const quotaPeriod = await waitFor(`!location.hash.includes('limitView=') && !!document.querySelector('${quotaBlock} svg[aria-label^="时段消耗"]')`);
+  check('周额度图块可切换累计消耗并返回时段消耗', quotaCumulative && quotaPeriod);
 
   // ---- statistics page, phase 2: the cost section's models and tool results ----
   // apiOf reads the page's latest request from the resource timings, which hold a limited number of entries.
