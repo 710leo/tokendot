@@ -1,9 +1,18 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { GEN_MIN_TOKENS_CLAUDE, GEN_MIN_TOKENS_CODEX, MISS_CAUSES, TIME_PARTS } from '../src/lib/api-types';
 import { MockStore, type Query } from './data';
 import { findingsResult } from './findings';
 import { cacheStats, contextStats, errorStats, habitStats, headSummary, limitStats, modelStats, toolRows, turnStats } from './stats';
 import { addDays, startOfDay } from './tz';
+
+// The mock builds its sample back from Date.now(), and the checks below assume
+// things that hold on most days but not all: a 5-hour window that was in use
+// yesterday, shares inside a range every week. A fixed clock gives every run
+// the same sample.
+vi.hoisted(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(Date.UTC(2026, 10, 19, 6));
+});
 
 const tz = 'Asia/Shanghai';
 const store = new MockStore();
@@ -266,7 +275,8 @@ describe('mock statistics', () => {
     // The 5-hour window resets, leaving blank hours.
     const hourly = limitStats({ from: to - 2 * day, to: to - day }, 'hour', tz);
     expect(hourly.buckets.length).toBe(24);
-    expect(hourly.series[0]!.used.some(v => v == null)).toBe(true);
+    const fiveHour = hourly.series.find(x => x.agent === 'claude-code' && x.window_minutes === 300);
+    expect(fiveHour!.used.some(v => v == null)).toBe(true);
     expect(limitStats({ ...q, agent: 'codex' }, 'day', tz).series.map(x => x.agent)).toEqual(['codex']);
     expect(limitStats({ ...q, agent: '__none__' }, 'day', tz).series).toEqual([]);
   });
