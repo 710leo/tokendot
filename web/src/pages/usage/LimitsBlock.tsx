@@ -42,6 +42,8 @@ const REFRESH_LIMITS = {
     refreshing: 'stats.limits.agyRefreshing',
     failed: 'stats.limits.agyFailed',
     empty: 'stats.limits.agy',
+    optIn: null,
+    off: null,
   },
   'kimi-code': {
     endpoint: '/limits/kimi-code/refresh',
@@ -50,6 +52,9 @@ const REFRESH_LIMITS = {
     refreshing: 'stats.limits.kimiRefreshing',
     failed: 'stats.limits.kimiFailed',
     empty: 'stats.limits.kimi',
+    // Reads Kimi Code's login token, so it waits for the setting (ui-design.md §5, decision 15).
+    optIn: 'kimi_quota_query',
+    off: 'stats.limits.kimiOff',
   },
 } as const;
 
@@ -83,7 +88,12 @@ export function LimitsBlock({ from, to, agent, bucket, ignored, view, onView }: 
       from,
     })),
   );
-  const cfg = refreshConfig(agent);
+  const known = refreshConfig(agent);
+  const optIn = known?.optIn ?? null;
+  const settings = useResource<Record<string, string>>(optIn ? 'settings' : null, s => apiGet('/settings', undefined, s), { live: false });
+  // An opt-in refresh counts as off until the settings say otherwise, so its button never flashes on.
+  const off = optIn != null && settings.data?.[optIn] !== 'true';
+  const cfg = off ? null : known;
   const [refreshing, setRefreshing] = useState(false);
   const [failedAgent, setFailedAgent] = useState<string | null>(null);
   const refresh = async () => {
@@ -121,7 +131,7 @@ export function LimitsBlock({ from, to, agent, bucket, ignored, view, onView }: 
       {cfg && failedAgent === agent && <p className="bad-text" role="status">{t(cfg.failed)}</p>}
       <Block res={res} what={t('block.limits')} skeleton={<ChartSkeleton height={200} />} minHeight={280}>
         {data => {
-          if (!data.series.length) return <EmptyState>{t(cfg?.empty ?? 'stats.limits.none')}</EmptyState>;
+          if (!data.series.length) return <EmptyState>{t((off ? known?.off : cfg?.empty) ?? 'stats.limits.none')}</EmptyState>;
           const color = colorsFor('agent', data.series.map(x => x.agent));
           const series = data.series.map(({ agent, used, total, max, first }) => ({
             key: agent,

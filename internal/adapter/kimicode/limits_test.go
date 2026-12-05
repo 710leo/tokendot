@@ -100,6 +100,27 @@ func TestReadLimitsFromHomeAndConfig(t *testing.T) {
 	}
 }
 
+func TestSourceFollowsHomeAndConfig(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("KIMI_CODE_HOME", home)
+	want := QuotaSource{
+		Credentials: filepath.Join(home, "credentials", "kimi-code.json"),
+		Config:      filepath.Join(home, "config.toml"),
+		URL:         "https://api.kimi.com/coding/v1/usages",
+		Snapshot:    filepath.Join(home, "statusline-quota.json"),
+	}
+	if got := Source(); got != want {
+		t.Fatalf("Source without config = %+v, want %+v", got, want)
+	}
+	cfg := "[providers.\"managed:kimi-code\"]\nbase_url = \"https://kimi.example/coding/v1/\"\n"
+	if err := os.WriteFile(want.Config, []byte(cfg), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := Source().URL; got != "https://kimi.example/coding/v1/usages" {
+		t.Fatalf("Source URL with base_url = %q", got)
+	}
+}
+
 func TestReadStatuslineQuota(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "statusline-quota.json")
 	if err := os.WriteFile(p, []byte(`{"usages":{"limit_5h":{"used_ratio":0.5,"reset_time":"2026-12-01T14:00:00Z"}}}`), 0o600); err != nil {

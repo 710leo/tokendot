@@ -56,29 +56,61 @@ func ReadStatuslineQuota(path string) ([]model.RateLimit, int64, error) {
 	return limits, mtime, nil
 }
 
-// ReadLimits queries Kimi Code's usage endpoint using the signed-in access
-// token stored under ~/.kimi-code/credentials/kimi-code.json (read-only).
-// The tray open and the Usage page's refresh button call this on demand.
-func ReadLimits(ctx context.Context) ([]model.RateLimit, error) {
+// QuotaSource says what a Kimi Code quota query reads and where it sends the
+// token, so Settings can show it before the user turns the query on
+// (implementation-plan.md §5.8). Paths are empty when Kimi Code's home cannot
+// be located.
+type QuotaSource struct {
+	// Credentials is the file whose access_token the query sends.
+	Credentials string `json:"credentials"`
+	// Config is the file the endpoint's base_url is read from.
+	Config string `json:"config"`
+	// URL is the request the query sends.
+	URL string `json:"url"`
+	// Snapshot is the optional status line snapshot, read without a query.
+	Snapshot string `json:"snapshot"`
+}
+
+// Source resolves QuotaSource for this machine, following KIMI_CODE_HOME and
+// the base_url in config.toml. It reads config.toml but not the credentials.
+func Source() QuotaSource {
 	home := HomeDir()
 	if home == "" {
+		return QuotaSource{URL: defaultBaseURL + "/usages"}
+	}
+	config := filepath.Join(home, "config.toml")
+	return QuotaSource{
+		Credentials: filepath.Join(home, "credentials", "kimi-code.json"),
+		Config:      config,
+		URL:         strings.TrimRight(readBaseURL(config), "/") + "/usages",
+		Snapshot:    filepath.Join(home, "statusline-quota.json"),
+	}
+}
+
+// ReadLimits queries Kimi Code's usage endpoint using the signed-in access
+// token stored under ~/.kimi-code/credentials/kimi-code.json (read-only).
+// The tray open and the Usage page's refresh button call this on demand, and
+// only once the user has turned the query on in Settings; the api package
+// checks that setting.
+func ReadLimits(ctx context.Context) ([]model.RateLimit, error) {
+	src := Source()
+	if src.Credentials == "" {
 		return nil, errors.New("locate Kimi Code home directory")
 	}
-	token, err := readAccessToken(filepath.Join(home, "credentials", "kimi-code.json"))
+	token, err := readAccessToken(src.Credentials)
 	if err != nil {
 		return nil, err
 	}
-	baseURL := readBaseURL(filepath.Join(home, "config.toml"))
-	return fetchLimits(ctx, baseURL, token, defaultHTTPClient)
+	return fetchLimits(ctx, src.URL, token, defaultHTTPClient)
 }
 
-func fetchLimits(ctx context.Context, baseURL, token string, client *http.Client) ([]model.RateLimit, error) {
+// fetchLimits sends GET endpoint (QuotaSource.URL) with the access token.
+func fetchLimits(ctx context.Context, endpoint, token string, client *http.Client) ([]model.RateLimit, error) {
 	if client == nil {
 		client = http.DefaultClient
 	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	endpoint := strings.TrimRight(baseURL, "/") + "/usages"
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
 		return nil, err

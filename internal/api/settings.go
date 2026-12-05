@@ -26,6 +26,7 @@ var settingRules = map[string]func(string) error{
 	"claude_statusline_file":  filePath,
 	"codex_reset_forecast":    oneOfValue("", "true", "false"),
 	geminiResetSetting:        oneOfValue("", "true", "false"),
+	kimiQuotaSetting:          oneOfValue("", "true", "false"),
 }
 
 // settingKeys is settingRules' keys in a stable order, for reads and messages.

@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/710leo/tokendot/internal/adapter/kimicode"
 	"github.com/710leo/tokendot/internal/api"
 	"github.com/710leo/tokendot/internal/detect"
 	"github.com/710leo/tokendot/internal/insight"
@@ -91,6 +92,7 @@ func runServe(args []string) error {
 		RefreshPrices:      c.refreshPrices,
 		RefreshAgyLimits:   c.refreshAgyLimits,
 		RefreshKimiLimits:  c.refreshKimiLimits,
+		KimiQuotaSource:    kimicode.Source,
 		CodexResetForecast: c.codexReset.Get,
 		GeminiResetStatus:  c.geminiReset.Get,
 		Statusline:         c.statusline,

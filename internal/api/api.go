@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/710leo/tokendot/internal/adapter/claudecode"
+	"github.com/710leo/tokendot/internal/adapter/kimicode"
 	"github.com/710leo/tokendot/internal/codexreset"
 	"github.com/710leo/tokendot/internal/geminireset"
 	"github.com/710leo/tokendot/internal/ingest"
@@ -46,8 +47,12 @@ type Deps struct {
 	RefreshPrices func(ctx context.Context) error
 	// RefreshAgyLimits fetches quota through the local Antigravity CLI.
 	RefreshAgyLimits func(ctx context.Context) error
-	// RefreshKimiLimits fetches quota from Kimi Code's usage endpoint using local credentials.
+	// RefreshKimiLimits fetches quota from Kimi Code's usage endpoint using local
+	// credentials. It runs only while the kimi_quota_query setting is "true".
 	RefreshKimiLimits func(ctx context.Context) error
+	// KimiQuotaSource reports what a Kimi Code quota query reads and where it
+	// sends the token. Nil makes GET /limits/kimi-code/source return 501.
+	KimiQuotaSource func() kimicode.QuotaSource
 	// CodexResetForecast returns the cached Codex global reset forecast from codex-reset.com.
 	CodexResetForecast func(ctx context.Context, tz, lang string) codexreset.Forecast
 	// GeminiResetStatus returns the cached public Antigravity reset notices from NextReset.
@@ -154,6 +159,7 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("GET /api/v1/stats/limits", s.statsLimits)
 	mux.HandleFunc("POST /api/v1/limits/agy/refresh", s.refreshAgyLimits)
 	mux.HandleFunc("POST /api/v1/limits/kimi-code/refresh", s.refreshKimiLimits)
+	mux.HandleFunc("GET /api/v1/limits/kimi-code/source", s.kimiQuotaSource)
 	mux.HandleFunc("GET /api/v1/codex/reset-forecast", s.codexResetForecast)
 	mux.HandleFunc("GET /api/v1/gemini/reset-status", s.geminiResetStatus)
 	mux.HandleFunc("GET /api/v1/usage/spans", s.spans)

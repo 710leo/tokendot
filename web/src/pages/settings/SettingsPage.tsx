@@ -7,6 +7,7 @@ import { LinesSkeleton } from '../../components/Skeleton';
 import { apiGet, apiSend } from '../../lib/api';
 import type { LangPref, ThemePref } from '../../lib/prefs';
 import { InsightSection } from './InsightSection';
+import { KimiLimitsSection } from './KimiLimitsSection';
 import { LimitsSection } from './LimitsSection';
 import { PricesSection } from './PricesSection';
 import { ResetReminderSection } from './ResetReminderSection';
@@ -37,6 +38,7 @@ export function SettingsPage({ update }: { update: Update }) {
             <GeneralSection s={s} save={save} />
             <InsightSection s={s} save={save} />
             <LimitsSection s={s} save={save} />
+            <KimiLimitsSection s={s} save={save} />
             <ResetReminderSection provider="codex" s={s} save={save} />
             <ResetReminderSection provider="gemini" s={s} save={save} />
             <PricesSection />

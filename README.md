@@ -17,7 +17,7 @@ TokenDot reads local session records for Claude Code, Codex, Antigravity, and Ki
 
 TokenDot detects Antigravity CLI sessions in `~/.gemini/antigravity-cli/conversations/` and App sessions in `~/.gemini/antigravity/conversations/`. Set `AGY_HOME` to scan the `conversations/` folder of a custom data directory. The Usage page's **Antigravity** filter shows both sources together, counting each request once. Gemini's shared weekly and five-hour limits are queried through the installed agy CLI when you open the tray panel or click **Refresh Gemini quota**.
 
-TokenDot detects Kimi Code sessions in `~/.kimi-code/sessions/` (or `$KIMI_CODE_HOME/sessions/`) in read-only mode without modifying Kimi Code files or requiring hooks. Kimi Code's five-hour and weekly limits are queried from its usage endpoint using the local login token when you open the tray panel or click **Refresh Kimi quota**, and optional local `statusline-quota.json` snapshots are read passively when present.
+TokenDot detects Kimi Code sessions in `~/.kimi-code/sessions/` (or `$KIMI_CODE_HOME/sessions/`) in read-only mode without modifying Kimi Code files or requiring hooks. Kimi Code records no limits locally, so its five-hour and weekly limits need a query that reads Kimi Code's login token. That query is off by default. Settings shows which file it reads and which address it calls before you turn it on. Once it is on, TokenDot queries Kimi's usage endpoint when you open the tray panel or click **Refresh Kimi quota**. A `statusline-quota.json` snapshot that your own status line script saves in Kimi Code's folder is read whether or not the query is on.
 
 ### Usage insights
 

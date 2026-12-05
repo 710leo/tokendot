@@ -59,9 +59,25 @@ func (s *server) readAgyLimits(ctx context.Context) error {
 	return s.agyLimits.run(ctx, s.RefreshAgyLimits)
 }
 
+// kimiQuotaSetting turns on Kimi Code quota queries. Off unless "true": the
+// query reads Kimi Code's login token, the one place TokenDot reads an
+// agent's credentials (ui-design.md §5, decision 15).
+const kimiQuotaSetting = "kimi_quota_query"
+
 func (s *server) refreshKimiLimits(w http.ResponseWriter, r *http.Request) {
 	if s.RefreshKimiLimits == nil {
 		writeError(w, http.StatusNotImplemented, codeNotImplemented, "refreshing Kimi Code quota is not available")
+		return
+	}
+	// The tray asks on every open; while the query is off it gets this answer
+	// and nothing reads the credentials.
+	v, _, err := s.Store.Setting(r.Context(), kimiQuotaSetting)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if v != "true" {
+		writeError(w, http.StatusConflict, codeNotEnabled, "Kimi Code quota queries are off; turn them on in Settings")
 		return
 	}
 	if err := s.readKimiLimits(r.Context()); err != nil {
@@ -74,4 +90,12 @@ func (s *server) refreshKimiLimits(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) readKimiLimits(ctx context.Context) error {
 	return s.kimiLimits.run(ctx, s.RefreshKimiLimits)
+}
+
+func (s *server) kimiQuotaSource(w http.ResponseWriter, r *http.Request) {
+	if s.KimiQuotaSource == nil {
+		writeError(w, http.StatusNotImplemented, codeNotImplemented, "Kimi Code quota source is not available")
+		return
+	}
+	writeJSON(w, http.StatusOK, s.KimiQuotaSource())
 }

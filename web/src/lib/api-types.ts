@@ -825,6 +825,18 @@ export interface ClaudeStatusline {
   error?: string;
 }
 
+/** What a Kimi Code quota query reads and where it sends the token (kimicode.QuotaSource). */
+export interface KimiQuotaSource {
+  /** File whose access_token the query sends; empty when Kimi Code's home cannot be located. */
+  credentials: string;
+  /** File the endpoint's base_url is read from. */
+  config: string;
+  /** The request the query sends. */
+  url: string;
+  /** Optional status line snapshot, read without a query. */
+  snapshot: string;
+}
+
 export interface ReconcileRow {
   model: string;
   sessions: number;

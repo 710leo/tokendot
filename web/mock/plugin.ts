@@ -443,12 +443,17 @@ function handle(req: IncomingMessage, res: ServerResponse, next: Connect.NextFun
     return send(res, 200, { ok: true });
   }
   if (path === '/limits/kimi-code/refresh' && method === 'POST') {
+    if (getSettings().kimi_quota_query !== 'true') return fail(res, 409, 'not_enabled', 'Kimi Code quota queries are off; turn them on in Settings');
     kimiLimits = [
       { agent: 'kimi-code', name: 'limit_5h', ts: now, used_percent: 9, window_minutes: 300, resets_at: now + 300 * 60_000, plan_type: '' },
       { agent: 'kimi-code', name: 'limit_7d', ts: now, used_percent: 24, window_minutes: 10080, resets_at: now + 10080 * 60_000, plan_type: '' },
     ];
     for (const c of clients) sse(c.res, 'changed', { kind: 'changed', progress: progress(c.mode) });
     return send(res, 200, { ok: true });
+  }
+  if (path === '/limits/kimi-code/source') {
+    const home = '/home/dev/.kimi-code';
+    return send(res, 200, { credentials: home + '/credentials/kimi-code.json', config: home + '/config.toml', url: 'https://api.kimi.com/coding/v1/usages', snapshot: home + '/statusline-quota.json' });
   }
   const priceMatch = /^\/pricing\/(.+)$/.exec(path);
   if (priceMatch && path !== '/pricing/refresh') {
