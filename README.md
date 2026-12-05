@@ -2,7 +2,7 @@
 
 English | [简体中文](README.zh-CN.md)
 
-TokenDot shows how you use coding agents: tokens, estimated cost, speed, errors and plan limits for Claude Code, Codex, Antigravity and Kimi Code. It reads the session files those agents already write on your machine. It has no server and no account, and its database keeps numbers, not your conversations.
+TokenDot shows how you use coding agents: tokens, estimated cost, speed, errors and plan limits for Claude Code, Codex, Antigravity and Kimi Code. It only reads the session files those agents already write on your machine, so there is nothing to put between you and them: no proxy, no hooks, no wrapper commands, no API keys. It has no server and no account, and its database keeps numbers, not your conversations.
 
 ![A 30-second tour: tokens per day by model, cost, turn time by model, interrupted turns and errors, a session's turns and tool calls, findings, and the tray panel](docs/images/demo.gif)
 
@@ -22,6 +22,7 @@ TokenDot is a desktop app for macOS, Windows and Linux:
 - **Speed.** Turn time, model request time, tool call time and time to first token, as P50 and P90 over time.
 - **Quality.** Interrupted turns, API errors and tool failures, with links back to the sessions they happened in.
 - **Plan limits.** How much of the 5-hour and weekly limits you have used, for Codex, Claude Code ([needs one step](#claude-code-plan-limits)), Gemini through Antigravity, and Kimi Code (off by default), with history.
+- **Global reset reminders.** Now and then the Codex team resets everyone's limits early, and Antigravity grants extra resets that cover Gemini. Beside the weekly limit, the tray panel says whether a reset has been announced and for when, whether it has landed, and otherwise the historical chance of a Codex reset in the next 24 hours, with a link to the original post. So you know whether to save what is left or use it. The data comes from codex-reset.com and NextReset, community sites that track the announcements; either reminder can be turned off in Settings.
 - **Sessions.** Each session's turns, requests and tool calls on a timeline. Prompts and replies are read from the agent's own file when you open a session, and are not stored.
 - **Findings.** Rules that point out habits that cost tokens or cause rework, such as rebuilding a large prompt cache after a long break or using the most expensive model for turns that only read files. Each finding names the sessions behind it and tracks a number over the following weeks, so you can see whether a change helped.
 - **Weekly report** (optional). Your own `claude` or `codex` command line reads a sample of the week's sessions and writes a verdict and suggestions. See [Your data](#your-data).
@@ -47,7 +48,8 @@ TokenDot covers fewer agents, four, and goes further into each one:
 - It measures speed (turn time, model request time, tool call time, time to first token) and quality (interrupted turns, API errors, tool failures), by model and over time.
 - It shows each session's turns, model requests and tool calls on a timeline, and links errors back to the sessions they happened in.
 - Its findings point out habits that cost tokens and follow a number for weeks afterwards.
-- Usage comes from local files only, and it does not ask for API keys or browser cookies.
+- It tells you when a global reset of Codex or Gemini limits is announced or has landed, right beside the limit it resets.
+- Nothing to install into your agents. It reads files they already write, with no proxy, hooks, wrapper commands, API keys or browser cookies. The one optional step is two lines in your status line script, for Claude Code plan limits.
 
 If you use many providers, or want plan limits for services other than these four agents, CodexBar fits better. If you want a report in the terminal, use ccusage. The comparison is based on each project's README in December 2026.
 
