@@ -55,14 +55,27 @@ func TestStatuslinePath(t *testing.T) {
 		t.Skip(err)
 	}
 	for in, want := range map[string]string{
-		"":                       DefaultStatuslinePath,
-		"  ":                     DefaultStatuslinePath,
+		"":                       "/tmp/claude-statusline-last.json",
+		"  ":                     "/tmp/claude-statusline-last.json",
 		"/var/tmp/sl.json":       "/var/tmp/sl.json",
 		" /var/tmp/sl.json ":     "/var/tmp/sl.json",
 		"~/.claude/sl-last.json": filepath.Join(home, ".claude", "sl-last.json"),
 	} {
-		if got := StatuslinePath(in); got != want {
-			t.Errorf("StatuslinePath(%q) = %q, want %q", in, got, want)
+		if got := statuslinePath(in, "darwin"); got != want {
+			t.Errorf("statuslinePath(%q, darwin) = %q, want %q", in, got, want)
+		}
+	}
+	// On Windows the snippet's /tmp is the temporary folder the script's shell maps it to.
+	tmp := os.TempDir()
+	for in, want := range map[string]string{
+		"":                       filepath.Join(tmp, "claude-statusline-last.json"),
+		"/tmp/a/sl.json":         filepath.Join(tmp, "a", "sl.json"),
+		"/tmpdir/sl.json":        "/tmpdir/sl.json",
+		`D:\sl.json`:             `D:\sl.json`,
+		"~/.claude/sl-last.json": filepath.Join(home, ".claude", "sl-last.json"),
+	} {
+		if got := statuslinePath(in, "windows"); got != want {
+			t.Errorf("statuslinePath(%q, windows) = %q, want %q", in, got, want)
 		}
 	}
 }

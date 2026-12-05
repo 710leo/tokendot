@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/710leo/tokendot/internal/model"
@@ -24,23 +25,30 @@ var limitNames = []string{"five_hour", "seven_day"}
 const StatuslineSetting = "claude_statusline_file"
 
 // DefaultStatuslinePath is where TokenDot looks for the snapshot when the
-// setting is empty.
+// setting is empty, written the way the settings page's snippet writes it.
 const DefaultStatuslinePath = "/tmp/claude-statusline-last.json"
 
 // maxStatusline caps how much of the snapshot is read; a real one is a few KB.
 const maxStatusline = 1 << 20
 
 // StatuslinePath returns the file a setting value points at. A leading "~/"
-// is the home directory.
-func StatuslinePath(setting string) string {
+// is the home directory. On Windows a leading "/tmp/" is the user's temporary
+// folder: the shell that runs a status line script there (Git Bash, MSYS2)
+// maps /tmp to it, so the snippet's path names the same file for both.
+func StatuslinePath(setting string) string { return statuslinePath(setting, runtime.GOOS) }
+
+func statuslinePath(setting, goos string) string {
 	p := strings.TrimSpace(setting)
 	if p == "" {
-		return DefaultStatuslinePath
+		p = DefaultStatuslinePath
 	}
 	if rest, ok := strings.CutPrefix(p, "~/"); ok {
 		if home, err := os.UserHomeDir(); err == nil {
 			return filepath.Join(home, rest)
 		}
+	}
+	if rest, ok := strings.CutPrefix(p, "/tmp/"); ok && goos == "windows" {
+		return filepath.Join(os.TempDir(), rest)
 	}
 	return p
 }
