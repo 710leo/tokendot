@@ -1,0 +1,207 @@
+# TokenDot
+
+[English](README.md) | 简体中文
+
+TokenDot 统计你使用编程助手的情况：Claude Code、Codex、Antigravity 和 Kimi Code 的 Token 用量、估算费用、速度、错误和套餐额度。数据来自这些助手已经写在你电脑上的会话文件。它没有服务器，不用注册账号，数据库里只存数字，不存你的对话。
+
+![30 秒演示：按模型的每日 Token、费用、各模型回合耗时、中断和错误、一个会话的回合与工具调用、发现，以及托盘面板](docs/images/demo-zh.gif)
+
+TokenDot 是桌面应用，支持 macOS、Windows 和 Linux：
+
+| 系统 | 形态 | 安装 |
+| --- | --- | --- |
+| macOS 12 及以上 | 菜单栏显示今天的 Token，另有托盘面板和主窗口 | [安装包](#macos) |
+| Windows | 系统托盘图标、托盘面板和主窗口 | [从源码构建](#从源码构建) |
+| Linux | 主窗口和托盘菜单 | [从源码构建](#从源码构建) |
+
+<sub>动图和截图使用的是内置样例数据。</sub>
+
+## 能看到什么
+
+- **用量和费用**：输入、输出和缓存 Token，以及按 API 价格估算的费用，可以按助手、模型、项目和来源（人工对话、自动化、子代理）拆分。TokenDot 自己保存历史，所以图表能看到比助手本地会话文件更早的数据。
+- **速度**：回合耗时、模型请求耗时、工具调用耗时和首 Token 时间，按时间看 P50 和 P90。
+- **质量**：中断的回合、API 错误和工具失败，每一项都能跳到发生的会话。
+- **套餐额度**：Codex、Claude Code（[需要设置一步](#claude-code-额度)）、Antigravity 里的 Gemini 和 Kimi Code（默认关闭）的 5 小时额度和周额度用了多少，带历史曲线。
+- **会话**：每个会话的回合、请求和工具调用排在一条时间线上。打开会话时才从助手自己的文件里读取提示和回复，不保存。
+- **发现**：用规则指出费 Token 或导致返工的习惯，比如长时间离开后整段重建提示缓存，或者只读文件的回合也用了最贵的模型。每条发现列出相关的会话，并在之后几周持续跟踪一个指标，方便看改了以后有没有效果。
+- **周期报告**（可选）：用你自己的 `claude` 或 `codex` 命令行抽样阅读一周的会话，给出结论和建议。见[你的数据](#你的数据)。
+
+<p>
+  <img src="docs/images/tray.png" width="300" alt="托盘面板：今天按模型的 Token 和费用，以及 Codex 和 Claude Code 的额度">
+  &nbsp;
+  <img src="docs/images/findings.png" width="520" alt="发现页：空闲后重建提示缓存，以及最高档模型用于只读回合">
+</p>
+
+![速度分区：30 天内各模型的回合耗时 P50](docs/images/speed.png)
+
+## 和同类工具的区别
+
+有两个常用的开源工具覆盖了其中一部分：
+
+- [ccusage](https://github.com/ryoppippi/ccusage) 是命令行工具，读取约 20 种编程助手的本地文件，按天、周、月或会话输出 Token 和费用报告，支持 JSON 输出，适合在终端里快速查看或写进脚本。
+- [CodexBar](https://github.com/steipete/CodexBar) 是 macOS 和 Linux 上的菜单栏应用，借助你已有的登录（OAuth、API Key、浏览器 Cookie、命令行工具）显示约 100 个 AI 服务的套餐额度和重置时间。
+
+TokenDot 支持的助手少一些，只有四个，但每个都看得更细：
+
+- 用 SQLite 保存自己的历史，图表能看到比助手会话文件更早的数据。
+- 统计速度（回合耗时、模型请求耗时、工具调用耗时、首 Token 时间）和质量（中断的回合、API 错误、工具失败），可以按模型、按时间看。
+- 把每个会话的回合、模型请求和工具调用排在时间线上，错误能跳回发生的会话。
+- “发现”指出费 Token 的习惯，并在之后几周跟踪一个指标。
+- 用量只来自本地文件，不需要 API Key 或浏览器 Cookie。
+
+如果你用的服务很多，或者要看这四个助手以外的服务额度，CodexBar 更合适；如果只想在终端里看报告，用 ccusage。以上对比依据的是 2026 年 12 月各项目的 README。
+
+## 安装
+
+### macOS
+
+需要 macOS 12 或更高版本，Apple 芯片和 Intel 芯片都支持。
+
+1. 从 [Releases](https://github.com/710leo/tokendot/releases) 下载 `TokenDot-<version>-universal.dmg`。应用已签名并通过 Apple 公证。
+2. 打开安装包，把 TokenDot 拖进“应用程序”。
+3. 打开 TokenDot，菜单栏会出现今天的 Token 数。左键点击打开托盘面板，右键点击有 **打开 TokenDot** 和 **退出**。
+
+### Windows 和 Linux
+
+Windows 和 Linux 还没有现成的安装包，需要[从源码构建](#从源码构建)，构建会生成当前系统的安装包。
+
+Windows 上左键点击托盘图标打开托盘面板，右键点击有 **打开 TokenDot** 和 **退出**。Linux 没有托盘面板，点击托盘图标会弹出菜单，里面有 **打开 TokenDot** 和 **退出**。
+
+### 从源码构建
+
+需要 Go 1.26 及以上、Node.js 20.19 及以上、pnpm 11、Rust 1.80 及以上，以及 Tauri 在各系统上的依赖（见 [Tauri 环境准备](https://v2.tauri.app/start/prerequisites/)）：macOS 上是 Xcode Command Line Tools，Windows 上是 Microsoft C++ Build Tools 和 WebView2，Linux 上是 WebKitGTK 等包。构建要用到 `make` 和 `bash`，Windows 上请在同时带有这两个命令的终端里运行，比如 MSYS2。
+
+```sh
+make desktop
+```
+
+产物在 `desktop/src-tauri/target/release/bundle/`：macOS 上是应用和磁盘镜像，Windows 上是 `.msi` 和安装用的 `.exe`，Linux 上是 `.deb`、`.rpm` 和 `.AppImage`。
+
+### TokenDot 读取哪些文件
+
+第一次启动时，TokenDot 会读取磁盘上已有的会话文件，一般只要几秒。之后助手每写入新的会话，它都会跟着读取。
+
+TokenDot 读取下面这些目录。如果你改过某个助手的数据位置，设置最后一列的环境变量：
+
+| 助手 | 目录 | 环境变量 |
+| --- | --- | --- |
+| Claude Code | `~/.claude/projects/` | `CLAUDE_CONFIG_DIR` |
+| Codex | `~/.codex/sessions/` | `CODEX_HOME` |
+| Antigravity | `~/.gemini/antigravity-cli/conversations/`（命令行）和 `~/.gemini/antigravity/conversations/`（应用） | `AGY_HOME` |
+| Kimi Code | `~/.kimi-code/sessions/` | `KIMI_CODE_HOME` |
+
+TokenDot 只读取这些文件，不会修改，也不安装 hook。
+
+## Claude Code 额度
+
+Claude Code 不把套餐额度写进会话文件，而是交给你的状态栏命令：状态栏每次刷新时，命令会从标准输入收到一段 JSON，里面有 5 小时额度和周额度的已用比例和重置时间。只有订阅登录才有这项数据，API Key 登录没有。
+
+要让 TokenDot 读到它，需要把这段 JSON 存成文件。在状态栏脚本的开头加上这两行：
+
+```sh
+input=$(cat)
+printf '%s' "$input" > /tmp/claude-statusline-last.json
+```
+
+如果脚本里已经用 `input=$(cat)` 读过标准输入，只加第二行。脚本后面原来读取标准输入的地方要改成用 `$input`，因为标准输入只能读一次。
+
+如果还没有状态栏脚本，新建 `~/.claude/statusline.sh`：
+
+```sh
+#!/bin/sh
+input=$(cat)
+printf '%s' "$input" > /tmp/claude-statusline-last.json
+echo "Claude Code"    # 状态栏上想显示什么就写什么
+```
+
+用 `chmod +x ~/.claude/statusline.sh` 加上执行权限，再把下面的内容加进 `~/.claude/settings.json`：
+
+```json
+{
+  "statusLine": { "type": "command", "command": "~/.claude/statusline.sh" }
+}
+```
+
+Claude Code 下次刷新状态栏后，托盘面板里就会出现额度。如果想把文件存到别的位置，改脚本里的路径，再在 **设置 → Claude Code 额度** 里填同一个路径，那里也会显示 TokenDot 有没有找到这个文件。没有这个文件时，TokenDot 只能在请求因额度被拒绝时知道这个额度，并显示为已用 100% 和它的重置时间。
+
+其他助手不需要设置，只有一个例外。Codex 的额度来自它的会话文件。Gemini 的额度在打开托盘面板时通过本机安装的 `agy` 命令读取。Kimi Code 不在本地记录额度：TokenDot 可以用你的 Kimi Code 登录去向 Kimi 查询，但默认关闭，需要在 **设置 → Kimi Code 额度** 里打开。
+
+## 数据存在哪里
+
+| 系统 | 目录 |
+| --- | --- |
+| macOS | `~/Library/Application Support/TokenDot/` |
+| Windows | `%LOCALAPPDATA%\TokenDot\` |
+| Linux | `$XDG_DATA_HOME/tokendot/`，或 `~/.local/share/tokendot/` |
+
+目录里有 SQLite 数据库 `tokendot.db`（以及它的 `-wal` 和 `-shm` 文件），还有几个小的缓存文件：更新过价格表时的 `prices.json`，以及重置提醒的缓存。**设置 → 数据** 里有状态页的链接，能看到数据库的位置和从每个助手读到了什么。
+
+明细数据（请求、回合、工具调用）默认保留 13 个月，按小时的汇总一直保留，所以长期趋势不会断。保留时长可以在 **设置 → 通用** 里修改。
+
+## 卸载
+
+### macOS
+
+1. 退出 TokenDot：右键点击菜单栏图标，选择 **退出**。
+2. 删除 `/Applications/TokenDot.app`。
+3. 删除数据和应用设置：
+
+   ```sh
+   rm -rf ~/Library/Application\ Support/TokenDot
+   rm -rf ~/Library/WebKit/com.tokendot.desktop ~/Library/Caches/com.tokendot.desktop
+   rm -f ~/Library/Preferences/com.tokendot.desktop.plist
+   ```
+
+### Windows
+
+1. 退出 TokenDot：右键点击托盘图标，选择 **退出**。
+2. 在 **设置 → 应用** 里卸载 TokenDot。
+3. 删除 `%LOCALAPPDATA%\TokenDot\` 和 `%LOCALAPPDATA%\com.tokendot.desktop\`。
+
+### Linux
+
+1. 从托盘菜单退出 TokenDot。
+2. 卸载你安装的包，或者删除 AppImage。
+3. 删除 `~/.local/share/tokendot/`（或 `$XDG_DATA_HOME/tokendot/`），如果存在，也删除 `~/.local/share/com.tokendot.desktop/` 和 `~/.cache/com.tokendot.desktop/`。
+
+如果设置过 Claude Code 额度，也要从状态栏脚本里删掉那两行，并删除它保存的文件。
+
+TokenDot 不添加登录项、后台服务或 hook，助手自己的文件保持原样。
+
+## 你的数据
+
+TokenDot 的数据库存的是数字：Token 数、费用、耗时和错误类型。为了方便查找会话，它还会保存每个会话由助手生成的标题、工作目录和会话文件的路径。它不会把提示和回复复制进数据库。打开会话时，TokenDot 从助手自己的文件里读取对话来显示，并遮住看起来像密钥的字符串，读完不保留。
+
+采集、图表和发现都在你的电脑上完成。TokenDot 只在下面这些情况下联网：
+
+| 内容 | 什么时候 | 连到哪里 |
+| --- | --- | --- |
+| Codex 全局重置提醒 | 打开托盘面板且有 Codex 额度时。默认开启，可以在 **设置 → Codex 全局重置** 里关闭。 | `codex-reset.com`，带上界面语言和时区 |
+| Gemini 全局重置提醒 | 打开托盘面板且有 Gemini 额度时。默认开启，可以在 **设置 → Gemini 全局重置** 里关闭。 | `nextreset.org` |
+| Gemini 额度 | 打开托盘面板或手动刷新时 | 本机安装的 `agy` 命令，使用你的 Antigravity 登录 |
+| Kimi Code 额度 | 默认关闭。打开后，在打开托盘面板或手动刷新时 | `api.kimi.com`，使用你的 Kimi Code 登录 |
+| 价格表 | 只在你点击 **设置 → 价格表** 里的 **更新内置价格** 时 | GitHub 上 LiteLLM 的价格文件 |
+| 模型分析 | 默认关闭 | 你自己的 `claude` 或 `codex` 命令 |
+
+模型分析会用你安装的 `claude` 或 `codex` 命令行，阅读一小部分会话的摘要，判断规则判断不了的事，比如某个任务为什么返工。摘要里包含你输入的提示。这些内容通过你现有的登录发给这个助手本来就在用的服务商，会占用你的套餐额度。结果保存在你的电脑上，可能引用你提示里的片段作为依据。打开之前，TokenDot 会先展示将要发送的内容。
+
+## 开发
+
+`make test` 运行 Go 和前端的单元测试，`cd web && pnpm dev` 用样例数据运行界面。`docs/` 里的设计文档是中文的：
+
+- [界面设计](docs/ui-design.md)，以及可以点击的[样稿](docs/mockups/tokendot-ui.html)
+- [实施方案](docs/implementation-plan.md)：数据模型、解析规则和接口
+
+## 反馈
+
+问题和想法请发到 [Discussions](https://github.com/710leo/tokendot/discussions)，bug 请提 [Issues](https://github.com/710leo/tokendot/issues)。如果觉得某个数字不对，**设置 → 数据** 里的状态页能看到从每个助手读到了什么，反馈时附上会很有帮助。
+
+## 声明
+
+TokenDot 是独立项目，与 Anthropic、OpenAI、Google 和 Moonshot AI 没有关联，也未获得它们的认可或赞助。Claude Code、Codex、Antigravity、Gemini 和 Kimi Code 是各自所有者的名称或商标，这里只用来说明 TokenDot 读取哪些工具的数据。
+
+费用是按 API 公开价格估算的，不等于你的套餐或账单实际收取的金额。全局重置提醒的数据来自 [codex-reset.com](https://codex-reset.com/) 和 [NextReset](https://nextreset.org/)，它们是独立的社区网站，不是官方排期。
+
+## 许可证
+
+TokenDot 以 [Apache License 2.0](LICENSE) 授权。内置价格表（`internal/pricing/builtin.json`）来自 [LiteLLM](https://github.com/BerriAI/litellm) 的模型价格文件，该文件采用 MIT 许可证，详见 [NOTICE](NOTICE)。

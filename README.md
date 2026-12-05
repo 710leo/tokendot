@@ -1,6 +1,10 @@
 # TokenDot
 
+English | [简体中文](README.zh-CN.md)
+
 TokenDot shows how you use coding agents: tokens, estimated cost, speed, errors and plan limits for Claude Code, Codex, Antigravity and Kimi Code. It reads the session files those agents already write on your machine. It has no server and no account, and its database keeps numbers, not your conversations.
+
+![A 30-second tour: tokens per day by model, cost, turn time by model, interrupted turns and errors, a session's turns and tool calls, findings, and the tray panel](docs/images/demo.gif)
 
 TokenDot is a desktop app for macOS, Windows and Linux:
 
@@ -10,9 +14,7 @@ TokenDot is a desktop app for macOS, Windows and Linux:
 | Windows | A system tray icon, a tray panel and a main window | [Build from source](#build-from-source) |
 | Linux | A main window and a tray menu | [Build from source](#build-from-source) |
 
-![The Stats page: tokens per day by model over 30 days, with usage, speed and quality totals](docs/images/stats.png)
-
-<sub>Screenshots use the built-in sample data.</sub>
+<sub>The animation and screenshots use the built-in sample data.</sub>
 
 ## What it shows
 
@@ -31,6 +33,23 @@ TokenDot is a desktop app for macOS, Windows and Linux:
 </p>
 
 ![The speed section: turn time P50 by model over 30 days](docs/images/speed.png)
+
+## How it compares
+
+Two popular open source tools cover parts of this:
+
+- [ccusage](https://github.com/ryoppippi/ccusage) is a command line tool. It reads the local files of about 20 coding agents and reports tokens and cost by day, week, month or session, with JSON output. It suits quick reports in a terminal and scripts.
+- [CodexBar](https://github.com/steipete/CodexBar) is a menu bar app for macOS and Linux. It shows plan limits and reset times for about 100 AI providers, using logins you already have: OAuth, API keys, browser cookies and command line tools.
+
+TokenDot covers fewer agents, four, and goes further into each one:
+
+- It keeps its own history in SQLite, so charts go back further than the session files the agents keep.
+- It measures speed (turn time, model request time, tool call time, time to first token) and quality (interrupted turns, API errors, tool failures), by model and over time.
+- It shows each session's turns, model requests and tool calls on a timeline, and links errors back to the sessions they happened in.
+- Its findings point out habits that cost tokens and follow a number for weeks afterwards.
+- Usage comes from local files only, and it does not ask for API keys or browser cookies.
+
+If you use many providers, or want plan limits for services other than these four agents, CodexBar fits better. If you want a report in the terminal, use ccusage. The comparison is based on each project's README in December 2026.
 
 ## Install
 
@@ -172,6 +191,16 @@ Model analysis runs your installed `claude` or `codex` command line on summaries
 
 - [Interface design](docs/ui-design.md), with a clickable [mockup](docs/mockups/tokendot-ui.html)
 - [Implementation plan](docs/implementation-plan.md): data model, parsing rules and interfaces
+
+## Feedback
+
+Questions and ideas go in [Discussions](https://github.com/710leo/tokendot/discussions), bugs in [Issues](https://github.com/710leo/tokendot/issues). If a number looks wrong, the status page under **Settings → Data** shows what was read from each agent, which helps when reporting it.
+
+## Disclaimer
+
+TokenDot is an independent project. It is not affiliated with, endorsed by or sponsored by Anthropic, OpenAI, Google or Moonshot AI. Claude Code, Codex, Antigravity, Gemini and Kimi Code are names or trademarks of their owners, used here only to say which tools TokenDot reads.
+
+Costs are estimates at API list prices, not what your plan or invoice charges. The global reset reminders come from [codex-reset.com](https://codex-reset.com/) and [NextReset](https://nextreset.org/), independent community sites; they are not official schedules.
 
 ## License
 
