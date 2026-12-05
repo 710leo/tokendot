@@ -1,50 +1,178 @@
 # TokenDot
 
-TokenDot is a desktop app in development for tracking token usage, estimated costs, errors, and latency across coding agents. It is planned for macOS, Windows, and Linux.
+TokenDot shows how you use coding agents: tokens, estimated cost, speed, errors and plan limits for Claude Code, Codex, Antigravity and Kimi Code. It reads the session files those agents already write on your machine. It has no server and no account, and its database keeps numbers, not your conversations.
 
-## Planned features
+TokenDot is a desktop app for macOS, Windows and Linux:
 
-| Metric | What TokenDot will show |
+| System | What you get | Install |
+| --- | --- | --- |
+| macOS 12 or later | A menu bar item with today's tokens, a tray panel and a main window | [Disk image](#macos) |
+| Windows | A system tray icon, a tray panel and a main window | [Build from source](#build-from-source) |
+| Linux | A main window and a tray menu | [Build from source](#build-from-source) |
+
+![The Stats page: tokens per day by model over 30 days, with usage, speed and quality totals](docs/images/stats.png)
+
+<sub>Screenshots use the built-in sample data.</sub>
+
+## What it shows
+
+- **Usage and cost.** Input, output and cache tokens, and an API-equivalent cost estimate, broken down by agent, model, project and origin (interactive use, automation, subagents). TokenDot keeps its own history, so the charts can go back further than the session files an agent keeps on disk.
+- **Speed.** Turn time, model request time, tool call time and time to first token, as P50 and P90 over time.
+- **Quality.** Interrupted turns, API errors and tool failures, with links back to the sessions they happened in.
+- **Plan limits.** How much of the 5-hour and weekly limits you have used, for Codex, Claude Code ([needs one step](#claude-code-plan-limits)), Gemini through Antigravity, and Kimi Code (off by default), with history.
+- **Sessions.** Each session's turns, requests and tool calls on a timeline. Prompts and replies are read from the agent's own file when you open a session, and are not stored.
+- **Findings.** Rules that point out habits that cost tokens or cause rework, such as rebuilding a large prompt cache after a long break or using the most expensive model for turns that only read files. Each finding names the sessions behind it and tracks a number over the following weeks, so you can see whether a change helped.
+- **Weekly report** (optional). Your own `claude` or `codex` command line reads a sample of the week's sessions and writes a verdict and suggestions. See [Your data](#your-data).
+
+<p>
+  <img src="docs/images/tray.png" width="300" alt="The tray panel: today's tokens and cost by model, and the Codex and Claude Code plan limits">
+  &nbsp;
+  <img src="docs/images/findings.png" width="520" alt="The Findings page: a prompt cache rebuilt after an idle gap, and a top-tier model used for read-only turns">
+</p>
+
+![The speed section: turn time P50 by model over 30 days](docs/images/speed.png)
+
+## Install
+
+### macOS
+
+Requires macOS 12 or later, on Apple silicon or Intel.
+
+1. Download `TokenDot-<version>-universal.dmg` from [Releases](https://github.com/710leo/tokendot/releases). The app is signed and notarized.
+2. Open the disk image and drag TokenDot to Applications.
+3. Open TokenDot. It appears in the menu bar with today's token count. Click it for the tray panel; right-click it for **Open TokenDot** and **Quit**.
+
+### Windows and Linux
+
+There are no prebuilt installers for Windows and Linux yet. [Build TokenDot from source](#build-from-source); the build makes an installer for the system it runs on.
+
+On Windows, click the tray icon for the tray panel; right-click it for **Open TokenDot** and **Quit**. Linux has no tray panel: the tray icon opens a menu with **Open TokenDot** and **Quit**.
+
+### Build from source
+
+You need Go 1.26 or later, Node.js 20.19 or later, pnpm 11 and Rust 1.80 or later, plus what Tauri needs on your system ([Tauri prerequisites](https://v2.tauri.app/start/prerequisites/)): the Xcode Command Line Tools on macOS, the Microsoft C++ Build Tools and WebView2 on Windows, and WebKitGTK and related packages on Linux. The build uses `make` and `bash`; on Windows, run it from a shell that has both, such as MSYS2.
+
+```sh
+make desktop
+```
+
+The result is in `desktop/src-tauri/target/release/bundle/`: an app and a disk image on macOS, an `.msi` and a setup `.exe` on Windows, and `.deb`, `.rpm` and `.AppImage` packages on Linux.
+
+### What TokenDot reads
+
+On first launch TokenDot reads the session files already on disk, which usually takes a few seconds. After that it follows new sessions as the agents write them.
+
+TokenDot reads these folders. Set the variable in the last column if you moved an agent's data:
+
+| Agent | Folder | Variable |
+| --- | --- | --- |
+| Claude Code | `~/.claude/projects/` | `CLAUDE_CONFIG_DIR` |
+| Codex | `~/.codex/sessions/` | `CODEX_HOME` |
+| Antigravity | `~/.gemini/antigravity-cli/conversations/` (CLI) and `~/.gemini/antigravity/conversations/` (App) | `AGY_HOME` |
+| Kimi Code | `~/.kimi-code/sessions/` | `KIMI_CODE_HOME` |
+
+TokenDot only reads these files. It does not change them and does not install hooks.
+
+## Claude Code plan limits
+
+Claude Code does not write its plan limits to its session files. It passes them to your status line command instead: each time the status line refreshes, the command receives a JSON payload on standard input with how much of the 5-hour and weekly limits is used and when they reset. This is only there for subscription logins, not API keys.
+
+To let TokenDot read it, save that payload to a file. Add these two lines at the top of your status line script:
+
+```sh
+input=$(cat)
+printf '%s' "$input" > /tmp/claude-statusline-last.json
+```
+
+If the script already reads standard input with `input=$(cat)`, add only the second line. Anything later in the script that read standard input should use `$input` instead, because standard input can only be read once.
+
+If you have no status line script yet, create `~/.claude/statusline.sh`:
+
+```sh
+#!/bin/sh
+input=$(cat)
+printf '%s' "$input" > /tmp/claude-statusline-last.json
+echo "Claude Code"    # whatever you want the status line to show
+```
+
+Make it executable with `chmod +x ~/.claude/statusline.sh`, then add this to `~/.claude/settings.json`:
+
+```json
+{
+  "statusLine": { "type": "command", "command": "~/.claude/statusline.sh" }
+}
+```
+
+The limits appear in the tray panel after Claude Code next refreshes its status line. To save the file somewhere else, change the path in your script and enter the same path under **Settings → Claude Code limits**, which also shows whether TokenDot found the file. Without the file, TokenDot only learns about a limit when a request is rejected by it: that limit shows as 100% used, with its reset time.
+
+The other agents need no setup, with one exception. Codex limits come from its session files. Gemini limits are read through the installed `agy` command when you open the tray panel. Kimi Code records no limits locally: TokenDot can ask Kimi for them with your Kimi Code login, but that is off until you turn it on under **Settings → Kimi Code limits**.
+
+## Where data is stored
+
+| System | Folder |
 | --- | --- |
-| Token usage | Input, output, and cache tokens, with breakdowns by agent, model, and session where available. |
-| Estimated cost | API-equivalent estimates based on agent-reported costs or published model pricing. |
-| Errors | Counts of API failures and tool failures, with links back to the affected session. |
-| Latency | How long each model request and tool call takes, by type and by name, as P50, P90 and P99 over time. Also turn duration, and time to first token when the agent reports it. |
+| macOS | `~/Library/Application Support/TokenDot/` |
+| Windows | `%LOCALAPPDATA%\TokenDot\` |
+| Linux | `$XDG_DATA_HOME/tokendot/`, or `~/.local/share/tokendot/` |
 
-Each metric will have a historical trend chart and can be broken down by model, agent, project, or source (interactive use, automation, and subagents). TokenDot keeps its own history, so the charts can reach further back than the session records an agent keeps on disk.
+The folder holds `tokendot.db`, a SQLite database (with its `-wal` and `-shm` files), and small cache files: `prices.json` if you updated the price list, and the reset reminder caches. **Settings → Data** links to a status page that shows the database location and what was read from each agent.
 
-TokenDot reads local session records for Claude Code, Codex, Antigravity, and Kimi Code. It uses native telemetry where available.
+Details (requests, turns, tool calls) are kept for 13 months by default, and hourly totals are kept for good, so trends stay intact. Change the retention under **Settings → General**.
 
-TokenDot detects Antigravity CLI sessions in `~/.gemini/antigravity-cli/conversations/` and App sessions in `~/.gemini/antigravity/conversations/`. Set `AGY_HOME` to scan the `conversations/` folder of a custom data directory. The Usage page's **Antigravity** filter shows both sources together, counting each request once. Gemini's shared weekly and five-hour limits are queried through the installed agy CLI when you open the tray panel or click **Refresh Gemini quota**.
+## Uninstall
 
-TokenDot detects Kimi Code sessions in `~/.kimi-code/sessions/` (or `$KIMI_CODE_HOME/sessions/`) in read-only mode without modifying Kimi Code files or requiring hooks. Kimi Code records no limits locally, so its five-hour and weekly limits need a query that reads Kimi Code's login token. That query is off by default. Settings shows which file it reads and which address it calls before you turn it on. Once it is on, TokenDot queries Kimi's usage endpoint when you open the tray panel or click **Refresh Kimi quota**. A `statusline-quota.json` snapshot that your own status line script saves in Kimi Code's folder is read whether or not the query is on.
+### macOS
 
-### Usage insights
+1. Quit TokenDot: right-click the menu bar item and choose **Quit**.
+2. Delete `/Applications/TokenDot.app`.
+3. Delete the data and the app's settings:
 
-TokenDot will also point out habits that cost tokens or cause rework, and suggest what to change. Examples are rebuilding a large prompt cache after a long break, using the most expensive model for turns that only read files, and finishing a code change without running tests.
+   ```sh
+   rm -rf ~/Library/Application\ Support/TokenDot
+   rm -rf ~/Library/WebKit/com.tokendot.desktop ~/Library/Caches/com.tokendot.desktop
+   rm -f ~/Library/Preferences/com.tokendot.desktop.plist
+   ```
 
-Each finding will name the sessions it is based on and the point in the session where things went wrong. It will also carry a metric that TokenDot rechecks in later weeks, so you can see whether the change helped.
+### Windows
 
-## Platforms
+1. Quit TokenDot: right-click the tray icon and choose **Quit**.
+2. Uninstall TokenDot under **Settings → Apps**.
+3. Delete `%LOCALAPPDATA%\TokenDot\` and `%LOCALAPPDATA%\com.tokendot.desktop\`.
 
-| Platform | Form |
-| --- | --- |
-| macOS | Menu bar panel and a main window. This is the first release target. |
-| Windows | System tray panel and a main window. Planned after macOS. |
-| Linux | Main window with a tray menu. Planned after Windows. |
-| Any machine without a desktop | `tokendot serve` runs in a terminal and serves the same interface to a browser, for example on a remote development box. |
+### Linux
+
+1. Quit TokenDot from its tray menu.
+2. Remove the package you installed, or delete the AppImage.
+3. Delete `~/.local/share/tokendot/` (or `$XDG_DATA_HOME/tokendot/`), and `~/.local/share/com.tokendot.desktop/` and `~/.cache/com.tokendot.desktop/` if they exist.
+
+If you set up Claude Code plan limits, also remove the two lines from your status line script and delete the file it saved.
+
+TokenDot adds no login items, background services or hooks, and the agents' own files are left as they were.
 
 ## Your data
 
-TokenDot stores numbers, not conversations: token counts, costs, durations, and error types. Collection does not copy prompts or responses into its database. To make sessions findable it does keep each session's title as the agent wrote it, its working directory, and the path of the session file. When you open a session, TokenDot reads its prompts, replies and tool calls from the agent's own session file to show them, masks strings that look like secrets, and keeps none of it. Session collection, trend charts, and rule-based findings run entirely on your machine. TokenDot has no server and no account.
+TokenDot's database stores numbers: token counts, costs, durations and error types. To make sessions findable it also keeps each session's title as the agent wrote it, its working directory and the path of its session file. It does not copy prompts or replies into the database. When you open a session, TokenDot reads the conversation from the agent's own file to show it, masks strings that look like secrets, and keeps none of it.
 
-Model analysis is optional and off by default. If you turn it on, TokenDot runs your own `claude` or `codex` command line on summaries of a small sample of your sessions, to judge things rules cannot, such as why a task needed rework. Those summaries include the prompts you typed. They go to the provider you already use for that agent, through your existing login, and they count against your plan. The results are stored on your machine and may quote short excerpts of your prompts as evidence. TokenDot shows what would be sent before you turn this on.
+Collection, charts and findings run on your machine. TokenDot connects to the internet only for the following:
 
-## Project status
+| What | When | Where |
+| --- | --- | --- |
+| Codex global reset reminder | When you open the tray panel and Codex limits exist. On by default; turn it off under **Settings → Codex global reset**. | `codex-reset.com`, with your interface language and time zone |
+| Gemini global reset reminder | When you open the tray panel and Gemini limits exist. On by default; turn it off under **Settings → Gemini global reset**. | `nextreset.org` |
+| Gemini limits | When you open the tray panel or refresh them | The installed `agy` command, with your Antigravity login |
+| Kimi Code limits | Off by default. Once on, when you open the tray panel or refresh them. | `api.kimi.com`, with your Kimi Code login |
+| Price list | Only when you click **Update built-in prices** under **Settings → Prices** | LiteLLM's price file on GitHub |
+| Model analysis | Off by default | Your own `claude` or `codex` command |
 
-TokenDot is in early development and has no release yet. This README describes the intended first release.
+Model analysis runs your installed `claude` or `codex` command line on summaries of a small sample of your sessions, to judge things rules cannot, such as why a task needed rework. The summaries include the prompts you typed. They go to the provider you already use for that agent, through your existing login, and count against your plan. The results are stored on your machine and may quote short excerpts of your prompts as evidence. TokenDot shows what would be sent before you turn it on.
 
-The design documents are in `docs/` and are written in Chinese:
+## Development
 
-- [Interface design](docs/ui-design.md), with a clickable [mockup](docs/mockups/tokendot-ui.html) that uses sample data.
-- [Implementation plan](docs/implementation-plan.md): data model, interfaces, and milestones.
+`make test` runs the Go and web unit tests, and `cd web && pnpm dev` runs the interface against sample data. The design documents in `docs/` are written in Chinese:
+
+- [Interface design](docs/ui-design.md), with a clickable [mockup](docs/mockups/tokendot-ui.html)
+- [Implementation plan](docs/implementation-plan.md): data model, parsing rules and interfaces
+
+## License
+
+TokenDot is licensed under the [Apache License 2.0](LICENSE). The built-in price list (`internal/pricing/builtin.json`) is derived from [LiteLLM](https://github.com/BerriAI/litellm)'s model price file, which is MIT licensed; see [NOTICE](NOTICE).
