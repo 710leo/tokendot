@@ -11,8 +11,8 @@ import { OTHER, OTHER_KEY, slotColor, slotsFor } from '../../lib/colors';
 import { fmtDayTime, fmtTime, fmtTok, fmtUSD, windowName, type Translate } from '../../lib/format';
 import { tokensOf } from '../../lib/metrics';
 import { timeZone } from '../../lib/time';
-import { codexResetView } from './codexReset';
-import { geminiResetView } from './geminiReset';
+import { codexResetView, type CodexResetView } from './codexReset';
+import { geminiResetView, type GeminiResetView } from './geminiReset';
 import { pickResetHost, type ResetTone } from './resetReminder';
 
 /**
@@ -130,7 +130,8 @@ function useScrollThumb() {
 const MAX_MODELS = 5;
 
 function TodayView({ d }: { d: Today }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
+  const tz = timeZone();
   // Tokens lead and cost follows: what was used matters more than its API price.
   const tokens = tokensOf(d.totals.tokens);
   // A row without tokens (error-only models such as "unknown") says nothing.
@@ -163,6 +164,14 @@ function TodayView({ d }: { d: Today }) {
   const gemini = limits('agy');
   const codexResetHost = pickResetHost(codex);
   const geminiResetHost = pickResetHost(gemini);
+  // The reset reminders load on their own, so a slow or offline network never
+  // blocks today's panel. They are fetched here, not in the badges, because the
+  // credit line at the end of the limits needs to know which ones are shown.
+  const codexReset = useResource<CodexResetForecast>(codexResetHost ? `codex-reset:${lang}:${tz}` : null, s => apiGet('/codex/reset-forecast', { tz, lang }, s));
+  const geminiReset = useResource<GeminiResetStatus>(geminiResetHost ? 'gemini-reset' : null, s => apiGet('/gemini/reset-status', undefined, s));
+  const latestCodexTs = codex.reduce((m, r) => Math.max(m, r.ts), 0) || null;
+  const codexView = codexResetHost && codexReset.data ? codexResetView(codexReset.data, d.now, latestCodexTs, lang, t) : null;
+  const geminiView = geminiResetHost && geminiReset.data ? geminiResetView(geminiReset.data, d.now, lang, t) : null;
   return (
     <>
       <section className="pop-head">
@@ -212,7 +221,7 @@ function TodayView({ d }: { d: Today }) {
             agent="Codex"
             r={r}
             now={d.now}
-            badge={r.name === codexResetHost ? <CodexResetBadge codex={codex} now={d.now} /> : undefined}
+            badge={r.name === codexResetHost && codexView && codexReset.data ? <CodexResetBadge f={codexReset.data} view={codexView} /> : undefined}
           />
         ))}
         {claude.length ? (
@@ -231,12 +240,17 @@ function TodayView({ d }: { d: Today }) {
             agent="Gemini"
             r={r}
             now={d.now}
-            badge={r.name === geminiResetHost ? <GeminiResetBadge quotaAt={r.ts} now={d.now} /> : undefined}
+            badge={r.name === geminiResetHost && geminiView && geminiReset.data
+              ? <GeminiResetBadge data={geminiReset.data} view={geminiView} quotaAt={r.ts} now={d.now} />
+              : undefined}
           />
         ))}
         {limits('kimi-code').map(r => (
           <LimitRow key={r.name} agent="Kimi Code" r={r} now={d.now} />
         ))}
+        {(codexView || geminiView) && (
+          <ResetCredit codex={codexView ? codexReset.data?.source : undefined} gemini={geminiView ? geminiReset.data?.source : undefined} />
+        )}
       </section>
     </>
   );
@@ -276,16 +290,9 @@ function LimitRow({ agent, r, now, badge }: { agent: string; r: RateLimitRow; no
 /**
  * Inline Codex global reset badge beside Codex's weekly (or first) limit label.
  * Hover shows forecast details and post link; click opens codex-reset.com.
- * Loaded independently so slow or offline networks never block today's panel.
  */
-function CodexResetBadge({ codex, now }: { codex: RateLimitRow[]; now: number }) {
-  const { t, lang } = useI18n();
-  const tz = timeZone();
-  const res = useResource<CodexResetForecast>(`codex-reset:${lang}:${tz}`, s => apiGet('/codex/reset-forecast', { tz, lang }, s));
-  const latestCodexTs = codex.reduce((m, r) => Math.max(m, r.ts), 0) || null;
-  const view = codexResetView(res.data, now, latestCodexTs, lang, t);
-  if (!view || !res.data) return null;
-  const f = res.data;
+function CodexResetBadge({ f, view }: { f: CodexResetForecast; view: CodexResetView }) {
+  const { t } = useI18n();
   const tip = (
     <span className="pop-reset-tip-body">
       <span className="pop-reset-tip-title">{t('popover.codexReset.label')}</span>
@@ -315,11 +322,8 @@ function CodexResetBadge({ codex, now }: { codex: RateLimitRow[]; now: number })
   );
 }
 
-function GeminiResetBadge({ quotaAt, now }: { quotaAt: number; now: number }) {
+function GeminiResetBadge({ data, view, quotaAt, now }: { data: GeminiResetStatus; view: GeminiResetView; quotaAt: number; now: number }) {
   const { t, lang } = useI18n();
-  const { data } = useResource<GeminiResetStatus>('gemini-reset', s => apiGet('/gemini/reset-status', undefined, s));
-  const view = geminiResetView(data, now, lang, t);
-  if (!view || !data) return null;
   const notice = data.notice;
   const confirmedAt = data.last_confirmed?.confirmed_at;
   const noticeAt = notice?.announcement_at;
@@ -376,6 +380,28 @@ function GeminiResetDetails({ event, title }: { event: GeminiResetEvent; title: 
         </span>
       ) : null}
     </span>
+  );
+}
+
+/**
+ * Visible credit for the reset reminders, in the same panel as the data:
+ * codex-reset.com requires "Data: codex-reset.com" with a link on the surface
+ * where its data appears, and NextReset asks to be credited. Each name shows
+ * only while its reminder does.
+ */
+function ResetCredit({ codex, gemini }: { codex?: string; gemini?: string }) {
+  const { t } = useI18n();
+  return (
+    <div className="pop-reset-credit" data-testid="reset-credit">
+      {t('popover.resetCredit')}
+      {codex && (
+        <button type="button" className="pop-reset-tip-link" onClick={() => openExternalUrl(codex)}>codex-reset.com</button>
+      )}
+      {codex && gemini && ' · '}
+      {gemini && (
+        <button type="button" className="pop-reset-tip-link" onClick={() => openExternalUrl(gemini)}>NextReset</button>
+      )}
+    </div>
   );
 }
 

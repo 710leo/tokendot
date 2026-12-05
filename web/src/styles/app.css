@@ -862,6 +862,9 @@ body.popover-route { background: transparent; overflow: hidden; }
   text-decoration: underline; text-underline-offset: 2px; text-decoration-color: var(--ink-3); cursor: pointer;
 }
 .pop-reset-tip-link:hover { text-decoration-color: var(--ink); }
+/* Added: the visible credit for the reset reminders' data, the last line of the limits. */
+.pop-reset-credit { margin-top: 10px; font-size: 12px; color: var(--ink-3); }
+.pop-reset-credit .pop-reset-tip-link { color: var(--ink-2); }
 .limit-reset { flex: none; font-size: 12px; color: var(--ink-3); white-space: nowrap; }
 .limit-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; }
 .limit-bar .meter { margin: 0; }

@@ -400,6 +400,7 @@
   "popover.noUsage": "今天还没有用量。",
   "popover.open": "打开 TokenDot",
   "popover.quit": "退出",
+  "popover.resetCredit": "Data: ",
   "popover.resetReminder.tomorrowAt": "明日 {time}",
   "popover.resetReminder.yesterdayAt": "昨日 {time}",
   "popover.resetsIn": "{span}后重置",

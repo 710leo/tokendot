@@ -3,7 +3,7 @@ import type { Lang, Translate } from '../../lib/format';
 import { dayKey } from '../../lib/time';
 import { formatResetClock, type ResetTone } from './resetReminder';
 
-interface GeminiResetView {
+export interface GeminiResetView {
   state: 'announced' | 'rolling_out' | 'confirmed_recent' | 'expired_unconfirmed' | 'quiet';
   text: string;
   tone: ResetTone;
