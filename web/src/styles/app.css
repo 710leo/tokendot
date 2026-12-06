@@ -790,7 +790,7 @@ body.popover-route { background: transparent; overflow: hidden; }
   width: min(340px, 100vw); height: min(440px, 100vh); overflow: hidden;
   border-radius: 8px; background: var(--surface);
 }
-.pop-scroll { min-height: 0; padding: 4px 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.pop-scroll { flex: 1; min-height: 0; padding: 4px 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
 .pop-scroll::-webkit-scrollbar { display: none; }
 .pop-thumb {
   position: absolute; top: 0; right: 3px; width: 4px; border-radius: 2px;
@@ -802,7 +802,6 @@ body.popover-route { background: transparent; overflow: hidden; }
 @media (prefers-reduced-motion: reduce) { .pop-thumb { transition: none; } }
 .pop section { padding: 10px 14px; border-bottom: 1px solid var(--line); }
 .pop section:last-child { border-bottom: 0; }
-.pop section.pop-menu { padding: 4px 6px; }
 .pop .error-block { margin: 8px 14px; }
 .pop-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; min-height: 22px; }
 .pop-row .l { color: var(--ink-2); }
@@ -865,9 +864,6 @@ body.popover-route { background: transparent; overflow: hidden; }
   text-decoration: underline; text-underline-offset: 2px; text-decoration-color: var(--ink-3); cursor: pointer;
 }
 .pop-reset-tip-link:hover { text-decoration-color: var(--ink); }
-/* Added: the visible credit for the reset reminders' data, the last line of the limits. */
-.pop-reset-credit { margin-top: 10px; font-size: 12px; color: var(--ink-3); }
-.pop-reset-credit .pop-reset-tip-link { color: var(--ink-2); }
 .limit-reset { flex: none; font-size: 12px; color: var(--ink-3); white-space: nowrap; }
 .limit-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; }
 .limit-bar .meter { margin: 0; }
@@ -875,12 +871,24 @@ body.popover-route { background: transparent; overflow: hidden; }
 .limit .meter.warn i { background: var(--warn); }
 .limit .meter.critical i { background: var(--critical); }
 .limit-used { min-width: 52px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.pop-item {
-  display: flex; align-items: center; justify-content: space-between; width: 100%;
-  height: 26px; padding: 0 8px;
-  border: 0; background: none; text-align: left; border-radius: 6px;
+/* Added: pinned footer bar with a single-line reset credit row above right-aligned shell actions. */
+.pop-foot {
+  flex: none; display: flex; flex-direction: column; gap: 4px;
+  padding: 6px 14px; border-top: 1px solid var(--line);
 }
-.pop-item:hover { background: var(--hover); }
+.pop-reset-credit {
+  font-size: 11px; line-height: 1.35; color: var(--ink-3);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.pop-reset-credit .pop-reset-tip-link { color: var(--ink-2); text-decoration-color: var(--line-strong); }
+.pop-reset-credit .pop-reset-tip-link:hover { color: var(--ink); text-decoration-color: currentColor; }
+.pop-actions { display: flex; align-items: center; justify-content: flex-end; gap: 4px; margin-right: -6px; }
+.pop-item {
+  display: inline-flex; align-items: center; height: 24px; padding: 0 6px;
+  border: 0; border-radius: 4px; background: none;
+  color: var(--ink-2); font-size: 12px; white-space: nowrap;
+}
+.pop-item:hover { background: var(--hover); color: var(--ink); }
 
 /* The tray panel's errors row, and the failure list of the errors block. Error text wraps anywhere, so a long path or token never widens its column. */
 .pop-link {

@@ -23,32 +23,70 @@ import { pickResetHost, type ResetTone } from './resetReminder';
  * The desktop shell loads this route in a 340 px window.
  */
 export function PopoverPage() {
-  const { t } = useI18n();
-  const res = useResource<Today>('today', s => apiGet('/today', { tz: timeZone() }, s));
+  const { t, lang } = useI18n();
+  const tz = timeZone();
+  const res = useResource<Today>('today', s => apiGet('/today', { tz }, s));
   const sh = shell();
   const { scroller, body, thumb } = useScrollThumb();
+  const today = res.error ? undefined : res.data;
+  const codex = limitsOf(today, 'codex');
+  const gemini = limitsOf(today, 'agy');
+  const codexResetHost = pickResetHost(codex);
+  const geminiResetHost = pickResetHost(gemini);
+  // The reset reminders load on their own, so a slow or offline network never
+  // blocks today's panel. They are fetched here, not in the badges, because the
+  // footer's credit needs to know which ones are shown.
+  const codexReset = useResource<CodexResetForecast>(codexResetHost ? `codex-reset:${lang}:${tz}` : null, s => apiGet('/codex/reset-forecast', { tz, lang }, s));
+  const geminiReset = useResource<GeminiResetStatus>(geminiResetHost ? 'gemini-reset' : null, s => apiGet('/gemini/reset-status', undefined, s));
+  const latestCodexTs = codex.reduce((m, r) => Math.max(m, r.ts), 0) || null;
+  const codexView = today && codexResetHost && codexReset.data ? codexResetView(codexReset.data, today.now, latestCodexTs, lang, t) : null;
+  const geminiView = today && geminiResetHost && geminiReset.data ? geminiResetView(geminiReset.data, today.now, lang, t) : null;
+  const codexCredit = codexView ? codexReset.data?.source : undefined;
+  const geminiCredit = geminiView ? geminiReset.data?.source : undefined;
+  const hasCredit = Boolean(codexCredit || geminiCredit);
   return (
     <main className="pop" aria-label="TokenDot" data-testid="popover">
       <div className="pop-scroll" ref={scroller}>
         <div ref={body}>
           <Block res={res} what={t('block.today')} skeleton={<section><LinesSkeleton lines={5} /></section>} minHeight={160}>
-            {d => <TodayView d={d} />}
+            {d => (
+              <TodayView
+                d={d}
+                codex={codex}
+                gemini={gemini}
+                codexResetHost={codexResetHost}
+                codexReset={codexReset.data}
+                codexView={codexView}
+                geminiResetHost={geminiResetHost}
+                geminiReset={geminiReset.data}
+                geminiView={geminiView}
+              />
+            )}
           </Block>
-          {sh && (
-            <section className="pop-menu">
-              <button type="button" className="pop-item" onClick={() => sh.open()}>
-                <span>{t('popover.open')}</span>
-              </button>
-              <button type="button" className="pop-item" onClick={() => sh.quit()}>
-                <span>{t('popover.quit')}</span>
-              </button>
-            </section>
-          )}
         </div>
       </div>
+      {(hasCredit || sh) && (
+        <footer className="pop-foot">
+          {hasCredit && <ResetCredit codex={codexCredit} gemini={geminiCredit} />}
+          {sh && (
+            <div className="pop-actions">
+              <button type="button" className="pop-item" onClick={() => sh.open()}>
+                {t('popover.open')}
+              </button>
+              <button type="button" className="pop-item" onClick={() => sh.quit()}>
+                {t('popover.quit')}
+              </button>
+            </div>
+          )}
+        </footer>
+      )}
       <i className="pop-thumb" ref={thumb} hidden aria-hidden="true" />
     </main>
   );
+}
+
+function limitsOf(d: Today | undefined, agent: string): RateLimitRow[] {
+  return d ? d.rate_limits.filter(r => r.agent === agent).sort((a, b) => a.window_minutes - b.window_minutes) : [];
 }
 
 /** Gap between the thumb and the panel's top and bottom edges, and its shortest length, in px. */
@@ -131,10 +169,21 @@ function useScrollThumb() {
 /** Rows shown before the rest fold into "other": the panel is a glance, not a table. */
 const MAX_MODELS = 5;
 
-function TodayView({ d }: { d: Today }) {
-  const { t, lang } = useI18n();
+interface TodayViewProps {
+  d: Today;
+  codex: RateLimitRow[];
+  gemini: RateLimitRow[];
+  codexResetHost: string | undefined;
+  codexReset: CodexResetForecast | undefined;
+  codexView: CodexResetView | null;
+  geminiResetHost: string | undefined;
+  geminiReset: GeminiResetStatus | undefined;
+  geminiView: GeminiResetView | null;
+}
+
+function TodayView({ d, codex, gemini, codexResetHost, codexReset, codexView, geminiResetHost, geminiReset, geminiView }: TodayViewProps) {
+  const { t } = useI18n();
   const { status } = useLive();
-  const tz = timeZone();
   // Tokens lead and cost follows: what was used matters more than its API price.
   const tokens = tokensOf(d.totals.tokens);
   // A row without tokens (error-only models such as "unknown") says nothing.
@@ -161,23 +210,10 @@ function TodayView({ d }: { d: Today }) {
       color: slotColor(OTHER),
       title: rest.map(m => m.name).join(', '),
     });
-  const limits = (agent: string) => d.rate_limits.filter(r => r.agent === agent).sort((a, b) => a.window_minutes - b.window_minutes);
-  const codex = limits('codex');
-  const claude = limits('claude-code');
-  const gemini = limits('agy');
-  const kimi = limits('kimi-code');
+  const claude = limitsOf(d, 'claude-code');
+  const kimi = limitsOf(d, 'kimi-code');
   const showClaudeMissing = claude.length === 0 && hasClaudeCode(status);
   const hasLimits = codex.length > 0 || claude.length > 0 || showClaudeMissing || gemini.length > 0 || kimi.length > 0;
-  const codexResetHost = pickResetHost(codex);
-  const geminiResetHost = pickResetHost(gemini);
-  // The reset reminders load on their own, so a slow or offline network never
-  // blocks today's panel. They are fetched here, not in the badges, because the
-  // credit line at the end of the limits needs to know which ones are shown.
-  const codexReset = useResource<CodexResetForecast>(codexResetHost ? `codex-reset:${lang}:${tz}` : null, s => apiGet('/codex/reset-forecast', { tz, lang }, s));
-  const geminiReset = useResource<GeminiResetStatus>(geminiResetHost ? 'gemini-reset' : null, s => apiGet('/gemini/reset-status', undefined, s));
-  const latestCodexTs = codex.reduce((m, r) => Math.max(m, r.ts), 0) || null;
-  const codexView = codexResetHost && codexReset.data ? codexResetView(codexReset.data, d.now, latestCodexTs, lang, t) : null;
-  const geminiView = geminiResetHost && geminiReset.data ? geminiResetView(geminiReset.data, d.now, lang, t) : null;
   return (
     <>
       <section className="pop-head">
@@ -228,7 +264,7 @@ function TodayView({ d }: { d: Today }) {
               agent="Codex"
               r={r}
               now={d.now}
-              badge={r.name === codexResetHost && codexView && codexReset.data ? <CodexResetBadge f={codexReset.data} view={codexView} /> : undefined}
+              badge={r.name === codexResetHost && codexView && codexReset ? <CodexResetBadge f={codexReset} view={codexView} /> : undefined}
             />
           ))}
           {claude.length ? (
@@ -247,17 +283,14 @@ function TodayView({ d }: { d: Today }) {
               agent="Gemini"
               r={r}
               now={d.now}
-              badge={r.name === geminiResetHost && geminiView && geminiReset.data
-                ? <GeminiResetBadge data={geminiReset.data} view={geminiView} quotaAt={r.ts} now={d.now} />
+              badge={r.name === geminiResetHost && geminiView && geminiReset
+                ? <GeminiResetBadge data={geminiReset} view={geminiView} quotaAt={r.ts} now={d.now} />
                 : undefined}
             />
           ))}
           {kimi.map(r => (
             <LimitRow key={r.name} agent="Kimi Code" r={r} now={d.now} />
           ))}
-          {(codexView || geminiView) && (
-            <ResetCredit codex={codexView ? codexReset.data?.source : undefined} gemini={geminiView ? geminiReset.data?.source : undefined} />
-          )}
         </section>
       )}
     </>

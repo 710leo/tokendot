@@ -400,7 +400,7 @@
   "popover.noUsage": "No usage yet today.",
   "popover.open": "Open TokenDot",
   "popover.quit": "Quit",
-  "popover.resetCredit": "Data: ",
+  "popover.resetCredit": "Global reset · Data: ",
   "popover.resetReminder.tomorrowAt": "tmrw {time}",
   "popover.resetReminder.yesterdayAt": "yest. {time}",
   "popover.resetsIn": "Resets in {span}",
