@@ -168,7 +168,7 @@ The other agents need no setup, with one exception. Codex limits come from its s
 | Windows | `%LOCALAPPDATA%\TokenDot\` |
 | Linux | `$XDG_DATA_HOME/tokendot/`, or `~/.local/share/tokendot/` |
 
-The folder holds `tokendot.db`, a SQLite database (with its `-wal` and `-shm` files), and small cache files: `prices.json` if you updated the price list, and the reset reminder caches. **Settings → Data** links to a status page that shows the database location and what was read from each agent.
+The folder holds `tokendot.db`, a SQLite database (with its `-wal` and `-shm` files), and small cache files: `prices.json` if you updated the price list, the reset reminder caches, and the last update check. **Settings → Data** links to a status page that shows the database location and what was read from each agent.
 
 Details (requests, turns, tool calls) are kept for 13 months by default, and hourly totals are kept for good, so trends stay intact. Change the retention under **Settings → General**.
 
