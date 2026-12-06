@@ -15,29 +15,26 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
+# .github/actions/setup installs the tool versions written in go.mod,
+# .node-version, the packageManager fields and rust-toolchain.toml, and here
+# also caches. Only GitHub's own actions run, each pinned to a commit.
 jobs:
   test:
     name: Go and web (Linux)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-          cache-dependency-path: go.sum
+      # Fails on an action that is not GitHub's own and pinned to a commit,
+      # and on a tool version that is not exact.
+      - name: Check the pinned versions
+        run: python3 tools/check-pins.py
 
-      # pnpm goes first: setup-node asks it where the store is to cache it.
-      - uses: pnpm/action-setup@v6
+      - uses: ./.github/actions/setup
         with:
-          version: 11
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: pnpm
-          cache-dependency-path: web/pnpm-lock.yaml
+          cache: 'true'
+          node: 'true'
 
       - name: gofmt
         run: |
@@ -59,12 +56,11 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-go@v7
+      - uses: ./.github/actions/setup
         with:
-          go-version-file: go.mod
-          cache-dependency-path: go.sum
+          cache: 'true'
 
       # Paths, file locking and process handling differ on Windows; the web
       # tests do not, so they run only on Linux.
@@ -78,7 +74,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # Tauri 2 links WebKitGTK 4.1 and GTK 3 on Linux; the tray needs
       # the app indicator library and the menus need libxdo.
@@ -88,17 +84,12 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev
 
-      - uses: actions/setup-go@v7
+      # Also caches the Cargo registry and desktop/src-tauri/target, keyed on
+      # the system, rust-toolchain.toml and Cargo.lock.
+      - uses: ./.github/actions/setup
         with:
-          go-version-file: go.mod
-          cache-dependency-path: go.sum
-
-      - name: Install Rust
-        run: rustup toolchain install stable --profile minimal --no-self-update && rustup default stable
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: desktop/src-tauri -> target
+          cache: 'true'
+          rust: 'true'
 
       # tauri-build fails when a bundle.externalBin file is missing, so the
       # core sidecar has to exist before the shell compiles.

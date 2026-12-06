@@ -8,6 +8,12 @@
 # Running it by hand builds the chosen systems as workflow artifacts only, so a
 # single system can be retried without paying for the others. macOS minutes
 # cost the most, so its job starts only after the version check passes.
+#
+# The macOS job holds the signing secrets, so no third-party action runs here:
+# only GitHub's own, pinned to a commit, and .github/actions/setup, which
+# installs the tool versions written in go.mod, .node-version, the
+# packageManager fields and rust-toolchain.toml. The builds restore no cache:
+# each starts from a clean machine and downloads what the lockfiles name.
 name: Release
 
 on:
@@ -44,7 +50,7 @@ jobs:
       windows: ${{ steps.plan.outputs.windows }}
       linux: ${{ steps.plan.outputs.linux }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           sparse-checkout: desktop
       - name: Check the version and pick the systems
@@ -93,28 +99,13 @@ jobs:
       # A name for the notarytool profile in the job's own keychain.
       NOTARY_PROFILE: tokendot-ci
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # release-macos.sh adds the two Apple targets to the pinned toolchain.
+      - uses: ./.github/actions/setup
         with:
-          go-version-file: go.mod
-          cache-dependency-path: go.sum
-      # pnpm 11 needs Node.js 22.13 or later, so Node.js comes first.
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-      - uses: pnpm/action-setup@v6
-        with:
-          version: 11
-          cache: true
-          cache_dependency_path: |
-            web/pnpm-lock.yaml
-            desktop/pnpm-lock.yaml
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-apple-darwin,x86_64-apple-darwin
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: desktop/src-tauri
+          cache: 'false'
+          node: 'true'
+          rust: 'true'
 
       - name: Set up signing
         id: signing
@@ -190,8 +181,6 @@ jobs:
       - name: Build the disk image
         env:
           TOKENDOT_VERSION: ${{ needs.plan.outputs.version }}
-          # A fixed Cargo target directory, so rust-cache can restore compiled crates.
-          RELEASE_TARGET_DIR: ${{ github.workspace }}/desktop/src-tauri/target
           SIGNED: ${{ steps.signing.outputs.signed }}
         run: |
           if [[ "$SIGNED" == true ]]; then
@@ -214,7 +203,7 @@ jobs:
           [[ "$reported" == "$VERSION" ]] || { echo "::error::The core reports $reported, expected $VERSION."; exit 1; }
           echo "${images[0]##*/}: the core reports $reported."
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-macos
           path: dist/*.dmg
@@ -236,28 +225,17 @@ jobs:
     name: Windows (x64)
     needs: plan
     if: needs.plan.outputs.windows == 'true'
-    runs-on: windows-latest
+    # The image windows-latest ran on when this was written, named so that a
+    # new -latest image cannot change the build unnoticed.
+    runs-on: windows-2025-vs2026
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
         with:
-          go-version-file: go.mod
-          cache-dependency-path: go.sum
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-      - uses: pnpm/action-setup@v6
-        with:
-          version: 11
-          cache: true
-          cache_dependency_path: |
-            web/pnpm-lock.yaml
-            desktop/pnpm-lock.yaml
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: desktop/src-tauri
+          cache: 'false'
+          node: 'true'
+          rust: 'true'
 
       # WiX runs its MSI validation through VBScript, which Windows now ships as
       # an optional feature. Install it if the image left it out.
@@ -278,7 +256,7 @@ jobs:
         # $BASH is this step's Git Bash; a bare `bash` could start WSL's.
         run: '"$BASH" desktop/scripts/release-bundle.sh'
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-windows
           path: dist/TokenDot-*
@@ -293,30 +271,17 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install the system packages Tauri needs
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev \
             libxdo-dev libssl-dev patchelf file
-      - uses: actions/setup-go@v7
+      - uses: ./.github/actions/setup
         with:
-          go-version-file: go.mod
-          cache-dependency-path: go.sum
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-      - uses: pnpm/action-setup@v6
-        with:
-          version: 11
-          cache: true
-          cache_dependency_path: |
-            web/pnpm-lock.yaml
-            desktop/pnpm-lock.yaml
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: desktop/src-tauri
+          cache: 'false'
+          node: 'true'
+          rust: 'true'
 
       # The AppImage holds system libraries copied from this machine. The script
       # bundles it a second time with their copyright files, license texts and
@@ -328,7 +293,7 @@ jobs:
           TOKENDOT_VERSION: ${{ needs.plan.outputs.version }}
         run: bash desktop/scripts/release-bundle.sh
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-linux
           path: dist/TokenDot-*
@@ -360,10 +325,10 @@ jobs:
             exit 1
           fi
 
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           sparse-checkout: desktop
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: release-*
           path: dist

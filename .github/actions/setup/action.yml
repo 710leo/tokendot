@@ -1,0 +1,77 @@
+# Installs the build tools at the versions written in the repository:
+#
+#   Go       the go directive in go.mod, through setup-go
+#   Node.js  .node-version, through setup-node
+#   pnpm     packageManager in web/package.json and desktop/package.json,
+#            through corepack, which checks the download against the hash there
+#   Rust     rust-toolchain.toml, through the rustup the runner image ships
+#
+# With cache 'true' (test.yml) it restores and saves the Go module and build
+# caches, the pnpm store, and the Cargo registry with desktop/src-tauri/target.
+# The release builds pass 'false' and download everything from scratch.
+name: Set up the pinned tools
+description: Installs Go, and optionally Node.js, pnpm and Rust, at the versions pinned in the repository.
+inputs:
+  cache:
+    description: "'true' to restore and save caches, 'false' to use none."
+    required: true
+  node:
+    description: "'true' to install Node.js and pnpm."
+    default: 'false'
+  rust:
+    description: "'true' to install the Rust toolchain."
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version-file: go.mod
+        cache: ${{ inputs.cache }}
+        cache-dependency-path: go.sum
+
+    - if: inputs.node == 'true'
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version-file: .node-version
+        package-manager-cache: false
+
+    # Corepack comes with Node.js 24. Both project directories name the same
+    # pnpm, so the first call downloads it and the second finds it.
+    - if: inputs.node == 'true'
+      id: pnpm
+      name: Install pnpm
+      shell: bash
+      run: |
+        corepack enable pnpm
+        for dir in web desktop; do
+          echo "$dir: pnpm $(cd "$dir" && pnpm --version)"
+        done
+        echo "store=$(cd web && pnpm store path)" >> "$GITHUB_OUTPUT"
+
+    - if: inputs.node == 'true' && inputs.cache == 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.pnpm.outputs.store }}
+        key: pnpm-${{ runner.os }}-${{ hashFiles('web/package.json', 'web/pnpm-lock.yaml', 'desktop/package.json', 'desktop/pnpm-lock.yaml') }}
+        restore-keys: pnpm-${{ runner.os }}-
+
+    # With no toolchain named, rustup installs the one rust-toolchain.toml names.
+    - if: inputs.rust == 'true'
+      name: Install Rust
+      shell: bash
+      run: |
+        rustup toolchain install --no-self-update
+        rustc --version
+        cargo --version
+
+    - if: inputs.rust == 'true' && inputs.cache == 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cargo/registry/index/
+          ~/.cargo/registry/cache/
+          ~/.cargo/git/db/
+          desktop/src-tauri/target/
+        key: cargo-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('desktop/src-tauri/Cargo.lock') }}
+        restore-keys: cargo-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml') }}-
