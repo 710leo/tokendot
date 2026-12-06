@@ -7,6 +7,7 @@
 //   ?mock=empty         idle, nothing stored
 //   ?mock=unauthorized  every request answers 401
 //   ?mock=recent        data starts 5 days ago, as after the agent deleted older files
+//   ?mock=no-claude-limits  Claude Code sessions exist, but no status line snapshot or limit rows
 //   ?insight=off|none|two|fail|nocli   model analysis: off; on with no report; on with two
 //                       reports (default); runs fail midway; no command line found
 //   ?gemini_reset_state=quiet|rolling_out|confirmed_recent|expired_unconfirmed|unavailable
@@ -28,7 +29,7 @@ import { cancelRun, insightPreview, insightStatus, reportById, reportList, reset
 import { getSettings, priceList, putPrice, putSettings, overrides, resetSettings } from './settings';
 import type { CodexResetForecast, GeminiResetEvent, GeminiResetStatus, InsightRun, RateLimitRow } from '../src/lib/api-types';
 
-type Mode = 'normal' | 'backfill' | 'empty' | 'unauthorized' | 'recent';
+type Mode = 'normal' | 'backfill' | 'empty' | 'unauthorized' | 'recent' | 'no-claude-limits';
 
 const store = new MockStore();
 const failures = new Map<string, number>();
@@ -52,7 +53,7 @@ function modeOf(req: IncomingMessage, url: URL): Mode {
       m = null;
     }
   }
-  return m === 'backfill' || m === 'empty' || m === 'unauthorized' || m === 'recent' ? m : 'normal';
+  return m === 'backfill' || m === 'empty' || m === 'unauthorized' || m === 'recent' || m === 'no-claude-limits' ? m : 'normal';
 }
 
 function insightModeOf(req: IncomingMessage, url: URL): InsightMode {
@@ -318,15 +319,19 @@ function handle(req: IncomingMessage, res: ServerResponse, next: Connect.NextFun
   }
 
   switch (path) {
-    case '/status':
-      return send(res, 200, status(store, now, tz, mode === 'backfill' ? { done: backfillDone(), total: BACKFILL_TOTAL } : null, mode === 'empty'));
+    case '/status': {
+      const st = status(store, now, tz, mode === 'backfill' ? { done: backfillDone(), total: BACKFILL_TOTAL } : null, mode === 'empty');
+      if (mode === 'no-claude-limits') st.claude_statusline = { path: '/tmp/claude-statusline-last.json', found: false, updated_at: 0, limits: 0 };
+      return send(res, 200, st);
+    }
     case '/today': {
       const t = store.today(now, tz);
       const refreshed = [...agyLimits, ...kimiLimits];
       if (noData) {
         return send(res, 200, { ...t, totals: emptyTotals(), baseline_cost_usd: null, baseline_tokens: null, by_model: [], rate_limits: refreshed });
       }
-      return send(res, 200, { ...t, rate_limits: [...t.rate_limits, ...refreshed] });
+      const rateLimits = mode === 'no-claude-limits' ? t.rate_limits.filter(r => r.agent !== 'claude-code') : t.rate_limits;
+      return send(res, 200, { ...t, rate_limits: [...rateLimits, ...refreshed] });
     }
     case '/codex/reset-forecast':
       return send(res, 200, mockCodexReset(req, url, now, tz));

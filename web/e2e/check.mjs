@@ -1050,8 +1050,12 @@ try {
   await waitFor(`!!document.querySelector('.tile-value') && !document.querySelector('.sk')`);
 
   await navigate(base + '/?mock=empty#/popover');
+  await waitFor(`!!document.querySelector('[data-testid="today-cost"]')`);
+  check('未检测到 Claude Code 时托盘面板不显示“Claude Code 额度”', !(await ev(`document.querySelector('[data-testid="limits"]')?.innerText.includes('Claude Code 额度')`)), await ev(`document.querySelector('[data-testid="limits"]')?.innerText`));
+
+  await navigate(base + '/?mock=no-claude-limits#/popover');
   await waitFor(`!!document.querySelector('[data-testid="limits"]')`);
-  check('没有 Claude Code 额度时托盘面板写“未读到”', await waitFor(`document.querySelector('[data-testid="limits"]').innerText.includes('Claude Code 额度') && document.querySelector('[data-testid="limits"]').innerText.includes('未读到')`), await ev(`document.querySelector('[data-testid="limits"]')?.innerText`));
+  check('检测到 Claude Code 但没有额度时托盘面板写“未读到”', await waitFor(`document.querySelector('[data-testid="limits"]').innerText.includes('Claude Code 额度') && document.querySelector('[data-testid="limits"]').innerText.includes('未读到')`), await ev(`document.querySelector('[data-testid="limits"]')?.innerText`));
 
   await navigate(base + '/?mock=empty#/');
   check('没有用量时的空状态与回填时不同', await waitFor(`document.querySelector('[data-testid="empty"]')?.textContent === '这段时间没有用量。'`), await ev(`document.querySelector('[data-testid="empty"]')?.textContent`));

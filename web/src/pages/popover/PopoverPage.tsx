@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { useI18n } from '../../app/i18n';
+import { useLive } from '../../app/live';
 import { openExternalUrl, shell } from '../../app/shellBridge';
 import { useResource } from '../../app/useResource';
 import { Block } from '../../components/Block';
@@ -13,6 +14,7 @@ import { tokensOf } from '../../lib/metrics';
 import { timeZone } from '../../lib/time';
 import { codexResetView, type CodexResetView } from './codexReset';
 import { geminiResetView, type GeminiResetView } from './geminiReset';
+import { hasClaudeCode } from './limits';
 import { pickResetHost, type ResetTone } from './resetReminder';
 
 /**
@@ -131,6 +133,7 @@ const MAX_MODELS = 5;
 
 function TodayView({ d }: { d: Today }) {
   const { t, lang } = useI18n();
+  const { status } = useLive();
   const tz = timeZone();
   // Tokens lead and cost follows: what was used matters more than its API price.
   const tokens = tokensOf(d.totals.tokens);
@@ -162,6 +165,9 @@ function TodayView({ d }: { d: Today }) {
   const codex = limits('codex');
   const claude = limits('claude-code');
   const gemini = limits('agy');
+  const kimi = limits('kimi-code');
+  const showClaudeMissing = claude.length === 0 && hasClaudeCode(status);
+  const hasLimits = codex.length > 0 || claude.length > 0 || showClaudeMissing || gemini.length > 0 || kimi.length > 0;
   const codexResetHost = pickResetHost(codex);
   const geminiResetHost = pickResetHost(gemini);
   // The reset reminders load on their own, so a slow or offline network never
@@ -214,44 +220,46 @@ function TodayView({ d }: { d: Today }) {
           </>
         )}
       </section>
-      <section className="pop-limits" data-testid="limits">
-        {codex.map(r => (
-          <LimitRow
-            key={r.name}
-            agent="Codex"
-            r={r}
-            now={d.now}
-            badge={r.name === codexResetHost && codexView && codexReset.data ? <CodexResetBadge f={codexReset.data} view={codexView} /> : undefined}
-          />
-        ))}
-        {claude.length ? (
-          claude.map(r => <LimitRow key={r.name} agent="Claude Code" r={r} now={d.now} />)
-        ) : (
-          <div className="pop-row">
-            <span>{t('popover.limitOf', { agent: 'Claude Code', window: t('popover.limit') })}</span>
-            <Hint className="l" tip={t('popover.ccLimitWhy')}>
-              {t('popover.ccLimitNone')}
-            </Hint>
-          </div>
-        )}
-        {gemini.map(r => (
-          <LimitRow
-            key={r.name}
-            agent="Gemini"
-            r={r}
-            now={d.now}
-            badge={r.name === geminiResetHost && geminiView && geminiReset.data
-              ? <GeminiResetBadge data={geminiReset.data} view={geminiView} quotaAt={r.ts} now={d.now} />
-              : undefined}
-          />
-        ))}
-        {limits('kimi-code').map(r => (
-          <LimitRow key={r.name} agent="Kimi Code" r={r} now={d.now} />
-        ))}
-        {(codexView || geminiView) && (
-          <ResetCredit codex={codexView ? codexReset.data?.source : undefined} gemini={geminiView ? geminiReset.data?.source : undefined} />
-        )}
-      </section>
+      {hasLimits && (
+        <section className="pop-limits" data-testid="limits">
+          {codex.map(r => (
+            <LimitRow
+              key={r.name}
+              agent="Codex"
+              r={r}
+              now={d.now}
+              badge={r.name === codexResetHost && codexView && codexReset.data ? <CodexResetBadge f={codexReset.data} view={codexView} /> : undefined}
+            />
+          ))}
+          {claude.length ? (
+            claude.map(r => <LimitRow key={r.name} agent="Claude Code" r={r} now={d.now} />)
+          ) : showClaudeMissing ? (
+            <div className="pop-row">
+              <span>{t('popover.limitOf', { agent: 'Claude Code', window: t('popover.limit') })}</span>
+              <Hint className="l" tip={t('popover.ccLimitWhy')}>
+                {t('popover.ccLimitNone')}
+              </Hint>
+            </div>
+          ) : null}
+          {gemini.map(r => (
+            <LimitRow
+              key={r.name}
+              agent="Gemini"
+              r={r}
+              now={d.now}
+              badge={r.name === geminiResetHost && geminiView && geminiReset.data
+                ? <GeminiResetBadge data={geminiReset.data} view={geminiView} quotaAt={r.ts} now={d.now} />
+                : undefined}
+            />
+          ))}
+          {kimi.map(r => (
+            <LimitRow key={r.name} agent="Kimi Code" r={r} now={d.now} />
+          ))}
+          {(codexView || geminiView) && (
+            <ResetCredit codex={codexView ? codexReset.data?.source : undefined} gemini={geminiView ? geminiReset.data?.source : undefined} />
+          )}
+        </section>
+      )}
     </>
   );
 }
