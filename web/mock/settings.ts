@@ -6,7 +6,10 @@ type Rule = ((v: string) => string | null) | null;
 
 const oneOf = (...allowed: string[]): Rule => v => (allowed.includes(v) ? null : 'must be one of ' + allowed.map(a => JSON.stringify(a)).join(', '));
 const intRange = (lo: number, hi: number): Rule => v => (/^-?\d+$/.test(v) && +v >= lo && +v <= hi ? null : `must be an integer from ${lo} to ${hi}`);
-const filePath: Rule = v => (v === '' || v.startsWith('/') || v.startsWith('~/') ? null : 'must be empty, an absolute path or a path starting with "~/"');
+// The real core accepts what is absolute on its own system; the mock stands in
+// for any system's core, so it accepts the union of those shapes, the same
+// shape check the settings page makes.
+const filePath: Rule = v => (v === '' || /^(~[\\/]|\/|\\\\|[A-Za-z]:[\\/])/.test(v) ? null : 'must be empty, an absolute path or a path starting with "~/"');
 
 const RULES: Record<string, Rule> = {
   language: oneOf('', 'zh', 'en'),

@@ -61,12 +61,16 @@ func TestStatuslinePath(t *testing.T) {
 		"/var/tmp/sl.json":       "/var/tmp/sl.json",
 		" /var/tmp/sl.json ":     "/var/tmp/sl.json",
 		"~/.claude/sl-last.json": filepath.Join(home, ".claude", "sl-last.json"),
+		// Git Bash forms mean nothing special outside Windows.
+		"/c/work/sl.json": "/c/work/sl.json",
+		`~\sl.json`:       `~\sl.json`,
 	} {
 		if got := statuslinePath(in, "darwin"); got != want {
 			t.Errorf("statuslinePath(%q, darwin) = %q, want %q", in, got, want)
 		}
 	}
-	// On Windows the snippet's /tmp is the temporary folder the script's shell maps it to.
+	// On Windows the snippet's /tmp is the temporary folder the script's
+	// shell maps it to, and that shell's home and drive forms work too.
 	tmp := os.TempDir()
 	for in, want := range map[string]string{
 		"":                       filepath.Join(tmp, "claude-statusline-last.json"),
@@ -74,6 +78,14 @@ func TestStatuslinePath(t *testing.T) {
 		"/tmpdir/sl.json":        "/tmpdir/sl.json",
 		`D:\sl.json`:             `D:\sl.json`,
 		"~/.claude/sl-last.json": filepath.Join(home, ".claude", "sl-last.json"),
+		`~\sl-last.json`:         filepath.Join(home, "sl-last.json"),
+		"/c/work/sl.json":        `C:\work\sl.json`,
+		"/D/sl.json":             `D:\sl.json`,
+		"/t/sl.json":             `T:\sl.json`,
+		"/cc/sl.json":            "/cc/sl.json",
+		"/1/sl.json":             "/1/sl.json",
+		"/c":                     "/c",
+		`~sl.json`:               `~sl.json`,
 	} {
 		if got := statuslinePath(in, "windows"); got != want {
 			t.Errorf("statuslinePath(%q, windows) = %q, want %q", in, got, want)
@@ -89,12 +101,14 @@ func TestValidStatuslineSetting(t *testing.T) {
 	invalid := []string{"sl.json", "./sl.json", "~", "~sl.json"}
 	if runtime.GOOS == "windows" {
 		valid = append(valid, `C:\Users\me\sl.json`, "c:/Users/me/sl.json", `\\server\share\sl.json`)
+		// The home and drive forms of Git Bash and MSYS2.
+		valid = append(valid, `~\sl.json`, `~\.claude\sl.json`, "/c/work/sl.json", "/D/sl.json")
 		// No drive: TokenDot would look on its current drive, the script's
 		// shell under its own root.
-		invalid = append(invalid, "/var/tmp/sl.json", `\tmp\sl.json`, `C:sl.json`, "/tmp")
+		invalid = append(invalid, "/var/tmp/sl.json", `\tmp\sl.json`, `C:sl.json`, "/tmp", "/cc/sl.json", "/c")
 	} else {
-		valid = append(valid, "/var/tmp/sl.json")
-		invalid = append(invalid, `C:\Users\me\sl.json`, `\\server\share\sl.json`)
+		valid = append(valid, "/var/tmp/sl.json", "/c/work/sl.json")
+		invalid = append(invalid, `C:\Users\me\sl.json`, `\\server\share\sl.json`, `~\sl.json`)
 	}
 	for _, v := range valid {
 		if !ValidStatuslineSetting(v) {

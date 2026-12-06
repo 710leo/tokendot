@@ -2,11 +2,12 @@ import { useState } from 'react';
 import { useI18n } from '../../app/i18n';
 import { useResource } from '../../app/useResource';
 import { Snippet } from '../../components/Snippet';
-import { apiGet } from '../../lib/api';
+import { ApiFailure, apiGet } from '../../lib/api';
 import type { ClaudeStatusline, Status } from '../../lib/api-types';
 import { fmtDayTime, type Lang, type Translate } from '../../lib/format';
 import { SaveStatus, useSave } from './Saving';
 import type { Settings } from './SettingsPage';
+import { shellPath, validStatuslinePath } from './statuslinePath';
 
 /** Where the core looks when the setting is empty; internal/adapter/claudecode keeps the same default. */
 export const STATUSLINE_DEFAULT = '/tmp/claude-statusline-last.json';
@@ -20,14 +21,28 @@ export function LimitsSection({ s, save }: { s: Settings; save: (p: Settings) =>
   const { t, lang } = useI18n();
   const status = useResource<Status>('limits-status', sig => apiGet('/status', undefined, sig));
   const [path, setPath] = useState(s.claude_statusline_file ?? '');
+  // The last value the core refused: the page checks only the shape, and the
+  // core also knows which paths are absolute on its own system.
+  const [refused, setRefused] = useState<string | null>(null);
   const saver = useSave();
   const value = path.trim();
-  const invalid = !validPath(value);
+  const invalid = !validStatuslinePath(value) || value === refused;
   const target = value || STATUSLINE_DEFAULT;
 
   const submit = async () => {
     if (invalid) return saver.fail(t('settings.limits.pathInvalid'));
-    if (await saver.run(() => save({ claude_statusline_file: value }))) status.retry();
+    const saved = await saver.run(() =>
+      save({ claude_statusline_file: value }).catch((e: unknown) => {
+        // The body holds only this field, so a 400 is the core refusing the
+        // path; say so the way the page's own check does.
+        if (e instanceof ApiFailure && e.status === 400) {
+          setRefused(value);
+          throw new ApiFailure(e.status, e.code, t('settings.limits.pathInvalid'));
+        }
+        throw e;
+      }),
+    );
+    if (saved) status.retry();
   };
 
   const sl = status.data?.claude_statusline;
@@ -75,21 +90,10 @@ export function LimitsSection({ s, save }: { s: Settings; save: (p: Settings) =>
   );
 }
 
-/** Same rule as the core: empty, absolute, or starting with "~/". */
-function validPath(v: string): boolean {
-  return v === '' || v.startsWith('/') || v.startsWith('~/') || /^[A-Za-z]:[\\/]/.test(v);
-}
-
 function stateText(sl: ClaudeStatusline, t: Translate, lang: Lang): string {
   if (!sl.found) return t('settings.limits.notFound', { path: sl.path });
   if (sl.error) return t('settings.limits.unusable', { reason: sl.error });
   const time = fmtDayTime(sl.updated_at, lang);
   if (sl.limits === 0) return t('settings.limits.noLimits', { time });
   return t('settings.limits.found', { n: sl.limits, time });
-}
-
-/** Quotes the path for the shell snippet, keeping a leading "~/" outside the quotes so it still expands. */
-function shellPath(p: string): string {
-  const quote = (s: string) => (/^[\w./-]*$/.test(s) ? s : `"${s.replace(/(["\\$`])/g, '\\$1')}"`);
-  return p.startsWith('~/') ? '~/' + quote(p.slice(2)) : quote(p);
 }

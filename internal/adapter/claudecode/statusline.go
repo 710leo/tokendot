@@ -32,9 +32,19 @@ const DefaultStatuslinePath = "/tmp/claude-statusline-last.json"
 const maxStatusline = 1 << 20
 
 // StatuslinePath returns the file a setting value points at. A leading "~/"
-// is the home directory. On Windows a leading "/tmp/" is the user's temporary
-// folder: the shell that runs a status line script there (Git Bash, MSYS2)
-// maps /tmp to it, so the snippet's path names the same file for both.
+// is the home directory.
+//
+// On Windows the shell that runs a status line script (Git Bash, MSYS2) has
+// its own path forms, and these name the same file for TokenDot as for the
+// script, so a path typed the way that shell writes it works:
+//   - "/tmp/..." is the user's temporary folder, which that shell maps /tmp
+//     to, so the snippet's default path works unchanged;
+//   - "~\..." is the home directory, like "~/...";
+//   - "/c/..." (one letter, then a slash) is "C:\...", the way that shell
+//     names drives.
+//
+// "/tmp/..." is checked first. On other systems "/c/..." is an ordinary
+// absolute path and "~\..." is left as it is.
 func StatuslinePath(setting string) string { return statuslinePath(setting, runtime.GOOS) }
 
 func statuslinePath(setting, goos string) string {
@@ -42,23 +52,45 @@ func statuslinePath(setting, goos string) string {
 	if p == "" {
 		p = DefaultStatuslinePath
 	}
-	if rest, ok := strings.CutPrefix(p, "~/"); ok {
+	windows := goos == "windows"
+	if rest, ok := cutHome(p, windows); ok {
 		if home, err := os.UserHomeDir(); err == nil {
 			return filepath.Join(home, rest)
 		}
 	}
-	if rest, ok := strings.CutPrefix(p, "/tmp/"); ok && goos == "windows" {
+	if !windows {
+		return p
+	}
+	if rest, ok := strings.CutPrefix(p, "/tmp/"); ok {
 		return filepath.Join(os.TempDir(), rest)
+	}
+	if len(p) >= 3 && p[0] == '/' && isASCIILetter(p[1]) && p[2] == '/' {
+		// Built by hand rather than with filepath, so that tests asking for
+		// Windows on another system get the same result.
+		return strings.ToUpper(p[1:2]) + `:\` + strings.ReplaceAll(p[3:], "/", `\`)
 	}
 	return p
 }
 
+// cutHome removes a leading "~/", or on Windows also "~\".
+func cutHome(p string, windows bool) (string, bool) {
+	if rest, ok := strings.CutPrefix(p, "~/"); ok {
+		return rest, true
+	}
+	if windows {
+		return strings.CutPrefix(p, `~\`)
+	}
+	return p, false
+}
+
+func isASCIILetter(c byte) bool { return 'a' <= c && c <= 'z' || 'A' <= c && c <= 'Z' }
+
 // ValidStatuslineSetting reports whether a setting value names a file that
 // StatuslinePath can locate: empty, or a value it turns into an absolute path
-// on this system. "~/..." passes everywhere; on Windows so do drive and UNC
-// paths and "/tmp/...". Other paths starting with "/" have no drive there:
-// TokenDot would look on its current drive while the script's shell writes
-// under its own root, so Windows refuses them.
+// on this system. "~/..." passes everywhere. On Windows so do drive and UNC
+// paths, "~\...", "/tmp/..." and "/c/...". Other paths starting with "/" or
+// "\" have no drive there: TokenDot would look on its current drive while the
+// script's shell writes under its own root, so Windows refuses them.
 func ValidStatuslineSetting(setting string) bool {
 	return setting == "" || filepath.IsAbs(StatuslinePath(setting))
 }
