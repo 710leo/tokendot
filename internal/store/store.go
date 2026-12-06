@@ -135,9 +135,17 @@ func openDB(path string, params ...string) (*sql.DB, error) {
 // uriPath turns a file path into the path part of an SQLite URI. The URI form
 // is used because a plain DSN is split at the first '?', which would break
 // paths that contain one; SQLite ignores the driver's _-prefixed parameters.
+// SQLite decodes %HH in the path and ends it at '?' or '#', so those three
+// are escaped; spaces and non-ASCII letters pass as they are.
 func uriPath(path string) string {
 	p := filepath.ToSlash(path)
-	if filepath.VolumeName(path) != "" {
+	switch {
+	case strings.HasPrefix(p, "//"):
+		// A UNC path (\\host\share\...) on Windows. Behind "file:" a leading
+		// "//" opens an authority, and SQLite accepts only an empty one or
+		// "localhost", so give it an empty one: file:////host/share/...
+		p = "//" + p
+	case filepath.VolumeName(path) != "":
 		p = "/" + p // file:/C:/... on Windows
 	}
 	return strings.NewReplacer("%", "%25", "?", "%3F", "#", "%23").Replace(p)

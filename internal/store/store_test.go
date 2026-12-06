@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -21,21 +22,41 @@ func openTest(t *testing.T) *Store {
 
 func TestOpenPragmasAndSchema(t *testing.T) {
 	ctx := context.Background()
-	for _, name := range []string{"Application Support/數據 a#b%20.db", "x/a?b.db"} {
-		p := filepath.Join(t.TempDir(), name)
+	// File names with what an SQLite URI path must escape (%, # and ?) or
+	// may keep (spaces, non-ASCII letters, &, =, +, ;). A literal "%3F" would
+	// turn into '?' if '%' were not escaped. Windows forbids '?' in names.
+	names := []string{"Application Support/數據 a#b%20.db", "x/a%3Fb&c=d+e;f.db"}
+	if runtime.GOOS != "windows" {
+		names = append(names, "x/a?b.db")
+	}
+	for _, name := range names {
+		p := filepath.Join(t.TempDir(), filepath.FromSlash(name))
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 			t.Fatal(err)
 		}
 		s, err := Open(ctx, p)
 		if err != nil {
-			t.Fatal(err)
+			t.Fatalf("open %q: %v", name, err)
 		}
 		s.Close()
 		if _, err := os.Stat(p); err != nil {
 			t.Fatalf("database not at %q: %v", p, err)
 		}
 	}
-	path := filepath.Join(t.TempDir(), "a?b.db")
+	if runtime.GOOS != "windows" {
+		// A path starting with "//", as a UNC path does on Windows, must not
+		// be read as file://<host>/...; on Unix it is the same as "/".
+		p := "/" + filepath.Join(t.TempDir(), "unc.db")
+		s, err := Open(ctx, p)
+		if err != nil {
+			t.Fatalf("open %q: %v", p, err)
+		}
+		s.Close()
+		if _, err := os.Stat(p); err != nil {
+			t.Fatalf("database not at %q: %v", p, err)
+		}
+	}
+	path := filepath.Join(t.TempDir(), "a#b%3F.db")
 	s, err := Open(ctx, path)
 	if err != nil {
 		t.Fatal(err)
@@ -81,6 +102,27 @@ func TestOpenPragmasAndSchema(t *testing.T) {
 	s.Close()
 	if _, err := os.Stat(path); err != nil {
 		t.Fatalf("database not at the given path: %v", err)
+	}
+}
+
+func TestURIPath(t *testing.T) {
+	cases := map[string]string{
+		"/a b/數據 #%?.db": "/a b/數據 %23%25%3F.db",
+		"//host/x.db":    "////host/x.db",
+		"rel/x.db":       "rel/x.db",
+	}
+	if runtime.GOOS == "windows" {
+		cases = map[string]string{
+			`C:\a b\數據 #%.db`:   "/C:/a b/數據 %23%25.db",
+			"c:/x.db":           "/c:/x.db",
+			`\\host\share\x.db`: "////host/share/x.db",
+			`rel\x.db`:          "rel/x.db",
+		}
+	}
+	for in, want := range cases {
+		if got := uriPath(in); got != want {
+			t.Errorf("uriPath(%q) = %q, want %q", in, got, want)
+		}
 	}
 }
 
