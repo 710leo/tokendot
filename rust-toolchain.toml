@@ -1,0 +1,7 @@
+# The Rust release every build of the desktop shell uses. rustup reads this
+# file and installs the toolchain the first time cargo or rustc runs here.
+# The macOS targets are not listed, so Linux and Windows do not download them:
+# desktop/scripts/release-macos.sh adds them.
+[toolchain]
+channel = "1.100.1"
+profile = "minimal"

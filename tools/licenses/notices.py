@@ -231,10 +231,11 @@ def resolve_standard(c, ids):
 # npm
 
 def npm_components():
-    version = run(["pnpm", "--version"]).strip()
+    web = ROOT / "web"
+    # Asked in web/, where packageManager names the version corepack runs.
+    version = run(["pnpm", "--version"], cwd=web).strip()
     if version.split(".")[0] != PNPM_MAJOR:
         sys.exit(f"notices: pnpm {PNPM_MAJOR} is required, found {version}")
-    web = ROOT / "web"
     run(["pnpm", "install", "--frozen-lockfile"], cwd=web)
     data = json.loads(run(["pnpm", "licenses", "list", "--prod", "--json"], cwd=web) or "{}")
 
