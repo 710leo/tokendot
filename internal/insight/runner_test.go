@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -162,6 +162,27 @@ func readFile(t *testing.T, path string) string {
 		t.Fatal(err)
 	}
 	return string(b)
+}
+
+// waitExited fails the test unless process pid ends within a few seconds:
+// a killed process takes a moment to end. See exited for why it need not be
+// reaped as well.
+func waitExited(t *testing.T, name string, pid int) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		done, err := exited(pid)
+		if err != nil {
+			t.Fatalf("%s %d: %v", name, pid, err)
+		}
+		if done {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%s %d still running", name, pid)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 }
 
 // modes runs a test with direct execution and through the fake login shell.
@@ -346,10 +367,11 @@ func TestCLIRunnerFailures(t *testing.T) {
 				t.Fatalf("took %s", d)
 			}
 			for _, f := range []string{"pid", "child"} {
-				pid := strings.TrimSpace(readFile(t, out+"/"+f))
-				if err := exec.Command("kill", "-0", pid).Run(); err == nil {
-					t.Fatalf("%s %s still running", f, pid)
+				pid, err := strconv.Atoi(strings.TrimSpace(readFile(t, out+"/"+f)))
+				if err != nil {
+					t.Fatal(err)
 				}
+				waitExited(t, f, pid)
 			}
 		})
 
