@@ -24,4 +24,5 @@ codegen-units = 1
 lto = true
 opt-level = "s"
 strip = true
-panic = "abort"
+# Keep default panic = "unwind": wry wraps WKURLSchemeTask replies in
+# objc2::exception::catch, which aborts on macOS when compiled with panic = "abort".

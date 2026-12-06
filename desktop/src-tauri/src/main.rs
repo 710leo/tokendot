@@ -293,10 +293,11 @@ fn on_ready(app: &AppHandle, port: u16) {
     }
 }
 
-/// Windows whose bundled page is still loading. Navigating such a window
-/// away aborts the app: Tauri then answers the cancelled tauri:// request and
-/// WebKit throws an exception that cannot unwind (it hit about one launch in
-/// four, when the core was ready within milliseconds). So `load` waits.
+/// Windows whose bundled page is still loading. Navigating a window away while
+/// its `tauri://` request is still in flight cancels the task and makes WebKit
+/// throw an Objective-C exception when Tauri answers it. Release builds keep
+/// `panic = "unwind"` so wry's `objc2::exception::catch` can catch it, and
+/// `load` still waits briefly to avoid the race in the common case.
 static LOADING: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 fn set_loading(label: &str, loading: bool) {
