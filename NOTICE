@@ -3,6 +3,9 @@ Copyright 2026 The TokenDot Authors
 
 This product is licensed under the Apache License, Version 2.0 (see LICENSE).
 
+TokenDot's installers also contain third-party software under its own
+licenses. THIRD_PARTY_NOTICES lists each component with its license text.
+
 -------------------------------------------------------------------------------
 
 internal/pricing/builtin.json is derived from LiteLLM's model price list:

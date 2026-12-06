@@ -43,6 +43,10 @@ test: ## run the Go and web tests
 fixtures: ## recompute testdata/expected.json from the fixtures
 	python3 tools/fixtures/expected.py testdata > testdata/expected.json
 
+.PHONY: notices
+notices: ## regenerate THIRD_PARTY_NOTICES from the Go, Rust and npm dependencies
+	python3 tools/licenses/notices.py
+
 .PHONY: clean
 clean: ## remove build output
 	rm -rf bin web/dist desktop/src-tauri/target
