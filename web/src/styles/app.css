@@ -57,7 +57,7 @@ main a:hover { text-decoration-color: currentColor; }
 .sync { display: grid; gap: 2px; }
 .sync .meter { margin: 4px 0 2px; }
 .stale-note { color: var(--ink-2); }
-.main { min-width: 0; padding: 18px 28px 40px; }
+.main { min-width: 0; padding: 18px 28px 40px; container-type: inline-size; }
 
 /* Page head and toolbar */
 .head { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; min-height: 30px; }
@@ -285,14 +285,17 @@ select.active { border-color: var(--ink-2); font-weight: 600; }
 .tip-hint { margin-top: 4px; color: var(--ink-3); }
 
 /* Added: the statistics page's blocks. Two columns when the main area is
-   wide, one when narrow; space and a thin rule set them apart, not cards. */
-.stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(480px, 100%), 1fr)); gap: 28px 40px; margin-top: 22px; align-items: start; container-type: inline-size; }
+   wide, one when narrow; space and a thin rule set them apart, not cards.
+   container-type stays on .main, not .stat-grid, to avoid WebKit collapsing
+   auto-fit/container grids on Safari 18 / macOS 15. */
+.stat-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px 40px; margin-top: 22px; align-items: start; }
 .stat-block { min-width: 0; padding-top: 16px; border-top: 1px solid var(--line); }
 .stat-block.wide { grid-column: 1 / -1; }
 .stat-grid > .stat-block:first-child { padding-top: 0; border-top: 0; }
-/* Two half blocks opening a section share the first row: neither gets a rule.
-   The grid has two columns from 2 × 480 px plus the gap. */
+/* Two columns from 2 × 480 px plus the gap; two half blocks opening a section
+   share the first row, so neither gets a rule. */
 @container (min-width: 1000px) {
+  .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .stat-grid > .stat-block:first-child:not(.wide) + .stat-block:not(.wide) { padding-top: 0; border-top: 0; }
 }
 .block-head { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; min-height: 26px; }
