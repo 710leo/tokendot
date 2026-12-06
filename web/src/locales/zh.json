@@ -626,7 +626,7 @@
   "settings.prices.noPriceNote": "这个模型在你的数据里，但价格表里没有，它的费用没有计入。",
   "settings.prices.none": "没有匹配的模型。",
   "settings.prices.refresh": "更新内置价格",
-  "settings.prices.refreshHelp": "更新会从网上下载公开的价格表（LiteLLM 的模型价格文件），只保留 Anthropic 和 OpenAI 的模型；你覆盖过的价格不受影响。",
+  "settings.prices.refreshHelp": "更新会从网上下载公开的价格表（LiteLLM 的模型价格文件），只保留 Anthropic、OpenAI、Google Gemini 和 Moonshot（Kimi）的模型；你覆盖过的价格不受影响。",
   "settings.prices.refreshing": "正在下载…",
   "settings.prices.reset": "恢复内置",
   "settings.prices.show": "显示哪些模型",

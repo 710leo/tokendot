@@ -55,5 +55,6 @@ func (t *Table) ReplaceBuiltin(b map[string]Price) { t.replaceBuiltin(b) }
 func (t *Table) Entries() []Entry { return t.entries() }
 
 // ParseLiteLLM reads LiteLLM's model_prices_and_context_window.json and keeps
-// the Anthropic and OpenAI chat models, converted to dollars per million tokens.
+// the Anthropic, OpenAI, Google Gemini and Moonshot chat models, converted to
+// dollars per million tokens.
 func ParseLiteLLM(r io.Reader) (map[string]Price, error) { return parseLiteLLM(r) }

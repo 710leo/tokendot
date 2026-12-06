@@ -626,7 +626,7 @@
   "settings.prices.noPriceNote": "This model is in your data but not in the price list, so its cost is not counted.",
   "settings.prices.none": "No matching model.",
   "settings.prices.refresh": "Update built-in prices",
-  "settings.prices.refreshHelp": "Updating downloads the public price list (LiteLLM’s model price file) and keeps only Anthropic and OpenAI models; your own prices stay as they are.",
+  "settings.prices.refreshHelp": "Updating downloads the public price list (LiteLLM’s model price file) and keeps only the Anthropic, OpenAI, Google Gemini and Moonshot (Kimi) models; your own prices stay as they are.",
   "settings.prices.refreshing": "Downloading…",
   "settings.prices.reset": "Use built-in",
   "settings.prices.show": "Which models to show",
