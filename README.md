@@ -85,7 +85,7 @@ Linux has no tray panel: the tray icon opens a menu with **Open TokenDot** and *
 
 ### Build from source
 
-You need Go 1.26 or later, Node.js 20.19 or later, pnpm 11 and Rust 1.80 or later, plus what Tauri needs on your system ([Tauri prerequisites](https://v2.tauri.app/start/prerequisites/)): the Xcode Command Line Tools on macOS, the Microsoft C++ Build Tools and WebView2 on Windows, and WebKitGTK and related packages on Linux. The build uses `make` and `bash`; on Windows, run it from a shell that has both, such as MSYS2.
+You need Go 1.26 or later, Node.js 22.13 or later, pnpm 11 and Rust 1.80 or later, plus what Tauri needs on your system ([Tauri prerequisites](https://v2.tauri.app/start/prerequisites/)): the Xcode Command Line Tools on macOS, the Microsoft C++ Build Tools and WebView2 on Windows, and WebKitGTK and related packages on Linux. pnpm and rustup switch to the versions the repository pins (`packageManager`, `rust-toolchain.toml`) and download them on first use. The build uses `make` and `bash`; on Windows, run it from a shell that has both, such as MSYS2.
 
 ```sh
 make desktop

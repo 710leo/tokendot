@@ -85,7 +85,7 @@ Linux 没有托盘面板，点击托盘图标会弹出菜单，里面有 **打�
 
 ### 从源码构建
 
-需要 Go 1.26 及以上、Node.js 20.19 及以上、pnpm 11、Rust 1.80 及以上，以及 Tauri 在各系统上的依赖（见 [Tauri 环境准备](https://v2.tauri.app/start/prerequisites/)）：macOS 上是 Xcode Command Line Tools，Windows 上是 Microsoft C++ Build Tools 和 WebView2，Linux 上是 WebKitGTK 等包。构建要用到 `make` 和 `bash`，Windows 上请在同时带有这两个命令的终端里运行，比如 MSYS2。
+需要 Go 1.26 及以上、Node.js 22.13 及以上、pnpm 11、Rust 1.80 及以上，以及 Tauri 在各系统上的依赖（见 [Tauri 环境准备](https://v2.tauri.app/start/prerequisites/)）：macOS 上是 Xcode Command Line Tools，Windows 上是 Microsoft C++ Build Tools 和 WebView2，Linux 上是 WebKitGTK 等包。pnpm 和 rustup 会自动换用仓库里定死的版本（`packageManager`、`rust-toolchain.toml`），首次使用时下载。构建要用到 `make` 和 `bash`，Windows 上请在同时带有这两个命令的终端里运行，比如 MSYS2。
 
 ```sh
 make desktop
