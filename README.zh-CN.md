@@ -207,10 +207,7 @@ TokenDot 的数据库存的是数字：Token 数、费用、耗时和错误类�
 
 ## 开发
 
-`make test` 运行 Go 和前端的单元测试，`cd web && pnpm dev` 用样例数据运行界面。`docs/` 里的设计文档是中文的：
-
-- [界面设计](docs/ui-design.md)，以及可以点击的[样稿](docs/mockups/tokendot-ui.html)
-- [实施方案](docs/implementation-plan.md)：数据模型、解析规则和接口
+`make test` 运行 Go 和前端的单元测试，`cd web && pnpm dev` 用样例数据运行界面。
 
 ## 反馈
 

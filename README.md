@@ -207,10 +207,7 @@ Model analysis runs your installed `claude` or `codex` command line on summaries
 
 ## Development
 
-`make test` runs the Go and web unit tests, and `cd web && pnpm dev` runs the interface against sample data. The design documents in `docs/` are written in Chinese:
-
-- [Interface design](docs/ui-design.md), with a clickable [mockup](docs/mockups/tokendot-ui.html)
-- [Implementation plan](docs/implementation-plan.md): data model, parsing rules and interfaces
+`make test` runs the Go and web unit tests, and `cd web && pnpm dev` runs the interface against sample data.
 
 ## Feedback
 
