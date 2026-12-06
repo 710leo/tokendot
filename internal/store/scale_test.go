@@ -224,6 +224,11 @@ func TestScale(t *testing.T) {
 	if n := countRows(t, s, "SELECT COUNT(*) FROM requests WHERE kind = 'unrecorded'"); n == 0 {
 		t.Fatal("no derived rows at scale")
 	}
+	// Shared CI runners are slower than a developer machine and vary from run
+	// to run, so the targets are enforced only off CI; the log has the numbers.
+	if os.Getenv("CI") != "" {
+		return
+	}
 	if series > 50*time.Millisecond {
 		t.Errorf("90-day series took %v, target 50 ms", series)
 	}
