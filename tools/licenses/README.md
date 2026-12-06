@@ -50,3 +50,33 @@ a decision before a release:
 
 `SKIP_FILES` in `notices.py` lists license files left out on purpose, each with
 the reason.
+
+## System libraries in the Linux AppImage
+
+The `.deb` and `.rpm` hold only TokenDot's own files, but Tauri's AppImage
+bundler (linuxdeploy and its GTK plugin) copies GTK, WebKitGTK and about two
+hundred other libraries, modules and data files from the build machine into the
+AppImage. `appimage.py` accounts for them. `desktop/scripts/release-bundle.sh`
+runs it in the release workflow's Linux job:
+
+1. `appimage.py collect <first AppImage> <dir>` puts every file of the image in
+   one of three groups: TokenDot's own (`OURS`), written by the bundling tools
+   (`TOOLING`, each entry with what writes it), or copied from an installed
+   Ubuntu package, found by name and place in the dpkg database and, for ELF
+   files, by build ID. It writes the packages' copyright files, the license
+   texts they refer to under `/usr/share/common-licenses`, the list
+   `SYSTEM_LIBRARIES`, and a Tauri configuration that adds these through
+   `bundle.linux.appimage.files`.
+2. `tauri bundle --bundles appimage --config <dir>/tauri.conf.json` bundles the
+   AppImage again with them.
+3. `appimage.py check <AppImage in dist/> --same-files <dir>/files.tsv` opens
+   the released file and fails unless every file is accounted for, every
+   listed package has its copyright file, every license text those refer to is
+   there, and the image holds the same files as the first one.
+
+Both commands fail on a file in no group, on one that two installed files
+could have supplied, and on a copy that differs from the installed file in more
+than the tools are known to change (the RUNPATH, and `/usr` in WebKitGTK's
+library). Run them only on the Ubuntu machine that built the image: they read
+its dpkg database. A new file that a tool writes goes in `TOOLING` with what
+writes it and, if it is code, the project and license in `PROJECTS`.
