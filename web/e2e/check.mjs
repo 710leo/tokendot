@@ -45,9 +45,11 @@ try {
   // Expected dates are computed in the page, because the mock is anchored to the real today.
   const zhDay = offset => `new Intl.DateTimeFormat('zh-CN',{month:'long',day:'numeric'}).format(new Date(new Date().getFullYear(),new Date().getMonth(),new Date().getDate()+(${offset})))`;
   const dayKey = offset => `(()=>{const d=new Date(new Date().getFullYear(),new Date().getMonth(),new Date().getDate()+(${offset}));return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')})()`;
+  // Opens the listbox the way a user does, which needs the trigger on screen: the menu closes itself when its trigger is out of view.
   const select = async (testId, value) => {
     const val = JSON.stringify(String(value));
     const findOpt = `[...document.querySelectorAll('[data-select-menu="${testId}"] [role="option"]')].find(o=>o.dataset.value===${val})`;
+    await ev(`document.querySelector('[data-testid="${testId}"]').scrollIntoView({block:'nearest'})`);
     await ev(`document.querySelector('[data-testid="${testId}"]').click()`);
     await waitFor(`!!(${findOpt})`);
     return ev(`(()=>{const o=${findOpt};o.click();return true})()`);
@@ -239,10 +241,11 @@ try {
   check('点回合打开它的 span 列表', traceOpen && (await ev(`[...document.querySelectorAll('.trace-row .span-time')].every(e=>/秒|毫秒|–/.test(e.textContent))`)), await ev('location.hash'));
   // Without a span in the address, the first failed one, else the first.
   check('默认选中第一个失败的 span（没有失败的就选第一个）并显示内容', await waitFor(`document.querySelector('.trace-row[aria-selected="true"]') === (document.querySelector('.trace-row.failed') ?? document.querySelector('.trace-row')) && !!document.querySelector('[data-testid="span-detail"] .span-io')`));
-  await ev(`document.querySelector('.trace-list').focus()`);
-  await key('ArrowDown');
+  // The row below the selected one, read before the key moves the selection.
   const nextIdx = await ev(`[...document.querySelectorAll('.trace-row')].findIndex(r=>r.getAttribute('aria-selected')==='true') + 1`);
   const second = await ev(`document.querySelectorAll('.trace-row')[${nextIdx}].dataset.spanId`);
+  await ev(`document.querySelector('.trace-list').focus()`);
+  await key('ArrowDown');
   check('方向键移动选中的 span，地址跟着变', await waitFor(`location.hash.includes('span='+encodeURIComponent(${JSON.stringify(second)}).replace(/%3A/g,'%3A')) && document.querySelectorAll('.trace-row')[${nextIdx}].getAttribute('aria-selected') === 'true'`), await ev('location.hash'));
   const tool = await ev(`[...document.querySelectorAll('.trace-row')].find(r=>r.querySelector('.badge.tool'))?.dataset.spanId`);
   await ev(`document.querySelector('.trace-row[data-span-id="${tool}"]').click()`);
@@ -582,7 +585,8 @@ try {
       tp.note.includes('先思考') && tp.note.includes('只算一次') && tp.note.includes('Codex'),
     JSON.stringify({ tp, partShares }),
   );
-  const tpBox = await ev(`(()=>{const r=document.querySelector('[data-block="time-parts"] .chart svg').getBoundingClientRect();return [r.left,r.top,r.width,r.height]})()`);
+  // The per-model turn table above pushes this chart below the first screen.
+  const tpBox = await ev(`(()=>{const s=document.querySelector('[data-block="time-parts"] .chart svg');s.scrollIntoView({block:'center'});const r=s.getBoundingClientRect();return [r.left,r.top,r.width,r.height]})()`);
   await mouse('mouseMoved', tpBox[0] + tpBox[2] * 0.62, tpBox[1] + tpBox[3] * 0.5);
   check('时间构成的悬停提示列出各类和合计', await waitFor(`document.querySelectorAll('[data-block="time-parts"] .tip .tip-row').length >= 4 && !!document.querySelector('[data-block="time-parts"] .tip .tip-total')`), await ev(`document.querySelector('[data-block="time-parts"] .tip')?.innerText`));
   await mouse('mouseMoved', 5, 5);
