@@ -60,6 +60,7 @@ export function PopoverPage() {
                 geminiResetHost={geminiResetHost}
                 geminiReset={geminiReset.data}
                 geminiView={geminiView}
+                onOpen={sh ? () => sh.open() : undefined}
               />
             )}
           </Block>
@@ -70,9 +71,11 @@ export function PopoverPage() {
           {hasCredit && <ResetCredit codex={codexCredit} gemini={geminiCredit} />}
           {sh && (
             <div className="pop-actions">
-              <button type="button" className="pop-item" onClick={() => sh.open()}>
-                {t('popover.open')}
-              </button>
+              {res.error && (
+                <button type="button" className="pop-item" onClick={() => sh.open()}>
+                  {t('popover.open')}
+                </button>
+              )}
               <button type="button" className="pop-item" onClick={() => sh.quit()}>
                 {t('popover.quit')}
               </button>
@@ -179,9 +182,10 @@ interface TodayViewProps {
   geminiResetHost: string | undefined;
   geminiReset: GeminiResetStatus | undefined;
   geminiView: GeminiResetView | null;
+  onOpen?: () => void;
 }
 
-function TodayView({ d, codex, gemini, codexResetHost, codexReset, codexView, geminiResetHost, geminiReset, geminiView }: TodayViewProps) {
+function TodayView({ d, codex, gemini, codexResetHost, codexReset, codexView, geminiResetHost, geminiReset, geminiView, onOpen }: TodayViewProps) {
   const { t } = useI18n();
   const { status } = useLive();
   // Tokens lead and cost follows: what was used matters more than its API price.
@@ -217,16 +221,24 @@ function TodayView({ d, codex, gemini, codexResetHost, codexReset, codexView, ge
   return (
     <>
       <section className="pop-head">
-        <div>
+        <div className="pop-head-top">
           <div className="pop-when">{t('popover.todayAt', { time: fmtTime(d.now) })}</div>
+          {onOpen && (
+            <button type="button" className="pop-item pop-open" onClick={onOpen}>
+              <span className="pop-open-label">{t('popover.open')}</span>
+              <OpenIcon />
+            </button>
+          )}
+        </div>
+        <div className="pop-head-main">
           <div className="pop-today">
             {fmtTok(tokens)}
             <span className="pop-unit">{t('measure.tokens')}</span>
           </div>
-        </div>
-        <div className="pop-cost" data-testid="today-cost">
-          <span className="pop-when">{t('measure.cost')}</span>
-          <span className="pop-cost-v">{fmtUSD(d.totals.cost_usd)}</span>
+          <div className="pop-cost" data-testid="today-cost">
+            <span className="pop-when">{t('measure.cost')}</span>
+            <span className="pop-cost-v">{fmtUSD(d.totals.cost_usd)}</span>
+          </div>
         </div>
       </section>
       <section>
@@ -469,6 +481,14 @@ function ResetBadge({ id, state, source, text, tone, label, openSource, tip }: {
         </button>
       </Hint>
     </span>
+  );
+}
+
+function OpenIcon() {
+  return (
+    <svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true">
+      <path d="M4 2.5h5.5V8M9.5 2.5 2.5 9.5" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   );
 }
 
