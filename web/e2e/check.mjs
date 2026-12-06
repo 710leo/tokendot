@@ -196,9 +196,9 @@ try {
   const speedWrap = await ev(`(()=>{const b=document.querySelector('[data-block="model-speed"]');const w=b.querySelector('.table-wrap');return {sw:w.scrollWidth, cw:w.clientWidth, head:[...w.querySelectorAll('th')].map(x=>x.textContent), rows:[...w.querySelectorAll('tbody tr')].map(r=>[r.dataset.model, r.querySelector('[data-col="ttft"]').textContent, r.querySelector('[data-col="ttft"]').title]), vals:[...w.querySelectorAll('.speed-val')].filter(e=>e.scrollWidth>e.clientWidth+1).length, cov:b.querySelector('[data-testid="speed-coverage"]').textContent, covTtft:b.querySelector('[data-testid="speed-coverage-ttft"]').textContent}})()`);
   const enGpt = speedWrap.rows.filter(r => /^gpt-/.test(r[0]));
   check(
-    '英文在 880 宽时模型速度的表四列都看得到，不用横向滚动；Codex 的行首 Token 是“–”，覆盖分两行',
+    '英文在 880 宽时模型速度的表四列都看得到，不用横向滚动；Codex 的行也有首 Token P50，悬停写出样本数，覆盖分两行',
     speedWrap.sw <= speedWrap.cw + 1 && speedWrap.head.join() === 'Model,Generation speed,First token P50,Sample' && speedWrap.rows.length >= 6 && speedWrap.vals === 0 &&
-      enGpt.length >= 2 && enGpt.every(r => r[1] === '–' && r[2] === 'Codex’s records give no time to first token') &&
+      enGpt.length >= 2 && enGpt.every(r => /^\d+(\.\d)? s$/.test(r[1]) && /^[\d,]+ requests have a time to first token$/.test(r[2])) &&
       /^[\d,]+ of [\d,]+ model requests have a generation speed$/.test(speedWrap.cov) && /^[\d,]+ of [\d,]+ have a time to first token$/.test(speedWrap.covTtft),
     JSON.stringify(speedWrap),
   );
@@ -343,7 +343,7 @@ try {
 
   // Latency, in the speed section: spans by type and by name, with the turns below them.
   await go('#/?section=speed');
-  check('延迟用折线', await waitFor(`document.querySelectorAll('.chart svg path[fill="none"]').length >= 2`));
+  check('延迟用折线', await waitFor(`document.querySelectorAll('[data-block="latency"] .chart svg path[fill="none"]').length >= 2`));
   const spanKeys = `[...document.querySelectorAll('[data-testid="span-table"] tbody tr')].map(r=>r.dataset.key)`;
   await waitFor(`!!document.querySelector('[data-testid="span-table"] tbody tr')`);
   const byType = await ev(spanKeys);
@@ -354,7 +354,8 @@ try {
   await select('span-by', 'name');
   check('按名称时列出具体的模型和工具', (await waitFor(`${spanKeys}.includes('llm:claude-opus-5-5') && ${spanKeys}.includes('tool:Bash')`)) && (await ev(`location.hash.includes('by=name')`)), String(await ev(spanKeys)));
   await select('span-stat', 'p99');
-  check('切换分位数后图的标题跟着变', await waitFor(`document.querySelector('.chart-title').textContent.includes('P99') && !document.querySelector('.stale')`), await ev(`document.querySelector('.chart-title').textContent`));
+  // The turn time block above has a chart title of its own.
+  check('切换分位数后图的标题跟着变', await waitFor(`document.querySelector('[data-block="latency"] .chart-title').textContent.includes('P99') && !document.querySelector('.stale')`), await ev(`document.querySelector('[data-block="latency"] .chart-title').textContent`));
   // Links saved with a measure land in the section that now holds it.
   const oldLinks = [];
   for (const [m, section, unit] of [['turn_p50', 'speed', 'cost'], ['latency', 'speed', 'cost'], ['errors', 'quality', 'cost'], ['tokens', 'cost', 'tokens'], ['cost', 'cost', 'cost']]) {
@@ -386,7 +387,7 @@ try {
   // Each section's blocks, in order; the quality section has no group select any more.
   const blockOrder = `[...document.querySelectorAll('[data-section-blocks] > .stat-block')].map(b=>b.dataset.block).join()`;
   const orders = [];
-  for (const [section, want] of [['cost', 'spend,limits,composition,cache,context,models,output,tool-results'], ['speed', 'turns,time-parts,model-speed,latency'], ['quality', 'interrupts,errors,tool-health,habits,pressure']]) {
+  for (const [section, want] of [['cost', 'spend,limits,composition,cache,context,models,tool-results,activity'], ['speed', 'turns,time-parts,model-speed,latency'], ['quality', 'interrupts,errors,tool-health,habits,pressure']]) {
     await go('#/?section=' + section + '&group=token_type');
     orders.push([section, await waitFor(`${blockOrder} === '${want}'`), await ev(blockOrder)]);
   }
@@ -440,7 +441,7 @@ try {
     '上下文：分档表第三行是首 Token 中位数，等于接口；一句话比较最大和最小的一档',
     ttft.label === '首 Token P50' && ttft.cells.join() === ctxApi.bands.map(b => (b.ttft_timed > 0 ? secZh(b.ttft_p50_ms) : '–')).join() && timedBands.length >= 2 &&
       ttft.sentence === `输入 400K 以上的请求，首 Token 中位数 ${secZh(timedBands.at(-1).ttft_p50_ms)}；50K 以下 ${secZh(timedBands[0].ttft_p50_ms)}。` &&
-      timedBands.at(-1).ttft_p50_ms > timedBands[0].ttft_p50_ms && ttft.note.includes('先思考'),
+      timedBands.at(-1).ttft_p50_ms > timedBands[0].ttft_p50_ms && ttft.note.includes('Claude Code 和 Codex 从本地记录推算'),
     JSON.stringify({ ttft, bands: ctxApi?.bands }),
   );
 
@@ -543,11 +544,19 @@ try {
   check('Token 活跃度切换到按周（53 周柱图）、累计（面积折线图）再切回按天并悬停不报错', weeklyOk && cumOk && backDailyOk && backTipOk);
   await ev('window.scrollTo(0, 0)');
 
-  // Codex records no time to first token: every band shows "–" and there is no sentence.
+  // Codex requests have a time to first token too: Codex's own band medians, and the sentence from Codex's bands.
   await go('#/?agent=codex');
   await waitFor(`location.hash.includes('agent=codex') && !!document.querySelector('[data-block="context"] [data-testid="bands-ttft"]') && !document.querySelector('.stale') && !document.querySelector('[aria-busy="true"]')`, 8000);
   const codexTtft = await ev(ttftRow);
-  check('只看 Codex 时上下文的首 Token 一行都是“–”，没有那句话', codexTtft.cells.length === 5 && codexTtft.cells.every(x => x === '–') && codexTtft.sentence === null, JSON.stringify(codexTtft));
+  const codexCtxApi = await ev(`(async()=>{const u=performance.getEntriesByType('resource').map(e=>e.name).filter(n=>n.includes('/api/v1/stats/context?') && new URL(n).searchParams.get('agent')==='codex').pop();return u?fetch(u).then(r=>r.json()):null})()`);
+  const codexBands = codexCtxApi?.bands ?? [];
+  const codexTimed = codexBands.filter(b => b.ttft_timed >= 20);
+  check(
+    '只看 Codex 时上下文的首 Token 一行是 Codex 每一档的中位数，等于接口；那句话比较 Codex 最大和最小的一档',
+    codexTtft.cells.length === 5 && codexBands.length === 5 && codexTimed.length === 5 && codexTtft.cells.join() === codexBands.map(b => secZh(b.ttft_p50_ms)).join() &&
+      codexTtft.sentence === `输入 400K 以上的请求，首 Token 中位数 ${secZh(codexTimed.at(-1).ttft_p50_ms)}；50K 以下 ${secZh(codexTimed[0].ttft_p50_ms)}。`,
+    JSON.stringify({ codexTtft, bands: codexBands }),
+  );
 
   // The cost chart's color of each model, for the model speed block's dots.
   await go('#/?section=cost');
@@ -666,7 +675,7 @@ try {
     spd.note.includes('（输出 Token 数 − 1）除以首 Token 后的耗时') && spd.note.includes('Claude Code 从先思考的请求推算首 Token') &&
       spd.note.includes('不少于 200 Token') && spd.note.includes('不少于 50 Token 的正文片段') &&
       spd.note.includes('Codex 从无思考或带思考摘要的请求推算首 Token，生成速度采不少于 50 Token 的正文片段和无思考请求输出，回合级首 Token 时间见回合详情') &&
-      spd.note.includes('Antigravity 使用原生流式耗时') && spd.note.includes('中位数') && spd.note.includes('不到 20 个'),
+      spd.note.includes('Antigravity 和 Kimi Code 使用原生流式耗时') && spd.note.includes('中位数') && spd.note.includes('不到 20 个'),
     spd.note,
   );
   // A project whose scope holds a model with only a few requests with a generation speed: that speed and its sample are muted, with the reason on hover.
@@ -1330,7 +1339,12 @@ try {
   await ev(`localStorage.setItem('tokendot.prefs', JSON.stringify({ theme: 'light', lang: 'zh' }))`);
   await navigate(base + '/#/settings?range=7');
   await waitFor(`!!document.querySelector('[data-testid="lang"]')`);
-  check('设置页的顺序：通用、模型分析、Claude Code 额度、价格表、数据', JSON.stringify(await ev(`[...document.querySelectorAll('[data-section]')].map(s=>s.dataset.section)`)) === '["general","insight","limits","prices","data"]');
+  const sectionOrder = await ev(`JSON.stringify([...document.querySelectorAll('[data-section]')].map(s=>s.dataset.section))`);
+  check(
+    '设置页的顺序：通用、模型分析、Claude Code 额度、Kimi Code 额度、Codex 和 Gemini 的重置提醒、价格表、数据',
+    sectionOrder === '["general","insight","limits","kimi-limits","codex-reset","gemini-reset","prices","data"]',
+    sectionOrder,
+  );
   check('设置页显示服务端保存的语言，而不是本地旧值', await waitFor(`document.querySelector('[data-testid="lang"]').dataset.value === 'en' && document.querySelector('main h1').textContent === 'Settings'`), await ev(`document.querySelector('[data-testid="lang"]').dataset.value`));
   await control('reset=1');
 
