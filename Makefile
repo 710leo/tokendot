@@ -25,8 +25,14 @@ desktop: web ## build the desktop app for this machine
 	cd desktop && pnpm install --frozen-lockfile && pnpm build
 
 .PHONY: dmg
+# With TAG, an image labelled with the tag's version must hold the tagged code:
+# once the tag exists locally, HEAD has to be the commit it points at.
 dmg: ## build a signed and notarized universal macOS disk image (TAG=v1.2.3 for a release)
-	+@if [ -n "$(TAG)" ]; then v="$$(bash desktop/scripts/release-version.sh '$(TAG)')" || exit 1; export TOKENDOT_VERSION="$$v"; fi; \
+	+@if [ -n "$(TAG)" ]; then v="$$(bash desktop/scripts/release-version.sh '$(TAG)')" || exit 1; export TOKENDOT_VERSION="$$v"; \
+	    if tagged="$$(git rev-parse -q --verify 'refs/tags/$(TAG)^{commit}')" && [ "$$(git rev-parse HEAD)" != "$$tagged" ]; then \
+	      echo "make dmg: HEAD is not the commit tag $(TAG) points at. Run git switch --detach $(TAG) first." >&2; exit 1; \
+	    fi; \
+	  fi; \
 	  bash desktop/scripts/release-macos.sh
 
 .PHONY: dmg-upload
