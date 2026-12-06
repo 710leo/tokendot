@@ -1,6 +1,5 @@
 // End-to-end check of the built frontend against the mock API.
-// Port of e2e/mock-check.mjs (which drove the static mockup) plus checks for
-// what the mockup did not have. Run with `pnpm e2e`, which builds first.
+// Run with `pnpm e2e`, which builds first.
 // Prints PASS/FAIL per check, saves screenshots, exits non-zero on any FAIL.
 import { mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';

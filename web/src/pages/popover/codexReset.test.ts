@@ -65,6 +65,23 @@ describe('codexResetView', () => {
     expect(vToday?.postUrl).toBe('https://x.com/thsottiaux/status/1');
     expect(vToday?.typicalRange).toBe('12:00–15:00');
 
+    const vTodayEn = codexResetView({
+      ...base,
+      state: 'announced',
+      signal: {
+        target_kind: 'deadline',
+        target_at: today4pm,
+        end_at: today4pm,
+        window_expired: false,
+        window_label: 'by end of day',
+        summary: 'Resetting before EOD.',
+        url: 'https://x.com/thsottiaux/status/1',
+        score: 93,
+      },
+    }, now, null, 'en', tEn);
+    expect(vTodayEn?.statusText).toBe('By 16:00');
+    expect(vTodayEn?.tone).toBe('strong');
+
     const vTomorrow = codexResetView({
       ...base,
       state: 'announced',
@@ -98,6 +115,23 @@ describe('codexResetView', () => {
     }, now, null, 'zh', tZh);
     expect(vExpired?.statusText).toBe('窗口已过');
     expect(vExpired?.tone).toBe('muted');
+
+    const vExpiredEn = codexResetView({
+      ...base,
+      state: 'announced',
+      signal: {
+        target_kind: 'deadline',
+        target_at: today4pm,
+        end_at: today4pm,
+        window_expired: true,
+        window_label: 'by end of day',
+        summary: 'Resetting before EOD.',
+        url: '',
+        score: 93,
+      },
+    }, now, null, 'en', tEn);
+    expect(vExpiredEn?.statusText).toBe('Expired');
+    expect(vExpiredEn?.tone).toBe('muted');
   });
 
   it('formats rolling out, confirmed recent with stale-reading check, and quiet states', () => {
@@ -110,6 +144,10 @@ describe('codexResetView', () => {
     expect(vRolling?.statusText).toBe('重置中');
     expect(vRolling?.tone).toBe('good');
 
+    const vRollingEn = codexResetView({ ...base, state: 'rolling_out' }, now, olderLimitTs, 'en', tEn);
+    expect(vRollingEn?.statusText).toBe('Rolling out');
+    expect(vRollingEn?.tone).toBe('good');
+
     const vConfirmed = codexResetView({ ...base, state: 'confirmed_recent', last_reset_at: resetAt }, now, olderLimitTs, 'zh', tZh);
     expect(vConfirmed?.statusText).toBe('15:27 已重置');
     expect(vConfirmed?.tone).toBe('good');
@@ -121,6 +159,9 @@ describe('codexResetView', () => {
 
     const vYest = codexResetView({ ...base, state: 'confirmed_recent', last_reset_at: yestAt }, now, now, 'zh', tZh);
     expect(vYest?.statusText).toBe('昨日 23:30 已重置');
+
+    const vYestEn = codexResetView({ ...base, state: 'confirmed_recent', last_reset_at: yestAt }, now, now, 'en', tEn);
+    expect(vYestEn?.statusText).toBe('Reset yest. 23:30');
 
     const vQuiet = codexResetView({ ...base, state: 'quiet' }, now, olderLimitTs, 'zh', tZh);
     expect(vQuiet?.statusText).toBe('24h 12%');

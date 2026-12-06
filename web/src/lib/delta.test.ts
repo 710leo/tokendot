@@ -57,6 +57,12 @@ describe('delta', () => {
     expect(delta(120, 100, { polarity: true, upGood: true, kind: 'ratio' }, t).tone).toBe('good');
   });
   it('speaks English too', () => {
-    expect(delta(5, 0, cost, makeT('en')).text).toBe('new');
+    const en = makeT('en');
+    const rate: DeltaRule = { polarity: true, kind: 'points' };
+    expect(delta(5, 0, cost, en)).toEqual({ text: 'new', tone: '' });
+    expect(delta(100, 100, errors, en)).toEqual({ text: 'flat', tone: '' });
+    expect(delta(38_300, 35_500, dur, en)).toEqual({ text: '+2.8 s', tone: 'bad' });
+    expect(delta(30_000, 42_000, dur, en)).toEqual({ text: '−12 s', tone: 'good' });
+    expect(delta(5.0, 6.5, rate, en)).toEqual({ text: '−1.5 pts', tone: 'good' });
   });
 });
