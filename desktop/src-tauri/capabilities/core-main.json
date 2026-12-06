@@ -1,0 +1,9 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "core-main",
+  "description": "The main window's pages served by the core may open allowlisted external links, such as the release page, in the default browser. The port is only known at run time, so the shell checks it in the command (see main.rs).",
+  "local": false,
+  "remote": { "urls": ["http://127.0.0.1:*"] },
+  "windows": ["main"],
+  "permissions": ["allow-open-external"]
+}

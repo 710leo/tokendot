@@ -17,6 +17,7 @@ import (
 	"github.com/710leo/tokendot/internal/ingest"
 	"github.com/710leo/tokendot/internal/pricing"
 	"github.com/710leo/tokendot/internal/store"
+	"github.com/710leo/tokendot/internal/update"
 )
 
 // Ingest is what the API needs from the ingest service.
@@ -57,6 +58,10 @@ type Deps struct {
 	CodexResetForecast func(ctx context.Context, tz, lang string) codexreset.Forecast
 	// GeminiResetStatus returns the cached public Antigravity reset notices from NextReset.
 	GeminiResetStatus func(ctx context.Context) geminireset.Status
+	// UpdateStatus tells whether a newer release exists, asking GitHub when a
+	// check is due. It runs only while the update_check setting is on; nil
+	// makes GET /update report "unknown".
+	UpdateStatus func(ctx context.Context) update.Status
 	// Findings is the detection engine. Nil makes the findings endpoints
 	// return 501.
 	Findings Findings
@@ -162,6 +167,7 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("GET /api/v1/limits/kimi-code/source", s.kimiQuotaSource)
 	mux.HandleFunc("GET /api/v1/codex/reset-forecast", s.codexResetForecast)
 	mux.HandleFunc("GET /api/v1/gemini/reset-status", s.geminiResetStatus)
+	mux.HandleFunc("GET /api/v1/update", s.updateStatus)
 	mux.HandleFunc("GET /api/v1/usage/spans", s.spans)
 	mux.HandleFunc("GET /api/v1/usage/spans/series", s.spanSeries)
 	mux.HandleFunc("GET /api/v1/spans", s.turnSpans)

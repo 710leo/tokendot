@@ -30,6 +30,7 @@ import (
 	"github.com/710leo/tokendot/internal/project"
 	"github.com/710leo/tokendot/internal/resetfeed"
 	"github.com/710leo/tokendot/internal/store"
+	"github.com/710leo/tokendot/internal/update"
 )
 
 const (
@@ -49,6 +50,7 @@ type core struct {
 	insight     *insight.Engine
 	codexReset  *codexreset.Client
 	geminiReset *geminireset.Client
+	update      *update.Client
 	log         *slog.Logger
 }
 
@@ -160,6 +162,13 @@ func openCore(ctx context.Context, dataDir string, log *slog.Logger) (*core, err
 	})
 	c.geminiReset = geminireset.New(resetfeed.Options{
 		CachePath: filepath.Join(c.dataDir, geminireset.CacheFilename),
+		UserAgent: userAgent,
+		Logger:    log,
+	})
+	// Only reads the saved answer: GitHub is asked when the interface asks.
+	c.update = update.New(update.Options{
+		Current:   version,
+		CachePath: filepath.Join(c.dataDir, update.CacheFilename),
 		UserAgent: userAgent,
 		Logger:    log,
 	})

@@ -56,6 +56,8 @@ main a:hover { text-decoration-color: currentColor; }
 .sync { display: grid; gap: 2px; }
 .sync .meter { margin: 4px 0 2px; }
 .stale-note { color: var(--ink-2); }
+/* Added: a newer release, one quiet line at the top of the sidebar's foot that opens its page. */
+.side-foot .side-update { justify-self: start; margin: 0; text-align: left; }
 .main { min-width: 0; padding: 18px 28px 40px; container-type: inline-size; }
 
 /* Page head and toolbar */
@@ -832,6 +834,8 @@ table.sessions td { height: 48px; padding-top: 4px; padding-bottom: 4px; }
 .settings-section .btn.plain { height: 26px; padding: 0 8px; border-radius: 4px; }
 .help { margin-top: 4px; font-size: 12px; color: var(--ink-3); max-width: 620px; }
 .help.inline { display: inline; margin-left: 8px; vertical-align: middle; }
+/* Added: the running version and the update check's result; the link follows a separator, not a margin. */
+.update-result .link-btn { margin-left: 0; }
 .section-actions { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
 .save-ok { color: var(--ink-2); font-size: 12px; }
 .save-error { font-size: 12px; }
@@ -990,6 +994,10 @@ body.popover-route { background: transparent; overflow: hidden; }
   color: var(--ink-2); font-size: 12px; white-space: nowrap;
 }
 .pop-item:hover { background: var(--hover); color: var(--ink); }
+/* Added: a newer release, on a pinned row of its own above the footer; the two share one divider. */
+.pop-update-row { flex: none; display: flex; padding: 6px 14px 0; border-top: 1px solid var(--line); }
+.pop-update-row + .pop-foot { border-top: 0; }
+.pop-update { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
 
 /* The tray panel's errors row, and the failure list of the errors block. Error text wraps anywhere, so a long path or token never widens its column. */
 .pop-link {

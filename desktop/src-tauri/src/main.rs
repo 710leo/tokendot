@@ -42,9 +42,9 @@ const LOCAL_ORIGIN: &str = "http://tauri.localhost";
 #[cfg(not(windows))]
 const LOCAL_ORIGIN: &str = "tauri://localhost";
 
-/// Defines `window.__TOKENDOT_SHELL__` in the panel. The origin test only
-/// keeps the object off other pages; the real check happens in Rust.
-#[cfg(not(target_os = "linux"))]
+/// Defines `window.__TOKENDOT_SHELL__` in both windows. The origin test only
+/// keeps the object off other pages; the real check happens in Rust, and the
+/// main window's capability grants it `open_external` only.
 const SHELL_BRIDGE: &str = r#"
 if (location.protocol === "http:" && location.hostname === "127.0.0.1") {
   const call = (cmd, args) => window.__TAURI_INTERNALS__.invoke(cmd, args);
@@ -106,6 +106,8 @@ fn create_main(app: &AppHandle) -> tauri::Result<()> {
         .inner_size(1180.0, 780.0)
         .min_inner_size(880.0, 560.0)
         .visible(false)
+        // For opening the release page: Linux has no panel to do it.
+        .initialization_script(SHELL_BRIDGE)
         .build()?;
     hide_on_close(&win);
     Ok(())
@@ -369,16 +371,18 @@ fn format_tokens(n: f64) -> String {
     }
 }
 
-// How the panel's two commands are restricted to the core's pages:
+// How the shell's commands are restricted to the core's pages:
 //  1. build.rs lists the app's commands, which puts them under the capability
 //     system: a page may call a command only if a capability grants it.
-//  2. capabilities/core-panel.json grants open/quit to the panel
-//     window only, and only while it shows a page from http://127.0.0.1 (any
-//     port: capability files are static and the port is chosen at run time).
-//     No other capability names a remote URL, and no Tauri core or plugin
-//     permission is granted to any page, so nothing else is exposed.
+//  2. capabilities/core-panel.json grants open/open_external/quit to the
+//     panel window, and capabilities/core-main.json grants open_external
+//     alone to the main window, each only while the window shows a page from
+//     http://127.0.0.1 (any port: capability files are static and the port is
+//     chosen at run time). No other capability names a remote URL, and no
+//     Tauri core or plugin permission is granted to any page, so nothing else
+//     is exposed.
 //  3. from_core() then requires the calling page to be on the running core's
-//     exact port, so another local server cannot use them even if the panel
+//     exact port, so another local server cannot use them even if a window
 //     were sent there.
 fn from_core(webview: &Webview) -> Result<(), String> {
     let port = webview.state::<Arc<Core>>().port();
@@ -420,7 +424,7 @@ fn is_route(hash: &str) -> bool {
     hash.starts_with("#/") && hash.len() <= 2048 && !hash.chars().any(char::is_control)
 }
 
-/// Validates external URLs the panel is allowed to open in the default browser.
+/// Validates external URLs the interface is allowed to open in the default browser.
 fn parse_external_url(raw: &str) -> Result<Url, String> {
     if raw.len() > 2048 || raw.chars().any(char::is_control) {
         return Err("invalid external URL".into());
@@ -431,8 +435,16 @@ fn parse_external_url(raw: &str) -> Result<Url, String> {
     }
     match parsed.host_str() {
         Some("codex-reset.com" | "www.codex-reset.com" | "nextreset.org" | "x.com" | "www.x.com" | "twitter.com") => Ok(parsed),
+        Some("github.com") if is_release_page(parsed.path()) => Ok(parsed),
         _ => Err("external host is not allowed".into()),
     }
+}
+
+/// TokenDot's own release pages on GitHub, for the update notice. The path
+/// is already normalized: the parser resolves "." and ".." segments.
+fn is_release_page(path: &str) -> bool {
+    const RELEASES: &str = "/710leo/tokendot/releases";
+    path.strip_prefix(RELEASES).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
 }
 
 #[tauri::command]
@@ -536,5 +548,34 @@ mod tests {
         assert!(parse_external_url("https://user@codex-reset.com/").is_err());
         assert!(parse_external_url("https://codex-reset.com:8443/").is_err());
         assert!(parse_external_url("https://codex-reset.com/\nfoo").is_err());
+    }
+
+    #[test]
+    fn release_page_allowlist() {
+        assert!(parse_external_url("https://github.com/710leo/tokendot/releases/tag/v0.1.1").is_ok());
+        assert!(parse_external_url("https://github.com/710leo/tokendot/releases/tag/v0.2.0-beta.1").is_ok());
+        assert!(parse_external_url("https://github.com/710leo/tokendot/releases/latest").is_ok());
+        assert!(parse_external_url("https://github.com/710leo/tokendot/releases").is_ok());
+        assert!(parse_external_url("https://GitHub.com/710leo/tokendot/releases/tag/v0.1.1").is_ok());
+        // Near misses: other paths on GitHub, other hosts, other schemes.
+        assert!(parse_external_url("https://github.com/").is_err());
+        assert!(parse_external_url("https://github.com/710leo/tokendot").is_err());
+        assert!(parse_external_url("https://github.com/710leo/tokendot/issues").is_err());
+        assert!(parse_external_url("https://github.com/710leo/tokendot/releasesx").is_err());
+        assert!(parse_external_url("https://github.com/710leo/tokendot-evil/releases/tag/v0.1.1").is_err());
+        assert!(parse_external_url("https://github.com/evil/tokendot/releases/tag/v0.1.1").is_err());
+        assert!(parse_external_url("https://github.com/710Leo/TokenDot/releases/tag/v0.1.1").is_err());
+        assert!(parse_external_url("https://github.com//710leo/tokendot/releases").is_err());
+        assert!(parse_external_url("https://github.com/710leo/tokendot/releases/../../evil/releases").is_err());
+        assert!(parse_external_url("https://github.com/710leo/tokendot/releases/%2e%2e/%2e%2e/evil").is_err());
+        assert!(parse_external_url("https://github.com/evil?/710leo/tokendot/releases").is_err());
+        assert!(parse_external_url("https://github.com/evil#/710leo/tokendot/releases").is_err());
+        assert!(parse_external_url("https://github.com.evil.example/710leo/tokendot/releases/tag/v0.1.1").is_err());
+        assert!(parse_external_url("https://evil.example/710leo/tokendot/releases/tag/v0.1.1").is_err());
+        assert!(parse_external_url("https://gist.github.com/710leo/tokendot/releases").is_err());
+        assert!(parse_external_url("https://api.github.com/repos/710leo/tokendot/releases/latest").is_err());
+        assert!(parse_external_url("http://github.com/710leo/tokendot/releases/tag/v0.1.1").is_err());
+        assert!(parse_external_url("https://user@github.com/710leo/tokendot/releases/tag/v0.1.1").is_err());
+        assert!(parse_external_url("https://github.com:8443/710leo/tokendot/releases/tag/v0.1.1").is_err());
     }
 }

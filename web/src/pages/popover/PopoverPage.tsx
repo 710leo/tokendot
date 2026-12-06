@@ -2,6 +2,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { useI18n } from '../../app/i18n';
 import { useLive } from '../../app/live';
 import { openExternalUrl, shell } from '../../app/shellBridge';
+import { newRelease, useUpdate } from '../../app/update';
 import { useResource } from '../../app/useResource';
 import { Block } from '../../components/Block';
 import { Dot, Hint } from '../../components/controls';
@@ -44,6 +45,7 @@ export function PopoverPage() {
   const codexCredit = codexView ? codexReset.data?.source : undefined;
   const geminiCredit = geminiView ? geminiReset.data?.source : undefined;
   const hasCredit = Boolean(codexCredit || geminiCredit);
+  const release = newRelease(useUpdate().data);
   return (
     <main className="pop" aria-label="TokenDot" data-testid="popover">
       <div className="pop-scroll" ref={scroller}>
@@ -66,6 +68,14 @@ export function PopoverPage() {
           </Block>
         </div>
       </div>
+      {/* A newer release gets a row of its own above the footer, so the credit and Quit keep theirs. */}
+      {release && (
+        <div className="pop-update-row">
+          <button type="button" className="pop-reset-tip-link pop-update" data-testid="update-notice" onClick={() => openExternalUrl(release.url)}>
+            {t('update.available', { version: release.version })}
+          </button>
+        </div>
+      )}
       {(hasCredit || sh) && (
         <footer className="pop-foot">
           {hasCredit && <ResetCredit codex={codexCredit} gemini={geminiCredit} />}

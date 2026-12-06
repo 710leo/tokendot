@@ -12,6 +12,7 @@
 //                       reports (default); runs fail midway; no command line found
 //   ?gemini_reset_state=quiet|rolling_out|confirmed_recent|expired_unconfirmed|unavailable
 //                       Gemini global reset, announced by default once quota has loaded
+//   ?update_state=available|unknown   the update check; up to date by default, so no notice shows
 // Test control, GET /__mock/control:
 //   ?fail=/usage/series&count=1   the next `count` matching requests fail with 500;
 //                                 "PUT /settings" limits it to one method
@@ -27,7 +28,7 @@ import { addDays, startOfDay, validZone } from './tz';
 import { findingsResult, resetFindings, setFindingState } from './findings';
 import { cancelRun, insightPreview, insightStatus, reportById, reportList, resetInsight, startRun, type InsightMode } from './insight';
 import { getSettings, priceList, putPrice, putSettings, overrides, resetSettings } from './settings';
-import type { CodexResetForecast, GeminiResetEvent, GeminiResetStatus, InsightRun, RateLimitRow } from '../src/lib/api-types';
+import type { CodexResetForecast, GeminiResetEvent, GeminiResetStatus, InsightRun, RateLimitRow, UpdateStatus } from '../src/lib/api-types';
 
 type Mode = 'normal' | 'backfill' | 'empty' | 'unauthorized' | 'recent' | 'no-claude-limits';
 
@@ -245,6 +246,19 @@ function mockGeminiReset(req: IncomingMessage, url: URL, now: number): GeminiRes
   };
 }
 
+function mockUpdate(req: IncomingMessage, url: URL, now: number): UpdateStatus {
+  // The version GET /status reports.
+  const current = '0.1.0-mock';
+  if (getSettings().update_check === 'false') return { state: 'disabled', current, checked_at: 0 };
+  const state = resetState(req, url, 'update_state');
+  if (state === 'unknown') return { state: 'unknown', current, checked_at: 0 };
+  const checked_at = now - 2 * 3_600_000;
+  if (state === 'available') {
+    return { state: 'available', current, latest: '0.1.1', url: 'https://github.com/710leo/tokendot/releases/tag/v0.1.1', checked_at };
+  }
+  return { state: 'current', current, checked_at };
+}
+
 function handle(req: IncomingMessage, res: ServerResponse, next: Connect.NextFunction): void {
   if (!(req as { logged?: boolean }).logged) {
     (req as { logged?: boolean }).logged = true;
@@ -337,6 +351,8 @@ function handle(req: IncomingMessage, res: ServerResponse, next: Connect.NextFun
       return send(res, 200, mockCodexReset(req, url, now, tz));
     case '/gemini/reset-status':
       return send(res, 200, mockGeminiReset(req, url, now));
+    case '/update':
+      return send(res, 200, mockUpdate(req, url, now));
     case '/usage/summary': {
       return send(res, 200, store.summary(q, tz));
     }

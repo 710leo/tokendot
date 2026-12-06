@@ -95,6 +95,7 @@ func runServe(args []string) error {
 		KimiQuotaSource:    kimicode.Source,
 		CodexResetForecast: c.codexReset.Get,
 		GeminiResetStatus:  c.geminiReset.Get,
+		UpdateStatus:       c.update.Get,
 		Statusline:         c.statusline,
 		Logger:             log,
 	})

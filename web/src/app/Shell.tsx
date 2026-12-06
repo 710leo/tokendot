@@ -12,6 +12,8 @@ import { FindingsProvider, useFindings } from './findings';
 import { useI18n } from './i18n';
 import { useLive } from './live';
 import type { Update } from './route';
+import { openExternalUrl } from './shellBridge';
+import { newRelease, useUpdate } from './update';
 
 /** After this long without a new record the footer says the data may be behind. */
 const STALE_MS = 10 * 60_000;
@@ -66,6 +68,7 @@ function SideFoot({ page, go }: { page: Page; go: (p: Page) => void }) {
   const { t, lang } = useI18n();
   const { status } = useLive();
   const ig = status?.ingest;
+  const release = newRelease(useUpdate().data);
   // Re-render once a minute so "stale" appears without new events.
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
@@ -75,6 +78,12 @@ function SideFoot({ page, go }: { page: Page; go: (p: Page) => void }) {
 
   return (
     <div className="side-foot">
+      {/* Linux has no tray panel, so the window says it too, where the app's own state is. */}
+      {release && (
+        <button type="button" className="link-btn side-update" data-testid="update-notice" onClick={() => openExternalUrl(release.url)}>
+          {t('update.available', { version: release.version })}
+        </button>
+      )}
       {ig?.state === 'backfill' ? (
         <div className="sync" data-testid="backfill">
           <div>{t('side.backfill')}</div>

@@ -1,11 +1,16 @@
 import { useState } from 'react';
 import { useI18n } from '../../app/i18n';
+import { useLive } from '../../app/live';
 import type { Update } from '../../app/route';
+import { openExternalUrl } from '../../app/shellBridge';
+import { newRelease, useUpdate } from '../../app/update';
 import { useResource } from '../../app/useResource';
 import { Block } from '../../components/Block';
 import { Select } from '../../components/controls';
 import { LinesSkeleton } from '../../components/Skeleton';
 import { apiGet, apiSend } from '../../lib/api';
+import type { UpdateStatus } from '../../lib/api-types';
+import { fmtDayTime } from '../../lib/format';
 import type { LangPref, ThemePref } from '../../lib/prefs';
 import { InsightSection } from './InsightSection';
 import { KimiLimitsSection } from './KimiLimitsSection';
@@ -65,21 +70,29 @@ export function SettingsPage({ update }: { update: Update }) {
   );
 }
 
-/** Language, theme and how long details are kept. Language and theme apply once saved. */
+/** Language, theme, how long details are kept and the update check. Language and theme apply once saved. */
 function GeneralSection({ s, save }: { s: Settings; save: (p: Settings) => Promise<Settings> }) {
   const { t, prefs, setPrefs } = useI18n();
   // The server's values win: local storage may still hold an older choice on a direct load of this page.
   const [lang, setLang] = useState<LangPref>(() => ('language' in s ? (s.language === 'zh' || s.language === 'en' ? s.language : 'auto') : prefs.lang));
   const [theme, setTheme] = useState<ThemePref>(() => ('theme' in s ? (s.theme === 'light' || s.theme === 'dark' ? s.theme : 'auto') : prefs.theme));
   const [months, setMonths] = useState(s.retention_months ?? String(RETENTION_DEFAULT));
+  const [checkUpdates, setCheckUpdates] = useState(s.update_check !== 'false');
+  const updateCheck = useUpdate();
   const saver = useSave();
   const n = Number(months);
   const invalid = !/^\d+$/.test(months.trim()) || n < 1 || n > 120;
 
   const submit = async () => {
     if (invalid) return saver.fail(t('settings.general.retentionInvalid'));
-    const r = await saver.run(() => save({ language: lang === 'auto' ? '' : lang, theme: theme === 'auto' ? '' : theme, retention_months: String(n) }));
-    if (r) setPrefs({ lang, theme });
+    const r = await saver.run(() =>
+      save({ language: lang === 'auto' ? '' : lang, theme: theme === 'auto' ? '' : theme, retention_months: String(n), update_check: String(checkUpdates) }),
+    );
+    if (r) {
+      setPrefs({ lang, theme });
+      // Turned on or off: the result beside the switch and the sidebar's notice follow.
+      updateCheck.retry();
+    }
   };
 
   return (
@@ -124,6 +137,19 @@ function GeneralSection({ s, save }: { s: Settings; save: (p: Settings) => Promi
           />
           <p className="help">{t('settings.general.retentionHelp')}</p>
         </div>
+        <label htmlFor="set-update-check">{t('settings.general.updateCheck')}</label>
+        <div>
+          <input
+            id="set-update-check"
+            type="checkbox"
+            role="switch"
+            data-testid="update-check-switch"
+            checked={checkUpdates}
+            onChange={e => setCheckUpdates(e.target.checked)}
+          />
+          <p className="help">{t('settings.general.updateCheckHelp')}</p>
+          <UpdateResult u={updateCheck.data} />
+        </div>
       </div>
       <div className="section-actions">
         <button type="button" className="btn primary" onClick={submit} disabled={saver.state.kind === 'saving'} data-testid="save-general">
@@ -132,5 +158,31 @@ function GeneralSection({ s, save }: { s: Settings; save: (p: Settings) => Promi
         <SaveStatus state={saver.state} />
       </div>
     </section>
+  );
+}
+
+/** The running version and what the last check found, as saved: the switch above takes effect on save. */
+function UpdateResult({ u }: { u: UpdateStatus | undefined }) {
+  const { t, lang } = useI18n();
+  const { status } = useLive();
+  const version = u?.current ?? status?.version;
+  if (!version) return null;
+  const release = newRelease(u);
+  return (
+    <p className="help update-result" data-testid="update-result">
+      {t('settings.general.running', { version })}
+      {release ? (
+        <>
+          {' · '}
+          <button type="button" className="link-btn" onClick={() => openExternalUrl(release.url)}>
+            {t('update.available', { version: release.version })}
+          </button>
+        </>
+      ) : u?.state === 'current' ? (
+        <> · {t('settings.general.upToDate', { time: fmtDayTime(u.checked_at, lang) })}</>
+      ) : u?.state === 'unknown' ? (
+        <> · {t('settings.general.updateUnknown')}</>
+      ) : null}
+    </p>
   );
 }

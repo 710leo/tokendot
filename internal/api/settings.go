@@ -27,6 +27,7 @@ var settingRules = map[string]func(string) error{
 	"codex_reset_forecast":    oneOfValue("", "true", "false"),
 	geminiResetSetting:        oneOfValue("", "true", "false"),
 	kimiQuotaSetting:          oneOfValue("", "true", "false"),
+	updateCheckSetting:        oneOfValue("", "true", "false"),
 }
 
 // settingKeys is settingRules' keys in a stable order, for reads and messages.

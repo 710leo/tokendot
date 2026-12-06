@@ -5,6 +5,7 @@ import { useI18n } from './i18n';
 import { LiveProvider } from './live';
 import { useHashState } from './route';
 import { Shell } from './Shell';
+import { UpdateProvider } from './update';
 
 export function App() {
   const [state, update] = useHashState();
@@ -17,7 +18,11 @@ export function App() {
   }, [state.page]);
 
   if (unauthorized) return <Unauthorized />;
-  return <LiveProvider>{state.page === 'popover' ? <PopoverPage /> : <Shell state={state} update={update} />}</LiveProvider>;
+  return (
+    <LiveProvider>
+      <UpdateProvider>{state.page === 'popover' ? <PopoverPage /> : <Shell state={state} update={update} />}</UpdateProvider>
+    </LiveProvider>
+  );
 }
 
 /**
