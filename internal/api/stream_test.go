@@ -4,15 +4,19 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"io/fs"
+	"mime"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"path"
 	"strings"
 	"testing"
 	"testing/fstest"
 	"time"
 
 	"github.com/710leo/tokendot/internal/ingest"
+	"github.com/710leo/tokendot/internal/webui"
 )
 
 // ------------------------------------------------------------------ SSE
@@ -191,11 +195,23 @@ func TestEventsWithoutIngest(t *testing.T) {
 // --------------------------------------------------------------- static
 
 func TestStatic(t *testing.T) {
+	// Stand in for a Windows registry that other programs have edited: the
+	// interface's types must not come from the machine's table.
+	for ext, bad := range map[string]string{".js": "application/x-unknown", ".css": "text/plain", ".html": "text/plain"} {
+		orig := mime.TypeByExtension(ext)
+		if err := mime.AddExtensionType(ext, bad); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { mime.AddExtensionType(ext, orig) })
+	}
+
 	d := testDeps(newFakeStore())
 	d.Static = fstest.MapFS{
-		"index.html":           {Data: []byte("<!doctype html><title>app</title>")},
-		"assets/app-1a2b3c.js": {Data: []byte("console.log(1)")},
-		"favicon.svg":          {Data: []byte("<svg/>")},
+		"index.html":            {Data: []byte("<!doctype html><title>app</title>")},
+		"assets/app-1a2b3c.js":  {Data: []byte("console.log(1)")},
+		"assets/app-4d5e6f.css": {Data: []byte("body{}")},
+		"favicon.svg":           {Data: []byte("<svg/>")},
+		"notes.txt":             {Data: []byte("<html>")},
 	}
 	h := New(d)
 
@@ -207,7 +223,10 @@ func TestStatic(t *testing.T) {
 		{"/sessions/cc:abc", "<!doctype html><title>app</title>", "no-cache", "text/html; charset=utf-8"},
 		{"/assets/", "<!doctype html><title>app</title>", "no-cache", "text/html; charset=utf-8"},
 		{"/assets/app-1a2b3c.js", "console.log(1)", "public, max-age=31536000, immutable", "text/javascript; charset=utf-8"},
+		{"/assets/app-4d5e6f.css", "body{}", "public, max-age=31536000, immutable", "text/css; charset=utf-8"},
 		{"/favicon.svg", "<svg/>", "", "image/svg+xml"},
+		// Neither the machine's table nor sniffing decides a type outside the list.
+		{"/notes.txt", "<html>", "", "application/octet-stream"},
 	} {
 		w := get(h, tc.path)
 		if w.Code != http.StatusOK || w.Body.String() != tc.body {
@@ -231,6 +250,27 @@ func TestStatic(t *testing.T) {
 	wantError(t, w, http.StatusMethodNotAllowed, codeMethodNotAllowed)
 	if w.Header().Get("Allow") != "GET, HEAD" {
 		t.Errorf("Allow = %q", w.Header().Get("Allow"))
+	}
+}
+
+// TestStaticTypesCoverBuild checks that every kind of file in the built
+// interface has a fixed Content-Type. It needs `make web` first.
+func TestStaticTypesCoverBuild(t *testing.T) {
+	dist := webui.FS()
+	if dist == nil {
+		t.Skip("the interface is not built in; run make web")
+	}
+	err := fs.WalkDir(dist, ".", func(name string, d fs.DirEntry, err error) error {
+		// The placeholder that keeps the directory in git is not the interface's.
+		if err == nil && !d.IsDir() && name != ".gitkeep" {
+			if _, ok := staticTypes[strings.ToLower(path.Ext(name))]; !ok {
+				t.Errorf("%s: no Content-Type in staticTypes", name)
+			}
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }
 

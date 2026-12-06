@@ -78,6 +78,33 @@ func (s *server) serveFile(w http.ResponseWriter, r *http.Request, name string) 
 	case name == "index.html":
 		w.Header().Set("Cache-Control", "no-cache")
 	}
+	// A Content-Type already set keeps ServeContent from choosing one.
+	w.Header().Set("Content-Type", staticType(name))
 	http.ServeContent(w, r, name, st.ModTime(), rs)
 	return true
+}
+
+// staticTypes are the Content-Types of the files the built interface holds.
+// They are fixed here because http.ServeContent would take them from the
+// operating system's table: on Windows that is the registry, which other
+// programs edit, and a webview refuses a module script or a style sheet
+// served as, say, text/plain, which leaves the window blank.
+var staticTypes = map[string]string{
+	".html":  "text/html; charset=utf-8",
+	".js":    "text/javascript; charset=utf-8",
+	".css":   "text/css; charset=utf-8",
+	".json":  "application/json",
+	".svg":   "image/svg+xml",
+	".png":   "image/png",
+	".ico":   "image/x-icon",
+	".woff2": "font/woff2",
+}
+
+// staticType is name's Content-Type. Anything not in staticTypes is served as
+// plain bytes rather than as whatever this machine thinks it is.
+func staticType(name string) string {
+	if t, ok := staticTypes[strings.ToLower(path.Ext(name))]; ok {
+		return t
+	}
+	return "application/octet-stream"
 }
