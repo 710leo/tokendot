@@ -1,5 +1,12 @@
 #!/usr/bin/env bash
 # Builds and verifies a Developer ID release for macOS.
+#
+# Environment:
+#   NOTARY_PROFILE      notarytool keychain profile (required unless MACOS_UNSIGNED=1)
+#   TOKENDOT_VERSION    version for the core and the file name (default: tauri.conf.json)
+#   MACOS_ARCH          universal (default) or arm64
+#   MACOS_UNSIGNED=1    ad hoc signature, no notarization: a build check that is never released
+#   RELEASE_TARGET_DIR  Cargo target directory to reuse (default: a fresh one per run)
 set -euo pipefail
 
 fail() {
@@ -7,7 +14,13 @@ fail() {
   exit 1
 }
 
-[[ -n "${NOTARY_PROFILE:-}" ]] ||
+case "${MACOS_UNSIGNED:-}" in
+  '') unsigned= ;;
+  1) unsigned=1 ;;
+  *) fail 'MACOS_UNSIGNED must be 1 or unset.' ;;
+esac
+
+[[ -n "$unsigned" || -n "${NOTARY_PROFILE:-}" ]] ||
   fail 'Set NOTARY_PROFILE. To create a profile, run: xcrun notarytool store-credentials <name> ...'
 
 [[ "$(uname -s)" == Darwin ]] || fail 'make dmg requires a Mac.'
@@ -19,27 +32,39 @@ case "$arch" in
   *) fail 'MACOS_ARCH must be universal or arm64.' ;;
 esac
 
-identity="${SIGN_IDENTITY:-}"
-if [[ -z "$identity" ]]; then
-  identity="$(security find-identity -v -p codesigning | awk -F'"' '/Developer ID Application/ {print $2; exit}')"
+if [[ -z "$unsigned" ]]; then
+  identity="${SIGN_IDENTITY:-}"
+  if [[ -z "$identity" ]]; then
+    identity="$(security find-identity -v -p codesigning | awk -F'"' '/Developer ID Application/ {print $2; exit}')"
+  fi
+  [[ -n "$identity" ]] || fail 'No Developer ID Application signing identity found in the keychain.'
 fi
-[[ -n "$identity" ]] || fail 'No Developer ID Application signing identity found in the keychain.'
 
 desktop="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 root="$(cd "$desktop/.." && pwd)"
-version="$(plutil -extract version raw "$desktop/src-tauri/tauri.conf.json")"
+version="${TOKENDOT_VERSION:-$(plutil -extract version raw "$desktop/src-tauri/tauri.conf.json")}"
 work="$(mktemp -d /private/tmp/tokendot-release.XXXXXX)"
 trap 'rm -rf "$work"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
 # Use a fresh Cargo target directory so an existing local app bundle stays intact.
+target_dir="$work/target"
+build_remap="$work=/build"
+if [[ -n "${RELEASE_TARGET_DIR:-}" ]]; then
+  # CI caches this directory. Its compiled crates are reused only if the flags
+  # stay the same, so the remap names it instead of the per-run $work.
+  mkdir -p "$RELEASE_TARGET_DIR"
+  target_dir="$(cd "$RELEASE_TARGET_DIR" && pwd)"
+  build_remap="$target_dir=/build/target"
+fi
+
 make -C "$root" web
 (
   cd "$desktop"
   pnpm install --frozen-lockfile
   # The release uses the login keychain and performs notarization below.
-  unset APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD
+  unset APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY
   unset APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID APPLE_API_KEY APPLE_API_ISSUER APPLE_API_KEY_PATH
   unset CARGO_BUILD_TARGET TAURI_ENV_TARGET_TRIPLE
   # rustc embeds source paths in panic messages. Remap the ones under the home
@@ -49,15 +74,16 @@ make -C "$root" web
   rustup_home="${RUSTUP_HOME:-$HOME/.rustup}"
   sep=$'\x1f'
   rustflags="--remap-path-prefix=$cargo_home=/cargo${sep}--remap-path-prefix=$rustup_home=/rustup"
-  rustflags+="${sep}--remap-path-prefix=$work=/build${sep}--remap-path-prefix=$root=/tokendot"
+  rustflags+="${sep}--remap-path-prefix=$build_remap${sep}--remap-path-prefix=$root=/tokendot"
   unset RUSTFLAGS
   TAURI_ENV_TARGET_TRIPLE="$target" TOKENDOT_VERSION="$version" pnpm prepare-sidecar
-  CARGO_ENCODED_RUSTFLAGS="$rustflags" \
-    CARGO_TARGET_DIR="$work/target" APPLE_SIGNING_IDENTITY="$identity" \
+  # Unsigned builds give Tauri no identity; the bundle is signed ad hoc below.
+  [[ -n "$unsigned" ]] || export APPLE_SIGNING_IDENTITY="$identity"
+  CARGO_ENCODED_RUSTFLAGS="$rustflags" CARGO_TARGET_DIR="$target_dir" \
     pnpm tauri build --target "$target" --bundles app
 )
 
-app="$work/target/$target/release/bundle/macos/TokenDot.app"
+app="$target_dir/$target/release/bundle/macos/TokenDot.app"
 shell_binary="$app/Contents/MacOS/tokendot-desktop"
 sidecar="$app/Contents/MacOS/tokendot"
 bundle_id=com.tokendot.desktop
@@ -90,23 +116,35 @@ app_identifier_ok() {
   grep -Fxq "Identifier=$bundle_id" <<<"$details"
 }
 
-if signatures_ok && app_identifier_ok; then
-  printf '%s\n' 'Tauri signing passed the Developer ID and hardened runtime checks.'
-else
-  printf '%s\n' 'Tauri signing did not pass all checks. Re-signing the sidecar and app.'
-  codesign --force --options runtime --timestamp --sign "$identity" "$sidecar"
-  codesign --force --options runtime --timestamp --sign "$identity" --identifier "$bundle_id" "$app"
-fi
-
-for binary in "$shell_binary" "$sidecar"; do
-  for cpu in "${architectures[@]}"; do
-    lipo "$binary" -verify_arch "$cpu" || fail "Missing architecture in ${binary##*/} ($cpu)."
-    signature_ok "$binary" "$cpu" || fail "Developer ID signature check failed for ${binary##*/} ($cpu)."
-    printf '%s (%s)\n' "${binary##*/}" "$cpu"
-    codesign -dv --verbose=4 --arch "$cpu" "$binary" 2>&1 |
-      grep -E '^(Authority=Developer ID Application:|TeamIdentifier=|CodeDirectory |Timestamp=)'
+if [[ -n "$unsigned" ]]; then
+  # Apple silicon runs only signed code, so sign ad hoc: the sidecar first,
+  # then the app around it. Gatekeeper still blocks a downloaded copy.
+  codesign --force --sign - "$sidecar"
+  codesign --force --sign - --identifier "$bundle_id" "$app"
+  for binary in "$shell_binary" "$sidecar"; do
+    for cpu in "${architectures[@]}"; do
+      lipo "$binary" -verify_arch "$cpu" || fail "Missing architecture in ${binary##*/} ($cpu)."
+    done
   done
-done
+else
+  if signatures_ok && app_identifier_ok; then
+    printf '%s\n' 'Tauri signing passed the Developer ID and hardened runtime checks.'
+  else
+    printf '%s\n' 'Tauri signing did not pass all checks. Re-signing the sidecar and app.'
+    codesign --force --options runtime --timestamp --sign "$identity" "$sidecar"
+    codesign --force --options runtime --timestamp --sign "$identity" --identifier "$bundle_id" "$app"
+  fi
+
+  for binary in "$shell_binary" "$sidecar"; do
+    for cpu in "${architectures[@]}"; do
+      lipo "$binary" -verify_arch "$cpu" || fail "Missing architecture in ${binary##*/} ($cpu)."
+      signature_ok "$binary" "$cpu" || fail "Developer ID signature check failed for ${binary##*/} ($cpu)."
+      printf '%s (%s)\n' "${binary##*/}" "$cpu"
+      codesign -dv --verbose=4 --arch "$cpu" "$binary" 2>&1 |
+        grep -E '^(Authority=Developer ID Application:|TeamIdentifier=|CodeDirectory |Timestamp=)'
+    done
+  done
+fi
 app_identifier_ok || fail "Expected signing identifier $bundle_id."
 codesign --verify --deep --strict --all-architectures "$app"
 
@@ -130,19 +168,23 @@ notarize() {
   fail "Notarization failed for ${artifact##*/} before a submission ID was returned."
 }
 
-ditto -c -k --keepParent "$app" "$work/TokenDot.zip"
-notarize "$work/TokenDot.zip"
-xcrun stapler staple "$app"
+if [[ -z "$unsigned" ]]; then
+  ditto -c -k --keepParent "$app" "$work/TokenDot.zip"
+  notarize "$work/TokenDot.zip"
+  xcrun stapler staple "$app"
+fi
 
 mkdir "$work/staging"
 ditto "$app" "$work/staging/TokenDot.app"
 ln -s /Applications "$work/staging/Applications"
-filename="TokenDot-$version-$arch.dmg"
+filename="TokenDot-$version-$arch${unsigned:+-unsigned}.dmg"
 dmg="$work/$filename"
 hdiutil create -volname TokenDot -srcfolder "$work/staging" -format UDZO "$dmg"
-codesign --force --timestamp --sign "$identity" "$dmg"
-notarize "$dmg"
-xcrun stapler staple "$dmg"
+if [[ -z "$unsigned" ]]; then
+  codesign --force --timestamp --sign "$identity" "$dmg"
+  notarize "$dmg"
+  xcrun stapler staple "$dmg"
+fi
 
 gatekeeper_check() {
   local output result=0
@@ -153,12 +195,16 @@ gatekeeper_check() {
     grep -Fxq 'source=Notarized Developer ID' <<<"$output"
 }
 
-xcrun stapler validate "$app"
-xcrun stapler validate "$dmg"
+if [[ -z "$unsigned" ]]; then
+  xcrun stapler validate "$app"
+  xcrun stapler validate "$dmg"
+fi
 hdiutil verify "$dmg"
-gatekeeper_check -t exec "$app" || fail 'Gatekeeper rejected the notarized app.'
-gatekeeper_check -t open --context context:primary-signature "$dmg" ||
-  fail 'Gatekeeper rejected the notarized disk image.'
+if [[ -z "$unsigned" ]]; then
+  gatekeeper_check -t exec "$app" || fail 'Gatekeeper rejected the notarized app.'
+  gatekeeper_check -t open --context context:primary-signature "$dmg" ||
+    fail 'Gatekeeper rejected the notarized disk image.'
+fi
 
 # Publish the verified image and write the checksum for the stapled bytes.
 mkdir -p "$root/dist"
