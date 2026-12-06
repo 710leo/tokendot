@@ -6,6 +6,11 @@ This product is licensed under the Apache License, Version 2.0 (see LICENSE).
 TokenDot's installers also contain third-party software under its own
 licenses. THIRD_PARTY_NOTICES lists each component with its license text.
 
+The Linux AppImage also contains system libraries from Ubuntu (GTK, WebKitGTK
+and others) under their own licenses, mostly the LGPL. The image lists them in
+usr/lib/TokenDot/SYSTEM_LIBRARIES, and holds their copyright files under
+usr/share/doc/ and the license texts under usr/share/common-licenses/.
+
 -------------------------------------------------------------------------------
 
 internal/pricing/builtin.json is derived from LiteLLM's model price list:

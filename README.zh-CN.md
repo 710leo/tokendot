@@ -238,4 +238,4 @@ TokenDot 是独立项目，与 Anthropic、OpenAI、Google 和 Moonshot AI 没�
 
 ## 许可证
 
-TokenDot 以 [Apache License 2.0](LICENSE) 授权。内置价格表（`internal/pricing/builtin.json`）来自 [LiteLLM](https://github.com/BerriAI/litellm) 的模型价格文件，该文件采用 MIT 许可证，详见 [NOTICE](NOTICE)。安装包里还带有第三方的 Go 模块、Rust crate 和 npm 包，它们各自的许可证都列在 [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES) 里。
+TokenDot 以 [Apache License 2.0](LICENSE) 授权。内置价格表（`internal/pricing/builtin.json`）来自 [LiteLLM](https://github.com/BerriAI/litellm) 的模型价格文件，该文件采用 MIT 许可证，详见 [NOTICE](NOTICE)。安装包里还带有第三方的 Go 模块、Rust crate 和 npm 包，它们各自的许可证都列在 [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES) 里。Linux 的 AppImage 还带有来自 Ubuntu 的系统库（GTK、WebKitGTK 等），它们各有自己的许可证，大多是 LGPL；镜像里的 `usr/lib/TokenDot/SYSTEM_LIBRARIES` 列出了这些库。

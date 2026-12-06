@@ -238,4 +238,4 @@ Costs are estimates at API list prices, not what your plan or invoice charges. T
 
 ## License
 
-TokenDot is licensed under the [Apache License 2.0](LICENSE). The built-in price list (`internal/pricing/builtin.json`) is derived from [LiteLLM](https://github.com/BerriAI/litellm)'s model price file, which is MIT licensed; see [NOTICE](NOTICE). The installers also contain third-party Go modules, Rust crates and npm packages, listed with their licenses in [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES).
+TokenDot is licensed under the [Apache License 2.0](LICENSE). The built-in price list (`internal/pricing/builtin.json`) is derived from [LiteLLM](https://github.com/BerriAI/litellm)'s model price file, which is MIT licensed; see [NOTICE](NOTICE). The installers also contain third-party Go modules, Rust crates and npm packages, listed with their licenses in [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES). The Linux AppImage also contains system libraries from Ubuntu (GTK, WebKitGTK and others) under their own licenses, mostly the LGPL; the image lists them in `usr/lib/TokenDot/SYSTEM_LIBRARIES`.
