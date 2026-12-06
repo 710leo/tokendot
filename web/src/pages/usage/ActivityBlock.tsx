@@ -30,7 +30,7 @@ function fmtDayWeekInYear(ts: number, nowYear: number, lang: Lang): string {
 }
 
 /**
- * Trailing-year token activity (usage-redesign.md §5.2): fixed 53-week horizon
+ * Trailing-year token activity: fixed 53-week horizon
  * independent of the page's top time range, following the four scope filters.
  * Switches between a daily calendar heatmap, weekly bars, and a cumulative curve.
  */

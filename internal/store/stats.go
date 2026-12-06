@@ -10,7 +10,7 @@ import (
 	"github.com/710leo/tokendot/internal/model"
 )
 
-// The statistics page's blocks, docs/implementation-plan.md §16. They read
+// The statistics page's blocks. They read
 // the detail tables only: what they explain (causes, sizes, percentiles) is
 // not in the hourly rollups.
 
@@ -78,7 +78,7 @@ type unitPrices struct {
 }
 
 // prices reads unit prices from the store's pricer, one model at a time.
-// Pricing is linear in each token class (§16.1), so a single-class request
+// Pricing is linear in each token class, so a single-class request
 // gives that class's price; asking once per model instead of once per row
 // keeps the pricer's name lookup out of the inner loops.
 type prices struct {
@@ -240,7 +240,7 @@ func (r missRow) cause() string    { return MissCause(r.first, r.gap, r.missed()
 // missRows calls fn, in time order, for every request in span that passes
 // its filters, with the gap to the previous request of the same physical
 // session. The previous request is found before the model and origin filters
-// apply and over the session's whole history (§16.3): it may predate the span
+// apply and over the session's whole history: it may predate the span
 // or have another model or origin. Agent and project select whole sessions.
 //
 // The sequence is built here rather than with LAG in SQL: the window function
@@ -602,7 +602,7 @@ func (s *Store) ContextStats(ctx context.Context, q StatsQuery) (ContextStats, e
 	for i, xs := range per {
 		out.P50[i], out.P90[i] = p50p90(xs)
 	}
-	// Whether a larger context makes the first token slower (§16.16).
+	// Whether a larger context makes the first token slower.
 	for i, xs := range ttfts {
 		out.Bands[i].TTFTTimed = int64(len(xs))
 		out.Bands[i].TTFTP50MS = median(xs)

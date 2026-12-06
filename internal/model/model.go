@@ -1,7 +1,7 @@
 // Package model holds the types shared by adapters, ingest and the store.
 //
 // This package is a contract: adapters produce these records, the store
-// persists them. Change docs/implementation-plan.md before changing it.
+// persists them.
 //
 // Conventions: timestamps are UTC unix milliseconds, token counts are int64,
 // costs are US dollars. Prompt and response text never enters these types.
@@ -101,7 +101,7 @@ type Session struct {
 
 // Request is one model request, or one error response.
 type Request struct {
-	ID        string // stable dedup key, see docs/implementation-plan.md §5
+	ID        string // stable dedup key
 	SessionID string
 	TurnID    string
 	Agent     string
@@ -125,20 +125,20 @@ type Request struct {
 	// StartedAt is when the request was sent, 0 when the agent's records do
 	// not say. DurationMS runs from there to the end of the response. Codex
 	// does not record the start, so its adapter takes the end of the previous
-	// step in the turn; see docs/implementation-plan.md §5.4.
+	// step in the turn.
 	StartedAt   int64
 	DurationMS  *int64
 	ErrorType   string
 	ErrorStatus int
 	// TTFTMS is the request's time to first token, derived for Claude Code
 	// and Codex and reported by Antigravity. ThinkingMS is the time spent
-	// thinking. Both are nil when the records do not tell; see §16.14.
+	// thinking. Both are nil when the records do not tell.
 	TTFTMS     *int64
 	ThinkingMS *int64
 	// GenTokens counts the tokens after the first token of each timed
 	// generation stretch. GenMS is the sum of those stretches' durations
 	// measured after their first tokens. Both are nil without a usable sample.
-	// Generation speed in tokens/s is GenTokens * 1000 / GenMS; see §16.17.
+	// Generation speed in tokens/s is GenTokens * 1000 / GenMS.
 	GenTokens *int64
 	GenMS     *int64
 	SrcOff    int64 // byte offset of the last line that contributed
@@ -180,12 +180,12 @@ type ToolCall struct {
 	ResultChars int
 	InputHash   string // hash of the tool input, to spot the same call failing repeatedly
 	// Verify is true for a command that checks the work: tests, a build, a
-	// linter or a type check. See docs/implementation-plan.md §13.2.
+	// linter or a type check.
 	Verify bool
 	// LinesAdded and LinesRemoved count the lines the call changed in files,
 	// from its patch; nil when it changed none or they cannot be told.
 	// GitCommit and PRCreate mark a command that commits or opens a pull
-	// request. See docs/implementation-plan.md §16.14.
+	// request.
 	LinesAdded   *int
 	LinesRemoved *int
 	GitCommit    bool

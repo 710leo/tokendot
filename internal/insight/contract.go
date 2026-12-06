@@ -2,8 +2,7 @@
 // command line read a small sample of sessions and writes the weekly report.
 //
 // Nothing here runs unless the user turned it on. The types in this file are
-// also JSON bodies of the HTTP API, so their json tags are a contract. The
-// rules are in docs/implementation-plan.md §14.
+// also JSON bodies of the HTTP API, so their json tags are a contract.
 package insight
 
 // Behavior IDs: what the model looks for in one session. Each gets a Mark.

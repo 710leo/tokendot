@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// The output rules of docs/implementation-plan.md §16.14: the lines an
+// Output rules: the lines an
 // apply_patch call changes, and whether a command commits or opens a pull
 // request.
 //

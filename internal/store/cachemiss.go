@@ -2,7 +2,7 @@ package store
 
 // This file is part of the contract: the statistics queries and the
 // cache_rebuild detector both classify with MissCause, so the cache block and
-// the findings page agree. The rule is in docs/implementation-plan.md §16.3.
+// the findings page agree.
 
 // What makes a request a cache rebuild, and how long it sat idle before.
 const (

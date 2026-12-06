@@ -2,7 +2,6 @@ package store
 
 // This file is part of the contract: thresholds and lists that the statistics
 // queries share with the detectors, so the two pages count the same things.
-// See docs/implementation-plan.md §16.7.
 
 const (
 	// LoopMinFailures is how many times the same tool call (same top-level

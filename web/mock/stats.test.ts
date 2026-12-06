@@ -169,7 +169,7 @@ describe('mock statistics', () => {
     expect(models.every((m, i) => i === 0 || models[i - 1]!.cost_usd >= m.cost_usd)).toBe(true);
   });
 
-  it('derives time to first token and generation speed for both agents (§16.13–§16.17)', () => {
+  it('derives time to first token and generation speed for both agents', () => {
     const byName = store.spans(q, 'name', tz).spans;
     const claude = byName.filter(r => r.type === 'llm' && r.name.startsWith('claude-'));
     const gpt = byName.filter(r => r.type === 'llm' && r.name.startsWith('gpt-'));
@@ -257,7 +257,7 @@ describe('mock statistics', () => {
     expect(cxTraced.every(s => s.ttft_ms == null || s.ttft_ms < s.duration_ms!)).toBe(true);
   });
 
-  it('draws the plan-limit windows, Claude Code\'s only from when they start (§16.18)', () => {
+  it('draws the plan-limit windows, Claude Code\'s only from when they start', () => {
     const l = limitStats(q, 'day', tz);
     expect(l.series.map(x => `${x.agent}:${x.window_minutes}`)).toEqual(['claude-code:300', 'claude-code:10080', 'codex:10080']);
     for (const x of l.series) {

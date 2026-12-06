@@ -1,6 +1,6 @@
 // Sample findings covering every detector, every state and the good patterns.
 // Decisions live in memory so the page's buttons work in dev and e2e; the
-// state of each finding is derived from them as implementation-plan.md §13.1 says.
+// state of each finding is derived from them.
 // The detectors the statistics page also shows (habits, failure loops, large
 // command output) take their numbers from the same mock code as its blocks,
 // window by window, so the two pages agree.

@@ -22,7 +22,7 @@ func (r limitReading) until(window int64) int64 {
 }
 
 // LimitStats returns how much of each plan-limit window was consumed in each
-// bucket of [from, to). §16.18. Limits belong to the account, so of the
+// bucket of [from, to). Limits belong to the account, so of the
 // filter only the period and the agent apply.
 func (s *Store) LimitStats(ctx context.Context, q StatsQuery) (LimitStats, error) {
 	bs, err := statsBuckets(q)

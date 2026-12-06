@@ -17,7 +17,7 @@ interface Spec {
 
 /**
  * Each section's head: one number with its change, then what the number is
- * and one number beside it (usage-redesign.md §5.1). The usage head leads
+ * and one number beside it. The usage head leads
  * with tokens and puts the cost beside them. Usage is neutral; slower turns
  * and more interruptions are bad, and a rate changes by percentage points.
  */

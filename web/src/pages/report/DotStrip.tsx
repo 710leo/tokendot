@@ -7,8 +7,7 @@ import { markClass } from '../../lib/report';
 const ORDER: Record<string, number> = { done: 0, partial: 1, not: 2, na: 3 };
 
 /**
- * One dot per session read: the report's own graphic (ui-design.md §0,
- * §3.5). The dots are grouped by mark, done first, and wrap onto more lines
+ * One dot per session read: the report's own graphic. The dots are grouped by mark, done first, and wrap onto more lines
  * when there are many, so a strip of 90 sessions reads like a share and
  * still fits its column. Each dot is a button: hover or focus shows the
  * session and the user's words, a click opens the session.

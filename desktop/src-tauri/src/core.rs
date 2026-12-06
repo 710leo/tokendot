@@ -163,7 +163,7 @@ impl Core {
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
-        // Development aid: serve one HTML file (e.g. docs/mockups/tokendot-ui.html) as the interface.
+        // Development aid: serve one HTML file (e.g. a static mockup) as the interface.
         if let Some(file) = std::env::var_os("TOKENDOT_STATIC") {
             cmd.arg("--static").arg(file);
         }

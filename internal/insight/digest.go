@@ -16,7 +16,7 @@ import (
 	"github.com/710leo/tokendot/internal/transcript"
 )
 
-// Digest limits, docs/implementation-plan.md §14.3.
+// Digest limits.
 const (
 	maxPromptChars = 600
 	maxLastChars   = 300

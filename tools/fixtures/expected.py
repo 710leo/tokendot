@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Reference summary of the fixtures, written independently of the Go adapters.
 
-It follows docs/implementation-plan.md §5.3, §5.4, §16.14 and §16.17 and prints
+It implements the adapters' parsing rules and prints
 one summary per fixture file. The adapter tests compare their own output with it,
 so the two implementations check each other.
 
@@ -45,12 +45,12 @@ def whole(v):
 
 
 def gen_summary(gens):
-    """Sums of the timed generation stretches (tokens, ms) of a file (§16.17)."""
+    """Sums of the timed generation stretches (tokens, ms) of a file."""
     return {"request_gen_tokens_sum": sum(t for t, _ in gens), "request_gen_ms_sum": sum(m for _, m in gens),
             "requests_with_gen": len(gens)}
 
 
-# §16.14: a command that commits or opens a pull request. re.ASCII matches
+# A command that commits or opens a pull request. re.ASCII matches
 # Go's ASCII-only \b and \s.
 GIT_COMMIT_RE = re.compile(r"(?i)\bgit\s+(?:-[cC]\s+\S+\s+)*commit\b", re.ASCII)
 PR_CREATE_RE = re.compile(r"(?i)\bgh\s+pr\s+create\b", re.ASCII)
@@ -308,7 +308,7 @@ def claude(path, root):
                     if thinking_ms is not None:
                         req[key]["thinking"] = (req[key]["thinking"] or 0) + thinking_ms
                     continue
-                # §16.14: the first record of a response that opens with
+                # The first record of a response that opens with
                 # thinking is written when the thinking ends.
                 opens_thinking = any(isinstance(b, dict) and b.get("type") == "thinking" for b in m.get("content") or [])
                 if is_sub:
@@ -363,7 +363,7 @@ def claude(path, root):
         if r["first_token"] is not None and start is not None and r["first_token"] >= start:
             ttft = r["first_token"] - start
             ttfts.append(ttft)
-            # §16.17: the output after the first token, when there is enough of it.
+            # The output after the first token, when there is enough of it.
             after = r["last_ts"] - start - ttft
             if r["output"] >= 200 and after > 0:
                 gens.append((r["output"] - 1, after))
@@ -453,7 +453,7 @@ def cx_patch_lines(text):
 
 
 def cx_unescape_space(s):
-    """Escaped whitespace inside string literals becomes a space (§13.2)."""
+    """Escaped whitespace inside string literals becomes a space."""
     return s.replace("\\n", " ").replace("\\t", " ").replace("\\r", " ")
 
 
@@ -487,9 +487,9 @@ def codex(path, root):
     rate = {}
     first_ts = last_ts = None
     # When the latest step of the turn ended. Codex records no start time for a
-    # request, so the end of the step before it stands in (§5.4).
+    # request, so the end of the step before it stands in.
     step_end = None
-    # §16.17: the timed replies since the turn started or the last response
+    # The timed replies since the turn started or the last response
     # ended, as (tokens, ms). The next token_usage_record owns them.
     replies = []
 

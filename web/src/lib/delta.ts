@@ -1,4 +1,4 @@
-// Period-over-period change, as text (ui-design.md §2.2).
+// Period-over-period change, as text.
 import { DASH, fmtDuration, type Translate } from './format';
 
 export type Tone = '' | 'good' | 'bad';

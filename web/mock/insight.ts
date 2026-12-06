@@ -1,5 +1,5 @@
 // Model analysis in the mock: status, preview, reports and a simulated run
-// that advances on a timer and pushes `insight` events, as §14.7 describes.
+// that advances on a timer and pushes `insight` events.
 import type { BehaviorId, BehaviorStat, DimensionId, InsightRun, InsightStatus, Report, ReportDimension, ReportMeta, RuleMetric, SessionRow, Verdict } from '../src/lib/api-types';
 import type { MockStore } from './data';
 import { settings } from './settings';
@@ -37,7 +37,7 @@ function enabled(mode: InsightMode): boolean {
   return v != null ? v === 'true' : mode !== 'off';
 }
 
-/** Every eligible session unless a sample size is set (implementation-plan.md §14.2). */
+/** Every eligible session unless a sample size is set. */
 function sampleSize(): number {
   const v = settings.get('insight_sample');
   return v && v !== 'all' ? Number(v) : Infinity;

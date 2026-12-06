@@ -18,7 +18,7 @@ interface SpeedData {
 }
 
 /**
- * How fast the models answer (implementation-plan.md §16.13, §16.17): the
+ * How fast the models answer: the
  * generation speed and the time to first token of all model requests, then one
  * row per model that has either, most requests with a generation speed first.
  * Generation speed can measure different stretches of the response. The

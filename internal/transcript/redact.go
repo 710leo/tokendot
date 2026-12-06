@@ -8,7 +8,7 @@ import (
 // RedactedMark stands in for a masked string.
 const RedactedMark = "[redacted]"
 
-// Secret-looking strings, docs/implementation-plan.md §14.3. Each pattern
+// Secret-looking strings. Each pattern
 // either is the secret as a whole or keeps a prefix in group 1 and masks the
 // rest, so that the reader still sees what kind of value was
 // there.

@@ -12,7 +12,7 @@ import (
 const maxHabitWindows = 520
 
 // Habits returns, window by window, the metrics of the four detectors the
-// statistics page shows (§16.12). They are computed by the findings code:
+// statistics page shows. They are computed by the findings code:
 // with no filter, a window that is the findings page's current window has
 // exactly its numbers.
 func (e *Engine) Habits(ctx context.Context, q HabitQuery) (Habits, error) {

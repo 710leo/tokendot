@@ -8,7 +8,7 @@ import (
 	"github.com/710leo/tokendot/internal/model"
 )
 
-// The prompt, verify and output rules of docs/implementation-plan.md §13.2 and §16.14.
+// Prompt, verify and output rules.
 var (
 	urlRE      = regexp.MustCompile(`[A-Za-z][A-Za-z0-9+.\-]*://[!-~]*`)
 	pathRE     = regexp.MustCompile(`[\w.~\-]*(?:/[\w.\-]*)+`)

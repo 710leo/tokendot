@@ -43,7 +43,7 @@ export function Select<V extends string>({ options, value, onChange, label, test
 
 /**
  * A filter or grouping as one control: its name and value share the ring of
- * the range switch (design-spec.md §4.1). The native select stays for the
+ * the range switch. The native select stays for the
  * keyboard and screen readers. A filter that narrows the page gets × to clear it.
  */
 export function FilterChip<V extends string>({ name, clearLabel, onClear, ...select }: SelectProps<V> & {
@@ -63,8 +63,8 @@ export function FilterChip<V extends string>({ name, clearLabel, onClear, ...sel
 }
 
 /**
- * Text that explains a number, out of the way until asked for
- * (design-spec.md §4.2): a dotted underline on words, or an (i) button.
+ * Text that explains a number, out of the way until asked for:
+ * a dotted underline on words, or an (i) button.
  * Opens after a short hover or at once on keyboard focus, and stays open
  * while the pointer is on it; Esc or scrolling closes it. The tip sits next
  * to its trigger in the DOM, hidden, so it is fixed-positioned when shown to

@@ -10,7 +10,7 @@ import (
 	"github.com/710leo/tokendot/internal/model"
 )
 
-// Setting keys, docs/implementation-plan.md §14.7.
+// Setting keys.
 const (
 	settingEnabled  = "insight_enabled"
 	settingSample   = "insight_sample"

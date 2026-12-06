@@ -14,7 +14,8 @@ import (
 	"github.com/710leo/tokendot/internal/model"
 )
 
-// Sample outputs in the shapes §14.4 describes, written by hand.
+// Sample outputs in the shapes the claude and codex command lines print,
+// written by hand.
 const claudeOK = `{"type":"result","subtype":"success","is_error":false,"duration_ms":10352,"num_turns":3,"result":"",
 "session_id":"x","total_cost_usd":0.0057,
 "usage":{"input_tokens":4,"cache_creation_input_tokens":22030,"cache_read_input_tokens":16639,"output_tokens":2211},

@@ -1,8 +1,7 @@
 // Package pricing estimates request costs from a table of model prices.
 //
 // The exported API in this file is a contract used by ingest and the HTTP
-// layer. The bodies are implemented in this package; the signatures must not
-// change without updating docs/implementation-plan.md §6.
+// layer. The bodies are implemented in this package.
 package pricing
 
 import (

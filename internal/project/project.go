@@ -1,7 +1,6 @@
 // Package project maps a session's working directory to a project.
 //
-// The exported API in this file is a contract used by ingest; see
-// docs/implementation-plan.md §5.5 for the rules.
+// The exported API in this file is a contract used by ingest.
 package project
 
 // Kinds for Info.Kind.

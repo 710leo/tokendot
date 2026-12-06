@@ -637,7 +637,7 @@ export const GROUP_FNS: Record<string, GroupFn> = {
 
 /** The four token classes, in the order the token_type group lists them before sorting. */
 export const TOKEN_CLASSES: (keyof Tokens)[] = ['input', 'output', 'cache_read', 'cache_write'];
-/** Measures each detail-only group supports (implementation-plan.md §16.2). */
+/** Measures each detail-only group supports. */
 export const GROUP_MEASURES: Record<string, string[]> = { token_type: ['cost', 'tokens'], effort: ['cost', 'tokens', 'requests'] };
 
 const UNITS: Record<string, Series['unit']> = {

@@ -13,7 +13,7 @@ import { dayKey, timeZone } from '../../lib/time';
 import { EmptyState } from '../EmptyState';
 import { Num, Nums, StatBlock } from './StatBlock';
 
-/** Input of this size or more is what the sentence under the bands is about (usage-redesign.md §3.1). */
+/** Input of this size or more is what the sentence under the bands is about. */
 const LARGE = 200_000;
 const LINE_COLOR = 'var(--s1)';
 /** One hue from light to dark, because the bands are ordered by size. */

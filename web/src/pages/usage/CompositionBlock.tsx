@@ -12,7 +12,7 @@ import { colorsFor } from './colors';
 import { groupName } from './measures';
 import { Num, Nums, StatBlock } from './StatBlock';
 
-/** Where to look next when a token class takes a large share (usage-redesign.md §5.2). */
+/** Where to look next when a token class takes a large share. */
 const LOOK: Record<string, string> = {
   output: 'stats.composition.look.output',
   cache_read: 'stats.composition.look.context',

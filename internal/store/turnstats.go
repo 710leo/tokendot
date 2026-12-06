@@ -37,7 +37,7 @@ func dayCompareSpan(from, to int64, loc *time.Location) TurnDayCompare {
 }
 
 // TurnStats returns the turns somebody waited for that started in [from, to),
-// and those of the period before it for the totals; §16.10.
+// and those of the period before it for the totals.
 func (s *Store) TurnStats(ctx context.Context, q StatsQuery) (TurnStats, error) {
 	if err := statsRange(q.Filter); err != nil {
 		return TurnStats{}, err
@@ -276,7 +276,7 @@ func (t *turnTime) add(ivs *[]interval, from, dur int64) {
 
 // request adds a model request that started at from and ran for dur. With a
 // time to first token, clipped into [0, dur], the time before the first token
-// is wait and the rest is model; without one, all of it is model (§16.16).
+// is wait and the rest is model; without one, all of it is model.
 func (t *turnTime) request(from, dur int64, ttft sql.NullInt64) {
 	if !ttft.Valid {
 		t.add(&t.model, from, dur)

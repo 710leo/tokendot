@@ -39,7 +39,7 @@ export function UsageTable({ rows, total, group, measure, colorOf, drillOf }: {
   const perRequest = group !== 'token_type';
   const perTurn = perRequest && group !== 'effort';
 
-  // A column whose name needs a definition carries it as a hint (design-spec.md §4.2).
+  // A column whose name needs a definition carries it as a hint.
   const th = (m: UsageMeasure | null, text: string, tip?: string) => (
     <th aria-sort={m === measure ? 'descending' : undefined}>
       {tip ? <Hint tip={tip}>{text}</Hint> : text}

@@ -33,7 +33,7 @@ const (
 	unitMS      = "ms"
 )
 
-// dimensionMetrics lists each dimension's rule metrics, §14.6.
+// dimensionMetrics lists each dimension's rule metrics.
 var dimensionMetrics = map[string][]string{
 	DimPrompting: {detect.OpenerWithoutAnchor},
 	DimContext:   {detect.CacheRebuild, detect.ContextPressure},
@@ -45,7 +45,7 @@ var dimensionMetrics = map[string][]string{
 	DimAutonomy:  {MetricInterruptRate, MetricTurnP50, MetricTurnP99, MetricHumanTurnsPerSess},
 }
 
-// dimensionBehaviors lists each dimension's behaviors, §14.6.
+// dimensionBehaviors lists each dimension's behaviors.
 var dimensionBehaviors = map[string][]string{
 	DimPrompting: {BehaviorStatesGoal, BehaviorGivesScope, BehaviorGivesDoneCrit, BehaviorGivesExample},
 	DimContext:   {BehaviorAlignsFirst, BehaviorPointsContext},

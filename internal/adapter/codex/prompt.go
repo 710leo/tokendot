@@ -9,7 +9,7 @@ import (
 	"github.com/710leo/tokendot/internal/model"
 )
 
-// Prompt flags, docs/implementation-plan.md §13.2. Go's \w and \b are ASCII
+// Prompt flags. Go's \w and \b are ASCII
 // only, so a CJK character next to a path or keyword acts as a boundary and
 // paths embedded in Chinese text without spaces still match.
 var (
@@ -84,7 +84,8 @@ func promptFlags(text string, hasImage bool) int {
 	return flags
 }
 
-// verifyExprs are the four expressions of §13.2, as written. They are
+// verifyExprs are the four expressions that mark a command as verifying the
+// work, as written. They are
 // compiled into one case-insensitive alternation so a large tool input is
 // scanned once rather than four times.
 var verifyExprs = []string{

@@ -31,7 +31,7 @@ export interface Resource<T> {
  * render stays on screen. A null key means "nothing to load".
  *
  * A refetch of the view already on screen (the live tick, or the window
- * sliding; ui-design.md §2.5) is silent: the block is not dimmed, a
+ * sliding) is silent: the block is not dimmed, a
  * response equal to the shown data keeps the same object so nothing
  * re-renders, and a failure keeps the data until the next tick. Only a new view, a filter or range the person
  * changed, dims the block, since its data is about to be replaced.

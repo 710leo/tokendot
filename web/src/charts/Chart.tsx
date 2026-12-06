@@ -1,6 +1,6 @@
 // Stacked columns for additive measures, one line per group for medians and
 // percentiles. Geometry, hover, keyboard and click-through follow the
-// mockup's drawChart (ui-design.md §2.4). A bucket is a day, or a shorter
+// mockup's drawChart. A bucket is a day, or a shorter
 // slot when the range is hours.
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import type { Bucket } from '../lib/api-types';

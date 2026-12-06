@@ -94,7 +94,7 @@ func habitData(f *fixture) {
 	}
 }
 
-// TestHabitsMatchFindings is the acceptance check of §16.12: without a filter
+// TestHabitsMatchFindings checks that, without a filter
 // and ending where the findings page's current window ends, the habit windows
 // hold the findings page's numbers.
 func TestHabitsMatchFindings(t *testing.T) {

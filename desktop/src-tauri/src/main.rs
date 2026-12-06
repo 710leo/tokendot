@@ -1,6 +1,6 @@
 //! TokenDot desktop shell: a tray icon, two windows, and the lifecycle of the
-//! Go core that serves the interface. Everything else belongs in the core
-//! (docs/implementation-plan.md §9), which is why this file stays small.
+//! Go core that serves the interface. Everything else belongs in the core,
+//! which is why this file stays small.
 
 // Without this, Windows opens a console window next to the app.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -19,11 +19,10 @@ use tauri::{AppHandle, Manager, PhysicalPosition, RunEvent, Url, Webview, Webvie
 
 use crate::core::{Core, Event};
 
-/// Where the core serves the tray panel. The mockup (run with
-/// TOKENDOT_STATIC=docs/mockups/tokendot-ui.html) has it at "/#page=tray".
+/// Where the core serves the tray panel.
 const PANEL_PATH: &str = "/#/popover";
 
-/// The cookie the core accepts in place of the bearer token (implementation-plan.md §7).
+/// The cookie the core accepts in place of the bearer token.
 const TOKEN_COOKIE: &str = "tokendot_token";
 
 const MAIN: &str = "main";

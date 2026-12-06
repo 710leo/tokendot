@@ -48,7 +48,7 @@ func validSpanBy(by string) error {
 func (s *Store) spanSamples(ctx context.Context, sc scope) ([]spanSample, error) {
 	var out []spanSample
 	// The generation speed comes from the stretch of output whose tokens and
-	// timing the adapter knows (§16.17). It decides whether the stretch is
+	// timing the adapter knows. It decides whether the stretch is
 	// long enough to measure, so every stretch with a duration counts here.
 	w, args := where(sc, requestFilter, "r.kind = 'message'")
 	err := s.each(ctx, `SELECT r.ts, r.model, r.duration_ms, r.error_type IS NOT NULL,

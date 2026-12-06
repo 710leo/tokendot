@@ -1,4 +1,4 @@
-// The statistics page's endpoints (implementation-plan.md §16) over the mock
+// The statistics page's endpoints over the mock
 // store. The store's rows are aggregates of many requests, so what the real
 // server reads per request is spread over each row by fixed shares, varied by
 // a hash of the row rather than by the random sequence the rows came from.
@@ -390,7 +390,7 @@ const LIMIT_WINDOWS: { agent: Agent; minutes: number; perHour: number; days: num
 ];
 
 /**
- * GET /stats/limits (§16.18) from one made-up reading per active hour, 9:00
+ * GET /stats/limits from one made-up reading per active hour, 9:00
  * to midnight, lighter at weekends. A weekly window resets on Mondays at
  * 10:00, a 5-hour one five hours after the first active hour since its last
  * reset; after a reset nothing is known until the next active hour.
@@ -479,9 +479,9 @@ export function limitStats(q: Query, bucket: string, tz: string, refreshed: Rate
 /** A turn's 90th percentile as a multiple of its median: turn times have a long tail. */
 const TURN_P90 = 5.5;
 /**
- * Where a waited turn's time goes, before a per-row wobble (§16.10). The
+ * Where a waited turn's time goes, before a per-row wobble. The
  * model's part splits further into waiting for the first token and
- * generating, by the row's own requests (§16.16).
+ * generating, by the row's own requests.
  */
 const PART_SHARE: Record<Exclude<TimePart, 'wait'>, number> = { model: 0.58, tool: 0.31, ask: 0.04, other: 0.07 };
 const MODEL_PARTS = ['model', 'tool', 'ask', 'other'] as const;
@@ -790,7 +790,7 @@ export function habitWindows(from: number, to: number, tz: string): { from: numb
 }
 
 export function habitDetails(store: MockStore, q: Query, tz: string): HabitDetail[] {
-  // Agent and project narrow the top-level sessions; model and origin do not apply (§16.12).
+  // Agent and project narrow the top-level sessions; model and origin do not apply.
   const filter = { agent: q.agent, project_id: q.project_id };
   const pressure = pressureSet(store, tz);
   return habitWindows(q.from, q.to, tz).map(w => {

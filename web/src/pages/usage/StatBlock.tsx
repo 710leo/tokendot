@@ -7,8 +7,8 @@ import { DASH } from '../../lib/format';
 /**
  * One block of a section: its title with the block's own controls on the
  * right, then its numbers, chart and table. How the numbers are defined is
- * a hint behind an (i) after the title (usage-redesign.md §5.1). Blocks are
- * set apart by space and a thin rule, not by cards (design-spec.md §3).
+ * a hint behind an (i) after the title. Blocks are
+ * set apart by space and a thin rule, not by cards.
  */
 export function StatBlock({ id, title, tools, wide, note, children }: {
   id: string;

@@ -3,7 +3,7 @@ import type { DetectorId, Finding, FindingEvidence, GoodId } from '../../lib/api
 import { makeT } from '../../lib/i18n';
 import { evidenceDetail, findingText, goodText } from './text';
 
-// Params as documented per detector in implementation-plan.md §13.3–13.4.
+// Sample params for each detector.
 const SAMPLES: Record<DetectorId, { params: Record<string, number>; labels?: Record<string, string> }> = {
   cache_rebuild: { params: { count: 6, long: 4, short: 2, tokens: 2_140_000 } },
   premium_readonly: { params: { count: 34, share: 34, cost: 112.4 }, labels: { model: 'claude-opus-5-5' } },
@@ -81,7 +81,7 @@ describe.each(['zh', 'en'] as const)('finding text in %s', lang => {
   });
 });
 
-describe('copy rules (ui-design.md §2.6)', () => {
+describe('copy rules', () => {
   it('never calls a habit waste or bad', () => {
     const zh = makeT('zh'), en = makeT('en');
     for (const id of Object.keys(SAMPLES) as DetectorId[]) {

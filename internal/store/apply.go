@@ -631,7 +631,7 @@ const majorityOrigin = `COALESCE((SELECT origin FROM requests WHERE session_id =
 	GROUP BY origin ORDER BY COUNT(*) DESC, origin LIMIT 1), 'automation')`
 
 // reconcile re-derives the unrecorded rows of one top-level session from its
-// newest reported totals (implementation plan §4.1).
+// newest reported totals.
 func (w *writer) reconcile(top string) error {
 	var agent string
 	var started int64
@@ -771,7 +771,7 @@ func (u *sessionUse) weights(m string, of func(hourUse) int64) map[int64]int64 {
 }
 
 // derive computes the unrecorded rows of a top-level session from its report
-// seq (implementation plan §4.1). Each model's difference is spread over the
+// seq. Each model's difference is spread over the
 // hours of the session's own usage up to the report, one row per hour, and
 // the rows add up to the difference exactly.
 func (w *writer) derive(top, agent string, seq int64) ([]model.Request, error) {

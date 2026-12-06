@@ -3,7 +3,7 @@
 // a metric that is rechecked every week.
 //
 // The types in this file are also the JSON bodies of GET /findings, so their
-// json tags are a contract. The rules are in docs/implementation-plan.md §13.
+// json tags are a contract.
 package detect
 
 // Detector IDs.
@@ -122,7 +122,7 @@ type Good struct {
 }
 
 // HabitQuery asks for the metrics of four detectors in a period, window by
-// window, for the statistics page. See docs/implementation-plan.md §16.12.
+// window, for the statistics page.
 type HabitQuery struct {
 	From int64  `json:"from"` // inclusive, unix ms
 	To   int64  `json:"to"`   // exclusive

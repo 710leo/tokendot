@@ -1,11 +1,11 @@
-// Grouping and number formatting for the findings page (implementation-plan.md §13).
+// Grouping and number formatting for the findings page.
 import type { DetectorId, Finding, FindingMetric, FindingsResult, FindingState, GoodPattern } from './api-types';
 import { DASH, fmtInt } from './format';
 import type { Section } from './hash';
 
 /**
- * The statistics block that shows each finding's topic over time
- * (usage-redesign.md §5.5): a finding links to it, and the block links back
+ * The statistics block that shows each finding's topic over time:
+ * a finding links to it, and the block links back
  * while the finding still needs a decision or did not improve.
  */
 export const TREND_BLOCK: Record<DetectorId, { section: Section; block: string }> = {

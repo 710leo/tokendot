@@ -27,7 +27,7 @@ type plan struct {
 	now   time.Time
 	found map[string]bool // agents whose command line was found
 	// provider is the agent whose command line reads every session, whichever
-	// agent ran it, and writes the report (implementation-plan.md §14.4).
+	// agent ran it, and writes the report.
 	provider string
 	model    string // the review model; "" is the provider's default
 	effort   string // the review effort; "" is the provider's own setting

@@ -1,6 +1,6 @@
 // Package claudecode reads Claude Code session files (JSONL) into TokenDot
-// records. The rules are in docs/implementation-plan.md §5.3; the Python
-// reference in tools/fixtures/expected.py is the tie-breaker.
+// records. tools/fixtures/expected.py implements the same rules independently
+// and is the tie-breaker.
 package claudecode
 
 import (

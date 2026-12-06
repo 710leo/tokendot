@@ -15,8 +15,8 @@ const VENDOR: Record<string, string> = { codex: 'OpenAI', claude: 'Anthropic' };
 /**
  * Model analysis: what it sends and to whom first, then the switch. The
  * switch stays locked until the user has looked at a real digest once.
- * One command line reads every agent's sessions and writes the report
- * (implementation-plan.md §14.4); codex unless the user picks claude.
+ * One command line reads every agent's sessions and writes the report;
+ * codex unless the user picks claude.
  */
 export function InsightSection({ s, save }: { s: Settings; save: (p: Settings) => Promise<Settings> }) {
   const { t } = useI18n();

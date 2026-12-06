@@ -16,7 +16,7 @@ type detectorInfo struct {
 	id, category, unit string
 }
 
-// detectorList is in the order of the spec's table (§13.3).
+// detectorList is every detector, in the order findings are listed.
 var detectorList = []detectorInfo{
 	{CacheRebuild, CategoryCost, "count"},
 	{PremiumReadonly, CategoryCost, "percent"},
@@ -30,7 +30,7 @@ var detectorList = []detectorInfo{
 	{OpenerWithoutAnchor, CategoryCollaboration, "percent"},
 }
 
-// goodOrder is the order of the spec's table (§13.4).
+// goodOrder is the order good patterns are listed in.
 var goodOrder = []string{GoodVerifiedEdits, GoodAnchoredOpens, GoodNoFailureLoop, GoodNoRebuilds}
 
 func detectorByID(id string) (detectorInfo, bool) {
@@ -42,7 +42,7 @@ func detectorByID(id string) (detectorInfo, bool) {
 	return detectorInfo{}, false
 }
 
-// Thresholds and limits from §13.3 and §13.4.
+// Detector thresholds and limits.
 const (
 	maxEvidence = 5
 

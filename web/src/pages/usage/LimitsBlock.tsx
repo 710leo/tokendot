@@ -52,7 +52,7 @@ const REFRESH_LIMITS = {
     refreshing: 'stats.limits.kimiRefreshing',
     failed: 'stats.limits.kimiFailed',
     empty: 'stats.limits.kimi',
-    // Reads Kimi Code's login token, so it waits for the setting (ui-design.md §5, decision 15).
+    // Reads Kimi Code's login token, so it waits for the setting.
     optIn: 'kimi_quota_query',
     off: 'stats.limits.kimiOff',
   },
@@ -65,8 +65,8 @@ function refreshConfig(agent: string) {
 }
 
 /**
- * Weekly quota consumption per bucket or accumulated across the range
- * (implementation-plan.md §16.18). Limits belong to the account, so only the
+ * Weekly quota consumption per bucket or accumulated across the range.
+ * Limits belong to the account, so only the
  * agent filter applies. `ignored` says another filter is set.
  */
 export function LimitsBlock({ from, to, agent, bucket, ignored, view, onView }: {

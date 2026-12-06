@@ -1,5 +1,5 @@
-// Request sizes, time to first token and generation speed of the mock's rows
-// (implementation-plan.md §16.13, §16.14, §16.17). Claude Code requests that
+// Request sizes, time to first token and generation speed of the mock's rows.
+// Claude Code requests that
 // start with thinking have a time to first token (about seven in ten), and
 // Codex requests without reasoning or with reasoning summaries have one (about
 // three in ten); both grow with the input. Both agents have a timed generation

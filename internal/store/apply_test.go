@@ -135,7 +135,7 @@ func TestApplyIdempotent(t *testing.T) {
 	checkRollups(t, s2, "halves")
 }
 
-// TestRoundTripTTFTAndOutput stores the fields of §16.14 through Apply and
+// TestRoundTripTTFTAndOutput stores the timing and output fields through Apply and
 // RecordRequests and reads them back: a zero stays a zero, nil stays NULL,
 // and a replaced record takes the new values.
 func TestRoundTripTTFTAndOutput(t *testing.T) {
@@ -191,7 +191,7 @@ func TestRoundTripTTFTAndOutput(t *testing.T) {
 	checkRollups(t, s, "round trip")
 }
 
-// TestRoundTripGenStretch stores the timed generation stretch of §16.17
+// TestRoundTripGenStretch stores the timed generation stretch
 // through Apply and RecordRequests and reads it back. Derived rows have none,
 // and repricing keeps it.
 func TestRoundTripGenStretch(t *testing.T) {

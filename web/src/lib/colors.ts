@@ -1,4 +1,4 @@
-// Categorical color slots (ui-design.md §2.1, implementation-plan.md §7).
+// Categorical color slots.
 // The API does not decide colors. A group key gets the next free slot the
 // first time it is seen, per grouping dimension, and keeps it across filters,
 // sorts and reloads, so a model never changes color.

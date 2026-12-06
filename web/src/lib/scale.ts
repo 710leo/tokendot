@@ -1,4 +1,4 @@
-// Axis scales for the hand-drawn charts (ui-design.md §2.4), ported from the mockup.
+// Axis scales for the hand-drawn charts, ported from the mockup.
 
 export interface Scale {
   step: number;

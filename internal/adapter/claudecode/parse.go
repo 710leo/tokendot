@@ -628,7 +628,8 @@ func (p *parser) curTurnID() string {
 	return p.cur.rec.ID
 }
 
-// origin says who started the work a request belongs to (§5.3, in order).
+// origin says who started the work a request belongs to; the cases are
+// checked in order.
 func (p *parser) origin(a *assistantLine, entrypoint string) model.Origin {
 	switch {
 	case p.sub:
@@ -734,7 +735,7 @@ func (p *parser) assistant(a *assistantLine, entrypoint string, ts int64, hasTS 
 	// A line is written once its content block is complete. When the first
 	// one is thinking, its time less the thinking time is when the first
 	// token came; any other first block was generated before it was written,
-	// and that time cannot be taken out (§16.14).
+	// and that time cannot be taken out.
 	if hasTS && thinking != nil && hasBlock(m.Content, "thinking") {
 		r.firstToken = ptr(ts - roundMS(*thinking))
 	}
@@ -769,7 +770,7 @@ func (p *parser) assistant(a *assistantLine, entrypoint string, ts int64, hasTS 
 }
 
 // genMinTokens is the least output a request must have for its generation
-// to be timed (docs/implementation-plan.md §16.17).
+// to be timed.
 const genMinTokens = 200
 
 func hasBlock(blocks []assistantBlock, typ string) bool {
@@ -870,7 +871,7 @@ func (p *parser) finish(emit func(model.Record)) {
 			if r.firstToken != nil && *r.firstToken >= a.ts {
 				r.rec.TTFTMS = ptr(*r.firstToken - a.ts)
 				// Everything after the first token is generation, thinking
-				// included; a short response is too noisy to time (§16.17).
+				// included; a short response is too noisy to time.
 				if gen := *r.rec.DurationMS - *r.rec.TTFTMS; gen > 0 && r.rec.OutputTokens >= genMinTokens {
 					r.rec.GenTokens, r.rec.GenMS = ptr(r.rec.OutputTokens-1), ptr(gen)
 				}

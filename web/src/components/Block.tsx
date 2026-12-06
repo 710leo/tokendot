@@ -4,7 +4,7 @@ import type { Resource } from '../app/useResource';
 import type { ApiFailure } from '../lib/api';
 
 /**
- * The loading, error and refetch states of one data block (ui-design.md §2.5).
+ * The loading, error and refetch states of one data block.
  * A failure replaces only this block; the rest of the page keeps working.
  */
 export function Block<T>({ res, what, skeleton, minHeight, children }: {

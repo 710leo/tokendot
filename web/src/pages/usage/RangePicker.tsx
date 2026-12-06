@@ -34,7 +34,7 @@ function stepMonth(m: { year: number; month: number }, delta: number): { year: n
 /**
  * The statistics page's time range bar: rolling hour presets, calendar day
  * presets, and a custom range popover supporting both whole-day and hourly
- * selections (ui-design.md §3.2).
+ * selections.
  */
 export function RangePicker({ range, from, to, span, onPickPreset, onPickCustom }: {
   range: Range;

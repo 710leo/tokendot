@@ -58,7 +58,7 @@ function useClock(step: number): void {
 }
 
 /**
- * The statistics page (usage-redesign.md §5): the range and filters apply to
+ * The statistics page: the range and filters apply to
  * everything; three section heads pick cost, speed or quality; the selected
  * section's blocks are the only ones that load.
  */
@@ -111,7 +111,7 @@ function UsageView({ state, update, span }: { state: HashState; update: Update; 
     apiGet<TurnStats>('/stats/turns', turnParams, s).then(d => ({ ...d, bucket })),
   );
   const tools = useToolRows(scope, section !== 'speed');
-  // The habits follow only the Agent and project filters (implementation-plan.md §16.12).
+  // The habits follow only the Agent and project filters.
   const habitParams: Params = { from, to, agent: state.agent, project_id: state.project, tz: timeZone() };
   const habits = useResource<Habits>(section === 'quality' ? 'habits' + JSON.stringify(habitParams) : null, s => apiGet('/stats/habits', habitParams, s));
 
@@ -283,7 +283,7 @@ function UsageView({ state, update, span }: { state: HashState; update: Update; 
 
 /**
  * How the cost is priced, what it includes beyond logged requests, and what
- * it cannot include (implementation-plan.md §1.1, §6), after the dates. The
+ * it cannot include, after the dates. The
  * words say whether part of the cost is missing; the rest is a hint.
  */
 function ScopeNote({ total, stale }: { total: Totals; stale: boolean }) {

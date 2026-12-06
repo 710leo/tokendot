@@ -18,7 +18,7 @@ TokenDot has three parts: a Go core (`cmd/tokendot`, `internal/`) that reads Cla
 
 ## Specs and contracts
 
-- `design/` (gitignored, local only; in Chinese) holds the design specs: `implementation-plan.md` covers the data model, parsing rules and APIs, `ui-design.md` covers the interface and `design-spec.md` its colors, sizes and components, and `usage-redesign.md` covers the statistics page. Code comments cite sections (`implementation-plan.md §16.12`). When a change alters a documented rule or interface, update the doc when present locally.
+- `design/` (gitignored, local only; in Chinese) holds the design specs: `implementation-plan.md` covers the data model, parsing rules and APIs, `ui-design.md` covers the interface and `design-spec.md` its colors, sizes and components, and `usage-redesign.md` covers the statistics page. Code comments do not cite them: the repository is public and `design/` is not in it. When a change alters a documented rule or interface, update the doc when present locally.
 - Contract files: `internal/model`, `internal/store/schema.sql` plus `migrate_NNN.sql`, `internal/store/contract.go` and `internal/ingest/contract.go`. `web/src/lib/api-types.ts` mirrors the Go contract types field for field.
 - A new API endpoint or field also needs the mock in `web/mock/`, which serves both `pnpm dev` and e2e.
 - Schema change: add the next `migrate_NNN.sql` and append it to `migrations` in `internal/store/store.go`. Never edit an existing migration.

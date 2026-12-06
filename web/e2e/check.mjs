@@ -231,7 +231,7 @@ try {
   await ev(`document.querySelector('.turn-open').click()`);
   const traceOpen = await waitFor(`!!document.querySelector('[data-testid="trace"] .trace-row') && location.hash.includes('turn=')`);
   check('点回合打开它的 span 列表', traceOpen && (await ev(`[...document.querySelectorAll('.trace-row .span-time')].every(e=>/秒|毫秒|–/.test(e.textContent))`)), await ev('location.hash'));
-  // ui-design.md §3.3: without a span in the address, the first failed one, else the first.
+  // Without a span in the address, the first failed one, else the first.
   check('默认选中第一个失败的 span（没有失败的就选第一个）并显示内容', await waitFor(`document.querySelector('.trace-row[aria-selected="true"]') === (document.querySelector('.trace-row.failed') ?? document.querySelector('.trace-row')) && !!document.querySelector('[data-testid="span-detail"] .span-io')`));
   await ev(`document.querySelector('.trace-list').focus()`);
   await key('ArrowDown');

@@ -18,7 +18,7 @@ import { hasClaudeCode } from './limits';
 import { pickResetHost, type ResetTone } from './resetReminder';
 
 /**
- * The tray panel (ui-design.md §3.1): today's usage at a glance, like a
+ * The tray panel: today's usage at a glance, like a
  * system menu. Comparisons, requests and errors are the main window's.
  * The desktop shell loads this route in a 340 px window.
  */
@@ -94,7 +94,7 @@ const THUMB_INSET = 6;
 const THUMB_MIN = 24;
 
 /**
- * The panel's scroll bar, as a menu's (ui-design.md §3.1): drawn over the
+ * The panel's scroll bar, as a menu's: drawn over the
  * content so it takes no width, shown while the panel scrolls and briefly
  * when it opens, and draggable. A styled native bar can't do this: WebKit
  * does not repaint it when a class changes, and a hidden one keeps its width.

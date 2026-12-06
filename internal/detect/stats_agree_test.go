@@ -11,7 +11,7 @@ import (
 	"github.com/710leo/tokendot/internal/store"
 )
 
-// TestToolStatsAgreeWithFindings checks §16.9: over the findings page's
+// TestToolStatsAgreeWithFindings checks that, over the findings page's
 // current window, the tool table's loop failures add up to tool_failure_loop's
 // failures, and Claude Code's Bash row has large_command_output's count.
 func TestToolStatsAgreeWithFindings(t *testing.T) {

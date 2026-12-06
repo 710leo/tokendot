@@ -61,7 +61,7 @@ func (s *server) readAgyLimits(ctx context.Context) error {
 
 // kimiQuotaSetting turns on Kimi Code quota queries. Off unless "true": the
 // query reads Kimi Code's login token, the one place TokenDot reads an
-// agent's credentials (ui-design.md §5, decision 15).
+// agent's credentials.
 const kimiQuotaSetting = "kimi_quota_query"
 
 func (s *server) refreshKimiLimits(w http.ResponseWriter, r *http.Request) {

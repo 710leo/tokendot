@@ -1,5 +1,5 @@
 // One horizontal bar split into the shares of a whole, with a 2px surface gap
-// between segments (ui-design.md §2.4). The numbers live next to it in text;
+// between segments. The numbers live next to it in text;
 // the bar is for seeing the proportions at a glance.
 
 export interface SharePart {

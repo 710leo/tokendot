@@ -11,7 +11,7 @@ export type Measure =
 /**
  * `token_type` splits cost or tokens by the four token classes (keys: input, output, cache_read,
  * cache_write). `effort` splits cost, tokens or requests by reasoning effort (key "" when a
- * request has none). Both read detail rows only; see implementation-plan.md §16.2.
+ * request has none). Both read detail rows only.
  */
 export type Group = 'model' | 'agent' | 'project' | 'origin' | 'kind' | 'token_type' | 'effort';
 export type Bucket = '5m' | '15m' | 'hour' | 'day' | 'week';
@@ -85,7 +85,7 @@ export interface TableRow extends Totals {
   name: string;
 }
 
-// ---- statistics page (implementation-plan.md §16) ----
+// ---- statistics page ----
 // A "request" is a successful model request. Its input side is input + cache read + cache
 // write tokens; the input that missed the cache is input + cache write tokens. Ratios are
 // percentages from 0 to 100.
@@ -237,7 +237,7 @@ export interface StartContext {
   p50: number;
 }
 
-/** GET /stats/models: successful model requests of one model at one reasoning effort (§16.8). */
+/** GET /stats/models: successful model requests of one model at one reasoning effort. */
 export interface ModelEffortRow {
   agent: Agent;
   model: string;
@@ -251,7 +251,7 @@ export interface ModelEffortRow {
   output_tokens: number;
 }
 
-/** GET /stats/tools: the calls of one tool by one agent (§16.9). Claude Code's Bash and Codex's exec are separate rows. */
+/** GET /stats/tools: the calls of one tool by one agent. Claude Code's Bash and Codex's exec are separate rows. */
 export interface ToolRow {
   agent: Agent;
   name: string;
@@ -279,13 +279,13 @@ export const LARGE_RESULT_CHARS = 20_000;
 /**
  * What a moment of a waited turn was spent on: a model request before its first token, a model
  * request generating (or one whose first token time is unknown), a tool call, a tool waiting for the
- * user's answer, or none of them (§16.10, §16.16).
+ * user's answer, or none of them.
  */
 export type TimePart = 'wait' | 'model' | 'tool' | 'ask' | 'other';
 /** The order of TurnStats.time. */
 export const TIME_PARTS: readonly TimePart[] = ['wait', 'model', 'tool', 'ask', 'other'];
 
-/** GET /stats/turns: finished turns of origin human (or the filtered origin) by the bucket they started in (§16.10). */
+/** GET /stats/turns: finished turns of origin human (or the filtered origin) by the bucket they started in. */
 export interface TurnStats {
   buckets: number[];
   turns: number[];
@@ -357,7 +357,7 @@ export interface TurnTotals {
   other_ms: number;
 }
 
-/** GET /stats/errors (§16.11). */
+/** GET /stats/errors. */
 export interface ErrorStats {
   buckets: number[];
   /**
@@ -400,7 +400,7 @@ export interface ErrorTotals {
   tool_failure_rate: number | null;
 }
 
-/** GET /stats/limits (§16.18). Limits belong to the account: only the agent filter applies. */
+/** GET /stats/limits. Limits belong to the account: only the agent filter applies. */
 export interface LimitStats {
   buckets: number[];
   /** One per agent and window length with something known in the period, by agent, then shortest window first. */
@@ -421,7 +421,7 @@ export interface LimitSeries {
 }
 
 /**
- * GET /stats/habits (§16.12): four detectors' own numbers, window by window, oldest first. A period
+ * GET /stats/habits: four detectors' own numbers, window by window, oldest first. A period
  * of at least 14 days is cut into 7-day windows stepped back from its end; a shorter period is one
  * window. Agent and project filters apply to top-level sessions; model and origin filters do not.
  */
@@ -475,7 +475,7 @@ export interface SpanRow {
   max_ms: number | null;
   total_ms: number;
   /**
-   * Model request rows only (0 or null elsewhere), §16.13 and §16.17: requests with a time to first
+   * Model request rows only (0 or null elsewhere): requests with a time to first
    * token and its median; requests with a timed generation stretch and the median
    * generation speed in tokens per second.
    */
@@ -486,7 +486,7 @@ export interface SpanRow {
 }
 
 /**
- * The least tokens a timed generation stretch has (§16.17): Claude Code's output after the first
+ * The least tokens a timed generation stretch has: Claude Code's output after the first
  * token, and Codex's reply items, which are mostly short.
  */
 export const GEN_MIN_TOKENS_CLAUDE = 200;
@@ -516,7 +516,7 @@ export interface Span {
   /** Requests only. */
   tokens?: Tokens;
   cost_usd?: number;
-  /** Requests only: time to first token, when known (§16.14). */
+  /** Requests only: time to first token, when known. */
   ttft_ms?: number;
   /** Tool calls only: the length of the result. */
   result_chars?: number;

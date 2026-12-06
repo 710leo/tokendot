@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-// The output rules of docs/implementation-plan.md §16.14: the lines a tool
+// Output rules: the lines a tool
 // call changed, and whether a command committed or opened a pull request.
 //
 // The boundaries are written out instead of \b, which in Go only knows ASCII:

@@ -122,7 +122,7 @@ type sampling struct {
 	picked    []*sessionRow // in sampling order: the signal half, then the random half
 }
 
-// sample applies §14.2. Only sessions whose agent is in reviewable count as
+// sample picks the sessions to read. Only sessions whose agent is in reviewable count as
 // eligible; an agent whose command line is missing cannot read its sessions.
 func (e *Engine) sample(ctx context.Context, now time.Time, loc *time.Location, size int, reviewable map[string]bool) (*sampling, error) {
 	q := querier{e.store.Reader()}

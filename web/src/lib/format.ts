@@ -1,4 +1,4 @@
-// Number, money, token, duration and date formatting (ui-design.md §2.2).
+// Number, money, token, duration and date formatting.
 // Formatters that produce words take the translate function, so units such
 // as "秒" / "s" live in the locale files rather than in code.
 

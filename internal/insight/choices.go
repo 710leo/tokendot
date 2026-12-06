@@ -9,7 +9,7 @@ import (
 	"github.com/710leo/tokendot/internal/model"
 )
 
-// What the settings page offers for each command line (implementation-plan.md §14.4).
+// What the settings page offers for each command line.
 var (
 	// claudeAliases are the names `claude --model` resolves to its latest
 	// models (claude 2.1.311 --help); haiku is the review default.

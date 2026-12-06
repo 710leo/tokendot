@@ -8,7 +8,7 @@ import (
 	"github.com/710leo/tokendot/internal/model"
 )
 
-// The prompt rules of docs/implementation-plan.md §13.2. RE2's \w and \b are
+// Prompt rules. RE2's \w and \b are
 // ASCII-only, which is what lets a path or file name embedded in Chinese text
 // without spaces still stand out from its neighbours.
 var (
@@ -29,7 +29,8 @@ var (
 	slashCmdRE = regexp.MustCompile(`^/[A-Za-z][\w:-]*(\s|$)`)
 	letterRE   = regexp.MustCompile(`[A-Za-z]`)
 
-	// verifyREs are the four expressions of §13.2, used as written.
+	// verifyREs are the four expressions that mark a command as verifying the
+	// work, used as written.
 	verifyREs = []*regexp.Regexp{
 		regexp.MustCompile(`(?i)\b(go|cargo|npm|pnpm|yarn|bun|deno|dotnet|mvn|gradle|gradlew)\s+(run\s+)?(test|build|check|vet|lint|typecheck|tsc)\b`),
 		regexp.MustCompile(`(?i)\b(pytest|jest|vitest|mocha|rspec|phpunit|tox|nox|ctest|golangci-lint|eslint|tsc|mypy|ruff|flake8|shellcheck|clippy)\b`),
@@ -99,8 +100,8 @@ func hasPath(text string) bool {
 	return false
 }
 
-// execCommand returns the command a shell tool call runs, the text the rules
-// of §13.2 and §16.14 judge; "" for any other tool.
+// execCommand returns the command a shell tool call runs, the text the verify
+// and output rules judge; "" for any other tool.
 func execCommand(kind string, input json.RawMessage) string {
 	if kind != model.ToolExec {
 		return ""

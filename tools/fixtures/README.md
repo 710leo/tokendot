@@ -2,8 +2,8 @@
 
 `testdata/` holds real Claude Code and Codex session files with everything
 sensitive removed. `testdata/expected.json` is a summary of each file computed
-by `expected.py`, a small reference implementation of the parsing rules in
-`docs/implementation-plan.md` §5.3, §5.4, §16.14 and §16.17. The Go adapters are
+by `expected.py`, a small reference implementation of the adapters' parsing
+rules. The Go adapters are
 tested against it, so two independent implementations check each other.
 
 ## Regenerating

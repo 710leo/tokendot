@@ -1,6 +1,5 @@
-/* Layout and components. Values follow docs/design-spec.md. Class names
-   come from the first mockup (docs/mockups/tokendot-ui.html); rules it did
-   not have are marked Added. */
+/* Layout and components. Class names come from the first mockup; rules it
+   did not have are marked Added. */
 * { box-sizing: border-box; }
 html, body { margin: 0; }
 body {
@@ -78,8 +77,8 @@ select.active { border-color: var(--ink-2); font-weight: 600; }
 .filters { display: flex; align-items: center; justify-content: space-between; gap: 10px 20px; flex-wrap: wrap; margin-top: 14px; }
 .filters .tool-group { flex-wrap: wrap; gap: 6px; }
 
-/* A filter chip: name and value in one control with the range switch's ring
-   (design-spec.md §4.1). The native select inside it loses its own box. */
+/* A filter chip: name and value in one control with the range switch's ring.
+   The native select inside it loses its own box. */
 .filter-chip { position: relative; display: inline-flex; align-items: stretch; height: 26px; border-radius: 6px; box-shadow: inset 0 0 0 1px var(--line-strong); font-size: 12px; white-space: nowrap; }
 .filter-chip:hover { background: var(--hover); }
 .filter-chip label { position: relative; display: inline-flex; align-items: center; gap: 5px; padding: 0 22px 0 9px; border-radius: inherit; cursor: pointer; }
@@ -100,7 +99,7 @@ select.active { border-color: var(--ink-2); font-weight: 600; }
 .filter-chip-x:hover { background: var(--hover); color: var(--ink); }
 .filter-chip-x:focus-visible { outline-offset: 1px; }
 
-/* Hints (design-spec.md §4.2): words with a dotted underline, or an (i) after
+/* Hints: words with a dotted underline, or an (i) after
    a title. The tip is one quiet box near the trigger. */
 .hint { text-decoration: underline dotted; text-decoration-color: var(--ink-3); text-decoration-thickness: 1px; text-underline-offset: 3px; cursor: help; }
 .hint:focus-visible { border-radius: 2px; }
@@ -134,7 +133,7 @@ select.active { border-color: var(--ink-2); font-weight: 600; }
 }
 .seg button:hover { color: var(--ink); }
 .seg button[aria-pressed="true"] { background: var(--selected); color: var(--ink); font-weight: 600; }
-/* Added: custom time range trigger and popover (ui-design.md §3.2). */
+/* Added: custom time range trigger and popover. */
 .seg button.range-custom-btn { position: relative; padding-right: 20px; font-variant-numeric: tabular-nums; }
 .seg button.range-custom-btn::after {
   content: ""; position: absolute; right: 7px; top: 50%; width: 4.5px; height: 4.5px;
@@ -485,7 +484,7 @@ tr.clickable { cursor: pointer; }
 tr.clickable:focus-visible { outline-offset: -2px; }
 .list-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; font-size: 12px; color: var(--ink-3); }
 
-/* Added: states (ui-design.md §2.5). */
+/* Added: states. */
 .stale { opacity: 0.5; transition: opacity 120ms; }
 .sk { display: inline-block; border-radius: 4px; background: var(--skeleton); }
 .sk-text { height: 10px; }

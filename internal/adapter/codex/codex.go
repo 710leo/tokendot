@@ -1,7 +1,7 @@
 // Package codex reads Codex rollout files (~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl).
 //
-// The parsing rules are docs/implementation-plan.md §5.4. tools/fixtures/expected.py
-// implements the same rules independently and the tests compare the two.
+// tools/fixtures/expected.py implements the same parsing rules independently
+// and the tests compare the two.
 package codex
 
 import (
@@ -145,8 +145,7 @@ var (
 )
 
 // genMinTokens is the fewest tokens a reply item must have to time the
-// output with. Codex replies are short, so it is lower than Claude Code's
-// (docs/implementation-plan.md §16.17).
+// output with. Codex replies are short, so it is lower than Claude Code's.
 const genMinTokens = 50
 
 // exitRe finds the exit code in a tool result; Codex has no success field.
@@ -187,7 +186,7 @@ type genStretch struct {
 
 // reqTiming tracks item timestamps between the previous request (or turn
 // start) and the next token_usage_record, used to derive request TTFT,
-// thinking duration and non-reasoning generation stretches (§16.14, §16.17).
+// thinking duration and non-reasoning generation stretches.
 type reqTiming struct {
 	firstAgentStart int64
 	hasAgentStart   bool
@@ -301,7 +300,7 @@ func (t reqTiming) resolve(start, ts, reasoningTokens int64) (ttft, thinking *in
 
 // resolveGen falls back to the full visible output stretch for non-reasoning
 // responses (such as tool-call responses) when AgentMessage stretches did not
-// yield a sample (§16.17).
+// yield a sample.
 func (t reqTiming) resolveGen(start, ts, outputTokens, reasoningTokens int64) (tokens, ms int64, ok bool) {
 	if reasoningTokens != 0 || outputTokens < genMinTokens {
 		return 0, 0, false
@@ -588,7 +587,7 @@ func (p *parser) eventMsg(off int64, h *header) {
 }
 
 // itemCompleted tracks timing from finished reply and reasoning items for
-// the response being generated (§16.14, §16.17). An AgentMessage's start to
+// the response being generated. An AgentMessage's start to
 // completion times streamed replies and marks the first visible token when
 // there is no reasoning. A Reasoning item with non-empty summary_text starts
 // when reasoning begins; without summary_text, thinking is written in one go

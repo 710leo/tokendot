@@ -1,4 +1,4 @@
-// Pure helpers for the report and settings pages (implementation-plan.md §14).
+// Pure helpers for the report and settings pages.
 import type { InsightEstimate, InsightStatus, Mark, Report, RuleMetric } from './api-types';
 import { fmtShare } from './findings';
 import { DASH, fmtDuration, fmtInt, fmtTok, fmtUSD, type Translate } from './format';

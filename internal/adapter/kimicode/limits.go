@@ -57,8 +57,8 @@ func ReadStatuslineQuota(path string) ([]model.RateLimit, int64, error) {
 }
 
 // QuotaSource says what a Kimi Code quota query reads and where it sends the
-// token, so Settings can show it before the user turns the query on
-// (implementation-plan.md §5.8). Paths are empty when Kimi Code's home cannot
+// token, so Settings can show it before the user turns the query on.
+// Paths are empty when Kimi Code's home cannot
 // be located.
 type QuotaSource struct {
 	// Credentials is the file whose access_token the query sends.

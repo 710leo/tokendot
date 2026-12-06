@@ -20,8 +20,8 @@ import (
 	"github.com/710leo/tokendot/internal/model"
 )
 
-// CLIRunner runs the user's own claude and codex command lines, as
-// docs/implementation-plan.md §14.4 describes. It is safe for concurrent use.
+// CLIRunner runs the user's own claude and codex command lines. It is safe
+// for concurrent use.
 //
 // On macOS and Linux a command line runs through the user's login shell, the
 // way the user runs it in a terminal: an app started from the desktop gets

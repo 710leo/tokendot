@@ -537,8 +537,7 @@ var measureUnits = map[string]string{
 	MeasureTTFTP50:      "ms",
 }
 
-// groupMeasures lists the measures of the groups that support only some
-// (docs/implementation-plan.md §16.2).
+// groupMeasures lists the measures of the groups that support only some.
 var groupMeasures = map[string][]string{
 	GroupTokenType: {MeasureCost, MeasureTokens},
 	GroupEffort:    {MeasureCost, MeasureTokens, MeasureRequests},
@@ -849,7 +848,7 @@ func (s *Store) typeCells(ctx context.Context, sc scope, slot int64) ([]typeCell
 }
 
 // tokenTypeSeries splits cost or tokens over time by token class. The cost is
-// split per time bucket and model (§16.2), so the slots are folded into
+// split per time bucket and model, so the slots are folded into
 // buckets first.
 func (s *Store) tokenTypeSeries(ctx context.Context, out *Series, sc scope, q SeriesQuery) error {
 	slot := int64(slotMS)

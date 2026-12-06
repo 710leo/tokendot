@@ -8,7 +8,7 @@ import type { Settings } from './SettingsPage';
 
 /**
  * Kimi Code limits: an opt-in query that reads Kimi Code's login token, the
- * one place TokenDot reads an agent's credentials (ui-design.md §5, decision 15). Off
+ * one place TokenDot reads an agent's credentials. Off
  * unless kimi_quota_query is "true". The section names the file it reads and
  * the address it sends the token to, as resolved on this machine, before the
  * person turns it on.

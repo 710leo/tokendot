@@ -144,7 +144,7 @@ func (s *Store) collectErrors(ctx context.Context, out *ErrorList, limit int, q,
 
 // ErrorStats returns the failed spans of [from, to) by ErrorGroup key over
 // time, with the API error rate and the tool failure rate; the totals also
-// cover the period before it. §16.11.
+// cover the period before it.
 //
 // The rows are summed here rather than grouped in SQL: SQLite sorts every row
 // to group them, which costs more than reading them.

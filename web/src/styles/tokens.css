@@ -1,6 +1,6 @@
-/* Design tokens, values from design-spec.md §2.
+/* Design tokens.
    Surfaces and text are the warm grays of claude.com; clay is a mark, never
-   text, a number or a button fill (§2.3). The categorical slots come from the
+   text, a number or a button fill. The categorical slots come from the
    dataviz reference palette, whose 8-slot order passes the CVD validator on
    both surfaces. */
 :root {

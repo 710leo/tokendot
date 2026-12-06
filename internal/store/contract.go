@@ -9,7 +9,6 @@ import (
 
 // This file is a contract. The query result types below are also the JSON
 // bodies of the HTTP API, so their json tags are part of the contract.
-// Change docs/implementation-plan.md before changing it.
 
 // Pricer estimates the cost of a request from its model and token counts. It
 // returns nil when the model has no price.
@@ -172,7 +171,7 @@ type Batch struct {
 	Events    []model.SessionEvent
 	Reported  []model.ReportedCost
 	// RateLimits update the newest snapshot of each window and add to the
-	// limit history (§16.18).
+	// limit history.
 	RateLimits []model.RateLimit
 }
 
@@ -250,7 +249,7 @@ const (
 	// GroupTokenType splits cost or tokens by the four token classes; its
 	// keys are the Token* constants. GroupEffort splits cost, tokens or
 	// requests by reasoning effort; requests without one have the key "".
-	// Both read the detail tables. See docs/implementation-plan.md §16.2.
+	// Both read the detail tables.
 	GroupTokenType = "token_type"
 	GroupEffort    = "effort"
 )
@@ -313,8 +312,7 @@ type SeriesItem struct {
 // The statistics page's blocks. In all of them a "request" is a successful
 // model request (kind message, no error); its "input side" is input + cache
 // read + cache write tokens, and the input that "missed" the cache is input +
-// cache write tokens. Ratios are percentages from 0 to 100. The rules are in
-// docs/implementation-plan.md §16.
+// cache write tokens. Ratios are percentages from 0 to 100.
 
 // MinRateSamples is the smallest denominator a ratio is reported for, and the
 // fewest samples a P90 is reported for. Below it the value is nil.
@@ -490,7 +488,7 @@ type StartContext struct {
 }
 
 // ModelEffortRow is the successful model requests of one model at one
-// reasoning effort; docs/implementation-plan.md §16.8.
+// reasoning effort.
 type ModelEffortRow struct {
 	Agent  string `json:"agent"`
 	Model  string `json:"model"`
@@ -504,7 +502,7 @@ type ModelEffortRow struct {
 	OutputTokens    int64   `json:"output_tokens"`
 }
 
-// ToolRow is the calls of one tool by one agent; §16.9.
+// ToolRow is the calls of one tool by one agent.
 type ToolRow struct {
 	Agent string `json:"agent"`
 	Name  string `json:"name"`
@@ -528,7 +526,7 @@ type ToolRow struct {
 	LargeResults int64 `json:"large_results"`
 }
 
-// Parts of a turn's time in TurnStats; see §16.10 and §16.16.
+// Parts of a turn's time in TurnStats.
 const (
 	TimeWait  = "wait"  // a model request before its first token
 	TimeModel = "model" // a model request generating, or one whose first token time is unknown
@@ -620,7 +618,7 @@ type TurnTotals struct {
 	OtherMS       int64    `json:"other_ms"`
 }
 
-// ErrorStats is the failures of a period over time; §16.11.
+// ErrorStats is the failures of a period over time.
 type ErrorStats struct {
 	Buckets []int64 `json:"buckets"` // start of each bucket, unix ms
 	// Series has one item per ErrorGroup key ("llm:<error type>" or
@@ -665,7 +663,7 @@ type ErrorTotals struct {
 	ToolFailureRate *float64 `json:"tool_failure_rate"`
 }
 
-// LimitStats is the plan-limit block; §16.18.
+// LimitStats is the plan-limit block.
 type LimitStats struct {
 	Buckets []int64 `json:"buckets"` // start of each bucket, unix ms
 	// Series has one item per agent and window length with something known
@@ -744,8 +742,8 @@ type SpanRow struct {
 	P99MS   *int64 `json:"p99_ms"`
 	MaxMS   *int64 `json:"max_ms"`
 	TotalMS int64  `json:"total_ms"`
-	// The rest is set on model request rows only, nil or 0 elsewhere; see
-	// §16.13 and §16.17. TTFTTimed counts the group's successful requests
+	// The rest is set on model request rows only, nil or 0 elsewhere.
+	// TTFTTimed counts the group's successful requests
 	// with a time to first token and TTFTP50MS is their median; only Claude
 	// Code requests have one so far. GenTimed counts the successful requests
 	// with a timed generation stretch (gen_tokens, gen_ms) and GenTPS is the
@@ -795,7 +793,7 @@ type Span struct {
 	// Tokens and CostUSD are set for requests.
 	Tokens  *Tokens  `json:"tokens,omitempty"`
 	CostUSD *float64 `json:"cost_usd,omitempty"`
-	// TTFTMS is a request's time to first token, when known (§16.14).
+	// TTFTMS is a request's time to first token, when known.
 	TTFTMS *int64 `json:"ttft_ms,omitempty"`
 	// ResultChars is the length of a tool call's result.
 	ResultChars int64 `json:"result_chars,omitempty"`
