@@ -69,7 +69,9 @@ jobs:
       # Paths, file locking and process handling differ on Windows; the web
       # tests do not, so they run only on Linux.
       - run: go vet ./...
-      - run: go test ./...
+      # -short skips only the two scale tests (internal/detect, internal/store),
+      # which take minutes each here and already run on Linux.
+      - run: go test -short ./...
 
   shell:
     name: Desktop shell (Linux)
