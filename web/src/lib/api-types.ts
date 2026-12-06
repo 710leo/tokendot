@@ -772,7 +772,7 @@ export interface UpdateStatus {
   state: 'available' | 'current' | 'unknown' | 'disabled';
   /** The running version as built: "0.1.0", "v0.1.0-3-gabc1234", "dev". */
   current: string;
-  /** The latest release without a leading "v", e.g. "0.1.1". */
+  /** The latest release without a leading "v" or "+build", e.g. "0.1.1". */
   latest?: string;
   /** That release's page. */
   url?: string;

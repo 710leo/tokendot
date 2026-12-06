@@ -2,6 +2,7 @@ package update
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"log/slog"
@@ -102,6 +103,10 @@ func TestStates(t *testing.T) {
 			Status{State: StateAvailable, Latest: "0.2.0", URL: ReleasesURL + "tag/v0.2.0"}},
 		{"older release", "0.3.0", ok(release("0.2.0")),
 			Status{State: StateCurrent, Latest: "0.2.0", URL: ReleasesURL + "tag/0.2.0"}},
+		{"build metadata is not shown", "0.1.0", ok(release("v0.1.1+build.5")),
+			Status{State: StateAvailable, Latest: "0.1.1", URL: ReleasesURL + "tag/v0.1.1+build.5"}},
+		{"build metadata takes no part in comparing", "0.1.1", ok(release("v0.1.1+build.5")),
+			Status{State: StateCurrent, Latest: "0.1.1", URL: ReleasesURL + "tag/v0.1.1+build.5"}},
 		{"no published release", "0.1.0", status(http.StatusNotFound), Status{State: StateCurrent}},
 		{"server error", "0.1.0", status(http.StatusBadGateway), Status{State: StateUnknown}},
 		{"rate limited", "0.1.0", status(http.StatusForbidden), Status{State: StateUnknown}},
@@ -206,6 +211,35 @@ func TestRateLimitWaitsUntilItsReset(t *testing.T) {
 	}
 }
 
+func TestRetryAfter(t *testing.T) {
+	now := newClock().now()
+	reset := strconv.FormatInt(now.Add(3*time.Hour).Unix(), 10)
+	for _, c := range []struct {
+		name    string
+		headers map[string]string
+		want    time.Duration
+	}{
+		{"seconds", map[string]string{"Retry-After": "120"}, 2 * time.Minute},
+		{"date", map[string]string{"Retry-After": now.Add(2 * time.Hour).Format(http.TimeFormat)}, 2 * time.Hour},
+		{"zero", map[string]string{"Retry-After": "0", "X-RateLimit-Remaining": "0", "X-RateLimit-Reset": reset}, 0},
+		{"Retry-After wins", map[string]string{"Retry-After": "120", "X-RateLimit-Remaining": "0", "X-RateLimit-Reset": reset}, 2 * time.Minute},
+		{"rate limit reset", map[string]string{"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": reset}, 3 * time.Hour},
+		{"unreadable Retry-After falls back to the reset", map[string]string{"Retry-After": "soon", "X-RateLimit-Remaining": "0", "X-RateLimit-Reset": reset}, 3 * time.Hour},
+		{"negative Retry-After falls back to the reset", map[string]string{"Retry-After": "-5", "X-RateLimit-Remaining": "0", "X-RateLimit-Reset": reset}, 3 * time.Hour},
+		{"unreadable Retry-After without a limit", map[string]string{"Retry-After": "soon"}, 0},
+		{"limit not exhausted", map[string]string{"X-RateLimit-Remaining": "5", "X-RateLimit-Reset": reset}, 0},
+		{"capped at a day", map[string]string{"Retry-After": "604800"}, checkInterval},
+	} {
+		h := http.Header{}
+		for k, v := range c.headers {
+			h.Set(k, v)
+		}
+		if got := retryAfter(h, now); got != c.want {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
 func TestNetworkErrorIsUnknown(t *testing.T) {
 	up := newUpstream(t, ok(release("v0.1.1")))
 	endpoint := up.URL
@@ -266,18 +300,54 @@ func TestBrokenCacheFileIsIgnored(t *testing.T) {
 	}
 }
 
+func TestSavedBuildMetadataIsNotShown(t *testing.T) {
+	ctx := context.Background()
+	clk := newClock()
+	path := filepath.Join(t.TempDir(), CacheFilename)
+	up := newUpstream(t, ok(release("v0.1.1+build.5")))
+	if got := client(up.URL, "0.1.0", path, clk).Get(ctx); got.Latest != "0.1.1" {
+		t.Fatalf("first: %+v", got)
+	}
+	body, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rec record
+	if err := json.Unmarshal(body, &rec); err != nil || rec.Latest != "0.1.1" || rec.URL != ReleasesURL+"tag/v0.1.1+build.5" {
+		t.Fatalf("saved %s (%v)", body, err)
+	}
+
+	// A file written while the suffix was still kept loses it on reading.
+	body = fmt.Appendf(nil, `{"checked_at":%d,"latest":"0.1.1+build.5","url":%q,"next_at":%d}`,
+		clk.now().UnixMilli(), ReleasesURL+"tag/v0.1.1+build.5", clk.now().Add(time.Hour).UnixMilli())
+	if err := os.WriteFile(path, body, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got := client(up.URL, "0.1.0", path, clk).Get(ctx)
+	if got.State != StateAvailable || got.Latest != "0.1.1" || got.URL != ReleasesURL+"tag/v0.1.1+build.5" || up.hits.Load() != 1 {
+		t.Fatalf("old file: %+v after %d requests", got, up.hits.Load())
+	}
+}
+
 func TestSavedURLOutsideTheReleasesIsReplaced(t *testing.T) {
 	clk := newClock()
 	path := filepath.Join(t.TempDir(), CacheFilename)
-	body := fmt.Sprintf(`{"checked_at":%d,"latest":"0.1.1","url":"https://evil.example/","next_at":%d}`,
-		clk.now().UnixMilli(), clk.now().Add(time.Hour).UnixMilli())
-	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
-		t.Fatal(err)
-	}
 	up := newUpstream(t, status(http.StatusInternalServerError))
-	got := client(up.URL, "0.1.0", path, clk).Get(context.Background())
-	if got.State != StateAvailable || got.URL != ReleasesURL+"tag/v0.1.1" || up.hits.Load() != 0 {
-		t.Fatalf("%+v after %d requests", got, up.hits.Load())
+	// The tag of a saved answer is not kept and may lack the "v" ("0.2.0"),
+	// so a link rebuilt from the version alone could name a tag that does
+	// not exist.
+	for _, latest := range []string{"0.1.1", "0.2.0"} {
+		for _, link := range []string{"https://evil.example/", ReleasesURL + "../../evil", ReleasesURL + "tag/v" + latest + "?x=1", ""} {
+			body := fmt.Sprintf(`{"checked_at":%d,"latest":%q,"url":%q,"next_at":%d}`,
+				clk.now().UnixMilli(), latest, link, clk.now().Add(time.Hour).UnixMilli())
+			if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			got := client(up.URL, "0.1.0", path, clk).Get(context.Background())
+			if got.State != StateAvailable || got.Latest != latest || got.URL != ReleasesURL+"latest" || up.hits.Load() != 0 {
+				t.Fatalf("%s: %+v after %d requests", body, got, up.hits.Load())
+			}
+		}
 	}
 }
 

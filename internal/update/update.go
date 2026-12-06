@@ -49,7 +49,7 @@ const (
 type Status struct {
 	State     string `json:"state"`            // "available" | "current" | "unknown" | "disabled"
 	Current   string `json:"current"`          // the running version as built: "0.1.0", "v0.1.0-3-gabc1234", "dev"
-	Latest    string `json:"latest,omitempty"` // latest release without a leading "v", e.g. "0.1.1"
+	Latest    string `json:"latest,omitempty"` // latest release without a leading "v" or "+build", e.g. "0.1.1"
 	URL       string `json:"url,omitempty"`    // that release's page
 	CheckedAt int64  `json:"checked_at"`       // unix ms of the last successful check; 0 when never
 }
@@ -91,8 +91,8 @@ type Client struct {
 type record struct {
 	// CheckedAt is the unix ms of the last successful check; 0 when never.
 	CheckedAt int64 `json:"checked_at"`
-	// Latest is the latest release without a leading "v"; empty when the
-	// repository had no published release.
+	// Latest is the latest release without a leading "v" or build metadata;
+	// empty when the repository had no published release.
 	Latest string `json:"latest,omitempty"`
 	URL    string `json:"url,omitempty"`
 	// NextAt is the unix ms before which no request is made.
@@ -249,20 +249,31 @@ func (c *Client) fetch(ctx context.Context) (latest, link string, wait time.Dura
 	if _, ok := parseVersion(rel.TagName); !ok {
 		return "", "", 0, fmt.Errorf("release tag %q is not a version", rel.TagName)
 	}
-	return strings.TrimPrefix(rel.TagName, "v"), releaseURL(rel.TagName, rel.HTMLURL), 0, nil
+	return displayVersion(rel.TagName), releaseURL(rel.TagName, rel.HTMLURL), 0, nil
 }
 
-// retryAfter reads how long GitHub asks to wait: Retry-After, or the reset
-// time of an exhausted rate limit. The caller waits at least an hour anyway.
+// displayVersion is a release tag as the user sees it: without a leading "v"
+// and without semver build metadata ("+build.5"), which takes no part in
+// comparing versions.
+func displayVersion(tag string) string {
+	v, _, _ := strings.Cut(strings.TrimPrefix(tag, "v"), "+")
+	return v
+}
+
+// retryAfter reads how long GitHub asks to wait: Retry-After, or, when that is
+// missing or cannot be read, the reset time of an exhausted rate limit. The
+// caller waits at least an hour anyway.
 func retryAfter(h http.Header, now time.Time) time.Duration {
 	var wait time.Duration
+	read := false
 	if v := strings.TrimSpace(h.Get("Retry-After")); v != "" {
-		if s, err := strconv.Atoi(v); err == nil && s > 0 {
-			wait = time.Duration(s) * time.Second
+		if s, err := strconv.Atoi(v); err == nil && s >= 0 {
+			wait, read = time.Duration(s)*time.Second, true
 		} else if t, err := http.ParseTime(v); err == nil {
-			wait = t.Sub(now)
+			wait, read = t.Sub(now), true
 		}
-	} else if h.Get("X-RateLimit-Remaining") == "0" {
+	}
+	if !read && h.Get("X-RateLimit-Remaining") == "0" {
 		if s, err := strconv.ParseInt(h.Get("X-RateLimit-Reset"), 10, 64); err == nil {
 			wait = time.Unix(s, 0).Sub(now)
 		}
@@ -273,13 +284,20 @@ func retryAfter(h http.Header, now time.Time) time.Duration {
 // releaseURL is the release's page from GitHub when it is one of this
 // repository's release pages, otherwise the page built from the tag.
 func releaseURL(tag, htmlURL string) string {
-	if strings.HasPrefix(htmlURL, ReleasesURL) {
-		u, err := url.Parse(htmlURL)
-		if err == nil && u.RawQuery == "" && u.Fragment == "" && u.RawPath == "" && path.Clean(u.Path) == u.Path {
-			return htmlURL
-		}
+	if isReleasePage(htmlURL) {
+		return htmlURL
 	}
 	return ReleasesURL + "tag/" + url.PathEscape(tag)
+}
+
+// isReleasePage reports whether s is a plain URL under ReleasesURL: no query,
+// fragment, escaped path or "." and ".." segments.
+func isReleasePage(s string) bool {
+	if !strings.HasPrefix(s, ReleasesURL) {
+		return false
+	}
+	u, err := url.Parse(s)
+	return err == nil && u.RawQuery == "" && u.Fragment == "" && u.RawPath == "" && path.Clean(u.Path) == u.Path
 }
 
 // load reads the cache file; a missing, oversized or malformed one is ignored.
@@ -299,7 +317,13 @@ func (c *Client) load() (record, bool) {
 		if _, ok := parseVersion(rec.Latest); !ok {
 			return record{}, false
 		}
-		rec.URL = releaseURL("v"+rec.Latest, rec.URL)
+		// A file written before build metadata was dropped may still have it.
+		rec.Latest = displayVersion(rec.Latest)
+		if !isReleasePage(rec.URL) {
+			// The file does not keep the tag, which may or may not start
+			// with "v", so the page of the latest release stands in.
+			rec.URL = ReleasesURL + "latest"
+		}
 	} else {
 		rec.URL = ""
 	}
