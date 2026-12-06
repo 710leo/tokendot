@@ -314,6 +314,8 @@ main a:hover { text-decoration-color: currentColor; }
 .legend button:hover { background: var(--hover); color: var(--ink); }
 .legend button[aria-pressed="true"] { background: var(--selected); color: var(--ink); font-weight: 600; }
 .legend button.off { opacity: 0.4; }
+/* Added: room for the entries' highlight, which reaches 6px past their text, so it stays inside the block. */
+.legend:has(> button) { padding: 0 6px; }
 .dot { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%; }
 .chart { position: relative; margin-top: 6px; min-height: 248px; }
 .chart svg { display: block; width: 100%; overflow: visible; }
