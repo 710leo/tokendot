@@ -14,7 +14,8 @@ TokenDot has three parts: a Go core (`cmd/tokendot`, `internal/`) that reads Cla
 - `cd web && pnpm dev` runs the interface against the mock API (`web/mock/`). Set `TOKENDOT_API=http://127.0.0.1:<port>` to proxy a real `tokendot serve`.
 - `tokendot serve` and `tokendot doctor` default to the user's real database. Pass `--data-dir <temp dir>` when experimenting.
 - Use pnpm (v11), not npm or yarn. The Makefile installs with `--frozen-lockfile`.
-- Release builds go through `make dmg NOTARY_PROFILE=<name>`, never a hand-run `tauri build`. The script remaps local paths and checks signatures and notarization. Never commit notary profile names or signing identities.
+- Releases: pushing a tag `v*` (pre-release tags like `v0.1.0-beta` work) runs `.github/workflows/release.yml`, which builds the Windows and Linux installers and writes a draft GitHub release. It builds and signs macOS too once the `APPLE_*` signing secrets exist. `tauri.conf.json` keeps a plain `MAJOR.MINOR.PATCH` that must match the tag. Running the workflow by hand builds chosen systems as artifacts only.
+- Until then the macOS image is built locally with `make dmg TAG=v<version> NOTARY_PROFILE=<name>` and added to the draft with `make dmg-upload TAG=v<version>`, in either order with CI; both merge into the release's `SHA256SUMS`. Never hand-run `tauri build` for a release: `release-macos.sh` remaps local paths and checks signatures and notarization. `MACOS_UNSIGNED=1 make dmg` skips notarization and signs ad hoc, as a build check named `-unsigned` that is never released. Never commit notary profile names or signing identities.
 
 ## Specs and contracts
 

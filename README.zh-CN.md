@@ -11,8 +11,8 @@ TokenDot 是桌面应用，支持 macOS、Windows 和 Linux：
 | 系统 | 形态 | 安装 |
 | --- | --- | --- |
 | macOS 12 及以上 | 菜单栏显示今天的 Token，另有托盘面板和主窗口 | [安装包](#macos) |
-| Windows | 系统托盘图标、托盘面板和主窗口 | [从源码构建](#从源码构建) |
-| Linux | 主窗口和托盘菜单 | [从源码构建](#从源码构建) |
+| Windows（x64） | 系统托盘图标、托盘面板和主窗口 | [安装程序](#windows) |
+| Linux（x86_64） | 主窗口和托盘菜单 | [AppImage、deb 或 rpm 包](#linux) |
 
 <sub>动图和截图使用的是内置样例数据。</sub>
 
@@ -55,6 +55,8 @@ TokenDot 支持的助手少一些，只有四个，但每个都看得更细：
 
 ## 安装
 
+[Releases](https://github.com/710leo/tokendot/releases) 页面的每个版本都提供 macOS、Windows 和 Linux 的安装包，另附一个 `SHA256SUMS` 文件，用来核对下载的文件是否完整。
+
 ### macOS
 
 需要 macOS 12 或更高版本，Apple 芯片和 Intel 芯片都支持。
@@ -63,11 +65,23 @@ TokenDot 支持的助手少一些，只有四个，但每个都看得更细：
 2. 打开安装包，把 TokenDot 拖进“应用程序”。
 3. 打开 TokenDot，菜单栏会出现今天的 Token 数。左键点击打开托盘面板，右键点击有 **打开 TokenDot** 和 **退出**。
 
-### Windows 和 Linux
+### Windows
 
-Windows 和 Linux 还没有现成的安装包，需要[从源码构建](#从源码构建)，构建会生成当前系统的安装包。
+安装程序适用于 64 位（x64）Windows。
 
-Windows 上左键点击托盘图标打开托盘面板，右键点击有 **打开 TokenDot** 和 **退出**。Linux 没有托盘面板，点击托盘图标会弹出菜单，里面有 **打开 TokenDot** 和 **退出**。
+1. 从 [Releases](https://github.com/710leo/tokendot/releases) 下载 `TokenDot-<version>-windows-x64-setup.exe`。`TokenDot-<version>-windows-x64.msi` 装的是同一个应用，适合用部署工具批量安装。
+2. 运行安装程序。安装程序没有代码签名，Microsoft Defender SmartScreen 可能会提示“Windows 已保护你的电脑”，点 **更多信息**，再点 **仍要运行** 即可。
+3. 从开始菜单打开 TokenDot。左键点击托盘图标打开托盘面板，右键点击有 **打开 TokenDot** 和 **退出**。
+
+### Linux
+
+安装包只有 x86_64 版本，在 Ubuntu 22.04 上构建，发行版不能比它更旧（需要 glibc 2.35 及以上）。从 [Releases](https://github.com/710leo/tokendot/releases) 按发行版选一个下载：
+
+- Debian、Ubuntu 及其衍生版：下载 `TokenDot-<version>-linux-amd64.deb`，用 `sudo apt install ./TokenDot-<version>-linux-amd64.deb` 安装。
+- Fedora 等用 RPM 的发行版：下载 `TokenDot-<version>-linux-x86_64.rpm`，Fedora 上用 `sudo dnf install ./TokenDot-<version>-linux-x86_64.rpm` 安装。
+- 其他发行版：下载 `TokenDot-<version>-linux-x86_64.AppImage`，用 `chmod +x` 加上可执行权限后直接运行。AppImage 需要系统装有 FUSE 2（`libfuse2`）。
+
+Linux 没有托盘面板，点击托盘图标会弹出菜单，里面有 **打开 TokenDot** 和 **退出**。
 
 ### 从源码构建
 

@@ -25,8 +25,13 @@ desktop: web ## build the desktop app for this machine
 	cd desktop && pnpm install --frozen-lockfile && pnpm build
 
 .PHONY: dmg
-dmg: ## build a signed and notarized universal macOS disk image
-	+@bash desktop/scripts/release-macos.sh
+dmg: ## build a signed and notarized universal macOS disk image (TAG=v1.2.3 for a release)
+	+@if [ -n "$(TAG)" ]; then v="$$(bash desktop/scripts/release-version.sh '$(TAG)')" || exit 1; export TOKENDOT_VERSION="$$v"; fi; \
+	  bash desktop/scripts/release-macos.sh
+
+.PHONY: dmg-upload
+dmg-upload: ## add the image from `make dmg TAG=...` to the draft GitHub release for TAG
+	@bash desktop/scripts/upload-dmg.sh '$(TAG)'
 
 .PHONY: test
 test: ## run the Go and web tests

@@ -11,8 +11,8 @@ TokenDot is a desktop app for macOS, Windows and Linux:
 | System | What you get | Install |
 | --- | --- | --- |
 | macOS 12 or later | A menu bar item with today's tokens, a tray panel and a main window | [Disk image](#macos) |
-| Windows | A system tray icon, a tray panel and a main window | [Build from source](#build-from-source) |
-| Linux | A main window and a tray menu | [Build from source](#build-from-source) |
+| Windows (x64) | A system tray icon, a tray panel and a main window | [Installer](#windows) |
+| Linux (x86_64) | A main window and a tray menu | [AppImage, .deb or .rpm](#linux) |
 
 <sub>The animation and screenshots use the built-in sample data.</sub>
 
@@ -55,6 +55,8 @@ If you use many providers, or want plan limits for services other than these fou
 
 ## Install
 
+Each release on the [Releases](https://github.com/710leo/tokendot/releases) page has installers for macOS, Windows and Linux, and a `SHA256SUMS` file to check them against.
+
 ### macOS
 
 Requires macOS 12 or later, on Apple silicon or Intel.
@@ -63,11 +65,23 @@ Requires macOS 12 or later, on Apple silicon or Intel.
 2. Open the disk image and drag TokenDot to Applications.
 3. Open TokenDot. It appears in the menu bar with today's token count. Click it for the tray panel; right-click it for **Open TokenDot** and **Quit**.
 
-### Windows and Linux
+### Windows
 
-There are no prebuilt installers for Windows and Linux yet. [Build TokenDot from source](#build-from-source); the build makes an installer for the system it runs on.
+The installers are for 64-bit (x64) Windows.
 
-On Windows, click the tray icon for the tray panel; right-click it for **Open TokenDot** and **Quit**. Linux has no tray panel: the tray icon opens a menu with **Open TokenDot** and **Quit**.
+1. Download `TokenDot-<version>-windows-x64-setup.exe` from [Releases](https://github.com/710leo/tokendot/releases). `TokenDot-<version>-windows-x64.msi` installs the same app, for tools that deploy MSI packages.
+2. Run the installer. The installers are not code-signed, so Microsoft Defender SmartScreen may say "Windows protected your PC": click **More info**, then **Run anyway**.
+3. Open TokenDot from the Start menu. Click its tray icon for the tray panel; right-click it for **Open TokenDot** and **Quit**.
+
+### Linux
+
+The packages are for x86_64. They are built on Ubuntu 22.04 and need a distribution at least as recent (glibc 2.35 or later). Download one from [Releases](https://github.com/710leo/tokendot/releases):
+
+- Debian, Ubuntu and their derivatives: `TokenDot-<version>-linux-amd64.deb`, installed with `sudo apt install ./TokenDot-<version>-linux-amd64.deb`.
+- Fedora and other RPM-based systems: `TokenDot-<version>-linux-x86_64.rpm`, installed with `sudo dnf install ./TokenDot-<version>-linux-x86_64.rpm` on Fedora.
+- Any other distribution: `TokenDot-<version>-linux-x86_64.AppImage`. Make it executable with `chmod +x` and run it. AppImages need FUSE 2 (`libfuse2`).
+
+Linux has no tray panel: the tray icon opens a menu with **Open TokenDot** and **Quit**.
 
 ### Build from source
 
