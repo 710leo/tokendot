@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fsnotify/fsnotify"
 	"github.com/710leo/tokendot/internal/model"
+	"github.com/fsnotify/fsnotify"
 )
 
 // openWatcher creates the watcher and watches every root, or returns nil

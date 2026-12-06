@@ -17,17 +17,17 @@ import (
 
 // Options configures a Service.
 type Options struct {
-	Adapters    []model.Adapter
-	Store       store.API
-	Prices      *pricing.Table                // nil means leave costs nil
+	Adapters        []model.Adapter
+	Store           store.API
+	Prices          *pricing.Table                // nil means leave costs nil
 	Resolve         func(cwd string) project.Info // nil means no projects; must be safe for concurrent use
 	LimitFile       *LimitFile                    // nil means no limit file to poll
 	ExtraLimitFiles []*LimitFile                  // optional additional local limit snapshot files
 	LimitPoll       time.Duration                 // how often limit files are checked; default 5s
-	Debounce    time.Duration                 // default 2s
-	RescanEvery time.Duration                 // default 60s
-	Workers     int                           // parallel parsers during backfill; default min(4, NumCPU)
-	Logger      *slog.Logger                  // default slog.Default()
+	Debounce        time.Duration                 // default 2s
+	RescanEvery     time.Duration                 // default 60s
+	Workers         int                           // parallel parsers during backfill; default min(4, NumCPU)
+	Logger          *slog.Logger                  // default slog.Default()
 }
 
 const (
