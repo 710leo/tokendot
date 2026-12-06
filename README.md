@@ -49,7 +49,7 @@ TokenDot covers fewer agents, four, and goes further into each one:
 - It shows each session's turns, model requests and tool calls on a timeline, and links errors back to the sessions they happened in.
 - Its findings point out habits that cost tokens and follow a number for weeks afterwards.
 - It tells you when a global reset of Codex or Gemini limits is announced or has landed, right beside the limit it resets.
-- Nothing to install into your agents. It reads files they already write, with no proxy, hooks, wrapper commands, API keys or browser cookies. The one optional step is two lines in your status line script, for Claude Code plan limits.
+- Nothing to install into your agents. It reads files they already write, with no proxy, hooks, wrapper commands, API keys or browser cookies. The one optional step, for Claude Code plan limits, is a status line change that Claude Code can make for you.
 
 If you use many providers, or want plan limits for services other than these four agents, CodexBar fits better. If you want a report in the terminal, use ccusage. The comparison is based on each project's README in December 2026.
 
@@ -98,7 +98,23 @@ TokenDot only reads these files. It does not change them and does not install ho
 
 Claude Code does not write its plan limits to its session files. It passes them to your status line command instead: each time the status line refreshes, the command receives a JSON payload on standard input with how much of the 5-hour and weekly limits is used and when they reset. This is only there for subscription logins, not API keys.
 
-To let TokenDot read it, save that payload to a file. Add these two lines at the top of your status line script:
+To let TokenDot read it, the status line has to save that payload to a file. The easiest way is to let Claude Code do it: paste this into Claude Code.
+
+```text
+Set up my Claude Code status line so that it also saves its input for TokenDot.
+1. Find the statusLine setting in ~/.claude/settings.json (or in $CLAUDE_CONFIG_DIR/settings.json if that variable is set).
+2. If there is no status line, create ~/.claude/statusline.sh that saves standard input to /tmp/claude-statusline-last.json and prints "Claude Code", make it executable, and set "statusLine": {"type": "command", "command": "~/.claude/statusline.sh"}.
+3. If the status line runs a shell script, add these two lines at the top of that script, skipping the first if the script already reads standard input with input=$(cat). Later reads of standard input in the script must use $input instead, because standard input can only be read once.
+   input=$(cat)
+   printf '%s' "$input" > /tmp/claude-statusline-last.json
+4. If it runs anything else (an inline command, an npx package, a script in another language), create a new shell script, ~/.claude/statusline.sh unless that file already exists, that saves standard input the same way and then pipes $input into the original command. Point statusLine at the new script.
+Keep what the status line shows exactly as it is, and do not change other settings. Then pipe a small JSON object into the status line command to check that it still runs and that /tmp/claude-statusline-last.json was written, and tell me what you changed.
+```
+
+<details>
+<summary>Set it up by hand</summary>
+
+Add these two lines at the top of your status line script:
 
 ```sh
 input=$(cat)
@@ -123,6 +139,8 @@ Make it executable with `chmod +x ~/.claude/statusline.sh`, then add this to `~/
   "statusLine": { "type": "command", "command": "~/.claude/statusline.sh" }
 }
 ```
+
+</details>
 
 The limits appear in the tray panel after Claude Code next refreshes its status line. To save the file somewhere else, change the path in your script and enter the same path under **Settings → Claude Code limits**, which also shows whether TokenDot found the file. Without the file, TokenDot only learns about a limit when a request is rejected by it: that limit shows as 100% used, with its reset time.
 
@@ -166,7 +184,7 @@ Details (requests, turns, tool calls) are kept for 13 months by default, and hou
 2. Remove the package you installed, or delete the AppImage.
 3. Delete `~/.local/share/tokendot/` (or `$XDG_DATA_HOME/tokendot/`), and `~/.local/share/com.tokendot.desktop/` and `~/.cache/com.tokendot.desktop/` if they exist.
 
-If you set up Claude Code plan limits, also remove the two lines from your status line script and delete the file it saved.
+If you set up Claude Code plan limits, also undo that change: remove the two lines from your status line script, or, if a new script was created to wrap your original status line command, point `statusLine` back at that command and delete the script. Then delete the file it saved. You can ask Claude Code to do this too.
 
 TokenDot adds no login items, background services or hooks, and the agents' own files are left as they were.
 

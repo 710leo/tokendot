@@ -49,7 +49,7 @@ TokenDot 支持的助手少一些，只有四个，但每个都看得更细：
 - 把每个会话的回合、模型请求和工具调用排在时间线上，错误能跳回发生的会话。
 - “发现”指出费 Token 的习惯，并在之后几周跟踪一个指标。
 - Codex 或 Gemini 的全员额度重置一旦预告或生效，托盘里对应额度的旁边就会提示。
-- 无侵入：只读取助手已经写下的文件，不加代理、不装 hook、不包装命令，也不需要 API Key 或浏览器 Cookie。唯一可选的设置是 Claude Code 额度，需要在状态栏脚本里加两行。
+- 无侵入：只读取助手已经写下的文件，不加代理、不装 hook、不包装命令，也不需要 API Key 或浏览器 Cookie。唯一可选的设置是 Claude Code 额度，需要改一下状态栏，这一步可以交给 Claude Code 做。
 
 如果你用的服务很多，或者要看这四个助手以外的服务额度，CodexBar 更合适；如果只想在终端里看报告，用 ccusage。以上对比依据的是 2026 年 12 月各项目的 README。
 
@@ -98,7 +98,23 @@ TokenDot 只读取这些文件，不会修改，也不安装 hook。
 
 Claude Code 不把套餐额度写进会话文件，而是交给你的状态栏命令：状态栏每次刷新时，命令会从标准输入收到一段 JSON，里面有 5 小时额度和周额度的已用比例和重置时间。只有订阅登录才有这项数据，API Key 登录没有。
 
-要让 TokenDot 读到它，需要把这段 JSON 存成文件。在状态栏脚本的开头加上这两行：
+要让 TokenDot 读到它，需要让状态栏把这段 JSON 存成文件。最简单的办法是交给 Claude Code：把下面这段话发给它。
+
+```text
+帮我修改 Claude Code 的状态栏，让它同时把输入保存下来给 TokenDot 读取。
+1. 在 ~/.claude/settings.json 里找到 statusLine 设置（如果设置了 CLAUDE_CONFIG_DIR 环境变量，就在 $CLAUDE_CONFIG_DIR/settings.json 里找）。
+2. 如果还没有状态栏，新建 ~/.claude/statusline.sh：把标准输入保存到 /tmp/claude-statusline-last.json，再输出 "Claude Code"。给它加上执行权限，并设置 "statusLine": {"type": "command", "command": "~/.claude/statusline.sh"}。
+3. 如果状态栏运行的是 shell 脚本，在脚本开头加上下面两行；脚本里已经用 input=$(cat) 读过标准输入的，只加第二行。脚本后面读取标准输入的地方要改成用 $input，因为标准输入只能读一次。
+   input=$(cat)
+   printf '%s' "$input" > /tmp/claude-statusline-last.json
+4. 如果运行的是别的东西（一条命令、npx 包、其他语言的脚本），新建一个 shell 脚本（~/.claude/statusline.sh，这个文件已存在就换个名字）：用同样的方式保存标准输入，再把 $input 通过管道交给原来的命令。然后把 statusLine 指向这个新脚本。
+状态栏显示的内容保持不变，其他设置不要动。改完后用一小段 JSON 通过管道运行一次状态栏命令，确认它照常运行、/tmp/claude-statusline-last.json 已经生成，再告诉我改了什么。
+```
+
+<details>
+<summary>手动设置</summary>
+
+在状态栏脚本的开头加上这两行：
 
 ```sh
 input=$(cat)
@@ -123,6 +139,8 @@ echo "Claude Code"    # 状态栏上想显示什么就写什么
   "statusLine": { "type": "command", "command": "~/.claude/statusline.sh" }
 }
 ```
+
+</details>
 
 Claude Code 下次刷新状态栏后，托盘面板里就会出现额度。如果想把文件存到别的位置，改脚本里的路径，再在 **设置 → Claude Code 额度** 里填同一个路径，那里也会显示 TokenDot 有没有找到这个文件。没有这个文件时，TokenDot 只能在请求因额度被拒绝时知道这个额度，并显示为已用 100% 和它的重置时间。
 
@@ -166,7 +184,7 @@ Claude Code 下次刷新状态栏后，托盘面板里就会出现额度。如�
 2. 卸载你安装的包，或者删除 AppImage。
 3. 删除 `~/.local/share/tokendot/`（或 `$XDG_DATA_HOME/tokendot/`），如果存在，也删除 `~/.local/share/com.tokendot.desktop/` 和 `~/.cache/com.tokendot.desktop/`。
 
-如果设置过 Claude Code 额度，也要从状态栏脚本里删掉那两行，并删除它保存的文件。
+如果设置过 Claude Code 额度，也要撤销那次修改：从状态栏脚本里删掉那两行；如果当时新建了脚本来包装原来的状态栏命令，就把 `statusLine` 改回原来的命令，再删掉这个脚本。然后删除它保存的文件。这一步也可以交给 Claude Code 做。
 
 TokenDot 不添加登录项、后台服务或 hook，助手自己的文件保持原样。
 
