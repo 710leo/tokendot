@@ -48,6 +48,22 @@ func TestPromptFlags(t *testing.T) {
 		{"email is not a mention", "mail dev@example", path, false},
 		{"plain chinese", "这个函数为什么这么慢", path, false},
 		{"no extension word", "go to the store", path, false},
+		{"windows drive path", `look in C:\repo\web`, path, true},
+		{"windows drive path, one folder", `cd D:\work`, path, true},
+		{"windows drive path in chinese", `打开C:\Users\me看看`, path, true},
+		{"windows drive path with forward slashes", "look in C:/repo/web", path, true},
+		{"windows short name", `C:\PROGRA~1\Git`, path, true},
+		{"unc path", `copy it to \\server\share`, path, true},
+		{"unc path with folders", `看下\\fs01\team\docs里的东西`, path, true},
+		{"prompt opening with a drive path", `C:\repo\web 报错`, path, true},
+		{"escape after a word", `print "Error:\n" and "key:\t"`, path, false},
+		{"latex", `simplify \frac{a}{b} + \sqrt{x}`, path, false},
+		{"regular expression", `match \d+\.\d+ or \w+\s*`, path, false},
+		{"lone backslash", `use \ to escape`, path, false},
+		{"line continuation", "go build \\\n  ./cmd", path, false},
+		{"latex line break before a command", `a \\\alpha\beta`, path, false},
+		{"drive root", `format D:\ please`, path, false},
+		{"drive path without letters", `C:\2026\11`, path, false},
 
 		// URLs.
 		{"https", "read https://example.com", url, true},
@@ -89,6 +105,8 @@ func TestPromptFlags(t *testing.T) {
 		{"absolute path only", "/tmp/a", cmd, false},
 		{"absolute path prompt keeps path", "/Users/x/a.go 报错", path, true},
 		{"tmp path keeps path", "/tmp/a", path, true},
+		{"drive path prompt", `C:\repo\web 报错`, cmd, false},
+		{"unc path prompt", `\\server\share 打不开`, cmd, false},
 	}
 	for _, c := range cases {
 		got := stringPrompt(c.prompt).promptFlags()&c.bit != 0

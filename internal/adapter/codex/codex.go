@@ -40,10 +40,11 @@ func (*Adapter) Name() string { return model.AgentCodex }
 // tool calls, version 5 the line counts, commits and PRs of tool calls,
 // version 6 the timed generation stretch of requests, version 7 every change
 // of a plan-limit window rather than only the last reading, version 8 counts
-// only the tokens after the first token of each reply stretch, and version 9
+// only the tokens after the first token of each reply stretch, version 9
 // derives request-level TTFT, thinking duration and non-reasoning tool-call
-// generation stretches when the items tell.
-func (*Adapter) Version() int { return 9 }
+// generation stretches when the items tell, and version 10 also takes Windows
+// drive and UNC paths in a prompt as paths.
+func (*Adapter) Version() int { return 10 }
 
 // Roots returns $CODEX_HOME/sessions, or ~/.codex/sessions.
 func (*Adapter) Roots() []string {

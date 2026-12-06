@@ -10,13 +10,18 @@ import (
 
 // Prompt, verify and output rules.
 var (
-	urlRE      = regexp.MustCompile(`[A-Za-z][A-Za-z0-9+.\-]*://[!-~]*`)
-	pathRE     = regexp.MustCompile(`[\w.~\-]*(?:/[\w.\-]*)+`)
-	extRE      = regexp.MustCompile(`(?i)[\w\-][\w.\-]*\.(?:go|ts|tsx|js|jsx|py|rs|java|kt|swift|c|h|cpp|md|json|yaml|yml|toml|sql|sh|html|css|vue)\b`)
-	atFileRE   = regexp.MustCompile(`(?:^|[^\w@])@[\w.~/\-]+`)
-	errorRE    = regexp.MustCompile("(?i)```|error|exception|traceback|panic:|fatal|failed|报错|错误|异常|失败|崩溃|堆栈")
-	slashCmdRE = regexp.MustCompile(`^/[A-Za-z][\w:-]*(\s|$)`)
-	letterRE   = regexp.MustCompile(`[A-Za-z]`)
+	urlRE  = regexp.MustCompile(`[A-Za-z][A-Za-z0-9+.\-]*://[!-~]*`)
+	pathRE = regexp.MustCompile(`[\w.~\-]*(?:/[\w.\-]*)+`)
+	// Windows drive (C:\repo) and UNC (\\server\share) paths, read as in
+	// the Claude Code adapter: the drive letter starts a word, so "Error:\n"
+	// is not one, and a UNC path's two backslashes do not follow a third.
+	drivePathRE = regexp.MustCompile(`\b[A-Za-z]:(?:\\[\w.~\-]+)+`)
+	uncPathRE   = regexp.MustCompile(`(?:^|[^\\])(\\\\[\w.~\-]+(?:\\[\w.~\-]+)+)`)
+	extRE       = regexp.MustCompile(`(?i)[\w\-][\w.\-]*\.(?:go|ts|tsx|js|jsx|py|rs|java|kt|swift|c|h|cpp|md|json|yaml|yml|toml|sql|sh|html|css|vue)\b`)
+	atFileRE    = regexp.MustCompile(`(?:^|[^\w@])@[\w.~/\-]+`)
+	errorRE     = regexp.MustCompile("(?i)```|error|exception|traceback|panic:|fatal|failed|报错|错误|异常|失败|崩溃|堆栈")
+	slashCmdRE  = regexp.MustCompile(`^/[A-Za-z][\w:-]*(\s|$)`)
+	letterRE    = regexp.MustCompile(`[A-Za-z]`)
 
 	verifyREs = []*regexp.Regexp{
 		regexp.MustCompile(`(?i)\b(go|cargo|npm|pnpm|yarn|bun|deno|dotnet|mvn|gradle|gradlew)\s+(run\s+)?(test|build|check|vet|lint|typecheck|tsc)\b`),
@@ -56,17 +61,36 @@ func hasPath(text string) bool {
 		return true
 	}
 	for _, m := range pathRE.FindAllString(text, -1) {
-		n := 0
-		for _, seg := range strings.Split(m, "/") {
-			if letterRE.MatchString(seg) {
-				n++
-			}
+		if letterSegments(m, "/") >= 2 {
+			return true
 		}
-		if n >= 2 {
+	}
+	if !strings.Contains(text, `\`) {
+		return false
+	}
+	for _, m := range drivePathRE.FindAllString(text, -1) {
+		if letterSegments(m, `\`) >= 2 {
+			return true
+		}
+	}
+	for _, m := range uncPathRE.FindAllStringSubmatch(text, -1) {
+		if letterSegments(m[1], `\`) >= 2 {
 			return true
 		}
 	}
 	return false
+}
+
+// letterSegments counts the parts of a path between separators that contain
+// a letter.
+func letterSegments(path, sep string) int {
+	n := 0
+	for _, seg := range strings.Split(path, sep) {
+		if letterRE.MatchString(seg) {
+			n++
+		}
+	}
+	return n
 }
 
 func execCommand(kind string, args json.RawMessage) string {

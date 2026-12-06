@@ -20,6 +20,14 @@ var (
 	// needs a letter, so dates like 2026/11/19 are not paths. The leading
 	// class keeps a match from starting in the middle of a longer token.
 	pathRe = regexp.MustCompile(`(?:^|[^\w/.~-])(?:~/|\.\.?/|/)?[\w.-]*[A-Za-z][\w.-]*/[\w.-]*[A-Za-z]`)
+	// Windows paths, which have no slash: a drive path (C:\repo) or a UNC
+	// path (\\server\share). As with pathRe, a match does not start inside a
+	// longer token and its first two segments need a letter, the drive ("C:")
+	// being one. So the drive letter starts a word and the escapes in
+	// "Error:\n" or "key:\t" are not taken for one; the two backslashes of a
+	// UNC path do not follow a third. LaTeX (\frac) and regular expressions
+	// (\d+\.\d+) have neither form.
+	winPathRe = regexp.MustCompile(`(?:^|[^\w/.~\\-])(?:[A-Za-z]:|\\\\[\w.~-]*[A-Za-z][\w.~-]*)\\[\w.~-]*[A-Za-z]`)
 	// A file name with a common code extension.
 	extRe = regexp.MustCompile(`(?i)(?:^|[^\w.-])[\w.-]*\w\.(?:go|ts|tsx|js|jsx|py|rs|java|kt|swift|c|h|cpp|md|json|yaml|yml|toml|sql|sh|html|css|vue)(?:$|[^\w])`)
 	// An @ file reference such as @docs/plan or @config.local. The @ must not
@@ -66,7 +74,8 @@ func isInjected(trimmed string) bool {
 func promptFlags(text string, hasImage bool) int {
 	flags := 0
 	stripped := urlRe.ReplaceAllString(text, " ")
-	if pathRe.MatchString(stripped) || extRe.MatchString(stripped) || atRe.MatchString(stripped) {
+	if pathRe.MatchString(stripped) || extRe.MatchString(stripped) || atRe.MatchString(stripped) ||
+		strings.Contains(stripped, `\`) && winPathRe.MatchString(stripped) {
 		flags |= model.PromptHasPath
 	}
 	if strings.Contains(text, "http://") || strings.Contains(text, "https://") {
