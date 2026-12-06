@@ -225,7 +225,9 @@ TokenDot 的数据库存的是数字：Token 数、费用、耗时和错误类�
 
 ## 反馈
 
-问题和想法请发到 [Discussions](https://github.com/710leo/tokendot/discussions)，bug 请提 [Issues](https://github.com/710leo/tokendot/issues)。如果觉得某个数字不对，**设置 → 数据** 里的状态页能看到从每个助手读到了什么，反馈时附上会很有帮助。
+问题和想法请发到 [Discussions](https://github.com/710leo/tokendot/discussions)，bug 请提 [Issues](https://github.com/710leo/tokendot/issues)。如果觉得某个数字不对，**设置 → 数据** 里的状态页能看到从每个助手读到了什么，反馈时附上会很有帮助。安全问题请按 [SECURITY.md](SECURITY.md) 里的方式私下报告。
+
+TokenDot 暂时不接受 Pull Request。发现 bug 或者有想法，欢迎提 Issue 或到 Discussions 里聊。
 
 ## 声明
 

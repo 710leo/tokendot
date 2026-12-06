@@ -225,7 +225,9 @@ Model analysis runs your installed `claude` or `codex` command line on summaries
 
 ## Feedback
 
-Questions and ideas go in [Discussions](https://github.com/710leo/tokendot/discussions), bugs in [Issues](https://github.com/710leo/tokendot/issues). If a number looks wrong, the status page under **Settings → Data** shows what was read from each agent, which helps when reporting it.
+Questions and ideas go in [Discussions](https://github.com/710leo/tokendot/discussions), bugs in [Issues](https://github.com/710leo/tokendot/issues). If a number looks wrong, the status page under **Settings → Data** shows what was read from each agent, which helps when reporting it. Report security problems privately, as described in [SECURITY.md](SECURITY.md).
+
+TokenDot does not accept pull requests for now. Bug reports and ideas are welcome as issues and discussions.
 
 ## Disclaimer
 

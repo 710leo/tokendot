@@ -1,0 +1,22 @@
+name: Feature request
+description: Something you want TokenDot to do that it does not do today.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This issue will be public.** Leave out keys, tokens and anything private, such as file paths and project names. For open-ended ideas, [Discussions](https://github.com/710leo/tokendot/discussions) may be a better place.
+
+  - type: textarea
+    id: goal
+    attributes:
+      label: What do you want to do?
+      description: Describe what you are trying to find out or get done, rather than a specific design.
+    validations:
+      required: true
+
+  - type: textarea
+    id: today
+    attributes:
+      label: What do you do today instead?
+      description: How you work around it now, if at all.

@@ -1,0 +1,77 @@
+name: Bug report
+description: Something in TokenDot is wrong, such as a number, a crash or a page that does not load.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This issue will be public.** Do not paste session files, prompts or replies. Before posting, remove API keys, tokens and anything private, such as file paths, user names and project or repository names.
+
+        To report a security problem, use [private vulnerability reporting](https://github.com/710leo/tokendot/security/advisories/new) instead.
+
+  - type: input
+    id: version
+    attributes:
+      label: TokenDot version
+      description: Shown on the status page (**Settings → Data → Open status**).
+      placeholder: v0.1.0
+    validations:
+      required: true
+
+  - type: input
+    id: os
+    attributes:
+      label: Operating system and version
+      placeholder: macOS 15.5, Windows 11 24H2, Ubuntu 24.04
+    validations:
+      required: true
+
+  - type: dropdown
+    id: agent
+    attributes:
+      label: Agent
+      description: Which agent's data the problem is about.
+      options:
+        - Claude Code
+        - Codex
+        - Antigravity
+        - Kimi Code
+        - Not specific to one agent
+    validations:
+      required: false
+
+  - type: input
+    id: agent-version
+    attributes:
+      label: Agent version
+      description: For example the output of `claude --version` or `codex --version`.
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened, and what did you expect?
+      description: If a number looks wrong, say which page it is on, what it shows and what you expected it to be.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open ...
+        2. Click ...
+        3. See ...
+
+  - type: textarea
+    id: status-page
+    attributes:
+      label: What the status page shows for each agent
+      description: The **By agent** table on the status page (files, failed, sessions, requests, unknown record types). A screenshot is fine once private details are hidden.
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Error text or logs
+      description: Any error message TokenDot showed, or log output. Remove paths and other private details first.
+      render: text
