@@ -92,7 +92,9 @@ jobs:
     name: macOS (universal)
     needs: plan
     if: needs.plan.outputs.macos == 'true'
-    runs-on: macos-latest
+    # The image macos-latest ran on when this was written (macos-26-arm64),
+    # named so that a new -latest image cannot change the build unnoticed.
+    runs-on: macos-26
     # Two notarization waits can take a while; this caps a hung one.
     timeout-minutes: 75
     env:
