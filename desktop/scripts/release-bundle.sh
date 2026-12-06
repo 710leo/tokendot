@@ -21,6 +21,13 @@ root="$(cd "$desktop/.." && pwd)"
 # Call scripts through $BASH: on Windows a bare `bash` can resolve to WSL's.
 version="${TOKENDOT_VERSION:-$("$BASH" "$desktop/scripts/release-version.sh")}"
 
+# rustup installs the release rust-toolchain.toml pins on first use; check
+# that nothing overrides it.
+rust_version="$(sed -n 's/^channel = "\(.*\)"$/\1/p' "$root/rust-toolchain.toml")"
+rustc_version="$(cd "$desktop/src-tauri" && rustc --version)"
+[[ "$rustc_version" == "rustc $rust_version "* ]] ||
+  fail "rust-toolchain.toml pins Rust $rust_version, but the build would use $rustc_version."
+
 triple="$(rustc -vV | sed -n 's/^host: //p')"
 case "$triple" in
   x86_64-pc-windows-msvc) os=windows; bundles=nsis,msi; ext=.exe ;;
@@ -49,7 +56,9 @@ rm -rf "$bundle"
   cd "$desktop"
   unset CARGO_TARGET_DIR CARGO_BUILD_TARGET TAURI_ENV_TARGET_TRIPLE
   pnpm install --frozen-lockfile
-  pnpm tauri build --bundles "$bundles"
+  # Tauri passes what follows `--` to cargo build; --locked fails instead of
+  # updating Cargo.lock.
+  pnpm tauri build --bundles "$bundles" -- --locked
 )
 
 # Prints the one file in directory $1 that matches the glob $2.
@@ -67,7 +76,8 @@ if [[ "$os" == linux ]]; then
   # The bundler copies GTK, WebKitGTK and other system libraries from this
   # machine into the AppImage. Find the Ubuntu packages they come from, then
   # bundle the AppImage again with those packages' copyright files and license
-  # texts and a list of the packages. The app is built, so this only bundles.
+  # texts and a list of the packages. The app is built, so this only bundles:
+  # `tauri bundle` runs no cargo build and takes no cargo arguments.
   notices="$desktop/src-tauri/target/release/appimage-notices"
   rm -rf "$notices"
   first="$(only "$bundle/appimage" '*.AppImage')"

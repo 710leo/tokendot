@@ -6,7 +6,9 @@
 #   TOKENDOT_VERSION    version for the core and the file name (default: tauri.conf.json)
 #   MACOS_ARCH          universal (default) or arm64
 #   MACOS_UNSIGNED=1    ad hoc signature, no notarization: a build check that is never released
-#   RELEASE_TARGET_DIR  Cargo target directory to reuse (default: a fresh one per run)
+#
+# Needs rustup: it installs the Rust release in rust-toolchain.toml and the
+# Apple targets the build needs. pnpm comes from the packageManager field.
 set -euo pipefail
 
 fail() {
@@ -27,8 +29,11 @@ esac
 
 arch="${MACOS_ARCH:-universal}"
 case "$arch" in
-  universal) target=universal-apple-darwin; architectures=(arm64 x86_64) ;;
-  arm64) target=aarch64-apple-darwin; architectures=(arm64) ;;
+  universal)
+    target=universal-apple-darwin; architectures=(arm64 x86_64)
+    rust_targets=(aarch64-apple-darwin x86_64-apple-darwin)
+    ;;
+  arm64) target=aarch64-apple-darwin; architectures=(arm64); rust_targets=(aarch64-apple-darwin) ;;
   *) fail 'MACOS_ARCH must be universal or arm64.' ;;
 esac
 
@@ -43,6 +48,21 @@ fi
 desktop="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 root="$(cd "$desktop/.." && pwd)"
 version="${TOKENDOT_VERSION:-$(plutil -extract version raw "$desktop/src-tauri/tauri.conf.json")}"
+
+# Install the pinned toolchain if it is missing, with the standard library for
+# each architecture, then check that it is the one cargo will run.
+command -v rustup > /dev/null ||
+  fail 'make dmg needs rustup to install the Rust release in rust-toolchain.toml. See https://rustup.rs'
+rust_version="$(sed -n 's/^channel = "\(.*\)"$/\1/p' "$root/rust-toolchain.toml")"
+(
+  cd "$root"
+  rustup toolchain install --no-self-update
+  rustup target add "${rust_targets[@]}"
+)
+rustc_version="$(cd "$desktop/src-tauri" && rustc --version)"
+[[ "$rustc_version" == "rustc $rust_version "* ]] ||
+  fail "rust-toolchain.toml pins Rust $rust_version, but the build would use $rustc_version. Is RUSTUP_TOOLCHAIN set?"
+
 work="$(mktemp -d /private/tmp/tokendot-release.XXXXXX)"
 trap 'rm -rf "$work"' EXIT
 trap 'exit 130' INT
@@ -50,14 +70,6 @@ trap 'exit 143' TERM
 
 # Use a fresh Cargo target directory so an existing local app bundle stays intact.
 target_dir="$work/target"
-build_remap="$work=/build"
-if [[ -n "${RELEASE_TARGET_DIR:-}" ]]; then
-  # CI caches this directory. Its compiled crates are reused only if the flags
-  # stay the same, so the remap names it instead of the per-run $work.
-  mkdir -p "$RELEASE_TARGET_DIR"
-  target_dir="$(cd "$RELEASE_TARGET_DIR" && pwd)"
-  build_remap="$target_dir=/build/target"
-fi
 
 make -C "$root" web
 (
@@ -74,13 +86,15 @@ make -C "$root" web
   rustup_home="${RUSTUP_HOME:-$HOME/.rustup}"
   sep=$'\x1f'
   rustflags="--remap-path-prefix=$cargo_home=/cargo${sep}--remap-path-prefix=$rustup_home=/rustup"
-  rustflags+="${sep}--remap-path-prefix=$build_remap${sep}--remap-path-prefix=$root=/tokendot"
+  rustflags+="${sep}--remap-path-prefix=$work=/build${sep}--remap-path-prefix=$root=/tokendot"
   unset RUSTFLAGS
   TAURI_ENV_TARGET_TRIPLE="$target" TOKENDOT_VERSION="$version" pnpm prepare-sidecar
   # Unsigned builds give Tauri no identity; the bundle is signed ad hoc below.
   [[ -n "$unsigned" ]] || export APPLE_SIGNING_IDENTITY="$identity"
+  # Tauri passes what follows `--` to each cargo build (both architectures of a
+  # universal build); --locked fails instead of updating Cargo.lock.
   CARGO_ENCODED_RUSTFLAGS="$rustflags" CARGO_TARGET_DIR="$target_dir" \
-    pnpm tauri build --target "$target" --bundles app
+    pnpm tauri build --target "$target" --bundles app -- --locked
 )
 
 app="$target_dir/$target/release/bundle/macos/TokenDot.app"
