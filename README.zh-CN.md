@@ -42,7 +42,7 @@ TokenDot 是桌面应用，支持 macOS、Windows 和 Linux：
 - [ccusage](https://github.com/ryoppippi/ccusage) 是命令行工具，读取约 20 种编程助手的本地文件，按天、周、月或会话输出 Token 和费用报告，支持 JSON 输出，适合在终端里快速查看或写进脚本。
 - [CodexBar](https://github.com/steipete/CodexBar) 是 macOS 和 Linux 上的菜单栏应用，借助你已有的登录（OAuth、API Key、浏览器 Cookie、命令行工具）显示约 100 个 AI 服务的套餐额度和重置时间。
 
-TokenDot 支持的助手少一些，只有四个，但每个都看得更细：
+TokenDot 目前支持四个助手，每个都看得更细：
 
 - 用 SQLite 保存自己的历史，图表能看到比助手会话文件更早的数据。
 - 统计速度（回合耗时、模型请求耗时、工具调用耗时、首 Token 时间）和质量（中断的回合、API 错误、工具失败），可以按模型、按时间看。
@@ -51,7 +51,7 @@ TokenDot 支持的助手少一些，只有四个，但每个都看得更细：
 - Codex 或 Gemini 的全员额度重置一旦预告或生效，托盘里对应额度的旁边就会提示。
 - 无侵入：只读取助手已经写下的文件，不加代理、不装 hook、不包装命令，也不需要 API Key 或浏览器 Cookie。唯一可选的设置是 Claude Code 额度，需要改一下状态栏，这一步可以交给 Claude Code 做。
 
-如果你用的服务很多，或者要看这四个助手以外的服务额度，CodexBar 更合适；如果只想在终端里看报告，用 ccusage。以上对比依据的是 2026 年 12 月各项目的 README。
+以上对比依据的是 2026 年 12 月各项目的 README。
 
 ## 安装
 

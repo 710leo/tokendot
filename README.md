@@ -42,7 +42,7 @@ Two popular open source tools cover parts of this:
 - [ccusage](https://github.com/ryoppippi/ccusage) is a command line tool. It reads the local files of about 20 coding agents and reports tokens and cost by day, week, month or session, with JSON output. It suits quick reports in a terminal and scripts.
 - [CodexBar](https://github.com/steipete/CodexBar) is a menu bar app for macOS and Linux. It shows plan limits and reset times for about 100 AI providers, using logins you already have: OAuth, API keys, browser cookies and command line tools.
 
-TokenDot covers fewer agents, four, and goes further into each one:
+TokenDot supports four agents today and goes further into each one:
 
 - It keeps its own history in SQLite, so charts go back further than the session files the agents keep.
 - It measures speed (turn time, model request time, tool call time, time to first token) and quality (interrupted turns, API errors, tool failures), by model and over time.
@@ -51,7 +51,7 @@ TokenDot covers fewer agents, four, and goes further into each one:
 - It tells you when a global reset of Codex or Gemini limits is announced or has landed, right beside the limit it resets.
 - Nothing to install into your agents. It reads files they already write, with no proxy, hooks, wrapper commands, API keys or browser cookies. The one optional step, for Claude Code plan limits, is a status line change that Claude Code can make for you.
 
-If you use many providers, or want plan limits for services other than these four agents, CodexBar fits better. If you want a report in the terminal, use ccusage. The comparison is based on each project's README in December 2026.
+The comparison is based on each project's README in December 2026.
 
 ## Install
 
