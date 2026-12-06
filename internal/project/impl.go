@@ -40,12 +40,21 @@ type resolver struct {
 
 func newResolver(tempRoots []string) *resolver {
 	r := &resolver{cache: make(map[string]Info)}
+	seen := make(map[string]bool)
 	for _, root := range tempRoots {
 		// An unset variable must not become "." and swallow relative paths.
 		if root == "" {
 			continue
 		}
-		r.tempRoots = append(r.tempRoots, filepath.Clean(root))
+		// On Windows a folder also has a long and a short name, and a
+		// recorded path may use either; the forms are worked out once here
+		// rather than for every path compared.
+		for _, form := range pathForms(filepath.Clean(root)) {
+			if !seen[form] {
+				seen[form] = true
+				r.tempRoots = append(r.tempRoots, form)
+			}
+		}
 	}
 	return r
 }
