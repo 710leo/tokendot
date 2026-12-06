@@ -1,5 +1,8 @@
-// Hooks the desktop shell injects into the tray panel window. Absent in a
-// plain browser, where the menu rows that need them are not rendered.
+// Hooks the desktop shell injects into both of its windows while they show the
+// core's pages. The tray panel may call all of them; the main window may only
+// open external links, and the shell refuses its calls to open and quit.
+// Absent in a plain browser, where the panel's menu rows that need them are not
+// rendered and external links open in a new tab.
 
 export interface ShellBridge {
   /** Shows the main window; with a hash such as "#/?section=quality", on that page. */
