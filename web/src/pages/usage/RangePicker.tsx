@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react';
 import { useI18n } from '../../app/i18n';
+import { Select } from '../../components/controls';
 import {
   applyEndDay,
   applyEndHour,
@@ -19,8 +20,8 @@ import { customSpan, dayKey, decodeCustomRange, draftFromSpan, encodeCustomRange
 import { customPeriodLabel, rangeLabel } from './measures';
 
 const PRESETS = RANGES.filter((r): r is Preset => r !== 'custom');
-const START_HOURS = Array.from({ length: 24 }, (_, i) => i);
-const END_HOURS = Array.from({ length: 24 }, (_, i) => i + 1);
+const START_HOUR_OPTIONS = Array.from({ length: 24 }, (_, i) => ({ value: String(i), label: fmtHour(i) }));
+const END_HOUR_OPTIONS = Array.from({ length: 24 }, (_, i) => ({ value: String(i + 1), label: fmtHour(i + 1) }));
 
 function monthOf(day: string): { year: number; month: number } {
   return { year: +day.slice(0, 4), month: +day.slice(5, 7) - 1 };
@@ -105,10 +106,11 @@ export function RangePicker({ range, from, to, span, onPickPreset, onPickCustom 
     const onPointer = (e: PointerEvent) => {
       const target = e.target as Node | null;
       if (popRef.current?.contains(target) || triggerRef.current?.contains(target)) return;
+      if (target instanceof Element && target.closest('[data-select-menu]')) return;
       closePopover();
     };
     const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !e.defaultPrevented) {
         e.preventDefault();
         closePopover(true);
       }
@@ -279,24 +281,19 @@ export function RangePicker({ range, from, to, span, onPickPreset, onPickCustom 
                   if (!fromInvalid && !toInvalid) commit(draft);
                 }}
               />
-              <span className="range-hour-wrap">
-                <select
-                  className="range-hour"
-                  aria-label={t('usage.customFromHour')}
-                  data-testid="range-from-hour"
-                  value={draft.startHour}
-                  onChange={e => {
-                    setDraft(d => applyStartHour(d, +e.target.value));
-                    setPicking('idle');
-                  }}
-                >
-                  {START_HOURS.map(h => (
-                    <option key={h} value={h}>
-                      {fmtHour(h)}
-                    </option>
-                  ))}
-                </select>
-              </span>
+              <Select
+                className="range-hour num"
+                menuClassName="num"
+                compact
+                label={t('usage.customFromHour')}
+                testId="range-from-hour"
+                value={String(draft.startHour)}
+                options={START_HOUR_OPTIONS}
+                onChange={v => {
+                  setDraft(d => applyStartHour(d, +v));
+                  setPicking('idle');
+                }}
+              />
               {!wholeDays && (
                 <button
                   type="button"
@@ -329,24 +326,19 @@ export function RangePicker({ range, from, to, span, onPickPreset, onPickCustom 
                   if (!fromInvalid && !toInvalid) commit(draft);
                 }}
               />
-              <span className="range-hour-wrap">
-                <select
-                  className="range-hour"
-                  aria-label={t('usage.customToHour')}
-                  data-testid="range-to-hour"
-                  value={draft.endHour}
-                  onChange={e => {
-                    setDraft(d => applyEndHour(d, +e.target.value));
-                    setPicking('idle');
-                  }}
-                >
-                  {END_HOURS.map(h => (
-                    <option key={h} value={h}>
-                      {fmtHour(h)}
-                    </option>
-                  ))}
-                </select>
-              </span>
+              <Select
+                className="range-hour num"
+                menuClassName="num"
+                compact
+                label={t('usage.customToHour')}
+                testId="range-to-hour"
+                value={String(draft.endHour)}
+                options={END_HOUR_OPTIONS}
+                onChange={v => {
+                  setDraft(d => applyEndHour(d, +v));
+                  setPicking('idle');
+                }}
+              />
             </div>
           </div>
 

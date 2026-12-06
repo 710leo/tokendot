@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useI18n } from '../../app/i18n';
 import { useResource } from '../../app/useResource';
+import { Select } from '../../components/controls';
 import { ApiFailure, apiGet } from '../../lib/api';
 import type { InsightPreview, InsightStatus } from '../../lib/api-types';
 import { canToggleInsight, markPreviewSeen, previewSeen } from '../../lib/report';
@@ -124,10 +125,16 @@ export function InsightSection({ s, save }: { s: Settings; save: (p: Settings) =
         <label htmlFor="set-scope">{t('settings.insight.scope')}</label>
         <div>
           <div className="scope-row">
-            <select id="set-scope" data-testid="insight-scope" value={all ? 'all' : 'sample'} onChange={e => setAll(e.target.value === 'all')}>
-              <option value="all">{t('settings.insight.scopeAll')}</option>
-              <option value="sample">{t('settings.insight.scopeSample')}</option>
-            </select>
+            <Select
+              id="set-scope"
+              testId="insight-scope"
+              value={all ? 'all' : 'sample'}
+              onChange={v => setAll(v === 'all')}
+              options={[
+                { value: 'all', label: t('settings.insight.scopeAll') },
+                { value: 'sample', label: t('settings.insight.scopeSample') },
+              ]}
+            />
             {!all && (
               <input
                 id="set-sample"
@@ -146,47 +153,43 @@ export function InsightSection({ s, save }: { s: Settings; save: (p: Settings) =
         </div>
         <label htmlFor="set-provider">{t('settings.insight.provider')}</label>
         <div>
-          <select
+          <Select
             id="set-provider"
-            data-testid="insight-provider"
+            testId="insight-provider"
             value={provider}
-            onChange={e => {
-              setPicked(e.target.value);
+            onChange={v => {
+              setPicked(v);
               // Model names and efforts belong to one command line.
               setModel('');
               setEffort('');
             }}
-          >
-            {['codex', 'claude'].map(cli => (
-              <option key={cli} value={cli}>
-                {status.data && !found(cli) ? t('settings.insight.providerMissing', { cli }) : cli}
-              </option>
-            ))}
-          </select>
+            options={['codex', 'claude'].map(cli => {
+              const missing = !!(status.data && !found(cli));
+              return { value: cli, label: missing ? t('settings.insight.providerMissing', { cli }) : cli, muted: missing };
+            })}
+          />
           <p className="help">{t('settings.insight.providerHelp', { vendor: VENDOR[provider] ?? provider })}</p>
         </div>
         <label htmlFor="set-model">{t('settings.insight.model')}</label>
         <div>
-          <select id="set-model" data-testid="insight-model" value={model} onChange={e => setModel(e.target.value)}>
-            <option value="">{byDefault(cli?.default_model)}</option>
-            {models.map(m => (
-              <option key={m} value={m}>
-                {m}
-              </option>
-            ))}
-          </select>
+          <Select
+            id="set-model"
+            testId="insight-model"
+            value={model}
+            onChange={setModel}
+            options={[{ value: '', label: byDefault(cli?.default_model) }, ...models.map(m => ({ value: m, label: m }))]}
+          />
           <p className="help">{t('settings.insight.modelHelp')}</p>
         </div>
         <label htmlFor="set-effort">{t('settings.insight.effort')}</label>
         <div>
-          <select id="set-effort" data-testid="insight-effort" value={effort} onChange={e => setEffort(e.target.value)}>
-            <option value="">{byDefault(cli?.default_effort)}</option>
-            {efforts.map(v => (
-              <option key={v} value={v}>
-                {v}
-              </option>
-            ))}
-          </select>
+          <Select
+            id="set-effort"
+            testId="insight-effort"
+            value={effort}
+            onChange={setEffort}
+            options={[{ value: '', label: byDefault(cli?.default_effort) }, ...efforts.map(v => ({ value: v, label: v }))]}
+          />
           <p className="help">{t('settings.insight.effortHelp')}</p>
         </div>
         <span className="label">{t('settings.insight.clis')}</span>

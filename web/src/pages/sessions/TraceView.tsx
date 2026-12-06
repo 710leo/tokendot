@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useI18n } from '../../app/i18n';
 import { useResource } from '../../app/useResource';
 import { Block } from '../../components/Block';
+import { Select } from '../../components/controls';
 import { LinesSkeleton } from '../../components/Skeleton';
 import { apiGet } from '../../lib/api';
 import type { SessionDetail, Span, SpanText, TurnRow } from '../../lib/api-types';
@@ -125,10 +126,16 @@ function TracePanes({ turn, spans, spanId, onSpan, agent }: { turn: TurnRow; spa
       <div className="span-pane">
         <div className="span-tools">
           <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder={t('trace.search')} aria-label={t('trace.search')} data-testid="span-search" />
-          <select value={order} onChange={e => setOrder(e.target.value as Order)} aria-label={t('trace.order')} data-testid="span-order">
-            <option value="start">{t('trace.order.start')}</option>
-            <option value="duration">{t('trace.order.duration')}</option>
-          </select>
+          <Select
+            value={order}
+            onChange={setOrder}
+            label={t('trace.order')}
+            testId="span-order"
+            options={[
+              { value: 'start' as Order, label: t('trace.order.start') },
+              { value: 'duration' as Order, label: t('trace.order.duration') },
+            ]}
+          />
           <label className="check">
             <input type="checkbox" checked={llmOnly} onChange={e => setLlmOnly(e.target.checked)} data-testid="llm-only" />
             {t('trace.llmOnly')}

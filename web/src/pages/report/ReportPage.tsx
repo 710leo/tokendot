@@ -4,6 +4,7 @@ import { useLive } from '../../app/live';
 import type { Update } from '../../app/route';
 import { useResource } from '../../app/useResource';
 import { Block } from '../../components/Block';
+import { Select } from '../../components/controls';
 import { LinesSkeleton, TableSkeleton } from '../../components/Skeleton';
 import { ApiFailure, apiGet, apiPost } from '../../lib/api';
 import type { InsightRun, InsightStatus, Report, ReportMeta } from '../../lib/api-types';
@@ -104,13 +105,15 @@ export function ReportPage({ state, update }: { state: HashState; update: Update
           {reports.length > 1 && (
             <label className="field">
               {t('report.period')}
-              <select data-testid="report-period" value={state.report} onChange={e => update({ report: e.target.value })}>
-                {reports.map((r, i) => (
-                  <option key={r.id} value={i === 0 ? '' : r.id}>
-                    {t('report.periodOption', { from: fmtDay(r.from, lang), to: fmtDay(r.to - 1, lang) })}
-                  </option>
-                ))}
-              </select>
+              <Select
+                testId="report-period"
+                value={state.report}
+                onChange={v => update({ report: v })}
+                options={reports.map((r, i) => ({
+                  value: i === 0 ? '' : r.id,
+                  label: t('report.periodOption', { from: fmtDay(r.from, lang), to: fmtDay(r.to - 1, lang) }),
+                }))}
+              />
             </label>
           )}
           <Generate

@@ -45,7 +45,13 @@ try {
   // Expected dates are computed in the page, because the mock is anchored to the real today.
   const zhDay = offset => `new Intl.DateTimeFormat('zh-CN',{month:'long',day:'numeric'}).format(new Date(new Date().getFullYear(),new Date().getMonth(),new Date().getDate()+(${offset})))`;
   const dayKey = offset => `(()=>{const d=new Date(new Date().getFullYear(),new Date().getMonth(),new Date().getDate()+(${offset}));return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')})()`;
-  const select = (testId, value) => ev(`(()=>{const s=document.querySelector('[data-testid="${testId}"]');s.value=${JSON.stringify(value)};s.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+  const select = async (testId, value) => {
+    const val = JSON.stringify(String(value));
+    const findOpt = `[...document.querySelectorAll('[data-select-menu="${testId}"] [role="option"]')].find(o=>o.dataset.value===${val})`;
+    await ev(`document.querySelector('[data-testid="${testId}"]').click()`);
+    await waitFor(`!!(${findOpt})`);
+    return ev(`(()=>{const o=${findOpt};o.click();return true})()`);
+  };
   const shot = name => c.shot(join(OUT, name + '.png'));
   const chartReady = `!!document.querySelector('.chart svg') && !document.querySelector('.stale')`;
   const tableKeys = `[...document.querySelectorAll('[data-testid="usage-table"] tbody tr')].map(r=>r.dataset.key)`;
@@ -79,7 +85,7 @@ try {
   await ev(`${spendSeg}.find(b=>b.textContent==='费用').click()`);
   const toCost = await waitFor(`location.hash.includes('unit=cost') && document.querySelector('[data-block="spend"] h2')?.textContent === '费用' && (document.querySelector('[data-testid="usage-table"] th[aria-sort]')?.textContent || '').startsWith('费用') && !document.querySelector('.stale')`);
   check('用量图块默认是 Token，切到费用后地址、标题和排序列跟着变', toCost, `${await ev('location.hash')} ${await ev(`document.querySelector('[data-testid="usage-table"] th[aria-sort]')?.textContent`)}`);
-  check('分组在费用图块的标题行里，不在筛选行', await ev(`!!document.querySelector('[data-block="spend"] .block-head [data-testid="group"]') && !document.querySelector('.filters [data-testid="group"]') && document.querySelectorAll('[data-block="spend"] [data-testid="group"] option').length === 6`));
+  check('分组在费用图块的标题行里，不在筛选行', await ev(`!!document.querySelector('[data-block="spend"] .block-head [data-testid="group"]') && !document.querySelector('.filters [data-testid="group"]') && Number(document.querySelector('[data-block="spend"] [data-testid="group"]')?.dataset.optionCount) === 6`));
   await select('group', 'token_type');
   const byTokenType = `(()=>{const th=[...document.querySelectorAll('[data-testid="usage-table"] thead th')];const rows=[...document.querySelectorAll('[data-testid="usage-table"] tbody tr')];return {th:th.length, rows:rows.map(r=>r.querySelector('td').textContent.trim()), click:rows.some(r=>r.classList.contains('clickable')), legend:[...document.querySelectorAll('[data-block="spend"] .legend span')].length}})()`;
   const typeOk = await waitFor(`(()=>{const x=${byTokenType};return location.hash.includes('group=token_type') && x.th===3 && x.rows.length===4 && x.rows.includes('输入（未缓存）') && x.rows.includes('缓存读') && !x.click && x.legend===4 && !document.querySelector('.stale')})()`);
@@ -905,7 +911,7 @@ try {
   await waitFor(chartReady);
   await ev(`document.querySelector('[data-testid="range-custom-trigger"]').click()`);
   const d = { m13: await ev(dayKey(-13)), m6: await ev(dayKey(-6)), m20: await ev(dayKey(-20)), m1: await ev(dayKey(-1)), today: await ev(dayKey(0)) };
-  const customStart = await waitFor(`!!document.querySelector('[data-testid="range-popover"]') && location.hash === '#/?range=7' && document.querySelector('[data-testid="range-from"]')?.value === '${d.m6}' && document.querySelector('[data-testid="range-to"]')?.value === '${d.today}' && document.querySelector('[data-testid="range-from-hour"]')?.value === '0' && document.querySelector('[data-testid="range-to-hour"]')?.value === '24'`);
+  const customStart = await waitFor(`!!document.querySelector('[data-testid="range-popover"]') && location.hash === '#/?range=7' && document.querySelector('[data-testid="range-from"]')?.value === '${d.m6}' && document.querySelector('[data-testid="range-to"]')?.value === '${d.today}' && document.querySelector('[data-testid="range-from-hour"]')?.dataset.value === '0' && document.querySelector('[data-testid="range-to-hour"]')?.dataset.value === '24'`);
   check('点“自定义”打开弹层并从当前范围开始，未应用时不改地址', customStart, await ev('location.hash'));
   await setDate('range-from', d.m13);
   await ev(`document.querySelector('[data-testid="range-apply"]').click()`);
@@ -945,10 +951,10 @@ try {
   // Filters on every dimension, and narrowing to a row of the table.
   await go('');
   await waitFor(chartReady);
-  await waitFor(`document.querySelectorAll('[data-testid="filter-model"] option').length > 3`);
+  await waitFor(`Number(document.querySelector('[data-testid="filter-model"]')?.dataset.optionCount) > 3`);
   await select('filter-model', 'claude-opus-5-5');
   const opusOnly = await waitFor(`(()=>{const k=${tableKeys};return location.hash.includes('model=claude-opus-5-5') && k.join()==='claude-opus-5-5' && !document.querySelector('.stale')})()`);
-  const modelOpts = await ev(`document.querySelectorAll('[data-testid="filter-model"] option').length`);
+  const modelOpts = await ev(`Number(document.querySelector('[data-testid="filter-model"]')?.dataset.optionCount || 0)`);
   check('按模型筛选：表里只剩这个模型，下拉仍列出其他模型', opusOnly && modelOpts > 3 && (await ev(`document.querySelector('[data-testid="filter-model"]').classList.contains('active')`)), `${JSON.stringify(await ev(tableKeys))} opts=${modelOpts}`);
   await ev(`document.querySelector('[data-testid="clear-filters"]').click()`);
   check('清除筛选', await waitFor(`location.hash === '' && !document.querySelector('[data-testid="clear-filters"]')`), await ev('location.hash'));
@@ -957,7 +963,7 @@ try {
   await waitFor(`document.querySelectorAll('[data-testid="usage-table"] tbody tr').length > 5 && !document.querySelector('.stale')`);
   check('“无项目”一行不能点，其他项目行可以', await ev(`(()=>{const r=document.querySelector('[data-testid="usage-table"] tr[data-key="0"]');const a=document.querySelector('[data-testid="usage-table"] tr[data-key="1"]');return !!r && !r.classList.contains('clickable') && a.classList.contains('clickable') && a.title==='只看 api-server，按模型拆开'})()`));
   await ev(`document.querySelector('[data-testid="usage-table"] tr[data-key="1"]').click()`);
-  const drilled = await waitFor(`location.hash === '#/?project=1' && document.querySelector('[data-testid="filter-project"]').value === '1' && ${tableKeys}.every(k=>!/^\\d+$/.test(k)) && !document.querySelector('.stale')`);
+  const drilled = await waitFor(`location.hash === '#/?project=1' && document.querySelector('[data-testid="filter-project"]').dataset.value === '1' && ${tableKeys}.every(k=>!/^\\d+$/.test(k)) && !document.querySelector('.stale')`);
   check('点项目行：只看这个项目，按模型拆开', drilled, `${await ev('location.hash')} ${JSON.stringify(await ev(tableKeys))}`);
   const drillModel = await ev(`${tableKeys}[0]`);
   await ev(`document.querySelector('[data-testid="usage-table"] tr[data-key="${drillModel}"]').focus()`);
@@ -966,7 +972,7 @@ try {
   await ev('history.back()');
   check('后退一层回到只看这个项目', await waitFor(`location.hash === '#/?project=1'`), await ev('location.hash'));
   await ev('history.back()');
-  check('浏览器后退逐层退回', await waitFor(`location.hash === '#/?group=project' && document.querySelector('[data-testid="filter-project"]').value === ''`), await ev('location.hash'));
+  check('浏览器后退逐层退回', await waitFor(`location.hash === '#/?group=project' && document.querySelector('[data-testid="filter-project"]').dataset.value === ''`), await ev('location.hash'));
 
   await go(`#/sessions?project=1&model=${drillModel}`);
   await waitFor(`document.querySelectorAll('[data-testid="sessions-table"] tbody tr').length > 0`);
@@ -1141,7 +1147,7 @@ try {
   await navigate(base + '/#/report');
   const reportReady = `!!document.querySelector('[data-testid="report"]') && !document.querySelector('.stale')`;
   await waitFor(reportReady);
-  const rep = await ev(`({dims:document.querySelectorAll('.dim[data-dimension]').length, hl:document.querySelectorAll('[data-testid="highlights"] li').length, sg:document.querySelectorAll('[data-testid="suggestions"] li').length, auto:document.querySelector('[data-testid="autonomy"]').innerText, outcomes:!!document.querySelector('[data-testid="outcomes"]'), usage:document.querySelector('[data-testid="report-usage"]').textContent, options:document.querySelectorAll('[data-testid="report-period"] option').length, warn:!!document.querySelector('.dim[data-dimension="iteration"] .verdict .dot'), crit:document.querySelector('.dim[data-dimension="quality"] .verdict .dot')?.style.background, plain:!document.querySelector('.dim[data-dimension="context"] .verdict .dot')})`);
+  const rep = await ev(`({dims:document.querySelectorAll('.dim[data-dimension]').length, hl:document.querySelectorAll('[data-testid="highlights"] li').length, sg:document.querySelectorAll('[data-testid="suggestions"] li').length, auto:document.querySelector('[data-testid="autonomy"]').innerText, outcomes:!!document.querySelector('[data-testid="outcomes"]'), usage:document.querySelector('[data-testid="report-usage"]').textContent, options:Number(document.querySelector('[data-testid="report-period"]')?.dataset.optionCount || 0), warn:!!document.querySelector('.dim[data-dimension="iteration"] .verdict .dot'), crit:document.querySelector('.dim[data-dimension="quality"] .verdict .dot')?.style.background, plain:!document.querySelector('.dim[data-dimension="context"] .verdict .dot')})`);
   check('报告页：三件事、建议、自主性、八个维度、结果分布、分析用量', rep.dims === 8 && rep.hl === 3 && rep.sg === 3 && rep.auto.includes('L4') && rep.outcomes && rep.usage.includes('codex/') && rep.options === 2, JSON.stringify(rep));
   check('结论只在“有明确短板”和“造成返工或浪费”两档带点', rep.warn && rep.crit === 'var(--critical)' && rep.plain, JSON.stringify(rep));
   const strips = await ev(`(()=>{const b=[...document.querySelectorAll('[data-behavior="states_goal"] .mark-btn')];return {n:b.length, kinds:[...new Set(b.map(x=>x.querySelector('.u').className))], cnt:document.querySelector('[data-behavior="states_goal"] .cnt').textContent, prev:document.querySelector('[data-behavior="states_goal"] .prev').textContent}})()`);
@@ -1177,7 +1183,7 @@ try {
   check('生成按钮旁说明这次会读多少', (await ev(`document.querySelector('[data-testid="gen-note"]').textContent`)).startsWith('将精读'));
   await ev(`document.querySelector('[data-testid="generate"]').click()`);
   const sawProgress = await waitFor(`(document.querySelector('[data-testid="run-progress"]')?.textContent || '').includes('正在精读会话') && document.querySelector('[data-testid="run-progress"]').textContent.includes(' / ')`, 4000);
-  const newReport = await waitFor(`(()=>{const id=document.querySelector('[data-testid="report"]')?.dataset.report||'';return !document.querySelector('[data-testid="run-progress"]') && id.startsWith('r-') && id!=='r-latest' && id!=='r-prev' && document.querySelectorAll('[data-testid="report-period"] option').length === 3})()`, 15000);
+  const newReport = await waitFor(`(()=>{const id=document.querySelector('[data-testid="report"]')?.dataset.report||'';return !document.querySelector('[data-testid="run-progress"]') && id.startsWith('r-') && id!=='r-latest' && id!=='r-prev' && Number(document.querySelector('[data-testid="report-period"]')?.dataset.optionCount) === 3})()`, 15000);
   check('完整生成一次：显示进度，结束后出现新报告', sawProgress && newReport, `${sawProgress} ${newReport} ${await ev(`document.querySelector('[data-testid="report"]')?.dataset.report`)}`);
 
   await ev(`document.querySelector('[data-testid="generate"]').click()`);
@@ -1252,7 +1258,7 @@ try {
   check('打开模型分析后报告页可以生成', insightSaved && (await waitFor(`document.querySelector('[data-testid="generate"]')?.disabled === false`)));
   await navigate(base + '/?insight=off#/settings');
   await waitFor(`!!document.querySelector('[data-testid="insight-scope"]')`);
-  check('默认读全部会话，不显示抽样数', (await ev(`document.querySelector('[data-testid="insight-scope"]').value`)) === 'all' && !(await ev(`!!document.querySelector('[data-testid="insight-sample"]')`)));
+  check('默认读全部会话，不显示抽样数', (await ev(`document.querySelector('[data-testid="insight-scope"]').dataset.value`)) === 'all' && !(await ev(`!!document.querySelector('[data-testid="insight-sample"]')`)));
   await select('insight-scope', 'sample');
   await waitFor(`!!document.querySelector('[data-testid="insight-sample"]')`);
   await typeInto('[data-testid="insight-sample"]', '40');
@@ -1321,7 +1327,7 @@ try {
   await navigate(base + '/#/settings?range=7');
   await waitFor(`!!document.querySelector('[data-testid="lang"]')`);
   check('设置页的顺序：通用、模型分析、Claude Code 额度、价格表、数据', JSON.stringify(await ev(`[...document.querySelectorAll('[data-section]')].map(s=>s.dataset.section)`)) === '["general","insight","limits","prices","data"]');
-  check('设置页显示服务端保存的语言，而不是本地旧值', await waitFor(`document.querySelector('[data-testid="lang"]').value === 'en' && document.querySelector('main h1').textContent === 'Settings'`), await ev(`document.querySelector('[data-testid="lang"]').value`));
+  check('设置页显示服务端保存的语言，而不是本地旧值', await waitFor(`document.querySelector('[data-testid="lang"]').dataset.value === 'en' && document.querySelector('main h1').textContent === 'Settings'`), await ev(`document.querySelector('[data-testid="lang"]').dataset.value`));
   await control('reset=1');
 
   check('全程没有脚本错误', c.errors.length === 0, c.errors.join(' ; '));

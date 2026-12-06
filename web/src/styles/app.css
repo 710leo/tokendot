@@ -66,33 +66,94 @@ main a:hover { text-decoration-color: currentColor; }
 .tools { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
 .tool-group { display: flex; align-items: center; gap: 10px; }
 .field { display: flex; align-items: center; gap: 6px; color: var(--ink-2); font-size: 12px; white-space: nowrap; }
-select {
-  height: 26px; padding: 0 6px;
-  border: 1px solid var(--line-strong); border-radius: 4px;
-  background: var(--raised); color: var(--ink); font-size: 12px;
+/* Added: custom select trigger and raised listbox menu matching the page tokens. */
+.select-trigger {
+  display: inline-flex; align-items: center; justify-content: space-between; gap: 8px;
+  height: 28px; min-width: 0; max-width: 100%; padding: 0 8px 0 10px;
+  border: 1px solid var(--line-strong); border-radius: 6px;
+  background: var(--raised); color: var(--ink); font-size: 12px; line-height: 1;
+  cursor: pointer;
+  transition: border-color 120ms, background-color 120ms;
 }
+.select-trigger:hover:not(:disabled),
+.select-trigger[aria-expanded="true"] { border-color: var(--ctl-border); background: var(--raised); }
+.select-trigger:disabled { opacity: 0.5; cursor: default; }
 /* Added: a filter that narrows the page. */
-select.active { border-color: var(--ink-2); font-weight: 600; }
+.select-trigger.active { border-color: var(--ink-2); font-weight: 600; }
+.select-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; pointer-events: none; }
+.select-chev { flex: none; color: var(--ink-3); pointer-events: none; transition: transform 140ms ease, color 120ms; }
+.select-trigger:hover:not(:disabled) .select-chev,
+.select-trigger[aria-expanded="true"] .select-chev { color: var(--ink-2); }
+.select-trigger[aria-expanded="true"] .select-chev { transform: rotate(180deg); }
+.select-menu {
+  position: fixed; z-index: 40;
+  display: flex; flex-direction: column; gap: 1px;
+  margin: 0; padding: 4px;
+  min-width: 120px; max-width: min(320px, calc(100vw - 16px)); max-height: 280px;
+  overflow-y: auto; overscroll-behavior: contain;
+  scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent;
+  border: 1px solid var(--line-strong); border-radius: 8px;
+  background: var(--raised); box-shadow: var(--overlay-shadow);
+  color: var(--ink); font-size: 12px;
+  animation: select-in 90ms ease-out;
+}
+.select-menu.compact { min-width: 84px; }
+.select-menu[data-side="top"] { animation-name: select-in-top; }
+@keyframes select-in {
+  from { opacity: 0; transform: translateY(-2px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes select-in-top {
+  from { opacity: 0; transform: translateY(2px); }
+  to { opacity: 1; transform: none; }
+}
+.select-option {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  min-height: 28px; padding: 4px 8px;
+  border-radius: 5px;
+  color: var(--ink); line-height: 1.35;
+  cursor: pointer; user-select: none;
+}
+.select-menu.compact .select-option { min-height: 26px; padding: 3px 8px; }
+.select-option-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.select-option.muted { color: var(--ink-3); }
+.select-option[data-highlighted="true"] { background: var(--hover); color: var(--ink); }
+.select-option.muted[data-highlighted="true"] { color: var(--ink-2); }
+.select-option[aria-selected="true"] { font-weight: 600; color: var(--ink); }
+.select-option[aria-selected="true"][data-highlighted="true"] { background: var(--selected); }
+.select-option[aria-disabled="true"] { opacity: 0.45; cursor: default; }
+.select-option[aria-disabled="true"][data-highlighted="true"] { background: none; }
+.select-check { flex: none; width: 12px; height: 12px; color: var(--ink-2); }
 /* Added: the usage page's filters, on a row under the header. */
 .filters { display: flex; align-items: center; justify-content: space-between; gap: 10px 20px; flex-wrap: wrap; margin-top: 14px; }
 .filters .tool-group { flex-wrap: wrap; gap: 6px; }
 
-/* A filter chip: name and value in one control with the range switch's ring.
-   The native select inside it loses its own box. */
-.filter-chip { position: relative; display: inline-flex; align-items: stretch; height: 26px; border-radius: 6px; box-shadow: inset 0 0 0 1px var(--line-strong); font-size: 12px; white-space: nowrap; }
-.filter-chip:hover { background: var(--hover); }
-.filter-chip label { position: relative; display: inline-flex; align-items: center; gap: 5px; padding: 0 22px 0 9px; border-radius: inherit; cursor: pointer; }
-.filter-chip label::after { content: ""; position: absolute; right: 9px; top: 50%; width: 5px; height: 5px; border-right: 1.5px solid var(--ink-3); border-bottom: 1.5px solid var(--ink-3); transform: translateY(-75%) rotate(45deg); pointer-events: none; }
-.filter-chip-name { color: var(--ink-3); }
-.filter-chip select {
-  appearance: none; -webkit-appearance: none; field-sizing: content;
-  height: auto; min-width: 0; max-width: 220px; padding: 0; border: 0; background: none;
-  color: var(--ink-2); font-size: inherit; text-overflow: ellipsis; cursor: pointer; outline: none;
+/* A filter chip: name and value in one control with the range switch's ring. */
+.filter-chip {
+  position: relative; display: inline-flex; align-items: stretch; height: 26px;
+  border-radius: 6px; box-shadow: inset 0 0 0 1px var(--line-strong);
+  font-size: 12px; white-space: nowrap;
+  transition: box-shadow 120ms, background-color 120ms;
 }
-.filter-chip label:has(select:focus-visible) { outline: 2px solid var(--focus); outline-offset: 1px; }
+.filter-chip:hover,
+.filter-chip:has(.select-trigger[aria-expanded="true"]) { box-shadow: inset 0 0 0 1px var(--ctl-border); }
+.filter-chip-name { flex: none; color: var(--ink-3); pointer-events: none; }
+.filter-chip .select-trigger {
+  height: 100%; padding: 0 7px 0 9px; gap: 5px;
+  border: 0; border-radius: 6px; background: none;
+  color: var(--ink-2); font-size: inherit; font-weight: 400;
+}
+.filter-chip.has-clear .select-trigger { border-radius: 6px 0 0 6px; padding-right: 6px; }
+.filter-chip .select-trigger:hover:not(:disabled),
+.filter-chip .select-trigger[aria-expanded="true"] { background: var(--hover); color: var(--ink); }
+.filter-chip .select-trigger:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; z-index: 1; }
+.filter-chip .select-label { flex: 0 1 auto; max-width: 220px; }
+.filter-chip .select-chev { width: 9px; height: 5.5px; }
 .filter-chip.active { background: var(--selected); box-shadow: none; }
-.filter-chip.active select { color: var(--ink); font-weight: 600; }
-.filter-chip.active label { padding-right: 20px; }
+.filter-chip.active:hover,
+.filter-chip.active:has(.select-trigger[aria-expanded="true"]) { box-shadow: inset 0 0 0 1px var(--line-strong); }
+.filter-chip.active .select-trigger { color: var(--ink); font-weight: 400; }
+.filter-chip.active .select-label { font-weight: 600; }
 .filter-chip-x { position: relative; width: 22px; padding: 0; border: 0; border-left: 1px solid var(--line); border-radius: 0 6px 6px 0; background: none; color: var(--ink-3); }
 .filter-chip-x::before, .filter-chip-x::after { content: ""; position: absolute; left: 50%; top: 50%; width: 9px; height: 1.5px; background: currentColor; transform: translate(-50%, -50%) rotate(45deg); }
 .filter-chip-x::after { transform: translate(-50%, -50%) rotate(-45deg); }
@@ -198,20 +259,11 @@ select.active { border-color: var(--ink-2); font-weight: 600; }
   background: var(--raised); color: var(--ink); font: inherit; font-size: 12px;
 }
 .range-day-input[aria-invalid="true"] { border-color: var(--bad-text); }
-.range-hour-wrap { position: relative; display: inline-flex; align-items: center; }
-.range-hour-wrap::after {
-  content: ""; position: absolute; right: 8px; top: 50%; width: 4.5px; height: 4.5px;
-  border-right: 1.5px solid var(--ink-3); border-bottom: 1.5px solid var(--ink-3);
-  transform: translateY(-75%) rotate(45deg); pointer-events: none;
+.select-trigger.range-hour {
+  width: 72px; height: 26px; padding: 0 6px 0 8px; gap: 4px;
+  border-radius: 4px; font-variant-numeric: tabular-nums;
 }
-.range-hour {
-  appearance: none; -webkit-appearance: none;
-  width: 72px; height: 26px; padding: 0 22px 0 8px;
-  border: 1px solid var(--line-strong); border-radius: 4px;
-  background: var(--raised); color: var(--ink); font-size: 12px; font-variant-numeric: tabular-nums;
-  cursor: pointer;
-}
-.range-hour:hover { background: var(--hover); }
+.select-trigger.range-hour .select-chev { width: 9px; height: 5.5px; }
 .link-btn.range-all-day { margin-left: auto; }
 .range-foot {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
@@ -586,7 +638,7 @@ table.sessions td { height: 48px; padding-top: 4px; padding-bottom: 4px; }
 .span-pane { min-width: 0; }
 .span-tools { display: flex; align-items: center; gap: 8px; }
 .span-tools input[type="search"] { flex: 1; min-width: 0; height: 28px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--raised); font: inherit; color: inherit; }
-.span-tools select { height: 28px; }
+.span-tools .select-trigger { flex: none; height: 28px; }
 .check { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--ink-2); white-space: nowrap; }
 .span-count { margin: 10px 0 4px; font-size: 12px; color: var(--ink-3); }
 .span-root, .trace-row { display: grid; grid-template-columns: minmax(120px, 2fr) minmax(80px, 2fr) 64px; align-items: center; gap: 10px; height: 30px; padding: 0 8px; font-size: 12px; }
@@ -739,19 +791,47 @@ table.sessions td { height: 48px; padding-top: 4px; padding-bottom: 4px; }
 .settings-section h2 { font-size: 13px; font-weight: 600; margin-bottom: 8px; }
 /* Added: the scope select of model analysis, with the sample size beside it when a sample is chosen. */
 .scope-row { display: flex; align-items: center; gap: 8px; }
-.form-grid { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 10px 16px; align-items: start; margin-top: 12px; }
+.form-grid { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 12px 16px; align-items: start; margin-top: 14px; }
 .form-grid > label, .form-grid > .label { padding-top: 4px; color: var(--ink-2); }
-.form-grid select { justify-self: start; }
-.settings-section input[type="number"], .settings-section input[type="text"], .settings-section input[type="search"], .price-input {
+.form-grid .select-trigger { justify-self: start; min-width: 168px; max-width: 100%; }
+.settings-section input[type="number"], .settings-section input[type="text"], .settings-section input[type="search"] {
+  height: 28px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--raised); color: var(--ink); font: inherit; font-size: 12px;
+  transition: border-color 120ms;
+}
+.settings-section input[type="number"]:hover:not(:disabled),
+.settings-section input[type="text"]:hover:not(:disabled),
+.settings-section input[type="search"]:hover:not(:disabled) { border-color: var(--ctl-border); }
+.price-input {
   height: 26px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--raised); color: var(--ink); font: inherit; font-size: 12px;
 }
 .settings-section input[type="number"] { width: 90px; }
 .settings-section input[type="text"] { width: 220px; }
 .settings-section input.path-input { width: 100%; max-width: 420px; }
 .settings-section input[aria-invalid="true"] { border-color: var(--bad-text); }
-.settings-section input[type="checkbox"] { margin: 6px 0 0; }
+/* Added: pill toggle styling for role="switch" controls in settings. */
+.settings-section input[type="checkbox"][role="switch"] {
+  appearance: none; -webkit-appearance: none;
+  position: relative; vertical-align: middle;
+  width: 32px; height: 18px; margin: 5px 0 1px; padding: 0;
+  border: 1px solid var(--line-strong); border-radius: 9px;
+  background: var(--well); cursor: pointer;
+  transition: background-color 140ms, border-color 140ms;
+}
+.settings-section input[type="checkbox"][role="switch"]::after {
+  content: ""; position: absolute; top: 2px; left: 2px;
+  width: 12px; height: 12px; border-radius: 50%;
+  background: var(--ink-3);
+  transition: transform 140ms ease, background-color 140ms;
+}
+.settings-section input[type="checkbox"][role="switch"]:hover:not(:disabled) { border-color: var(--ctl-border); }
+.settings-section input[type="checkbox"][role="switch"]:checked { border-color: var(--ink); background: var(--ink); }
+.settings-section input[type="checkbox"][role="switch"]:checked::after { transform: translateX(14px); background: var(--surface); }
+.settings-section input[type="checkbox"][role="switch"]:disabled { opacity: 0.45; cursor: default; }
+.settings-section .btn { height: 28px; padding: 0 12px; border-radius: 6px; transition: background-color 120ms, border-color 120ms, opacity 120ms; }
+.settings-section .btn:not(.primary):not(.plain):hover:not(:disabled) { border-color: var(--ctl-border); }
+.settings-section .btn.plain { height: 26px; padding: 0 8px; border-radius: 4px; }
 .help { margin-top: 4px; font-size: 12px; color: var(--ink-3); max-width: 620px; }
-.help.inline { display: inline; margin-left: 8px; }
+.help.inline { display: inline; margin-left: 8px; vertical-align: middle; }
 .section-actions { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
 .save-ok { color: var(--ink-2); font-size: 12px; }
 .save-error { font-size: 12px; }
@@ -799,7 +879,11 @@ body.popover-route { background: transparent; overflow: hidden; }
 .pop-thumb.on { opacity: 0.16; transition-duration: 100ms; }
 .pop-thumb:hover, .pop-thumb.drag { opacity: 0.32; transition-duration: 100ms; }
 @media (prefers-reduced-motion: reduce) {
+  .select-trigger, .select-chev, .filter-chip, .settings-section .btn,
+  .settings-section input[type="checkbox"][role="switch"],
+  .settings-section input[type="checkbox"][role="switch"]::after,
   .pop-thumb, .pop-open, .pop-open svg, .pop-open-label { transition: none; }
+  .select-menu { animation: none; }
   .pop-open-label { transform: none; }
 }
 .pop section { padding: 10px 14px; border-bottom: 1px solid var(--line); }
