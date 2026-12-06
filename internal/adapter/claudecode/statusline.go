@@ -53,6 +53,16 @@ func statuslinePath(setting, goos string) string {
 	return p
 }
 
+// ValidStatuslineSetting reports whether a setting value names a file that
+// StatuslinePath can locate: empty, or a value it turns into an absolute path
+// on this system. "~/..." passes everywhere; on Windows so do drive and UNC
+// paths and "/tmp/...". Other paths starting with "/" have no drive there:
+// TokenDot would look on its current drive while the script's shell writes
+// under its own root, so Windows refuses them.
+func ValidStatuslineSetting(setting string) bool {
+	return setting == "" || filepath.IsAbs(StatuslinePath(setting))
+}
+
 // ParseStatusline reads a saved copy of the JSON Claude Code passes to the
 // status line command on stdin. TokenDot never writes that file: the user's
 // own status line script does. The payload carries no time of its own, so

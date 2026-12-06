@@ -3,10 +3,12 @@ package api
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
 	"net/url"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"sync"
@@ -925,8 +927,11 @@ func TestSettings(t *testing.T) {
 		t.Errorf("theme changed by a rejected request: %q", st.settings["theme"])
 	}
 
-	for _, v := range []string{"", "/var/tmp/sl.json", "~/sl.json"} {
-		w := serve(h, request(http.MethodPut, "/api/v1/settings", strings.NewReader(`{"claude_statusline_file":"`+v+`"}`)))
+	// Paths valid on the system the test runs on; claudecode tests the rule
+	// for each system.
+	for _, v := range []string{"", "~/sl.json", "/tmp/sl.json", filepath.Join(t.TempDir(), "sl.json")} {
+		body, _ := json.Marshal(map[string]string{"claude_statusline_file": v})
+		w := serve(h, request(http.MethodPut, "/api/v1/settings", bytes.NewReader(body)))
 		if w.Code != http.StatusOK || st.settings["claude_statusline_file"] != v {
 			t.Errorf("claude_statusline_file %q: status %d, stored %q", v, w.Code, st.settings["claude_statusline_file"])
 		}

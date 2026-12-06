@@ -4,10 +4,11 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/710leo/tokendot/internal/adapter/claudecode"
 )
 
 // settingRules are the settings the interface may read and write, each with
@@ -23,7 +24,7 @@ var settingRules = map[string]func(string) error{
 	"insight_provider":        oneOfValue("", "codex", "claude"),
 	"insight_review_model":    nil,
 	"insight_review_effort":   oneOfValue("", "low", "medium", "high", "xhigh", "max"),
-	"claude_statusline_file":  filePath,
+	"claude_statusline_file":  statuslineFile,
 	"codex_reset_forecast":    oneOfValue("", "true", "false"),
 	geminiResetSetting:        oneOfValue("", "true", "false"),
 	kimiQuotaSetting:          oneOfValue("", "true", "false"),
@@ -53,9 +54,11 @@ func oneOfValue(allowed ...string) func(string) error {
 	}
 }
 
-// filePath accepts "" (the default) or an absolute path, which may start with "~/".
-func filePath(v string) error {
-	if v == "" || filepath.IsAbs(v) || strings.HasPrefix(v, "~/") {
+// statuslineFile accepts "" (the default), an absolute path or one starting
+// with "~/": whatever claudecode.StatuslinePath, which reads the value,
+// resolves to an absolute path on this system.
+func statuslineFile(v string) error {
+	if claudecode.ValidStatuslineSetting(v) {
 		return nil
 	}
 	return errors.New(`must be empty, an absolute path or a path starting with "~/"`)

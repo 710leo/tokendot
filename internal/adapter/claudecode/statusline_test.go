@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -76,6 +77,50 @@ func TestStatuslinePath(t *testing.T) {
 	} {
 		if got := statuslinePath(in, "windows"); got != want {
 			t.Errorf("statuslinePath(%q, windows) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestValidStatuslineSetting(t *testing.T) {
+	if _, err := os.UserHomeDir(); err != nil {
+		t.Skip(err)
+	}
+	valid := []string{"", "~/sl.json", "~/.claude/sl.json", "/tmp/sl.json", filepath.Join(t.TempDir(), "sl.json")}
+	invalid := []string{"sl.json", "./sl.json", "~", "~sl.json"}
+	if runtime.GOOS == "windows" {
+		valid = append(valid, `C:\Users\me\sl.json`, "c:/Users/me/sl.json", `\\server\share\sl.json`)
+		// No drive: TokenDot would look on its current drive, the script's
+		// shell under its own root.
+		invalid = append(invalid, "/var/tmp/sl.json", `\tmp\sl.json`, `C:sl.json`, "/tmp")
+	} else {
+		valid = append(valid, "/var/tmp/sl.json")
+		invalid = append(invalid, `C:\Users\me\sl.json`, `\\server\share\sl.json`)
+	}
+	for _, v := range valid {
+		if !ValidStatuslineSetting(v) {
+			t.Errorf("ValidStatuslineSetting(%q) = false, want true", v)
+		}
+	}
+	for _, v := range invalid {
+		if ValidStatuslineSetting(v) {
+			t.Errorf("ValidStatuslineSetting(%q) = true, want false", v)
+		}
+	}
+
+	// An accepted "/tmp/..." names the file in the temporary folder on
+	// Windows, the folder t.TempDir is under.
+	if runtime.GOOS == "windows" {
+		dir := t.TempDir()
+		rel, err := filepath.Rel(os.TempDir(), dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "sl.json"), []byte(`{}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		v := "/tmp/" + filepath.ToSlash(rel) + "/sl.json"
+		if st := ProbeStatusline(StatuslinePath(v)); !ValidStatuslineSetting(v) || !st.Found || st.Error != "" {
+			t.Errorf("%q: valid %v, probe %+v", v, ValidStatuslineSetting(v), st)
 		}
 	}
 }
