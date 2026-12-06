@@ -311,7 +311,10 @@ func TestFixturesMatchReference(t *testing.T) {
 			}
 			recs, _ := parseBytes(t, path, b, 0)
 			got := summarize(recs)
-			if strings.Contains(path, "/subagents/") {
+			// The reference names a parent only for subagent files. Asking it
+			// rather than the path keeps the separator out of the test, so the
+			// adapter's own reading of the path is checked through the IDs.
+			if want.ParentID != "" {
 				// The reference does not read .meta.json files; check the
 				// title against the sidecar instead.
 				var meta struct {
