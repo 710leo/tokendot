@@ -3,6 +3,10 @@
 # to dist/ under the names the release page uses. On Windows, run it from Git
 # Bash. macOS releases go through release-macos.sh (make dmg) instead.
 #
+# On Linux it bundles the AppImage twice: the second time with the notices of
+# the system libraries the first one holds (tools/licenses/appimage.py), and
+# then checks the AppImage in dist/.
+#
 # Environment:
 #   TOKENDOT_VERSION  version for the core and the file names (default: tauri.conf.json)
 set -euo pipefail
@@ -48,16 +52,39 @@ rm -rf "$bundle"
   pnpm tauri build --bundles "$bundles"
 )
 
-mkdir -p "$root/dist"
-take() {
-  local dir="$1" pattern="$2" name="$3" found
+# Prints the one file in directory $1 that matches the glob $2.
+only() {
+  local found
   shopt -s nullglob
   # shellcheck disable=SC2206 # the pattern is meant to glob
-  found=("$dir"/$pattern)
+  found=("$1"/$2)
   shopt -u nullglob
-  [[ ${#found[@]} == 1 ]] || fail "Expected one $pattern in $dir, found ${#found[@]}."
-  cp -f "${found[0]}" "$root/dist/$name"
-  printf 'Built dist/%s\n' "$name"
+  [[ ${#found[@]} == 1 ]] || fail "Expected one $2 in $1, found ${#found[@]}."
+  printf '%s\n' "${found[0]}"
+}
+
+if [[ "$os" == linux ]]; then
+  # The bundler copies GTK, WebKitGTK and other system libraries from this
+  # machine into the AppImage. Find the Ubuntu packages they come from, then
+  # bundle the AppImage again with those packages' copyright files and license
+  # texts and a list of the packages. The app is built, so this only bundles.
+  notices="$desktop/src-tauri/target/release/appimage-notices"
+  rm -rf "$notices"
+  first="$(only "$bundle/appimage" '*.AppImage')"
+  python3 "$root/tools/licenses/appimage.py" collect "$first" "$notices"
+  (
+    cd "$desktop"
+    unset CARGO_TARGET_DIR CARGO_BUILD_TARGET TAURI_ENV_TARGET_TRIPLE
+    pnpm tauri bundle --bundles appimage --config "$notices/tauri.conf.json"
+  )
+fi
+
+mkdir -p "$root/dist"
+take() {
+  local file
+  file="$(only "$1" "$2")"
+  cp -f "$file" "$root/dist/$3"
+  printf 'Built dist/%s\n' "$3"
 }
 case "$os" in
   windows)
@@ -68,5 +95,10 @@ case "$os" in
     take "$bundle/appimage" '*.AppImage' "TokenDot-$version-linux-x86_64.AppImage"
     take "$bundle/deb" '*.deb' "TokenDot-$version-linux-amd64.deb"
     take "$bundle/rpm" '*.rpm' "TokenDot-$version-linux-x86_64.rpm"
+    # Open the AppImage that is released and fail unless every file in it is
+    # accounted for, the notices are in, and it holds the same files as the
+    # first one apart from them.
+    python3 "$root/tools/licenses/appimage.py" check "$root/dist/TokenDot-$version-linux-x86_64.AppImage" \
+      --same-files "$notices/files.tsv"
     ;;
 esac

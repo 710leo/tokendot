@@ -318,6 +318,11 @@ jobs:
         with:
           workspaces: desktop/src-tauri
 
+      # The AppImage holds system libraries copied from this machine. The script
+      # bundles it a second time with their copyright files, license texts and
+      # SYSTEM_LIBRARIES, then fails unless the AppImage in dist/ accounts for
+      # every file it holds (tools/licenses/appimage.py, which reads this
+      # machine's dpkg database).
       - name: Build the packages
         env:
           TOKENDOT_VERSION: ${{ needs.plan.outputs.version }}
