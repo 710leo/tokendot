@@ -10,8 +10,9 @@
 //   ?mock=no-claude-limits  Claude Code sessions exist, but no status line snapshot or limit rows
 //   ?insight=off|none|two|fail|nocli   model analysis: off; on with no report; on with two
 //                       reports (default); runs fail midway; no command line found
-//   ?gemini_reset_state=quiet|rolling_out|confirmed_recent|expired_unconfirmed|unavailable
-//                       Gemini global reset, announced by default once quota has loaded
+//   ?gemini_reset_state=quiet|rolling_out|applied|confirmed_recent|expired_unconfirmed|unavailable
+//                       Gemini global reset, announced by default once quota has loaded; applied is a
+//                       rollout that the refreshed weekly quota shows has reached the account
 //   ?update_state=available|unknown   the update check; up to date by default, so no notice shows
 // Test control, GET /__mock/control:
 //   ?fail=/usage/series&count=1   the next `count` matching requests fail with 500;
@@ -225,9 +226,9 @@ function mockGeminiReset(req: IncomingMessage, url: URL, now: number): GeminiRes
   const scope = { all_models: false, models: ['Gemini'], affected_users: 'all_users' };
   const notice: GeminiResetEvent = {
     ...scope,
-    lifecycle: expired ? 'expired_unconfirmed' : state === 'rolling_out' ? 'rolling_out' : 'announced',
+    lifecycle: expired ? 'expired_unconfirmed' : state === 'rolling_out' || state === 'applied' ? 'rolling_out' : 'announced',
     announcement_at: announcementAt,
-    expected_at: state === 'rolling_out' || expired ? undefined : now + 3 * hour,
+    expected_at: state === 'rolling_out' || state === 'applied' || expired ? undefined : now + 3 * hour,
     expires_at: announcementAt + 48 * hour,
     sources: [{ url: 'https://x.com/_mohansolo/status/2127648858826223888', published_at: announcementAt }],
   };
@@ -461,9 +462,14 @@ function handle(req: IncomingMessage, res: ServerResponse, next: Connect.NextFun
   if (path === '/pricing' && method === 'GET') return send(res, 200, priceList());
   if (path === '/pricing/refresh' && method === 'POST') return send(res, 200, priceList());
   if (path === '/limits/agy/refresh' && method === 'POST') {
+    // The weekly window began four days ago, before any mock notice, unless the
+    // Gemini reset has reached the account: then it began half an hour ago.
+    const applied = resetState(req, url, 'gemini_reset_state') === 'applied';
     agyLimits = [
       { agent: 'agy', name: 'gemini-5h', ts: now, used_percent: 0, window_minutes: 300, resets_at: now + 300 * 60_000, plan_type: '' },
-      { agent: 'agy', name: 'gemini-weekly', ts: now, used_percent: 25, window_minutes: 10080, resets_at: now + 10080 * 60_000, plan_type: '' },
+      applied
+        ? { agent: 'agy', name: 'gemini-weekly', ts: now, used_percent: 2, window_minutes: 10080, resets_at: now + 10050 * 60_000, plan_type: '' }
+        : { agent: 'agy', name: 'gemini-weekly', ts: now, used_percent: 25, window_minutes: 10080, resets_at: now + 3 * 1440 * 60_000, plan_type: '' },
     ];
     for (const c of clients) sse(c.res, 'changed', { kind: 'changed', progress: progress(c.mode) });
     return send(res, 200, { ok: true });

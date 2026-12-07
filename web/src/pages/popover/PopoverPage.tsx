@@ -41,7 +41,9 @@ export function PopoverPage() {
   const geminiReset = useResource<GeminiResetStatus>(geminiResetHost ? 'gemini-reset' : null, s => apiGet('/gemini/reset-status', undefined, s));
   const latestCodexTs = codex.reduce((m, r) => Math.max(m, r.ts), 0) || null;
   const codexView = today && codexResetHost && codexReset.data ? codexResetView(codexReset.data, today.now, latestCodexTs, lang, t) : null;
-  const geminiView = today && geminiResetHost && geminiReset.data ? geminiResetView(geminiReset.data, today.now, lang, t) : null;
+  const geminiView = today && geminiResetHost && geminiReset.data
+    ? geminiResetView(geminiReset.data, today.now, lang, t, gemini.find(r => r.name === geminiResetHost))
+    : null;
   const codexCredit = codexView ? codexReset.data?.source : undefined;
   const geminiCredit = geminiView ? geminiReset.data?.source : undefined;
   const hasCredit = Boolean(codexCredit || geminiCredit);
@@ -308,7 +310,7 @@ function TodayView({ d, codex, gemini, codexResetHost, codexReset, codexView, ge
               r={r}
               now={d.now}
               badge={r.name === geminiResetHost && geminiView && geminiReset
-                ? <GeminiResetBadge data={geminiReset} view={geminiView} quotaAt={r.ts} now={d.now} />
+                ? <GeminiResetBadge data={geminiReset} view={geminiView} quota={r} now={d.now} />
                 : undefined}
             />
           ))}
@@ -387,12 +389,16 @@ function CodexResetBadge({ f, view }: { f: CodexResetForecast; view: CodexResetV
   );
 }
 
-function GeminiResetBadge({ data, view, quotaAt, now }: { data: GeminiResetStatus; view: GeminiResetView; quotaAt: number; now: number }) {
+function GeminiResetBadge({ data, view, quota, now }: { data: GeminiResetStatus; view: GeminiResetView; quota: RateLimitRow; now: number }) {
   const { t, lang } = useI18n();
   const notice = data.notice;
-  const confirmedAt = data.last_confirmed?.confirmed_at;
+  const confirmed = data.last_confirmed;
+  const confirmedAt = confirmed?.confirmed_at;
   const noticeAt = notice?.announcement_at;
   const active = view.state === 'announced' || view.state === 'rolling_out';
+  const showNotice = notice != null && noticeAt != null && (noticeAt > (confirmedAt ?? 0) || active);
+  const read = view.quota;
+  const windowLabel = windowName(quota.window_minutes, t);
   const tip = (
     <span className="pop-reset-tip-body">
       <span className="pop-reset-tip-title">{t('popover.geminiReset.label')}</span>
@@ -401,16 +407,24 @@ function GeminiResetBadge({ data, view, quotaAt, now }: { data: GeminiResetStatu
           ? t('popover.geminiReset.expected', { when: fmtDayTime(notice.expected_at, lang) })
           : view.text}
       </span>}
-      {notice && noticeAt != null && (noticeAt > (confirmedAt ?? 0) || active) && (
-        <GeminiResetDetails event={notice} title={t(view.noticeExpired ? 'popover.geminiReset.expiredAt' : 'popover.geminiReset.announcedAt', { time: fmtDayTime(noticeAt, lang) })} />
+      {read && <span className="pop-reset-tip-line">
+        {read.state === 'restarted'
+          ? t('popover.geminiReset.quotaRestarted', { window: windowLabel, time: fmtDayTime(read.at, lang) })
+          : read.state === 'unchanged'
+            ? t('popover.geminiReset.quotaUnchanged', { window: windowLabel, time: fmtDayTime(read.at, lang) })
+            : t('popover.geminiReset.quotaOlder')}
+      </span>}
+      {showNotice && (
+        <GeminiResetDetails event={notice} title={t(view.noticeExpired && read?.state !== 'restarted' ? 'popover.geminiReset.expiredAt' : 'popover.geminiReset.announcedAt', { time: fmtDayTime(noticeAt, lang) })} />
       )}
-      {data.last_confirmed && confirmedAt != null && (
-        <GeminiResetDetails event={data.last_confirmed} title={t('popover.geminiReset.lastConfirmed', { time: fmtDayTime(confirmedAt, lang) })} />
+      {confirmed && confirmedAt != null && !showNotice && (
+        <GeminiResetDetails event={confirmed} title={t('popover.geminiReset.lastConfirmed', { time: fmtDayTime(confirmedAt, lang) })} />
       )}
-      {view.state === 'confirmed_recent' && confirmedAt != null && confirmedAt > quotaAt && (
+      {view.state === 'confirmed_recent' && confirmedAt != null && confirmedAt > quota.ts && (
         <span className="pop-reset-tip-line">{t('popover.geminiReset.staleReading')}</span>
       )}
-      <span className="pop-reset-tip-meta">{t('popover.geminiReset.personalQuota')}</span>
+      {!read && <span className="pop-reset-tip-meta">{t('popover.geminiReset.personalQuota')}</span>}
+      {confirmed && confirmedAt != null && showNotice && <PreviousGeminiReset event={confirmed} at={confirmedAt} />}
       {data.stale && <span className="pop-reset-tip-meta">{t('popover.geminiReset.stale')}</span>}
       <span className="pop-reset-tip-foot">{t('popover.geminiReset.source', { time: fmtDayTime(data.updated_at, lang) })}</span>
     </span>
@@ -418,6 +432,23 @@ function GeminiResetBadge({ data, view, quotaAt, now }: { data: GeminiResetStatu
   return (
     <ResetBadge id="gemini-reset" state={view.state} source={data.source} text={view.text} tone={view.tone}
       label={t('popover.geminiReset.label')} openSource={t('popover.geminiReset.openSource')} tip={tip} />
+  );
+}
+
+/** The last confirmed reset under a newer notice: one line, set apart so it does not read as that notice's completion. */
+function PreviousGeminiReset({ event, at }: { event: GeminiResetEvent; at: number }) {
+  const { t, lang } = useI18n();
+  const sources = event.sources ?? [];
+  const post = sources.find(s => s.published_at === at) ?? sources[sources.length - 1];
+  return (
+    <span className="pop-reset-prev">
+      <span>{t('popover.geminiReset.lastConfirmed', { time: fmtDayTime(at, lang) })}</span>
+      {post && (
+        <button type="button" className="pop-reset-tip-link" onClick={() => openExternalUrl(post.url)}>
+          {t(post.published_at === at ? 'popover.geminiReset.confirmationPost' : 'popover.geminiReset.sourcePost')}
+        </button>
+      )}
+    </span>
   );
 }
 

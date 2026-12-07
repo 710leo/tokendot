@@ -970,6 +970,8 @@ body.popover-route { background: transparent; overflow: hidden; }
 .pop-reset-tip-line { display: block; color: var(--ink); }
 .pop-reset-tip-quote { display: block; color: var(--ink-2); }
 .pop-reset-tip-meta { display: block; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+/* Added: the last confirmed reset under a newer notice, set apart so it does not read as that notice's completion. */
+.pop-reset-prev { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 2px; padding-top: 4px; border-top: 1px solid var(--line); color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .pop-reset-tip-foot { display: block; margin-top: 2px; padding-top: 4px; border-top: 1px solid var(--line); color: var(--ink-3); font-size: 11px; }
 .pop-reset-tip-link {
   padding: 0; border: 0; background: none; color: var(--ink); font: inherit;
