@@ -463,9 +463,6 @@ table.turn-model-table tr.dim { opacity: 0.45; }
 .speed-bar .hbar-track { flex: 1; min-width: 48px; }
 .speed-val { min-width: 76px; text-align: right; font-weight: 600; }
 tr.few .speed-bar i { opacity: 0.45; }
-/* Requests with a generation speed, and under it, smaller, those with a time to first token. */
-.speed-coverage { flex-direction: column; flex-wrap: nowrap; gap: 1px; }
-.speed-coverage-ttft { font-size: 11px; color: var(--ink-3); }
 /* The agent goes under the tool's name when the table is narrow. */
 td.tool-cell { white-space: normal; }
 .tool-ident { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }

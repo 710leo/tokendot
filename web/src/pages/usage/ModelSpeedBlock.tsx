@@ -59,14 +59,8 @@ export function ModelSpeedBlock({ scope }: { scope: Params }) {
           return (
             <>
               <Nums>
-                <Num testId="speed-gen" label={t('stats.speed.gen')} value={tps(overall.gen_tps, t)} title={genWhy(overall, t, nativeTimed)} />
-                <Num testId="speed-ttft" label={t('stats.speed.ttft')} value={fmtDuration(overall.ttft_p50_ms, t)} title={ttftWhy(overall, t, nativeTimed)} />
-                <span className="num-item speed-coverage">
-                  <span data-testid="speed-coverage">{t('stats.speed.coverage', { n: overall.count, timed: fmtInt(overall.gen_timed), count: fmtInt(overall.count) })}</span>
-                  <span className="speed-coverage-ttft" data-testid="speed-coverage-ttft">
-                    {t('stats.speed.ttftCoverage', { n: overall.ttft_timed, timed: fmtInt(overall.ttft_timed), count: fmtInt(overall.count) })}
-                  </span>
-                </span>
+                <Num testId="speed-gen" label={t('stats.speed.gen')} value={tps(overall.gen_tps, t)} title={genWhy(overall, t, nativeTimed)} sub={ofRequests(overall.gen_timed, overall.count, t)} />
+                <Num testId="speed-ttft" label={t('stats.speed.ttft')} value={fmtDuration(overall.ttft_p50_ms, t)} title={ttftWhy(overall, t, nativeTimed)} sub={ofRequests(overall.ttft_timed, overall.count, t)} />
               </Nums>
               <div className="table-wrap">
                 <table className="speed-table" data-testid="speed-table">
@@ -139,6 +133,11 @@ function genWhy(r: SpanRow, t: Translate, nativeTimed: boolean): string | undefi
 function ttftWhy(r: SpanRow, t: Translate, nativeTimed: boolean): string | undefined {
   if (r.ttft_p50_ms == null) return t(nativeTimed ? 'usage.noTtft' : 'stats.speed.noTtft');
   return r.ttft_timed < MIN_RATE_SAMPLES ? t('stats.speed.fewTtft', { n: r.ttft_timed, count: fmtInt(r.ttft_timed), min: MIN_RATE_SAMPLES }) : undefined;
+}
+
+/** How many of the model requests a number is measured from, "60,814 / 128,477 个请求". */
+function ofRequests(timed: number, count: number, t: Translate): string {
+  return t('stats.speed.ofRequests', { n: count, timed: fmtInt(timed), count: fmtInt(count) });
 }
 
 /** Output tokens per second as a whole number, "122 Token/秒"; a dash when there is none. */

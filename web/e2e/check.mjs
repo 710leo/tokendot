@@ -193,13 +193,13 @@ try {
   await sleep(300);
   const ovSpeed = await ev(overflow);
   // The model speed table is the reason the speeds left the span table: all its columns show without scrolling.
-  const speedWrap = await ev(`(()=>{const b=document.querySelector('[data-block="model-speed"]');const w=b.querySelector('.table-wrap');return {sw:w.scrollWidth, cw:w.clientWidth, head:[...w.querySelectorAll('th')].map(x=>x.textContent), rows:[...w.querySelectorAll('tbody tr')].map(r=>[r.dataset.model, r.querySelector('[data-col="ttft"]').textContent, r.querySelector('[data-col="ttft"]').title]), vals:[...w.querySelectorAll('.speed-val')].filter(e=>e.scrollWidth>e.clientWidth+1).length, cov:b.querySelector('[data-testid="speed-coverage"]').textContent, covTtft:b.querySelector('[data-testid="speed-coverage-ttft"]').textContent}})()`);
+  const speedWrap = await ev(`(()=>{const b=document.querySelector('[data-block="model-speed"]');const w=b.querySelector('.table-wrap');return {sw:w.scrollWidth, cw:w.clientWidth, head:[...w.querySelectorAll('th')].map(x=>x.textContent), rows:[...w.querySelectorAll('tbody tr')].map(r=>[r.dataset.model, r.querySelector('[data-col="ttft"]').textContent, r.querySelector('[data-col="ttft"]').title]), vals:[...w.querySelectorAll('.speed-val')].filter(e=>e.scrollWidth>e.clientWidth+1).length, cov:b.querySelector('[data-testid="speed-gen"] .num-sub').textContent, covTtft:b.querySelector('[data-testid="speed-ttft"] .num-sub').textContent}})()`);
   const enGpt = speedWrap.rows.filter(r => /^gpt-/.test(r[0]));
   check(
-    '英文在 880 宽时模型速度的表四列都看得到，不用横向滚动；Codex 的行也有首 Token P50，悬停写出样本数，覆盖分两行',
+    '英文在 880 宽时模型速度的表四列都看得到，不用横向滚动；Codex 的行也有首 Token P50，悬停写出样本数，两个数后面各写自己的样本数',
     speedWrap.sw <= speedWrap.cw + 1 && speedWrap.head.join() === 'Model,Generation speed,First token P50,Sample' && speedWrap.rows.length >= 6 && speedWrap.vals === 0 &&
       enGpt.length >= 2 && enGpt.every(r => /^\d+(\.\d)? s$/.test(r[1]) && /^[\d,]+ requests have a time to first token$/.test(r[2])) &&
-      /^[\d,]+ of [\d,]+ model requests have a generation speed$/.test(speedWrap.cov) && /^[\d,]+ of [\d,]+ have a time to first token$/.test(speedWrap.covTtft),
+      /^[\d,]+ of [\d,]+ requests$/.test(speedWrap.cov) && /^[\d,]+ of [\d,]+ requests$/.test(speedWrap.covTtft),
     JSON.stringify(speedWrap),
   );
   await c.shot(join(OUT, 'check-stats-880-en-speed.png'));
@@ -612,16 +612,16 @@ try {
   const spansOf = by => ev(`(async()=>{const u=performance.getEntriesByType('resource').map(e=>e.name).filter(n=>n.includes('/api/v1/usage/spans?') && new URL(n).searchParams.get('by')==='${by}').pop();return u?fetch(u).then(r=>r.json()):null})()`);
   const speedTypeApi = await spansOf('type');
   const speedNameApi = await spansOf('name');
-  const speedRead = `(()=>{const b=document.querySelector('[data-block="model-speed"]');const v=id=>b.querySelector('[data-testid="'+id+'"]');const num=id=>v(id)?.querySelector('.num-value');const cov=[v('speed-coverage'),v('speed-coverage-ttft')];return {title:b.querySelector('h2').textContent, gen:num('speed-gen')?.textContent, genTitle:num('speed-gen')?.title, ttft:num('speed-ttft')?.textContent, ttftTitle:num('speed-ttft')?.title, cov:cov[0]?.textContent, covTtft:cov[1]?.textContent, covSize:cov.map(e=>e?parseFloat(getComputedStyle(e).fontSize):0), covTop:cov.map(e=>e?e.getBoundingClientRect().top:0), head:[...b.querySelectorAll('thead th')].map(x=>x.textContent), rows:[...b.querySelectorAll('[data-testid="speed-table"] tbody tr')].map(r=>({model:r.dataset.model, name:r.cells[0].textContent, gen:r.querySelector('[data-col="gen"] .speed-val').textContent, bar:parseFloat(r.querySelector('[data-col="gen"] .hbar-track i')?.style.width ?? 'NaN'), ttft:r.querySelector('[data-col="ttft"]').textContent, samples:r.querySelector('[data-col="samples"]').textContent, dot:getComputedStyle(r.querySelector('.dot')).backgroundColor, muted:[...r.cells].slice(1).map(c=>c.classList.contains('muted')), titles:[...r.cells].slice(1).map(c=>c.title)})), untimed:v('speed-untimed')?.textContent ?? null, empty:b.querySelector('[data-testid="empty"]')?.textContent ?? null, error:!!b.querySelector('.error-block'), note:b.querySelector('.block-note').textContent}})()`;
+  const speedRead = `(()=>{const b=document.querySelector('[data-block="model-speed"]');const v=id=>b.querySelector('[data-testid="'+id+'"]');const num=id=>v(id)?.querySelector('.num-value');const cov=[v('speed-gen')?.querySelector('.num-sub'),v('speed-ttft')?.querySelector('.num-sub')];return {title:b.querySelector('h2').textContent, gen:num('speed-gen')?.textContent, genTitle:num('speed-gen')?.title, ttft:num('speed-ttft')?.textContent, ttftTitle:num('speed-ttft')?.title, cov:cov[0]?.textContent, covTtft:cov[1]?.textContent, covSize:cov.map(e=>e?parseFloat(getComputedStyle(e).fontSize):0), covTop:cov.map(e=>e?e.getBoundingClientRect().top:0), head:[...b.querySelectorAll('thead th')].map(x=>x.textContent), rows:[...b.querySelectorAll('[data-testid="speed-table"] tbody tr')].map(r=>({model:r.dataset.model, name:r.cells[0].textContent, gen:r.querySelector('[data-col="gen"] .speed-val').textContent, bar:parseFloat(r.querySelector('[data-col="gen"] .hbar-track i')?.style.width ?? 'NaN'), ttft:r.querySelector('[data-col="ttft"]').textContent, samples:r.querySelector('[data-col="samples"]').textContent, dot:getComputedStyle(r.querySelector('.dot')).backgroundColor, muted:[...r.cells].slice(1).map(c=>c.classList.contains('muted')), titles:[...r.cells].slice(1).map(c=>c.title)})), untimed:v('speed-untimed')?.textContent ?? null, empty:b.querySelector('[data-testid="empty"]')?.textContent ?? null, error:!!b.querySelector('.error-block'), note:b.querySelector('.block-note').textContent}})()`;
   const spd = await ev(speedRead);
   const tpsZh = v => (v == null ? '–' : `${fmtN(v)} Token/秒`);
   const speedLlm = speedTypeApi?.spans.find(r => r.key === 'llm');
   check(
-    '模型速度：在时间构成之后、各步骤的耗时之前；生成速度和首 Token P50 等于接口按类型的模型请求一行；覆盖写有生成速度的请求数，下面一行小字写有首 Token 时间的请求数',
+    '模型速度：在时间构成之后、各步骤的耗时之前；生成速度和首 Token P50 等于接口按类型的模型请求一行；两个数后面各写有这个数的请求数，同在一行',
     !!speedLlm && spd.title === '模型速度' && speedLlm.gen_timed >= 20 && speedLlm.ttft_timed >= 20 &&
       spd.gen === tpsZh(speedLlm.gen_tps) && spd.ttft === secZh(speedLlm.ttft_p50_ms) && !spd.genTitle && !spd.ttftTitle &&
-      spd.cov === `${fmtN(speedLlm.gen_timed)} / ${fmtN(speedLlm.count)} 个模型请求有生成速度` && spd.covTtft === `${fmtN(speedLlm.ttft_timed)} / ${fmtN(speedLlm.count)} 个有首 Token 时间` &&
-      spd.covSize[1] < spd.covSize[0] && spd.covTop[1] > spd.covTop[0] + 8,
+      spd.cov === `${fmtN(speedLlm.gen_timed)} / ${fmtN(speedLlm.count)} 个请求` && spd.covTtft === `${fmtN(speedLlm.ttft_timed)} / ${fmtN(speedLlm.count)} 个请求` &&
+      spd.covSize[1] === spd.covSize[0] && Math.abs(spd.covTop[1] - spd.covTop[0]) < 2,
     JSON.stringify({ spd: { gen: spd.gen, ttft: spd.ttft, cov: spd.cov, covTtft: spd.covTtft, covSize: spd.covSize, covTop: spd.covTop, titles: [spd.genTitle, spd.ttftTitle] }, speedLlm }),
   );
   // One row per model with a generation speed or a time to first token, most requests with a speed first, ties by name.
@@ -752,10 +752,10 @@ try {
   const codexLlm = (await spansOf('type'))?.spans.find(r => r.key === 'llm');
   const codexRows = speedRowsOf((await spansOf('name'))?.spans.filter(r => r.type === 'llm') ?? []);
   check(
-    '模型速度：只看 Codex 时每个模型都有生成速度和首 Token 时间，覆盖的第二行是实际有首 Token 时间的请求数，没有表下那一行、没有报错',
+    '模型速度：只看 Codex 时每个模型都有生成速度和首 Token 时间，首 Token P50 后面是实际有首 Token 时间的请求数，没有表下那一行、没有报错',
     codexReady && !cs.error && cs.empty === null && cs.untimed === null && !!codexLlm && codexLlm.ttft_timed >= 20 &&
       cs.gen === tpsZh(codexLlm.gen_tps) && parseInt(cs.gen, 10) >= 50 && parseInt(cs.gen, 10) <= 75 && cs.ttft === secZh(codexLlm.ttft_p50_ms) && !cs.ttftTitle &&
-      cs.cov === `${fmtN(codexLlm.gen_timed)} / ${fmtN(codexLlm.count)} 个模型请求有生成速度` && cs.covTtft === `${fmtN(codexLlm.ttft_timed)} / ${fmtN(codexLlm.count)} 个有首 Token 时间` &&
+      cs.cov === `${fmtN(codexLlm.gen_timed)} / ${fmtN(codexLlm.count)} 个请求` && cs.covTtft === `${fmtN(codexLlm.ttft_timed)} / ${fmtN(codexLlm.count)} 个请求` &&
       codexRows.length >= 2 && cs.rows.length === codexRows.length && codexRows.every((w, i) => rowMatches(cs.rows[i], w) && ttftCellOk(cs.rows[i], w)) && cs.rows.every(r => /^gpt-/.test(r.model) && r.ttft !== '–'),
     JSON.stringify({ cs: { gen: cs.gen, ttft: cs.ttft, ttftTitle: cs.ttftTitle, cov: cs.cov, covTtft: cs.covTtft, empty: cs.empty, error: cs.error, untimed: cs.untimed, rows: cs.rows.map(({ dot, ...r }) => r) }, codexLlm, codexRows }),
   );
