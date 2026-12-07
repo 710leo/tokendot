@@ -43,6 +43,7 @@ it('shows a rollout or data delay and hides unavailable data', () => {
   expect(geminiResetView({ ...base, notice: { ...announced, lifecycle: 'rolling_out' } }, now, 'zh', tZh)?.state).toBe('rolling_out');
   expect(geminiResetView({ ...base, notice: { ...announced, lifecycle: 'rolling_out' } }, now, 'en', tEn)).toMatchObject({ state: 'rolling_out', text: 'Rolling out' });
   expect(geminiResetView({ ...base, stale: true }, now, 'zh', tZh)?.text).toBe('状态待更新');
+  expect(geminiResetView({ ...base, stale: true }, now, 'zh', tZh)?.badgeText).toBe('全局重置：状态待更新');
   expect(geminiResetView({ ...base, stale: true }, now, 'en', tEn)?.text).toBe('Update pending');
   expect(geminiResetView({ ...base, state: 'disabled' }, now, 'zh', tZh)).toBeNull();
   expect(geminiResetView({ ...base, state: 'unavailable' }, now, 'en', tEn)).toBeNull();

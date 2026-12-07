@@ -16,6 +16,8 @@ export interface GeminiQuotaRead {
 export interface GeminiResetView {
   state: 'announced' | 'rolling_out' | 'applied' | 'confirmed_recent' | 'expired_unconfirmed' | 'quiet';
   text: string;
+  /** What the badge on the agent's line shows: the status, named as a global reset. */
+  badgeText: string;
   tone: ResetTone;
   noticeExpired: boolean;
   quota?: GeminiQuotaRead;
@@ -52,7 +54,7 @@ export function geminiResetView(data: GeminiResetStatus | undefined, now: number
   const confirmedAt = data.last_confirmed?.confirmed_at ?? 0;
   const noticeExpired = notice?.lifecycle === 'expired_unconfirmed' || (notice?.expires_at != null && notice.expires_at <= now);
   const read = notice && (notice.announcement_at ?? 0) > confirmedAt ? readQuota(notice, quota) : undefined;
-  const view = (state: GeminiResetView['state'], text: string, tone: ResetTone): GeminiResetView => ({ state, text, tone, noticeExpired, quota: read });
+  const view = (state: GeminiResetView['state'], text: string, tone: ResetTone): GeminiResetView => ({ state, text, badgeText: t('popover.resetStatus', { text }), tone, noticeExpired, quota: read });
   const restartedAt = read?.state === 'restarted' ? read.at : 0;
   if (notice) {
     const announcedAt = notice.announcement_at ?? 0;

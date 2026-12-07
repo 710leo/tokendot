@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DASH, fmtDay, fmtDayWeek, fmtDuration, fmtDurationTick, fmtInt, fmtLatency, fmtPct, fmtSlot, fmtSpan, fmtTok, fmtTokTick, fmtUSD, fmtUSDTick, fmtTime, roundShares } from './format';
+import { DASH, fmtDay, fmtDayWeek, fmtDuration, fmtDurationTick, fmtInt, fmtLatency, fmtPct, fmtSlot, fmtSpan, fmtTok, fmtTokIn, fmtTokTick, fmtUSD, fmtUSDTick, fmtTime, roundShares, windowShort } from './format';
 import { makeT } from './i18n';
 
 const zh = makeT('zh');
@@ -26,6 +26,24 @@ describe('numbers', () => {
     expect(fmtTok(896_200_000)).toBe('896.2M');
     expect(fmtTok(1_690_000_000)).toBe('1.69B');
     expect(fmtTok(null)).toBe(DASH);
+  });
+
+  it('writes tokens in the unit of their total', () => {
+    expect(fmtTokIn(812_000, 420_000_000)).toBe('0.8M');
+    expect(fmtTokIn(120_500_000, 420_000_000)).toBe('120.5M');
+    expect(fmtTokIn(20_000, 420_000_000)).toBe('<0.1M');
+    expect(fmtTokIn(0, 420_000_000)).toBe('0.0M');
+    expect(fmtTokIn(300_000_000, 1_690_000_000)).toBe('0.30B');
+    expect(fmtTokIn(400, 2_500)).toBe('0.4K');
+    expect(fmtTokIn(400, 900)).toBe('400');
+  });
+
+  it('writes limit windows as unit symbols', () => {
+    expect(windowShort(300)).toBe('5h');
+    expect(windowShort(10080)).toBe('7d');
+    expect(windowShort(1440)).toBe('1d');
+    expect(windowShort(30)).toBe('30m');
+    expect(windowShort(90)).toBe('90m');
   });
 
   it('writes round axis ticks without float noise', () => {

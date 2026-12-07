@@ -33,6 +33,19 @@ export function fmtTok(v: number | null | undefined): string {
   return String(Math.round(v));
 }
 
+/**
+ * Tokens in the unit fmtTok gives `ref`, so a column lines up with its total:
+ * 812.0K under 420.0M reads 0.8M. Too small for that unit, it reads <0.1M.
+ */
+export function fmtTokIn(v: number, ref: number): string {
+  const a = Math.abs(ref);
+  const [div, unit, dp] = a >= 1e9 ? [1e9, 'B', 2] : a >= 1e6 ? [1e6, 'M', 1] : a >= 1e3 ? [1e3, 'K', 1] : [1, '', 0];
+  if (div === 1) return fmtTok(v);
+  const s = (v / div).toFixed(dp);
+  if (v > 0 && Number(s) === 0) return '<' + (10 ** -dp).toFixed(dp) + unit;
+  return s + unit;
+}
+
 /** Axis labels: ticks are round numbers, so no fixed decimals. */
 export function fmtTokTick(v: number): string {
   if (v >= 1e9) return trim(v / 1e9) + 'B';
@@ -117,6 +130,13 @@ export function windowName(min: number, t: Translate): string {
   if (min % 1440 === 0) return t('popover.window.days', { n: min / 1440 });
   if (min % 60 === 0) return t('popover.window.hours', { n: min / 60 });
   return t('popover.window.minutes', { n: min });
+}
+
+/** A plan-limit window as a unit symbol, the same in every language: "5h", "7d", "30m". */
+export function windowShort(min: number): string {
+  if (min > 0 && min % 1440 === 0) return min / 1440 + 'd';
+  if (min > 0 && min % 60 === 0) return min / 60 + 'h';
+  return min + 'm';
 }
 
 export function fmtRate(v: number | null | undefined): string {

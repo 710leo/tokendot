@@ -4,6 +4,8 @@ import { formatResetClock, type ResetTone } from './resetReminder';
 
 export interface CodexResetView {
   statusText: string;
+  /** What the badge on the agent's line shows: the status, named as a global reset unless it says so already. */
+  badgeText: string;
   tone: ResetTone;
   quiet: boolean;
   windowLabel: string | null;
@@ -32,6 +34,7 @@ export function codexResetView(
   const sig = f.signal ?? null;
   let statusText: string;
   let tone: ResetTone;
+  let named = false;
 
   switch (f.state) {
     case 'announced':
@@ -63,6 +66,7 @@ export function codexResetView(
       statusText = f.prob_24h != null
         ? t('popover.codexReset.quietOdds', { pct: f.prob_24h })
         : t('popover.codexReset.quiet');
+      named = f.prob_24h != null;
       tone = 'muted';
       break;
   }
@@ -75,6 +79,7 @@ export function codexResetView(
 
   return {
     statusText,
+    badgeText: named ? statusText : t('popover.resetStatus', { text: statusText }),
     tone,
     quiet: f.state === 'quiet',
     windowLabel: showSignal && sig?.window_label ? sig.window_label : null,

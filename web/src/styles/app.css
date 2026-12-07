@@ -903,17 +903,17 @@ body.popover-route { background: transparent; overflow: hidden; }
 .pop-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; min-height: 22px; }
 .pop-row .l { color: var(--ink-2); }
 .pop-row .r { font-variant-numeric: tabular-nums; }
-/* Added: today's tokens, the one large number, with the cost at the right end of the same lines,
-   and a quiet top-right open trigger that reveals its label when the header is hovered. */
-.pop .pop-head { padding-bottom: 12px; }
+/* Added: today in one section: the tokens, the one large number in proportional digits, with the cost
+   at the right end of the same baseline; a quiet top-right open trigger that reveals its label when those
+   two lines are hovered; then the strip and the model rows that split the total. */
+.pop .pop-day { padding-bottom: 8px; }
 .pop-head-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.pop-head-main { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-top: 4px; }
+.pop-head-main { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-top: 2px; }
 .pop-when { display: block; font-size: 12px; color: var(--ink-3); }
-.pop-today { font-size: 28px; font-weight: 600; line-height: 1.2; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pop-today { font-size: 28px; font-weight: 600; line-height: 1.2; letter-spacing: -0.01em; white-space: nowrap; }
 .pop-unit { margin-left: 6px; font-size: 13px; font-weight: 400; letter-spacing: 0; color: var(--ink-2); }
-.pop-cost { text-align: right; }
-.pop-cost .pop-when { line-height: 1.25; }
-.pop-cost-v { display: block; font-size: 15px; font-weight: 600; line-height: 1.25; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pop-cost-v { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pop-empty { margin-top: 8px; }
 .pop-item.pop-open {
   gap: 3px; height: 22px; margin: -2px -6px -2px 0;
   color: var(--ink-3);
@@ -921,30 +921,45 @@ body.popover-route { background: transparent; overflow: hidden; }
 }
 .pop-open svg { flex: none; opacity: 0.72; transition: opacity 120ms; }
 .pop-open-label { opacity: 0; transform: translateX(4px); transition: opacity 140ms ease, transform 140ms ease; }
-.pop-head:hover .pop-open, .pop-open:focus-visible { color: var(--ink-2); }
-.pop-head:hover .pop-open svg, .pop-open:focus-visible svg { opacity: 1; }
-.pop-head:hover .pop-open-label, .pop-open:focus-visible .pop-open-label { opacity: 1; transform: none; }
-.pop-head:hover .pop-open:hover { background: var(--hover); color: var(--ink); }
+.pop-top:hover .pop-open, .pop-open:focus-visible { color: var(--ink-2); }
+.pop-top:hover .pop-open svg, .pop-open:focus-visible svg { opacity: 1; }
+.pop-top:hover .pop-open-label, .pop-open:focus-visible .pop-open-label { opacity: 1; transform: none; }
+.pop-top:hover .pop-open:hover { background: var(--hover); color: var(--ink); }
 .pop-h { font-size: 12px; color: var(--ink-3); margin-bottom: 6px; }
 /* Added: today's tokens as one strip split by model, 2px canvas gaps between the parts. */
-.pop-strip { display: flex; gap: 2px; height: 8px; margin-bottom: 6px; }
+.pop-strip { display: flex; gap: 2px; height: 8px; margin: 10px 0 6px; }
 .pop-strip i { flex-basis: 0; min-width: 3px; }
 .pop-strip i:first-child { border-radius: 4px 0 0 4px; }
 .pop-strip i:last-child { border-radius: 0 4px 4px 0; }
 .pop-strip i:only-child { border-radius: 4px; }
-.pop-model { display: grid; grid-template-columns: minmax(0, 1fr) 64px 52px; align-items: center; gap: 8px; min-height: 24px; }
-.pop-model .cost { text-align: right; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pop-model { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 24px; }
 .pop-model .ident { min-width: 0; }
 .pop-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pop-model .r { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .meter { height: 4px; border-radius: 2px; background: var(--selected); margin: 4px 0 2px; }
 .meter i { display: block; height: 4px; border-radius: 2px; background: var(--ink); }
-/* Added: a limit in two lines, its name and reset time, then the bar with the used share at its end. */
-.limit + .limit, .pop-limits > .limit + .pop-row { margin-top: 8px; }
-.limit > .pop-row { gap: 6px; }
-.limit-head { display: inline-flex; align-items: baseline; gap: 6px; min-width: 0; }
-.limit-name { white-space: nowrap; flex: none; }
-/* Added: inline global reset badge beside the weekly limit title. */
+/* Added: the limits as one small table. A header names the used share and the reset time once; each agent has a
+   line with its global reset reminder at the right end, and each window a row: its short name, a 6px bar, the
+   used share and the time to the reset. The section is one grid, and its groups and rows are display: contents,
+   so the columns line up across agents whatever the language or font. */
+.pop .pop-limits { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; column-gap: 8px; align-items: center; padding-top: 6px; }
+.lim-head, .lim-group, .limit { display: contents; }
+.lim-head > span { display: flex; align-items: center; min-height: 22px; font-size: 12px; color: var(--ink-3); white-space: nowrap; }
+.lim-head .t { grid-column: 1 / 3; }
+.lim-head .c { justify-content: flex-end; }
+.lim-agent { grid-column: 1 / -1; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; min-height: 22px; }
+.lim-group + .lim-group .lim-agent { margin-top: 6px; }
+.lim-agent-name { flex: none; font-weight: 600; white-space: nowrap; }
+.lim-none { font-size: 12px; color: var(--ink-2); }
+.limit-win { display: flex; align-items: center; min-height: 24px; color: var(--ink-2); white-space: nowrap; }
+.pop-limits .meter { height: 6px; border-radius: 3px; margin: 0; }
+.pop-limits .meter i { height: 6px; border-radius: 3px; background: var(--ink-2); }
+.pop-limits .meter.warn i { background: var(--warn); }
+.pop-limits .meter.critical i { background: var(--critical); }
+.limit-used { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.limit-left { text-align: right; font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.limit-wide { grid-column: 3 / 5; text-align: right; font-size: 12px; color: var(--ink-2); white-space: nowrap; }
+/* Added: the global reset badge at the right end of its agent's line in the limits. */
 .pop-reset { display: inline-flex; min-width: 0; }
 .pop-reset-status {
   max-width: 100%; overflow: hidden; text-overflow: ellipsis;
@@ -957,8 +972,9 @@ body.popover-route { background: transparent; overflow: hidden; }
   text-decoration: underline dotted var(--ink-3); text-underline-offset: 3px;
 }
 .pop-reset-status.strong { font-weight: 600; color: var(--ink); }
-.pop-reset-status.good { font-weight: 500; color: var(--good-text); }
-.pop-reset-status.good .pop-reset-btn { text-decoration-color: currentColor; }
+/* A reset that is rolling out or has landed is good news that needs nothing done: secondary ink, not green,
+   so the only colors in the panel are the ones that ask for attention. */
+.pop-reset-status.good { color: var(--ink-2); }
 .pop-reset-status.muted { color: var(--ink-3); }
 .pop-reset-status.muted .pop-reset-btn { text-decoration-color: transparent; }
 .pop-reset-status.muted .pop-reset-btn:hover { text-decoration-color: var(--ink-3); }
@@ -978,13 +994,6 @@ body.popover-route { background: transparent; overflow: hidden; }
   text-decoration: underline; text-underline-offset: 2px; text-decoration-color: var(--ink-3); cursor: pointer;
 }
 .pop-reset-tip-link:hover { text-decoration-color: var(--ink); }
-.limit-reset { flex: none; font-size: 12px; color: var(--ink-3); white-space: nowrap; }
-.limit-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; }
-.limit-bar .meter { margin: 0; }
-.limit .meter i { background: var(--ink-2); }
-.limit .meter.warn i { background: var(--warn); }
-.limit .meter.critical i { background: var(--critical); }
-.limit-used { min-width: 52px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* Added: the reset reminders' data credit, on the left of the last row. It wraps rather than truncates: its terms need it whole. */
 .pop-reset-credit { min-width: 0; font-size: 11px; line-height: 1.35; color: var(--ink-3); }
 .pop-reset-credit .pop-reset-tip-link { color: var(--ink-2); text-decoration-color: var(--line-strong); }

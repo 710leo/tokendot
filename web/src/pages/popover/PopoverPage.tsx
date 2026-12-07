@@ -10,7 +10,7 @@ import { LinesSkeleton } from '../../components/Skeleton';
 import { apiGet } from '../../lib/api';
 import type { CodexResetForecast, GeminiResetEvent, GeminiResetStatus, RateLimitRow, Today } from '../../lib/api-types';
 import { OTHER, OTHER_KEY, slotColor, slotsFor } from '../../lib/colors';
-import { fmtDayTime, fmtTime, fmtTok, fmtUSD, windowName, type Translate } from '../../lib/format';
+import { fmtDayTime, fmtTime, fmtTok, fmtTokIn, fmtUSD, windowName, windowShort, type Translate } from '../../lib/format';
 import { tokensOf } from '../../lib/metrics';
 import { timeZone } from '../../lib/time';
 import { codexResetView, type CodexResetView } from './codexReset';
@@ -216,7 +216,7 @@ function TodayView({ d, codex, gemini, codexResetHost, codexReset, codexView, ge
     tokens: tokensOf(m.tokens),
     noPrice: m.unpriced_requests > 0 && m.cost_usd === 0,
     color: slotColor(slots.get(m.key)),
-    title: undefined as string | undefined,
+    members: undefined as string | undefined,
   }));
   if (rest.length)
     rows.push({
@@ -226,136 +226,159 @@ function TodayView({ d, codex, gemini, codexResetHost, codexReset, codexView, ge
       tokens: rest.reduce((a, m) => a + tokensOf(m.tokens), 0),
       noPrice: false,
       color: slotColor(OTHER),
-      title: rest.map(m => m.name).join(', '),
+      members: rest.map(m => m.name).join(', '),
     });
   const claude = limitsOf(d, 'claude-code');
   const kimi = limitsOf(d, 'kimi-code');
+  const geminiHostRow = gemini.find(r => r.name === geminiResetHost);
   const showClaudeMissing = claude.length === 0 && hasClaudeCode(status);
   const hasLimits = codex.length > 0 || claude.length > 0 || showClaudeMissing || gemini.length > 0 || kimi.length > 0;
   return (
     <>
-      <section className="pop-head">
-        <div className="pop-head-top">
-          <div className="pop-when">{t('popover.todayAt', { time: fmtTime(d.now) })}</div>
-          {onOpen && (
-            <button type="button" className="pop-item pop-open" onClick={onOpen}>
-              <span className="pop-open-label">{t('popover.open')}</span>
-              <OpenIcon />
-            </button>
-          )}
-        </div>
-        <div className="pop-head-main">
-          <div className="pop-today">
-            {fmtTok(tokens)}
-            <span className="pop-unit">{t('measure.tokens')}</span>
+      {/* Today: the total, then the strip and rows that split it by model, read as one block. */}
+      <section className="pop-day">
+        <div className="pop-top">
+          <div className="pop-head-top">
+            <div className="pop-when">{t('popover.todayAt', { time: fmtTime(d.now) })}</div>
+            {onOpen && (
+              <button type="button" className="pop-item pop-open" onClick={onOpen}>
+                <span className="pop-open-label">{t('popover.open')}</span>
+                <OpenIcon />
+              </button>
+            )}
           </div>
-          <div className="pop-cost" data-testid="today-cost">
-            <span className="pop-when">{t('measure.cost')}</span>
-            <span className="pop-cost-v">{fmtUSD(d.totals.cost_usd)}</span>
+          <div className="pop-head-main">
+            <div className="pop-today">
+              {fmtTok(tokens)}
+              <span className="pop-unit">{t('measure.tokens')}</span>
+            </div>
+            <div className="pop-cost" data-testid="today-cost" title={t('scope.apiPrice')}>
+              <span className="sr-only">{t('measure.cost')}</span>
+              <span className="pop-cost-v">{fmtUSD(d.totals.cost_usd)}</span>
+            </div>
           </div>
         </div>
-      </section>
-      <section>
-        <div className="pop-h">{t('popover.byModel')}</div>
         {rows.length === 0 ? (
-          <div className="pop-row">
+          <div className="pop-row pop-empty">
             <span className="l">{t('popover.noUsage')}</span>
           </div>
         ) : (
-          <>
+          <div className="pop-models" role="group" aria-label={t('popover.byModel')}>
             {/* Today's tokens as one strip, split by model; the rows below are its legend and its numbers. */}
             <div className="pop-strip" aria-hidden="true">
               {rows.map(m => (
                 <i key={m.key} style={{ flexGrow: m.tokens, background: m.color }} />
               ))}
             </div>
-            {rows.map(m => (
-              <div className="pop-model" key={m.key} data-key={m.key} title={m.title}>
-                <span className="ident">
-                  <Dot color={m.color} />
-                  <span className="pop-name">{m.name}</span>
-                </span>
-                <span className="cost">{m.noPrice ? t('popover.noPrice') : fmtUSD(m.cost)}</span>
-                <span className="r">{fmtTok(m.tokens)}</span>
-              </div>
-            ))}
-          </>
+            {/* Each row is tokens only, in the total's unit; its API-priced cost is in the hover,
+                because the total above answers what today was worth and the main window ranks the models by cost. */}
+            {rows.map(m => {
+              const tok = fmtTokIn(m.tokens, tokens);
+              const cost = m.noPrice ? t('popover.noPrice') : `${fmtUSD(m.cost)} · ${t('scope.apiPrice')}`;
+              const title = [m.members, tok === fmtTok(m.tokens) ? '' : fmtTok(m.tokens), cost].filter(Boolean).join('\n');
+              return (
+                <div className="pop-model" key={m.key} data-key={m.key} title={title}>
+                  <span className="ident">
+                    <Dot color={m.color} />
+                    <span className="pop-name">{m.name}</span>
+                  </span>
+                  <span className="r">{tok}</span>
+                </div>
+              );
+            })}
+          </div>
         )}
       </section>
       {hasLimits && (
+        // One small table: the header names the used share and the reset time once, each agent has a line
+        // with its global reset reminder at the right end, and each window one row under it.
         <section className="pop-limits" data-testid="limits">
-          {codex.map(r => (
-            <LimitRow
-              key={r.name}
-              agent="Codex"
-              r={r}
-              now={d.now}
-              badge={r.name === codexResetHost && codexView && codexReset ? <CodexResetBadge f={codexReset} view={codexView} /> : undefined}
-            />
-          ))}
+          <div className="lim-head">
+            <span className="t">{t('popover.limitsHead')}</span>
+            <span className="c">{t('popover.limitsUsed')}</span>
+            <span className="c">{t('popover.limitsResetsIn')}</span>
+          </div>
+          {codex.length > 0 && (
+            <LimitGroup agent="Codex" rows={codex} now={d.now}
+              note={codexResetHost && codexView && codexReset ? <CodexResetBadge f={codexReset} view={codexView} /> : undefined} />
+          )}
           {claude.length ? (
-            claude.map(r => <LimitRow key={r.name} agent="Claude Code" r={r} now={d.now} />)
+            <LimitGroup agent="Claude Code" rows={claude} now={d.now} />
           ) : showClaudeMissing ? (
-            <div className="pop-row">
-              <span>{t('popover.limitOf', { agent: 'Claude Code', window: t('popover.limit') })}</span>
-              <Hint className="l" tip={t('popover.ccLimitWhy')}>
-                {t('popover.ccLimitNone')}
-              </Hint>
+            <div className="lim-group" data-agent="claude-code">
+              <div className="lim-agent">
+                <span className="lim-agent-name">Claude Code</span>
+                <Hint className="lim-none" tip={t('popover.ccLimitWhy')}>
+                  {t('popover.ccLimitNone')}
+                </Hint>
+              </div>
             </div>
           ) : null}
-          {gemini.map(r => (
-            <LimitRow
-              key={r.name}
-              agent="Gemini"
-              r={r}
-              now={d.now}
-              badge={r.name === geminiResetHost && geminiView && geminiReset
-                ? <GeminiResetBadge data={geminiReset} view={geminiView} quota={r} now={d.now} />
-                : undefined}
-            />
-          ))}
-          {kimi.map(r => (
-            <LimitRow key={r.name} agent="Kimi Code" r={r} now={d.now} />
-          ))}
+          {gemini.length > 0 && (
+            <LimitGroup agent="Gemini" rows={gemini} now={d.now}
+              note={geminiHostRow && geminiView && geminiReset
+                ? <GeminiResetBadge data={geminiReset} view={geminiView} quota={geminiHostRow} now={d.now} />
+                : undefined} />
+          )}
+          {kimi.length > 0 && <LimitGroup agent="Kimi Code" rows={kimi} now={d.now} />}
         </section>
       )}
     </>
   );
 }
 
-/**
- * One limit window. Past its reset time the stored reading is out of date:
- * the window has started over and nothing newer was recorded, so the row
- * says so instead of showing the old percentage.
- */
-function LimitRow({ agent, r, now, badge }: { agent: string; r: RateLimitRow; now: number; badge?: ReactNode }) {
-  const { t } = useI18n();
-  const reset = r.resets_at > 0 && r.resets_at <= now;
-  const pct = reset ? 0 : Math.max(0, Math.min(100, r.used_percent));
-  const used = reset ? t('popover.limitReset') : t('popover.used', { pct: Math.round(r.used_percent) });
-  // Near the end of a window the bar takes the status colors; the percentage beside it says the same in words.
-  const level = reset ? '' : pct >= LIMIT_CRITICAL ? 'critical' : pct >= LIMIT_WARN ? 'warn' : '';
+/** An agent's line, with its reset reminder at the right end, then one row per limit window. */
+function LimitGroup({ agent, rows, now, note }: { agent: string; rows: RateLimitRow[]; now: number; note?: ReactNode }) {
   return (
-    <div className="limit" data-agent={r.agent} data-name={r.name}>
-      <div className="pop-row">
-        <span className="limit-head">
-          <span className="limit-name">{t('popover.limitOf', { agent, window: windowName(r.window_minutes, t) })}</span>
-          {badge}
-        </span>
-        {r.resets_at > now && <span className="limit-reset">{t('popover.resetsIn', { span: countdown(r.resets_at - now, t) })}</span>}
+    <div className="lim-group" data-agent={rows[0]?.agent}>
+      <div className="lim-agent">
+        <span className="lim-agent-name">{agent}</span>
+        {note}
       </div>
-      <div className="limit-bar">
-        <div className={level ? 'meter ' + level : 'meter'} role="img" aria-label={used}>
-          <i style={{ width: pct + '%' }} />
-        </div>
-        <span className={reset ? 'limit-used l' : 'limit-used'}>{used}</span>
-      </div>
+      {rows.map(r => <LimitRow key={r.name} agent={agent} r={r} now={now} />)}
     </div>
   );
 }
 
 /**
- * Inline Codex global reset badge beside Codex's weekly (or first) limit label.
+ * One limit window: its short name ("5h", "7d"), the bar, the used share and the time to its reset.
+ * The full name is in the hover and for screen readers. Past its reset time the stored reading is out
+ * of date: the window has started over and nothing newer was recorded, so the row says so instead of
+ * showing the old percentage.
+ */
+function LimitRow({ agent, r, now }: { agent: string; r: RateLimitRow; now: number }) {
+  const { t } = useI18n();
+  const reset = r.resets_at > 0 && r.resets_at <= now;
+  const pct = reset ? 0 : Math.max(0, Math.min(100, r.used_percent));
+  const used = reset ? t('popover.limitReset') : t('popover.used', { pct: Math.round(r.used_percent) });
+  const left = r.resets_at > now ? countdown(r.resets_at - now, t) : '';
+  const full = t('popover.limitOf', { agent, window: windowName(r.window_minutes, t) });
+  const label = [full, used, left && t('popover.resetsIn', { span: left })].filter(Boolean).join(' · ');
+  // Near the end of a window the bar takes the status colors; the percentage beside it says the same in words.
+  const level = reset ? '' : pct >= LIMIT_CRITICAL ? 'critical' : pct >= LIMIT_WARN ? 'warn' : '';
+  return (
+    <div className={reset ? 'limit reset' : 'limit'} data-agent={r.agent} data-name={r.name} title={label}>
+      <span className="limit-win">
+        <span aria-hidden="true">{windowShort(r.window_minutes)}</span>
+        <span className="sr-only">{label}</span>
+      </span>
+      <div className={level ? 'meter ' + level : 'meter'} aria-hidden="true">
+        <i style={{ width: pct + '%' }} />
+      </div>
+      {reset ? (
+        <span className="limit-wide" aria-hidden="true">{used}</span>
+      ) : (
+        <>
+          <span className="limit-used" aria-hidden="true">{Math.round(r.used_percent)}%</span>
+          <span className="limit-left" aria-hidden="true">{left}</span>
+        </>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Codex's global reset badge, at the right end of the Codex line in the limits.
  * Hover shows forecast details and post link; click opens codex-reset.com.
  */
 function CodexResetBadge({ f, view }: { f: CodexResetForecast; view: CodexResetView }) {
@@ -384,7 +407,7 @@ function CodexResetBadge({ f, view }: { f: CodexResetForecast; view: CodexResetV
     </span>
   );
   return (
-    <ResetBadge id="codex-reset" state={f.state} source={f.source} text={view.statusText} tone={view.tone}
+    <ResetBadge id="codex-reset" state={f.state} source={f.source} text={view.statusText} shown={view.badgeText} tone={view.tone}
       label={t('popover.codexReset.label')} openSource={t('popover.codexReset.openSource')} tip={tip} />
   );
 }
@@ -430,7 +453,7 @@ function GeminiResetBadge({ data, view, quota, now }: { data: GeminiResetStatus;
     </span>
   );
   return (
-    <ResetBadge id="gemini-reset" state={view.state} source={data.source} text={view.text} tone={view.tone}
+    <ResetBadge id="gemini-reset" state={view.state} source={data.source} text={view.text} shown={view.badgeText} tone={view.tone}
       label={t('popover.geminiReset.label')} openSource={t('popover.geminiReset.openSource')} tip={tip} />
   );
 }
@@ -501,8 +524,8 @@ function ResetCredit({ codex, gemini }: { codex?: string; gemini?: string }) {
   );
 }
 
-function ResetBadge({ id, state, source, text, tone, label, openSource, tip }: {
-  id: string; state: string; source: string; text: string; tone: ResetTone; label: string; openSource: string; tip: ReactNode;
+function ResetBadge({ id, state, source, text, shown, tone, label, openSource, tip }: {
+  id: string; state: string; source: string; text: string; shown: string; tone: ResetTone; label: string; openSource: string; tip: ReactNode;
 }) {
   return (
     <span className="pop-reset" data-testid={id} data-state={state}>
@@ -520,7 +543,7 @@ function ResetBadge({ id, state, source, text, tone, label, openSource, tip }: {
           aria-label={`${label}, ${text}, ${openSource}`}
           onClick={() => openExternalUrl(source)}
         >
-          {text}
+          {shown}
         </button>
       </Hint>
     </span>

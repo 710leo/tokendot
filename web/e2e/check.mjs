@@ -137,19 +137,19 @@ try {
 
   await go('#/popover');
   const popOk = await waitFor(`!!document.querySelector('[data-testid="limits"]')`);
-  const pop = await ev(`(()=>{const p=document.querySelector('[data-testid="popover"]');return {w:p.getBoundingClientRect().width, nav:!!document.querySelector('.side'), items:document.querySelectorAll('.pop-item').length, limits:document.querySelector('[data-testid="limits"]').innerText}})()`);
-  check('托盘面板路由：340 宽、无导航、额度行', popOk && pop.w === 340 && !pop.nav && pop.limits.includes('Codex 周额度') && pop.limits.includes('Claude Code 5 小时额度') && pop.limits.includes('Claude Code 周额度'), JSON.stringify(pop));
+  const pop = await ev(`(()=>{const p=document.querySelector('[data-testid="popover"]');return {w:p.getBoundingClientRect().width, nav:!!document.querySelector('.side'), items:document.querySelectorAll('.pop-item').length, head:document.querySelector('[data-testid="limits"] .lim-head').innerText.replace(/\\s+/g,' '), agents:[...document.querySelectorAll('[data-testid="limits"] .lim-agent-name')].map(n=>n.textContent), rows:[...document.querySelectorAll('[data-testid="limits"] .limit')].map(r=>r.querySelector('.limit-win [aria-hidden]').textContent+'|'+r.title)}})()`);
+  check('托盘面板路由：340 宽、无导航、额度表（表头、agent 一行、窗口写 5h/7d，悬停是全称）', popOk && pop.w === 340 && !pop.nav && pop.head === '额度 已用 距重置' && pop.agents[0] === 'Codex' && pop.agents.includes('Claude Code') && pop.rows.some(r => r.startsWith('7d|Codex 周额度')) && pop.rows.some(r => r.startsWith('5h|Claude Code 5 小时额度')) && pop.rows.some(r => r.startsWith('7d|Claude Code 周额度')), JSON.stringify(pop));
   check('浏览器里没有壳时不显示菜单行', pop.items === 0, JSON.stringify(pop));
   // The tray is for usage: today's tokens and cost; comparisons, requests and errors are the main window's.
   const todayApi = await (await fetch(base + '/api/v1/today?tz=' + encodeURIComponent(await ev('Intl.DateTimeFormat().resolvedOptions().timeZone')))).json();
   const popHead = await ev(`(()=>({cost:document.querySelector('[data-testid="today-cost"] .pop-cost-v')?.textContent, extra:!!document.querySelector('[data-testid="popover"] [data-testid="baseline"],[data-testid="popover"] [data-testid="errors-row"]')}))()`);
   check('托盘面板只放用量：今天的 Token 和费用，不放对比、请求和错误数', popHead.cost === usd(todayApi.totals.cost_usd) && !popHead.extra, JSON.stringify(popHead));
-  const models = await ev(`[...document.querySelectorAll('.pop-model')].map(r=>({key:r.dataset.key,text:r.innerText.replace(/\\s+/g,' '),dot:getComputedStyle(r.querySelector('.dot')).backgroundColor}))`);
+  const models = await ev(`[...document.querySelectorAll('.pop-model')].map(r=>({key:r.dataset.key,text:r.innerText.replace(/\\s+/g,' '),title:r.title,dot:getComputedStyle(r.querySelector('.dot')).backgroundColor}))`);
   const otherDot = await ev(`getComputedStyle(document.documentElement).getPropertyValue('--s-other').trim()`);
   const last = models[models.length - 1];
   check(
-    '托盘模型列表：去掉没有 Token 的模型，最多 5 个，其余并入灰色“其他”，每行是金额再 Token 数',
-    models.length === 6 && last.key === 'other' && last.text.startsWith('其他') && models.every(m => m.key !== 'unknown' && /(\$[\d,.]+|无价格) \d+(\.\d+)?[KMB]?$/.test(m.text)) && last.dot === 'rgb(179, 177, 168)' && otherDot === '#b3b1a8',
+    '托盘模型列表：去掉没有 Token 的模型，最多 5 个，其余并入灰色“其他”，每行只有 Token 数，费用在悬停提示里',
+    models.length === 6 && last.key === 'other' && last.text.startsWith('其他') && models.every(m => m.key !== 'unknown' && / <?\d+(\.\d+)?[KMB]?$/.test(m.text) && !m.text.includes('$') && /(\$[\d,.]+ · 费用按 API 价格折算|无价格)$/.test(m.title)) && last.dot === 'rgb(179, 177, 168)' && otherDot === '#b3b1a8',
     JSON.stringify(models),
   );
 
@@ -1069,11 +1069,11 @@ try {
 
   await navigate(base + '/?mock=empty#/popover');
   await waitFor(`!!document.querySelector('[data-testid="today-cost"]')`);
-  check('未检测到 Claude Code 时托盘面板不显示“Claude Code 额度”', !(await ev(`document.querySelector('[data-testid="limits"]')?.innerText.includes('Claude Code 额度')`)), await ev(`document.querySelector('[data-testid="limits"]')?.innerText`));
+  check('未检测到 Claude Code 时托盘面板不显示“Claude Code 额度”', !(await ev(`!!document.querySelector('[data-testid="limits"] .lim-group[data-agent="claude-code"]')`)), await ev(`document.querySelector('[data-testid="limits"]')?.innerText`));
 
   await navigate(base + '/?mock=no-claude-limits#/popover');
   await waitFor(`!!document.querySelector('[data-testid="limits"]')`);
-  check('检测到 Claude Code 但没有额度时托盘面板写“未读到”', await waitFor(`document.querySelector('[data-testid="limits"]').innerText.includes('Claude Code 额度') && document.querySelector('[data-testid="limits"]').innerText.includes('未读到')`), await ev(`document.querySelector('[data-testid="limits"]')?.innerText`));
+  check('检测到 Claude Code 但没有额度时托盘面板写“未读到”', await waitFor(`document.querySelector('[data-testid="limits"] .lim-group[data-agent="claude-code"]')?.innerText.replace(/\\s+/g,' ') === 'Claude Code 未读到'`), await ev(`document.querySelector('[data-testid="limits"]')?.innerText`));
 
   await navigate(base + '/?mock=empty#/');
   check('没有用量时的空状态与回填时不同', await waitFor(`document.querySelector('[data-testid="empty"]')?.textContent === '这段时间没有用量。'`), await ev(`document.querySelector('[data-testid="empty"]')?.textContent`));

@@ -142,10 +142,12 @@ describe('codexResetView', () => {
 
     const vRolling = codexResetView({ ...base, state: 'rolling_out' }, now, olderLimitTs, 'zh', tZh);
     expect(vRolling?.statusText).toBe('重置中');
+    expect(vRolling?.badgeText).toBe('全局重置：重置中');
     expect(vRolling?.tone).toBe('good');
 
     const vRollingEn = codexResetView({ ...base, state: 'rolling_out' }, now, olderLimitTs, 'en', tEn);
     expect(vRollingEn?.statusText).toBe('Rolling out');
+    expect(vRollingEn?.badgeText).toBe('Global reset: Rolling out');
     expect(vRollingEn?.tone).toBe('good');
 
     const vConfirmed = codexResetView({ ...base, state: 'confirmed_recent', last_reset_at: resetAt }, now, olderLimitTs, 'zh', tZh);
@@ -164,7 +166,10 @@ describe('codexResetView', () => {
     expect(vYestEn?.statusText).toBe('Reset yest. 23:30');
 
     const vQuiet = codexResetView({ ...base, state: 'quiet' }, now, olderLimitTs, 'zh', tZh);
-    expect(vQuiet?.statusText).toBe('24h 12%');
+    expect(vQuiet?.statusText).toBe('24h 内全局重置概率 12%');
+    expect(vQuiet?.badgeText).toBe('24h 内全局重置概率 12%');
+    expect(codexResetView({ ...base, state: 'quiet' }, now, olderLimitTs, 'en', tEn)?.badgeText).toBe('12% chance of a global reset in 24h');
+    expect(codexResetView({ ...base, state: 'quiet', prob_24h: null }, now, olderLimitTs, 'zh', tZh)?.badgeText).toBe('全局重置：无预告');
     expect(vQuiet?.tone).toBe('muted');
     expect(vQuiet?.quiet).toBe(true);
   });
