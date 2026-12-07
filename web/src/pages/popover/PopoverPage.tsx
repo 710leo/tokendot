@@ -36,7 +36,7 @@ export function PopoverPage() {
   const geminiResetHost = pickResetHost(gemini);
   // The reset reminders load on their own, so a slow or offline network never
   // blocks today's panel. They are fetched here, not in the badges, because the
-  // footer's credit needs to know which ones are shown.
+  // credit at the bottom of the panel needs to know which ones are shown.
   const codexReset = useResource<CodexResetForecast>(codexResetHost ? `codex-reset:${lang}:${tz}` : null, s => apiGet('/codex/reset-forecast', { tz, lang }, s));
   const geminiReset = useResource<GeminiResetStatus>(geminiResetHost ? 'gemini-reset' : null, s => apiGet('/gemini/reset-status', undefined, s));
   const latestCodexTs = codex.reduce((m, r) => Math.max(m, r.ts), 0) || null;
@@ -66,33 +66,35 @@ export function PopoverPage() {
               />
             )}
           </Block>
-        </div>
-      </div>
-      {/* A newer release gets a row of its own above the footer, so the credit and Quit keep theirs. */}
-      {release && (
-        <div className="pop-update-row">
-          <button type="button" className="pop-reset-tip-link pop-update" data-testid="update-notice" onClick={() => openExternalUrl(release.url)}>
-            {t('update.available', { version: release.version })}
-          </button>
-        </div>
-      )}
-      {(hasCredit || sh) && (
-        <footer className="pop-foot">
-          {hasCredit && <ResetCredit codex={codexCredit} gemini={geminiCredit} />}
-          {sh && (
-            <div className="pop-actions">
-              {res.error && (
-                <button type="button" className="pop-item" onClick={() => sh.open()}>
-                  {t('popover.open')}
-                </button>
-              )}
-              <button type="button" className="pop-item" onClick={() => sh.quit()}>
-                {t('popover.quit')}
+          {/* A newer release, the credit and Quit end the scrolling content rather than staying pinned:
+              they are read or used now and then, not at every glance. The tray icon's menu also has Quit.
+              The credit and Quit share the last row, so a newer release gets a line of its own above it. */}
+          {release && (
+            <div className="pop-update-row">
+              <button type="button" className="pop-reset-tip-link pop-update" data-testid="update-notice" onClick={() => openExternalUrl(release.url)}>
+                {t('update.available', { version: release.version })}
               </button>
             </div>
           )}
-        </footer>
-      )}
+          {(hasCredit || sh) && (
+            <footer className="pop-foot">
+              {hasCredit && <ResetCredit codex={codexCredit} gemini={geminiCredit} />}
+              {sh && (
+                <div className="pop-actions">
+                  {res.error && (
+                    <button type="button" className="pop-item" onClick={() => sh.open()}>
+                      {t('popover.open')}
+                    </button>
+                  )}
+                  <button type="button" className="pop-item" onClick={() => sh.quit()}>
+                    {t('popover.quit')}
+                  </button>
+                </div>
+              )}
+            </footer>
+          )}
+        </div>
+      </div>
       <i className="pop-thumb" ref={thumb} hidden aria-hidden="true" />
     </main>
   );
@@ -447,10 +449,10 @@ function GeminiResetDetails({ event, title }: { event: GeminiResetEvent; title: 
 }
 
 /**
- * Visible credit for the reset reminders, in the same panel as the data:
- * codex-reset.com requires "Data: codex-reset.com" with a link on the surface
- * where its data appears, and NextReset asks to be credited. Each name shows
- * only while its reminder does.
+ * Visible credit for the reset reminders, at the end of the same panel as the
+ * data: codex-reset.com requires "Data: codex-reset.com" with a link on the
+ * surface where its data appears, and NextReset asks to be credited. Each name
+ * shows only while its reminder does.
  */
 function ResetCredit({ codex, gemini }: { codex?: string; gemini?: string }) {
   const { t } = useI18n();

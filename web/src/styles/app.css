@@ -978,15 +978,8 @@ body.popover-route { background: transparent; overflow: hidden; }
 .limit .meter.warn i { background: var(--warn); }
 .limit .meter.critical i { background: var(--critical); }
 .limit-used { min-width: 52px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-/* Added: pinned single-row footer bar with reset credit on the left and shell action on the right. */
-.pop-foot {
-  flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px;
-  padding: 6px 14px; border-top: 1px solid var(--line);
-}
-.pop-reset-credit {
-  min-width: 0; font-size: 11px; line-height: 1.35; color: var(--ink-3);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
+/* Added: the reset reminders' data credit, on the left of the last row. It wraps rather than truncates: its terms need it whole. */
+.pop-reset-credit { min-width: 0; font-size: 11px; line-height: 1.35; color: var(--ink-3); }
 .pop-reset-credit .pop-reset-tip-link { color: var(--ink-2); text-decoration-color: var(--line-strong); }
 .pop-reset-credit .pop-reset-tip-link:hover { color: var(--ink); text-decoration-color: currentColor; }
 .pop-actions { flex: none; display: flex; align-items: center; gap: 4px; margin-left: auto; margin-right: -6px; }
@@ -996,9 +989,10 @@ body.popover-route { background: transparent; overflow: hidden; }
   color: var(--ink-2); font-size: 12px; white-space: nowrap;
 }
 .pop-item:hover { background: var(--hover); color: var(--ink); }
-/* Added: a newer release, on a pinned row of its own above the footer; the two share one divider. */
-.pop-update-row { flex: none; display: flex; padding: 6px 14px 0; border-top: 1px solid var(--line); }
-.pop-update-row + .pop-foot { border-top: 0; }
+/* Added: the last row of the scrolling content under the limits, not pinned: the reset credit on the left and shell actions on the right. */
+.pop-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 14px 2px; }
+/* Added: a newer release, on a line of its own above the last row. */
+.pop-update-row { display: flex; padding: 0 14px 4px; }
 .pop-update { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
 
 /* The tray panel's errors row, and the failure list of the errors block. Error text wraps anywhere, so a long path or token never widens its column. */
