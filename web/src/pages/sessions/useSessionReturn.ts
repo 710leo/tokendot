@@ -2,11 +2,11 @@ import { useCallback, useEffect, useRef } from 'react';
 import type { Update } from '../../app/route';
 
 /**
- * Opens the session page through the hash and, once it closes, puts focus
- * back where it was. The opener is remembered at open time; if a refetch has
+ * Opens the session page through the hash, at one of its turns when given,
+ * and, once it closes, puts focus back where it was. The opener is remembered at open time; if a refetch has
  * replaced it meanwhile, `fallback` finds an equivalent element by session id.
  */
-export function useSessionReturn(session: string, update: Update, fallback: (id: string) => HTMLElement | null): (id: string) => void {
+export function useSessionReturn(session: string, update: Update, fallback: (id: string) => HTMLElement | null): (id: string, turn?: string) => void {
   const opener = useRef<HTMLElement | null>(null);
   const prev = useRef(session);
   const find = useRef(fallback);
@@ -22,9 +22,9 @@ export function useSessionReturn(session: string, update: Update, fallback: (id:
   }, [session]);
 
   return useCallback(
-    (id: string) => {
+    (id: string, turn?: string) => {
       opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      update({ session: id }, { push: true });
+      update(turn ? { session: id, turn } : { session: id }, { push: true });
     },
     [update],
   );

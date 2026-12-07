@@ -24,8 +24,7 @@ const interruptMarker = "[Request interrupted by user"
 // ignoredTypes are record types Claude Code writes that carry nothing
 // TokenDot needs. They are skipped without being counted as unknown.
 var ignoredTypes = map[string]bool{
-	"api-request-blob": true, "api-request-shape": true, "attachment": true,
-	"last-prompt": true, "atis-latch": true, "mode": true,
+	"attachment": true, "last-prompt": true, "atis-latch": true, "mode": true,
 	"file-history-snapshot": true, "file-history-delta": true,
 	"queue-operation": true, "tools-used": true, "agent-name": true,
 	"agent-setting": true, "pr-link": true, "relocated": true,
@@ -154,6 +153,15 @@ type systemLine struct {
 type apiRequestLine struct {
 	ID          string `json:"id"`
 	QuerySource string `json:"querySource"`
+	// The request's messages: the first Keep of the request Base, which is
+	// the previous one in the file, then the hashes in Tail (see bodyLog).
+	Base      *string  `json:"base"`
+	Keep      *int     `json:"keep"`
+	Tail      []string `json:"tail"`
+	ShapeHash string   `json:"shapeHash"`
+	Cut       *struct {
+		Messages []json.RawMessage `json:"messages"`
+	} `json:"cut"`
 }
 
 type costStateLine struct {
@@ -352,6 +360,9 @@ type parser struct {
 	// once it shows up; until then their TS is unknown.
 	pendingEvents []*model.SessionEvent
 	pendingCosts  []*model.ReportedCost
+
+	// body rebuilds the size of each request body.
+	body *bodyLog
 }
 
 // Parse implements model.Adapter.
@@ -369,6 +380,7 @@ func (a *Adapter) Parse(ctx context.Context, f model.SourceFile, r io.Reader, si
 		apiReqs: map[string]apiRequest{},
 		tools:   map[string]*model.ToolCall{},
 		rate:    map[string]*rateState{},
+		body:    newBodyLog(),
 	}
 	if sub {
 		p.metaTitle = subagentTitle(f.Path)
@@ -423,6 +435,7 @@ func (p *parser) line(b []byte, off int64) {
 		}
 		ts, hasTS := p.commit(top, off)
 		p.user(&u, top.ToolUseResult, ts, hasTS, off)
+		p.body.user(u.Message.Content)
 	case "assistant":
 		var a assistantLine
 		if !decode(b, &a) {
@@ -430,6 +443,12 @@ func (p *parser) line(b []byte, off int64) {
 		}
 		ts, hasTS := p.commit(top, off)
 		p.assistant(&a, top.Entrypoint, ts, hasTS, off)
+		// The blocks as written, which assistantLine does not keep.
+		if msg, ok := field(b, "message"); ok {
+			if blocks, ok := field(msg, "content"); ok {
+				p.body.assistant(a.Message.ID, a.UUID, blocks)
+			}
+		}
 	case "system":
 		var s systemLine
 		if !decode(b, &s) {
@@ -444,6 +463,11 @@ func (p *parser) line(b []byte, off int64) {
 		}
 		ts, hasTS := p.commit(top, off)
 		p.apiReqs[a.ID] = apiRequest{ts: ts, hasTS: hasTS, querySource: a.QuerySource, off: off}
+		p.body.request(&a)
+	case "api-request-shape":
+		p.body.shape(b)
+	case "api-request-blob":
+		p.body.blob(b)
 	case "ai-title":
 		var t struct {
 			AITitle string `json:"aiTitle"`
@@ -858,7 +882,11 @@ func (p *parser) finish(emit func(model.Record)) {
 	// Durations are resolved here, not when the request is first seen, so an
 	// api-request record anywhere in the file counts; it then also counts as
 	// a contributing line.
+	bodies := p.body.bodies()
 	for _, r := range p.reqList {
+		if b, ok := bodies[r.ref]; ok && r.ref != "" {
+			r.rec.BodyBytes, r.rec.ImageBytes = ptr(b.bytes), ptr(b.image)
+		}
 		if r.hasThinking {
 			r.rec.ThinkingMS = ptr(roundMS(r.thinking))
 		}

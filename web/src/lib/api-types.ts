@@ -193,6 +193,91 @@ export interface RebuildSession {
   last_ts: number;
 }
 
+/**
+ * The states of UploadStats, checked in this order: another agent or no body
+ * sizes; too few large requests; small requests slow as well; large requests
+ * slow per megabyte; otherwise normal.
+ */
+export type UploadState = 'na' | 'few' | 'overall_slow' | 'slow' | 'normal';
+/** Requests of at least this many bytes make the estimate. A megabyte is 10^6 bytes. */
+export const UPLOAD_BIG_BYTES = 2_000_000;
+/** The estimate needs this many large requests. */
+export const UPLOAD_MIN_BIG = 5;
+/** Below this many seconds per megabyte (about 30 Mbps) the upload is lost in the noise. */
+export const UPLOAD_NOISE_SEC_PER_MB = 0.27;
+/** At least this many seconds per megabyte (about 15 Mbps), after the context allowance, counts as slow. */
+export const UPLOAD_SLOW_SEC_PER_MB = 0.53;
+/** The inclusive lower bounds, in bytes, of UploadStats.bins. */
+export const UPLOAD_BINS: readonly number[] = [0, 500_000, 1_000_000, 2_000_000, 4_000_000, 7_000_000];
+
+/** GET /stats/upload: how much of Claude Code's wait for the first token went into sending large request bodies. */
+export interface UploadStats {
+  state: UploadState;
+  /** Set with the na state: another agent is filtered, or no request has a body size. */
+  na_reason?: 'agent' | 'no_body';
+  /** The seconds per megabyte spread widely, as when the network changed. */
+  wide: boolean;
+  /** Most large requests carry much more context than the small ones they are compared with. */
+  long_context: boolean;
+  coverage: { requests: number; with_ttft: number; with_body: number };
+  /** Large requests answered from the cache with a baseline: what the estimate is made of. */
+  big: number;
+  /** Extra wait for the first token per megabyte of body, floored at 0; null when big is 0. */
+  sec_per_mb: { p25: number; p50: number; p75: number } | null;
+  /** The median after taking off what a longer context could cost; the slow state rests on it. */
+  sec_per_mb_conservative: number | null;
+  /** 8 / sec_per_mb.p50; null below the measurable range. */
+  mbps: number | null;
+  /** Summed waits beyond the baseline of the cached requests of at least 1 MB: a floor. */
+  extra_wait_ms: number;
+  /** Median time to first token of the small cached requests of the most used model and effort, in the period and the 14 days before it. */
+  small_ttft_ms: number | null;
+  reference_ttft_ms: number | null;
+  ttft_ratio: number | null;
+  gen_ratio: number | null;
+  /** The previous period of equal length; sec_per_mb is null with fewer than UPLOAD_MIN_BIG large requests. */
+  previous: { sec_per_mb: number | null; big: number };
+  series: {
+    buckets: number[];
+    /** Median seconds per megabyte, null with too few large requests or when slow marks the bucket. */
+    sec_per_mb: (number | null)[];
+    big: number[];
+    /** The bucket's small requests were slow overall, so its large ones are not counted. */
+    slow: boolean[];
+  };
+  /** Request bodies by size: min inclusive, max exclusive and 0 for the last bin, in bytes. */
+  bins: UploadBin[];
+  /** Top-level sessions whose large requests waited longest, at most 5. */
+  sessions: UploadSession[];
+}
+
+export interface UploadBin {
+  min: number;
+  max: number;
+  requests: number;
+  /** Median time to first token of the bin's requests answered from the cache, and of the others. */
+  hit_n: number;
+  hit_ttft_ms: number | null;
+  miss_n: number;
+  miss_ttft_ms: number | null;
+  gen_n: number;
+  gen_tps: number | null;
+}
+
+export interface UploadSession {
+  session_id: string;
+  title: string;
+  project: string;
+  /** Its largest request body in bytes, and the share of images in it (0 to 1). */
+  max_body: number;
+  image_share: number;
+  /** Requests of at least UPLOAD_BIG_BYTES. */
+  big: number;
+  extra_wait_ms: number;
+  /** The turn of its longest wait; "" when that request is in a subagent session. */
+  turn_id: string;
+}
+
 /** GET /stats/context. */
 export interface ContextStats {
   /** Start of each bucket. */

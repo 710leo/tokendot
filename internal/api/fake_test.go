@@ -60,6 +60,7 @@ type fakeStore struct {
 	headsRes   store.HeadSummary
 	cacheRes   store.CacheStats
 	contextRes store.ContextStats
+	uploadRes  store.UploadStats
 	modelRows  []store.ModelEffortRow
 	toolRows   []store.ToolRow
 	turnsRes   store.TurnStats
@@ -163,6 +164,12 @@ func (f *fakeStore) ContextStats(_ context.Context, q store.StatsQuery) (store.C
 	defer f.lock()()
 	f.gotStats = q
 	return f.contextRes, f.err
+}
+
+func (f *fakeStore) UploadStats(_ context.Context, q store.StatsQuery) (store.UploadStats, error) {
+	defer f.lock()()
+	f.gotStats = q
+	return f.uploadRes, f.err
 }
 
 func (f *fakeStore) ModelStats(_ context.Context, q store.Filter) ([]store.ModelEffortRow, error) {

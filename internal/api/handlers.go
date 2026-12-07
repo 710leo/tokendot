@@ -158,6 +158,20 @@ func (s *server) statsContext(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, res)
 }
 
+func (s *server) statsUpload(w http.ResponseWriter, r *http.Request) {
+	q, err := parseStatsQuery(r.URL.Query())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	res, err := s.Store.UploadStats(r.Context(), q)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
 func (s *server) statsModels(w http.ResponseWriter, r *http.Request) {
 	f, err := parseFilter(r.URL.Query(), true)
 	if err != nil {

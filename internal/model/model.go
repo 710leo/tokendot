@@ -141,7 +141,13 @@ type Request struct {
 	// Generation speed in tokens/s is GenTokens * 1000 / GenMS.
 	GenTokens *int64
 	GenMS     *int64
-	SrcOff    int64 // byte offset of the last line that contributed
+	// BodyBytes is the size of the request body the agent built: the system
+	// prompt, the tool definitions and the messages, as JSON. ImageBytes is
+	// the part of it in image blocks. Both are nil when the records do not
+	// tell; only Claude Code's records are enough to rebuild them.
+	BodyBytes  *int64
+	ImageBytes *int64
+	SrcOff     int64 // byte offset of the last line that contributed
 }
 
 // Turn runs from one user prompt until the agent stops.

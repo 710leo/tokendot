@@ -34,6 +34,7 @@ import { GroupSelect, SpendBlock } from './SpendBlock';
 import { ToolHealthBlock } from './ToolHealthBlock';
 import { ToolResultsBlock, useToolRows } from './ToolResultsBlock';
 import { InterruptsBlock, TimePartsBlock, TurnsBlock, type TurnsData } from './TurnBlocks';
+import { UploadBlock } from './UploadBlock';
 
 /**
  * Renders again each time the clock passes a multiple of `step`, so a range
@@ -84,7 +85,7 @@ function UsageView({ state, update, span }: { state: HashState; update: Update; 
   const scope: Params = { from, to, agent: state.agent, origin: state.origin, model: state.model, project_id: state.project };
   const scopeKey = JSON.stringify(scope);
   const openSession = useSessionReturn(state.session, update, id =>
-    document.querySelector<HTMLElement>(`[data-rebuild-session="${CSS.escape(id)}"], [data-error-session="${CSS.escape(id)}"]`),
+    document.querySelector<HTMLElement>(`[data-rebuild-session="${CSS.escape(id)}"], [data-error-session="${CSS.escape(id)}"], [data-upload-session="${CSS.escape(id)}"]`),
   );
   // The range and filters stay in reach while the blocks scroll under them.
   const bar = useStickyBar<HTMLDivElement>();
@@ -266,6 +267,7 @@ function UsageView({ state, update, span }: { state: HashState; update: Update; 
           <TurnsBlock {...turnShared} />
           <TimePartsBlock {...turnShared} />
           <ModelSpeedBlock scope={scope} />
+          <UploadBlock scope={scope} bucket={bucket} canCompare={canCompare} range={range} update={update} onOpenSession={openSession} />
           <LatencyBlock state={state} update={update} scope={scope} bucket={bucket} />
         </div>
       ) : (

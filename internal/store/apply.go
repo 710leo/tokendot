@@ -338,17 +338,18 @@ func (w *writer) sessions(list []model.Session) error {
 const requestCols = `id, session_id, turn_id, agent, ts, model, effort, origin, kind,
 	input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cache_write_1h_tokens,
 	reasoning_tokens, cost_usd, started_at, duration_ms, ttft_ms, thinking_ms, gen_tokens, gen_ms,
-	error_type, error_status, src_off`
+	body_bytes, image_bytes, error_type, error_status, src_off`
 
 const insertRequest = "INSERT OR REPLACE INTO requests(" + requestCols + ") VALUES(" +
-	"?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
+	"?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
 
 func requestArgs(r model.Request) []any {
 	return []any{r.ID, r.SessionID, nullStr(r.TurnID), r.Agent, r.TS, r.Model, nullStr(r.Effort),
 		string(r.Origin), string(r.Kind), r.InputTokens, r.OutputTokens, r.CacheReadTokens,
 		r.CacheWriteTokens, r.CacheWrite1hTokens, r.ReasoningTokens, nullFloatPtr(r.CostUSD),
 		nullInt(r.StartedAt), nullIntPtr(r.DurationMS), nullIntPtr(r.TTFTMS), nullIntPtr(r.ThinkingMS),
-		nullIntPtr(r.GenTokens), nullIntPtr(r.GenMS), nullStr(r.ErrorType), nullInt(int64(r.ErrorStatus)), r.SrcOff}
+		nullIntPtr(r.GenTokens), nullIntPtr(r.GenMS), nullIntPtr(r.BodyBytes), nullIntPtr(r.ImageBytes),
+		nullStr(r.ErrorType), nullInt(int64(r.ErrorStatus)), r.SrcOff}
 }
 
 func (w *writer) requests(list []model.Request) error {
@@ -1149,11 +1150,11 @@ func loadRequests(ctx context.Context, q querier, query string, args ...any) ([]
 		var turn, effort, errType sql.NullString
 		var origin, kind string
 		var cost sql.NullFloat64
-		var started, dur, ttft, thinking, genTokens, genMS, status sql.NullInt64
+		var started, dur, ttft, thinking, genTokens, genMS, body, image, status sql.NullInt64
 		if err := rows.Scan(&r.ID, &r.SessionID, &turn, &r.Agent, &r.TS, &r.Model, &effort, &origin, &kind,
 			&r.InputTokens, &r.OutputTokens, &r.CacheReadTokens, &r.CacheWriteTokens, &r.CacheWrite1hTokens,
-			&r.ReasoningTokens, &cost, &started, &dur, &ttft, &thinking, &genTokens, &genMS, &errType, &status,
-			&r.SrcOff); err != nil {
+			&r.ReasoningTokens, &cost, &started, &dur, &ttft, &thinking, &genTokens, &genMS, &body, &image,
+			&errType, &status, &r.SrcOff); err != nil {
 			return nil, err
 		}
 		r.TurnID, r.Effort, r.ErrorType = turn.String, effort.String, errType.String
@@ -1175,6 +1176,12 @@ func loadRequests(ctx context.Context, q querier, query string, args ...any) ([]
 		}
 		if genMS.Valid {
 			r.GenMS = &genMS.Int64
+		}
+		if body.Valid {
+			r.BodyBytes = &body.Int64
+		}
+		if image.Valid {
+			r.ImageBytes = &image.Int64
 		}
 		r.StartedAt = started.Int64
 		r.ErrorStatus = int(status.Int64)

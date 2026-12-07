@@ -7,6 +7,11 @@ import {
   MIN_RATE_SAMPLES,
   MISS_CAUSES,
   TIME_PARTS,
+  UPLOAD_BIG_BYTES,
+  UPLOAD_BINS,
+  UPLOAD_MIN_BIG,
+  UPLOAD_NOISE_SEC_PER_MB,
+  UPLOAD_SLOW_SEC_PER_MB,
   type Agent,
   type CacheStats,
   type CacheTotals,
@@ -35,6 +40,7 @@ import {
   type TurnModelTotals,
   type TurnStats,
   type TurnTotals,
+  type UploadStats,
 } from '../src/lib/api-types';
 import { REQUEST_SHARE, bucketIndex, bucketStarts, cacheReadPrice, hash, totals, type MockStore, type Query, type Row } from './data';
 import { slices, ttftAt, ttftShare, weightedMedian, type Slice } from './timing';
@@ -271,6 +277,119 @@ export function contextStats(store: MockStore, q: Query, bucket: string, tz: str
     bands,
     start,
   };
+}
+
+// ----------------------------------------------------------------- upload
+
+/** The share of the requests with a body size in each of UPLOAD_BINS, and each bin's typical body in megabytes. */
+const UPLOAD_BIN_SHARE = [0.54, 0.32, 0.053, 0.033, 0.04, 0.012];
+const UPLOAD_BIN_MB = [0.2, 0.7, 1.4, 2.9, 5.3, 8.2];
+
+/**
+ * Seconds per megabyte of a day's uplink: most days a line fast enough to
+ * vanish in the noise, some days a slow one, as in a hotel or behind a busy
+ * proxy. Slow-overall days are those whose small requests waited too.
+ */
+function uplink(day: number): { sec: number; slowOverall: boolean } {
+  const h = hash('uplink:' + day);
+  return { sec: h % 5 < 2 ? 0.8 + (h % 61) / 100 : 0.04 + (h % 17) / 100, slowOverall: h % 13 === 0 };
+}
+
+/** The value at share p of a weighted sample, as weightedMedian does at one half. */
+function weightedQuantile(xs: { v: number; n: number }[], p: number): number | null {
+  const sorted = xs.filter(x => x.n > 0).sort((a, b) => a.v - b.v);
+  const n = sorted.reduce((a, x) => a + x.n, 0);
+  if (!n) return null;
+  let acc = 0;
+  for (const x of sorted) if ((acc += x.n) >= n * p) return x.v;
+  return sorted[sorted.length - 1]!.v;
+}
+
+/** Claude Code's large requests in rows: each row's share of them and the seconds per megabyte they waited. */
+function uploadSamples(rows: Row[], tz: string) {
+  return rows.map(r => {
+    const net = uplink(startOfDay(r.ts, tz));
+    return { r, n: Math.round(r.requests * 0.03 * (0.5 + unit(r, 'upload-big'))), v: net.sec * (0.7 + 0.6 * unit(r, 'upload-sec')), slowOverall: net.slowOverall };
+  });
+}
+
+export function uploadStats(store: MockStore, q: Query, bucket: string, tz: string): UploadStats {
+  const buckets = bucketStarts(q.from, q.to, bucket, tz);
+  const out: UploadStats = {
+    state: 'na', wide: false, long_context: false, coverage: { requests: 0, with_ttft: 0, with_body: 0 }, big: 0,
+    sec_per_mb: null, sec_per_mb_conservative: null, mbps: null, extra_wait_ms: 0, small_ttft_ms: null, reference_ttft_ms: null, ttft_ratio: null, gen_ratio: null,
+    previous: { sec_per_mb: null, big: 0 },
+    series: { buckets, sec_per_mb: buckets.map(() => null), big: buckets.map(() => 0), slow: buckets.map(() => false) },
+    bins: UPLOAD_BINS.map((min, i) => ({ min, max: UPLOAD_BINS[i + 1] ?? 0, requests: 0, hit_n: 0, hit_ttft_ms: null, miss_n: 0, miss_ttft_ms: null, gen_n: 0, gen_tps: null })),
+    sessions: [],
+  };
+  if (q.agent && q.agent !== 'claude-code') return { ...out, na_reason: 'agent' };
+  const claude = (rows: Row[]) => requestRows(rows).filter(r => r.agent === 'claude-code');
+  const rows = claude(store.scopedRows(q, tz));
+  const requests = rows.reduce((a, r) => a + r.requests, 0);
+  const withTtft = Math.round(requests * 0.73), withBody = Math.round(withTtft * 0.997);
+  out.coverage = { requests, with_ttft: withTtft, with_body: withBody };
+  if (!withBody) return { ...out, na_reason: 'no_body' };
+
+  const samples = uploadSamples(rows, tz);
+  // Large requests of slow-overall days are left out, as the server leaves out a bucket whose small requests were slow.
+  const fair = samples.filter(s => !s.slowOverall);
+  const perBucket = buckets.map(() => [] as typeof samples);
+  for (const s of samples) perBucket[bucketIndex(buckets, s.r.ts)]!.push(s);
+  perBucket.forEach((xs, i) => {
+    out.series.big[i] = xs.reduce((a, s) => a + s.n, 0);
+    out.series.slow[i] = xs.some(s => s.slowOverall);
+    if (!out.series.slow[i] && out.series.big[i]! >= UPLOAD_MIN_BIG) out.series.sec_per_mb[i] = weightedMedian(xs);
+  });
+  const big = fair.reduce((a, s) => a + s.n, 0);
+  const prevFair = uploadSamples(claude(store.scopedRows(previousOf(q), tz)), tz).filter(s => !s.slowOverall);
+  const prevBig = prevFair.reduce((a, s) => a + s.n, 0);
+  out.previous = { sec_per_mb: prevBig >= UPLOAD_MIN_BIG ? weightedMedian(prevFair) : null, big: prevBig };
+  out.big = big;
+  const p50 = weightedQuantile(fair, 0.5);
+  if (p50 != null) {
+    out.sec_per_mb = { p25: weightedQuantile(fair, 0.25)!, p50, p75: weightedQuantile(fair, 0.75)! };
+    out.sec_per_mb_conservative = p50 * 0.85;
+    out.mbps = p50 >= UPLOAD_NOISE_SEC_PER_MB ? 8 / p50 : null;
+    const { p25, p75 } = out.sec_per_mb;
+    out.wide = p75 > 3 * p25 || (p25 < 0.1 && p75 > 0.5);
+  }
+  // Requests of at least 1 MB are about twice the large ones, at 3 MB on average.
+  out.extra_wait_ms = Math.round(fair.reduce((a, s) => a + s.n * 2 * s.v * 3 * 1000, 0));
+  const small = 2100 + (hash('upload-small:' + q.from) % 500);
+  const slowDays = samples.filter(s => s.slowOverall).reduce((a, s) => a + s.r.requests, 0);
+  out.small_ttft_ms = slowDays > requests / 2 ? Math.round(small * 2.7) : small;
+  out.reference_ttft_ms = small - 40;
+  out.ttft_ratio = p50 == null ? null : 1 + (p50 * UPLOAD_BIN_MB[4]! * 1000) / small;
+  out.gen_ratio = p50 == null ? null : 0.93;
+  const slots = new Set(fair.filter(s => s.n > 0).map(s => Math.floor(s.r.ts / 600_000))).size;
+  if (big < UPLOAD_MIN_BIG || slots < 2) out.state = slowDays > requests / 2 ? 'overall_slow' : 'few';
+  else if (slowDays > requests / 2) out.state = 'overall_slow';
+  else if (out.sec_per_mb_conservative! >= UPLOAD_SLOW_SEC_PER_MB && out.ttft_ratio! >= 2) out.state = 'slow';
+  else out.state = 'normal';
+
+  const sec = p50 ?? 0;
+  out.bins = out.bins.map((b, i) => {
+    const n = Math.round(withBody * UPLOAD_BIN_SHARE[i]!);
+    const hit = Math.round(n * 0.47);
+    const hitMs = Math.round(small + sec * UPLOAD_BIN_MB[i]! * 1000);
+    return { ...b, requests: n, hit_n: hit, hit_ttft_ms: hit ? hitMs : null, miss_n: n - hit, miss_ttft_ms: n - hit ? Math.round(hitMs * 1.12 + 300) : null, gen_n: n, gen_tps: n ? 121 - i * 2 : null };
+  });
+  out.sessions = store
+    .sessionsIn(q, tz)
+    .filter(s => s.agent === 'claude-code' && s.turn_count > 4 && hash('upload:' + s.id) % 3 === 0)
+    .map(s => {
+      const h = hash('upload:' + s.id);
+      const maxBody = 1_200_000 + (h % 8_000_000);
+      const bigN = maxBody >= UPLOAD_BIG_BYTES ? 1 + (h % 40) : 0;
+      return {
+        session_id: s.id, title: s.title, project: s.project, max_body: maxBody, image_share: maxBody >= UPLOAD_BIG_BYTES ? 0.5 + (h % 45) / 100 : 0, big: bigN,
+        extra_wait_ms: Math.round((bigN * 2 + 1) * Math.max(sec, 0.05) * 3 * 1000), turn_id: `${s.id}:t${1 + (h % s.turn_count)}`,
+      };
+    })
+    .sort((a, b) => b.extra_wait_ms - a.extra_wait_ms || (a.session_id < b.session_id ? -1 : 1))
+    .slice(0, 5);
+  return out;
 }
 
 // ----------------------------------------------------------------- models

@@ -60,6 +60,9 @@ type API interface {
 	CacheStats(ctx context.Context, q StatsQuery) (CacheStats, error)
 	// ContextStats returns the input-size block.
 	ContextStats(ctx context.Context, q StatsQuery) (ContextStats, error)
+	// UploadStats returns the upload-time block: how much of the wait for
+	// the first token of Claude Code's large requests went into the upload.
+	UploadStats(ctx context.Context, q StatsQuery) (UploadStats, error)
 	// ModelStats returns the successful model requests by model and effort.
 	ModelStats(ctx context.Context, f Filter) ([]ModelEffortRow, error)
 	// ToolStats returns the tool calls by agent and tool name.
@@ -478,6 +481,146 @@ type ContextBand struct {
 	// TTFTP50MS is their median, nil when TTFTTimed is 0.
 	TTFTTimed int64  `json:"ttft_timed"`
 	TTFTP50MS *int64 `json:"ttft_p50_ms"`
+}
+
+// Upload states, the values of UploadStats.State.
+const (
+	// UploadNA: another agent is filtered, or no request in the period has a
+	// known body size. NAReason says which.
+	UploadNA = "na"
+	// UploadFew: too few large requests, or all from one short stretch.
+	UploadFew = "few"
+	// UploadOverallSlow: small requests waited much longer than usual too, so
+	// the wait is not the upload's.
+	UploadOverallSlow = "overall_slow"
+	// UploadSlow: large requests waited per megabyte as on a slow uplink,
+	// took at least twice as long to the first token as small ones and
+	// generated as fast.
+	UploadSlow   = "slow"
+	UploadNormal = "normal"
+)
+
+// Reasons for UploadNA.
+const (
+	UploadNAAgent  = "agent"   // the agent filter names an agent other than Claude Code
+	UploadNANoBody = "no_body" // no request of the period has a body size
+)
+
+// UploadBins are the inclusive lower bounds, in bytes, of the request body
+// bins of UploadStats.Bins.
+var UploadBins = []int64{0, 500_000, 1_000_000, 2_000_000, 4_000_000, 7_000_000}
+
+// UploadStats is the upload-time block: how much of the wait for the first
+// token of Claude Code's large requests went into sending the request body.
+// Only requests the cache answered count toward the estimate, each against
+// the small requests of its model and effort. A megabyte is 10^6 bytes.
+type UploadStats struct {
+	State    string `json:"state"`
+	NAReason string `json:"na_reason,omitempty"`
+	// Wide is set when the seconds per megabyte spread widely, as when the
+	// network changed within the period.
+	Wide bool `json:"wide"`
+	// LongContext is set when most large requests carry over 1.5 times the
+	// context of the longest small request they are compared with, so the
+	// estimate may include the server reading a long cache.
+	LongContext bool           `json:"long_context"`
+	Coverage    UploadCoverage `json:"coverage"`
+	// Big counts the large requests (at least 2 MB, answered from the cache,
+	// with a baseline) the estimate is made of.
+	Big int64 `json:"big"`
+	// SecPerMB is the extra wait for the first token per megabyte of body
+	// over the large requests, floored at 0. Nil when Big is 0.
+	SecPerMB *UploadQuantiles `json:"sec_per_mb"`
+	// SecPerMBConservative is the median after also taking off what a longer
+	// context could cost; the slow state needs it. Nil when Big is 0.
+	SecPerMBConservative *float64 `json:"sec_per_mb_conservative"`
+	// Mbps is 8 / SecPerMB.P50; nil when that is below the measurable range.
+	Mbps *float64 `json:"mbps"`
+	// ExtraWaitMS sums the waits beyond the baseline of the requests of at
+	// least 1 MB answered from the cache: a floor, as other requests wait
+	// too.
+	ExtraWaitMS int64 `json:"extra_wait_ms"`
+	// SmallTTFTMS and ReferenceTTFTMS are the median time to first token of
+	// the small cached requests of the most used model and effort, in the
+	// period and in the 14 days before it, which the overall_slow state
+	// compares. ReferenceTTFTMS is nil without enough requests then.
+	SmallTTFTMS     *int64 `json:"small_ttft_ms"`
+	ReferenceTTFTMS *int64 `json:"reference_ttft_ms"`
+	// TTFTRatio is the median of the large requests' time to first token
+	// over their baseline; GenRatio the median of their generation speed
+	// over that of the small requests they are compared with.
+	TTFTRatio *float64 `json:"ttft_ratio"`
+	GenRatio  *float64 `json:"gen_ratio"`
+	// Previous is the estimate of the period of equal length before.
+	Previous UploadPrevious  `json:"previous"`
+	Series   UploadSeries    `json:"series"`
+	Bins     []UploadBin     `json:"bins"`
+	Sessions []UploadSession `json:"sessions"`
+}
+
+// UploadCoverage counts Claude Code's successful requests of the period:
+// all of them, those with a time to first token, and those that also have a
+// body size.
+type UploadCoverage struct {
+	Requests int64 `json:"requests"`
+	WithTTFT int64 `json:"with_ttft"`
+	WithBody int64 `json:"with_body"`
+}
+
+// UploadQuantiles are seconds per megabyte.
+type UploadQuantiles struct {
+	P25 float64 `json:"p25"`
+	P50 float64 `json:"p50"`
+	P75 float64 `json:"p75"`
+}
+
+// UploadPrevious is the estimate of the previous period. SecPerMB is nil
+// with fewer than five large requests, or when the previous period's small
+// requests were slow overall against the same reference.
+type UploadPrevious struct {
+	SecPerMB *float64 `json:"sec_per_mb"`
+	Big      int64    `json:"big"`
+}
+
+// UploadSeries is the median seconds per megabyte of each bucket, nil with
+// fewer than five large requests or when Slow marks the bucket's small
+// requests as slow overall. Big counts each bucket's large requests.
+type UploadSeries struct {
+	Buckets  []int64    `json:"buckets"`
+	SecPerMB []*float64 `json:"sec_per_mb"`
+	Big      []int64    `json:"big"`
+	Slow     []bool     `json:"slow"`
+}
+
+// UploadBin is the requests of the period whose body falls in one bin.
+type UploadBin struct {
+	Min      int64 `json:"min"` // inclusive, bytes
+	Max      int64 `json:"max"` // exclusive; 0 for the last bin
+	Requests int64 `json:"requests"`
+	// The median time to first token of the bin's requests answered from
+	// the cache and of the others, and the median generation speed.
+	HitN       int64    `json:"hit_n"`
+	HitTTFTMS  *int64   `json:"hit_ttft_ms"`
+	MissN      int64    `json:"miss_n"`
+	MissTTFTMS *int64   `json:"miss_ttft_ms"`
+	GenN       int64    `json:"gen_n"`
+	GenTPS     *float64 `json:"gen_tps"`
+}
+
+// UploadSession is a top-level session whose large requests waited longest.
+type UploadSession struct {
+	SessionID string `json:"session_id"`
+	Title     string `json:"title"`
+	Project   string `json:"project"`
+	// MaxBody is its largest request body, ImageShare the share of images in
+	// that body (0 to 1), Big its requests of at least 2 MB.
+	MaxBody     int64   `json:"max_body"`
+	ImageShare  float64 `json:"image_share"`
+	Big         int64   `json:"big"`
+	ExtraWaitMS int64   `json:"extra_wait_ms"`
+	// TurnID is the turn of its longest wait; empty when that request is in
+	// a subagent session.
+	TurnID string `json:"turn_id"`
 }
 
 // StartContext is the starting input size of one agent's sessions.

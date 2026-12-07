@@ -415,6 +415,14 @@ table.band-table th .ident { gap: 5px; }
 table.band-table tbody tr:hover td { background: none; }
 .band-sentence { margin-top: 10px; }
 .band-sentence + .band-sentence { margin-top: 4px; }
+/* Added: the upload-time block. Its second line of numbers, the server's state as a sentence with its caveats, and numbers that do not apply when small requests were slow too. */
+.upload-line { margin-top: 2px; font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.upload-verdict { display: flex; align-items: baseline; gap: 6px; margin-top: 10px; }
+.upload-verdict .dot { position: relative; top: -1px; }
+.upload-note { margin-top: 4px; font-size: 12px; color: var(--ink-3); }
+.upload-dim .num-value, .upload-dim .num-sub { color: var(--ink-3); }
+table.upload-bins th:first-child, table.upload-bins td:first-child { width: 132px; }
+table.upload-bins td { font-variant-numeric: tabular-nums; }
 /* Added (phase 2): a link to the findings of a block's topic, under its numbers. */
 .finding-links { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; margin-top: 6px; font-size: 12px; }
 .finding-links a { color: var(--ink-2); }

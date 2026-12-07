@@ -23,7 +23,7 @@ import { appendFileSync } from 'node:fs';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import type { Connect, Plugin } from 'vite';
 import { BUCKETS, MockStore, MEASURES, GROUP_FNS, GROUP_MEASURES, PROJECTS, status, emptyTotals, type Query } from './data';
-import { cacheStats, contextStats, errorStats, habitStats, headSummary, limitStats, modelStats, toolRows, turnStats } from './stats';
+import { cacheStats, contextStats, errorStats, habitStats, headSummary, limitStats, modelStats, toolRows, turnStats, uploadStats } from './stats';
 import { addDays, startOfDay, validZone } from './tz';
 import { findingsResult, resetFindings, setFindingState } from './findings';
 import { cancelRun, insightPreview, insightStatus, reportById, reportList, resetInsight, startRun, type InsightMode } from './insight';
@@ -413,6 +413,11 @@ function handle(req: IncomingMessage, res: ServerResponse, next: Connect.NextFun
       const bucket = url.searchParams.get('bucket') ?? 'day';
       if (!BUCKETS.includes(bucket)) return fail(res, 400, 'bad_request', 'unknown bucket: ' + bucket);
       return send(res, 200, path === '/stats/cache' ? cacheStats(store, q, bucket, tz) : contextStats(store, q, bucket, tz));
+    }
+    case '/stats/upload': {
+      const bucket = url.searchParams.get('bucket') ?? 'day';
+      if (!BUCKETS.includes(bucket)) return fail(res, 400, 'bad_request', 'unknown bucket: ' + bucket);
+      return send(res, 200, uploadStats(store, q, bucket, tz));
     }
     case '/stats/models':
       return send(res, 200, modelStats(store, q, tz));

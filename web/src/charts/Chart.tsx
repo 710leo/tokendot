@@ -52,8 +52,8 @@ interface Props {
   tipSub?: (series: ChartSeries, index: number) => string | undefined;
   /** More lines at the bottom of the tooltip, such as the denominators of a rate. */
   tipExtra?: (index: number) => ReactNode;
-  /** The tooltip of a bucket with no value, such as one with too few samples for a rate. */
-  gapTip?: string;
+  /** The tooltip of a bucket with no value, such as one with too few samples for a rate; a function when the reason differs by bucket. */
+  gapTip?: string | ((index: number) => string);
   ariaLabel: string;
   /** Opens a bucket, usually its sessions; without it the chart only shows. */
   onPick?: (index: number) => void;
@@ -277,7 +277,7 @@ export function Chart({ buckets, bucket, series, line, area = false, log = false
             );
           })}
           {tipList.length === 0 ? (
-            <div className="tip-name">{gapTip ?? t(slotMs ? 'chart.noUsageSlot' : 'chart.noUsageDay')}</div>
+            <div className="tip-name">{(typeof gapTip === 'function' ? gapTip(active) : gapTip) ?? t(slotMs ? 'chart.noUsageSlot' : 'chart.noUsageDay')}</div>
           ) : (
             !line &&
             tipList.length > 1 && (

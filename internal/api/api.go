@@ -156,6 +156,7 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("GET /api/v1/stats/heads", s.statsHeads)
 	mux.HandleFunc("GET /api/v1/stats/cache", s.statsCache)
 	mux.HandleFunc("GET /api/v1/stats/context", s.statsContext)
+	mux.HandleFunc("GET /api/v1/stats/upload", s.statsUpload)
 	mux.HandleFunc("GET /api/v1/stats/models", s.statsModels)
 	mux.HandleFunc("GET /api/v1/stats/tools", s.statsTools)
 	mux.HandleFunc("GET /api/v1/stats/turns", s.statsTurns)
