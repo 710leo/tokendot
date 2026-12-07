@@ -13,6 +13,8 @@ describe('hash state', () => {
       DEFAULTS,
       { ...DEFAULTS, page: 'sessions', day: '2026-11-18', session: 'cc-0a1b', agent: 'codex', origin: 'subagent' },
       { ...DEFAULTS, range: 90, unit: 'cost', group: 'project', limitView: 'cumulative' },
+      { ...DEFAULTS, range: 'today' },
+      { ...DEFAULTS, page: 'sessions', range: 'week' },
       { ...DEFAULTS, group: 'token_type' },
       { ...DEFAULTS, section: 'quality', group: 'effort', unit: 'cost' },
       { ...DEFAULTS, page: 'status' },

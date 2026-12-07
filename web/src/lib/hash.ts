@@ -5,8 +5,8 @@ import type { Agent, Origin } from './api-types';
 import { customSpan } from './time';
 
 export type Page = 'usage' | 'sessions' | 'findings' | 'report' | 'settings' | 'status' | 'popover';
-/** A rolling window of hours, or a number of calendar days ending today. */
-export type Preset = '1h' | '6h' | '24h' | 7 | 30 | 90;
+/** A rolling window of hours, today, this week so far, or a number of calendar days ending today. */
+export type Preset = '1h' | '6h' | '24h' | 'today' | 'week' | 7 | 30 | 90;
 /** A preset, or the calendar days from `from` to `to`. */
 export type Range = Preset | 'custom';
 /** The statistics page's three sections, each picked by its head. */
@@ -87,7 +87,7 @@ export const DEFAULTS: HashState = {
 };
 
 export const PAGES: readonly Page[] = ['usage', 'sessions', 'findings', 'report', 'settings', 'status', 'popover'];
-export const RANGES: readonly Range[] = ['1h', '6h', '24h', 7, 30, 90, 'custom'];
+export const RANGES: readonly Range[] = ['1h', '6h', '24h', 'today', 'week', 7, 30, 90, 'custom'];
 export const SECTIONS: readonly Section[] = ['cost', 'speed', 'quality'];
 export const UNITS: readonly Unit[] = ['tokens', 'cost'];
 export const FILTER_GROUPS: readonly FilterGroup[] = ['model', 'agent', 'project', 'origin'];

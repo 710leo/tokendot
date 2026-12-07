@@ -5,7 +5,7 @@ import { fmtCountTick, fmtInt, fmtLatency, fmtTok, fmtTokTick, fmtUSD, fmtUSDTic
 import type { HashState, Range, SpanBy, UsageGroup } from '../../lib/hash';
 import type { UsageMeasure } from '../../lib/metrics';
 import { OTHER_KEY } from '../../lib/colors';
-import { customDays, customHasTime, customHours, rangeHours } from '../../lib/time';
+import { calendarDays, customDays, customHasTime, customHours, isCalendarPreset, rangeHours } from '../../lib/time';
 
 export interface MeasureView {
   fmt: (v: number) => string;
@@ -33,9 +33,11 @@ export function measureView(m: UsageMeasure, t: Translate): MeasureView {
   }
 }
 
-/** "24 小时", "7 天", "自定义": a range as its button names it. */
+/** "24 小时", "今天", "7 天", "自定义": a range as its button names it. */
 export function rangeLabel(range: Range, t: Translate): string {
   if (range === 'custom') return t('usage.custom');
+  if (range === 'today') return t('usage.shortcut.today');
+  if (range === 'week') return t('usage.shortcut.thisWeek');
   const h = rangeHours(range);
   return h ? t('usage.hours', { n: h }) : t('usage.days', { n: range });
 }
@@ -49,9 +51,15 @@ export function customPeriodLabel(from: string, to: string, t: Translate): strin
   return r ? t('usage.dayHours', { days: t('usage.days', { n: d }), hours: t('usage.hours', { n: r }) }) : t('usage.days', { n: d });
 }
 
-/** The length of the selected period, "24 小时" or "12 天", as the comparison line names it. */
+/**
+ * The length of the selected period, "24 小时" or "12 天", as the comparison
+ * line names it. Today and this week compare with the days of equal number
+ * before them, so they are named by their length too.
+ */
 export function periodLabel(s: Pick<HashState, 'range' | 'from' | 'to'>, t: Translate): string {
-  return s.range === 'custom' ? customPeriodLabel(s.from, s.to, t) : rangeLabel(s.range, t);
+  if (s.range === 'custom') return customPeriodLabel(s.from, s.to, t);
+  if (isCalendarPreset(s.range)) return t('usage.days', { n: calendarDays(s.range) });
+  return rangeLabel(s.range, t);
 }
 
 /**

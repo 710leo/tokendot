@@ -528,6 +528,7 @@
   "sessions.openRow": "Open session: {title}",
   "sessions.shown_one": "Showing {n} session",
   "sessions.shown_other": "Showing {n} sessions",
+  "sessions.subCalendar": "{range}, newest first",
   "sessions.subCustom": "{from} – {to}, newest first",
   "sessions.subDay": "Sessions started on {day}",
   "sessions.subRange": "Last {range}, newest first",

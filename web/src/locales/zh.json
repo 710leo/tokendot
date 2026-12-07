@@ -528,6 +528,7 @@
   "sessions.openRow": "打开会话：{title}",
   "sessions.shown_one": "已显示 {n} 个会话",
   "sessions.shown_other": "已显示 {n} 个会话",
+  "sessions.subCalendar": "{range}，按开始时间排列",
   "sessions.subCustom": "{from} 至 {to}，按开始时间排列",
   "sessions.subDay": "{day} 开始的会话",
   "sessions.subRange": "最近 {range}，按开始时间排列",

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   addLocalDays,
+  calendarDays,
   customDays,
   customHasTime,
   customHours,
@@ -29,6 +30,24 @@ describe('ranges', () => {
     const now = new Date(2026, 10, 19, 14, 32).getTime();
     expect(rangeSpan(7, now)).toEqual({ ...lastDays(7, now), bucket: 'day' });
     expect(rangeHours(7)).toBe(0);
+  });
+  it('spans today and this week from their first midnight to the start of tomorrow', () => {
+    const wed = new Date(2026, 11, 9, 14, 32).getTime();
+    expect(rangeSpan('today', wed)).toEqual({ ...lastDays(1, wed), bucket: 'hour' });
+    expect(rangeSpan('week', wed)).toEqual({ from: new Date(2026, 11, 7).getTime(), to: new Date(2026, 11, 10).getTime(), bucket: 'day' });
+    expect(rangeHours('today')).toBe(0);
+    expect(rangeHours('week')).toBe(0);
+  });
+  it('starts a week on Monday and buckets it like a custom range of its days', () => {
+    const mon = new Date(2026, 11, 7, 9).getTime();
+    const tue = new Date(2026, 11, 8, 9).getTime();
+    const sun = new Date(2026, 11, 13, 23).getTime();
+    expect(calendarDays('week', mon)).toBe(1);
+    expect(calendarDays('week', sun)).toBe(7);
+    expect(rangeSpan('week', mon)).toEqual({ ...lastDays(1, mon), bucket: 'hour' });
+    expect(rangeSpan('week', tue).bucket).toBe('hour');
+    expect(rangeSpan('week', sun)).toEqual({ from: new Date(2026, 11, 7).getTime(), to: new Date(2026, 11, 14).getTime(), bucket: 'day' });
+    expect(calendarDays('today', sun)).toBe(1);
   });
   it('ends a range of hours at the end of the bucket holding now', () => {
     const now = Date.UTC(2026, 10, 19, 6, 32, 10);

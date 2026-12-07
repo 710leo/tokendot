@@ -11,7 +11,7 @@ import type { Project, SessionPage, SessionRow } from '../../lib/api-types';
 import { slotColor, slotsFor } from '../../lib/colors';
 import { fmtDay, fmtDayTime, fmtInt, fmtLatency, fmtSpan, fmtTime, fmtTok, fmtUSD, type Translate } from '../../lib/format';
 import type { HashState } from '../../lib/hash';
-import { customHasTime, daySpan, spanOf } from '../../lib/time';
+import { customHasTime, daySpan, isCalendarPreset, spanOf } from '../../lib/time';
 import { rangeLabel } from '../usage/measures';
 import { EmptyState, scopeEmptyText } from '../EmptyState';
 import { SessionHost } from './SessionView';
@@ -114,7 +114,7 @@ export function SessionsPage({ state, update }: { state: HashState; update: Upda
                   ? { from: fmtDayTime(span.from, lang), to: fmtDayTime(span.to, lang) }
                   : { from: fmtDay(span.from, lang), to: fmtDay(span.to - 1, lang) },
               )
-            : t('sessions.subRange', { range: rangeLabel(state.range, t) })}
+            : t(isCalendarPreset(state.range) ? 'sessions.subCalendar' : 'sessions.subRange', { range: rangeLabel(state.range, t) })}
       </p>
 
       <Block res={first} what={t('block.sessions')} skeleton={<TableSkeleton rows={8} cols={9} />} minHeight={120}>

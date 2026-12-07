@@ -25,12 +25,30 @@ export function rangeHours(range: Range): number {
   return HOUR_RANGES[range]?.hours ?? 0;
 }
 
+/** The presets that start at a calendar boundary rather than a number of days back: today, and this week so far. */
+export type CalendarPreset = 'today' | 'week';
+
+export function isCalendarPreset(range: Range): range is CalendarPreset {
+  return range === 'today' || range === 'week';
+}
+
+/** The calendar days a calendar preset covers up to today, inclusive. Weeks start on Monday, as in the custom picker's shortcuts. */
+export function calendarDays(range: CalendarPreset, now: number = Date.now()): number {
+  return range === 'today' ? 1 : ((new Date(now).getDay() + 6) % 7) + 1;
+}
+
 /**
  * The period a range covers and the bucket its chart uses. A range of days is
- * `lastDays`. A range of hours ends at the end of the bucket that holds `now`,
- * so it always shows whole buckets and the newest one is the one filling up.
+ * `lastDays`; today and this week are the days since their first midnight,
+ * bucketed like a custom range of those days. A range of hours ends at the end
+ * of the bucket that holds `now`, so it always shows whole buckets and the
+ * newest one is the one filling up.
  */
 export function rangeSpan(range: Preset, now: number = Date.now()): Span & { bucket: Bucket } {
+  if (isCalendarPreset(range)) {
+    const days = calendarDays(range, now);
+    return { ...lastDays(days, now), bucket: days <= CUSTOM_HOURLY_DAYS ? 'hour' : 'day' };
+  }
   const h = HOUR_RANGES[range];
   if (!h) return { ...lastDays(range as number, now), bucket: 'day' };
   const step = BUCKET_MS[h.bucket];
