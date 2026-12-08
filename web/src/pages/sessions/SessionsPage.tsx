@@ -9,9 +9,9 @@ import { TableSkeleton } from '../../components/Skeleton';
 import { ApiFailure, apiGet, type Params } from '../../lib/api';
 import type { Project, SessionPage, SessionRow } from '../../lib/api-types';
 import { slotColor, slotsFor } from '../../lib/colors';
-import { fmtDay, fmtDayTime, fmtInt, fmtLatency, fmtSpan, fmtTime, fmtTok, fmtUSD, type Translate } from '../../lib/format';
+import { fmtDay, fmtDayTime, fmtInt, fmtLatency, fmtSlot, fmtSpan, fmtTime, fmtTok, fmtUSD, type Translate } from '../../lib/format';
 import type { HashState } from '../../lib/hash';
-import { customHasTime, daySpan, isCalendarPreset, spanOf } from '../../lib/time';
+import { customHasTime, daySpan, isCalendarPreset, slotSpan, spanOf } from '../../lib/time';
 import { rangeLabel } from '../usage/measures';
 import { EmptyState, scopeEmptyText } from '../EmptyState';
 import { SessionHost } from './SessionView';
@@ -35,9 +35,20 @@ export function sessionFlags(s: SessionRow, t: Translate): string[] {
 export function SessionsPage({ state, update }: { state: HashState; update: Update }) {
   const { t, lang } = useI18n();
   const { status } = useLive();
-  const day = state.day ? daySpan(state.day) : null;
-  const span = day ?? spanOf(state);
-  const scope: Params = { from: span.from, to: span.to, agent: state.agent, origin: state.origin, model: state.model, project_id: state.project };
+  // A slot from a chart lists the sessions active in it; a day, those that started on it.
+  const slot = state.slot ? slotSpan(state.slot) : null;
+  const day = !slot && state.day ? daySpan(state.day) : null;
+  const span = slot ?? day ?? spanOf(state);
+  const slotText = slot && fmtSlot(slot.from, slot.to - slot.from, lang);
+  const scope: Params = {
+    from: span.from,
+    to: span.to,
+    active: slot ? 1 : undefined,
+    agent: state.agent,
+    origin: state.origin,
+    model: state.model,
+    project_id: state.project,
+  };
   const scopeKey = JSON.stringify(scope);
 
   const projects = useResource<Project[]>(state.project ? 'projects' : null, s => apiGet('/projects', undefined, s), { live: false });
@@ -73,8 +84,13 @@ export function SessionsPage({ state, update }: { state: HashState; update: Upda
       <div className="head">
         <div className="head-title">
           <h1 tabIndex={-1}>{t('nav.sessions')}</h1>
-          {(day || filtered) && (
+          {(slot || day || filtered) && (
             <div className="chips">
+              {slot && (
+                <Chip removeLabel={t('sessions.clearSlot')} onRemove={() => update({ slot: '' })}>
+                  {t('sessions.chipSlot', { slot: slotText! })}
+                </Chip>
+              )}
               {day && (
                 <Chip removeLabel={t('sessions.clearDay')} onRemove={() => update({ day: '' })}>
                   {t('sessions.chipDay', { day: fmtDay(day.from, lang) })}
@@ -105,16 +121,18 @@ export function SessionsPage({ state, update }: { state: HashState; update: Upda
         </div>
       </div>
       <p className="sub">
-        {day
-          ? t('sessions.subDay', { day: fmtDay(day.from, lang) })
-          : state.range === 'custom'
-            ? t(
-                'sessions.subCustom',
-                customHasTime(state.from, state.to)
-                  ? { from: fmtDayTime(span.from, lang), to: fmtDayTime(span.to, lang) }
-                  : { from: fmtDay(span.from, lang), to: fmtDay(span.to - 1, lang) },
-              )
-            : t(isCalendarPreset(state.range) ? 'sessions.subCalendar' : 'sessions.subRange', { range: rangeLabel(state.range, t) })}
+        {slot
+          ? t('sessions.subSlot', { slot: slotText! })
+          : day
+            ? t('sessions.subDay', { day: fmtDay(day.from, lang) })
+            : state.range === 'custom'
+              ? t(
+                  'sessions.subCustom',
+                  customHasTime(state.from, state.to)
+                    ? { from: fmtDayTime(span.from, lang), to: fmtDayTime(span.to, lang) }
+                    : { from: fmtDay(span.from, lang), to: fmtDay(span.to - 1, lang) },
+                )
+              : t(isCalendarPreset(state.range) ? 'sessions.subCalendar' : 'sessions.subRange', { range: rangeLabel(state.range, t) })}
       </p>
 
       <Block res={first} what={t('block.sessions')} skeleton={<TableSkeleton rows={8} cols={9} />} minHeight={120}>
@@ -122,15 +140,15 @@ export function SessionsPage({ state, update }: { state: HashState; update: Upda
           const seen = new Set(page.items.map(s => s.id));
           const rows = [...page.items, ...extra.items.filter(s => !seen.has(s.id))];
           if (rows.length === 0) {
-            return day ? (
+            return slot || day ? (
               <EmptyState
                 action={
-                  <button type="button" className="btn" onClick={() => update({ day: '' })}>
-                    {t('sessions.clearDay')}
+                  <button type="button" className="btn" onClick={() => update(slot ? { slot: '' } : { day: '' })}>
+                    {t(slot ? 'sessions.clearSlot' : 'sessions.clearDay')}
                   </button>
                 }
               >
-                {t('sessions.emptyDay')}
+                {t(slot ? 'sessions.emptySlot' : 'sessions.emptyDay')}
               </EmptyState>
             ) : (
               <EmptyState>{status?.ingest.state === 'backfill' ? scopeEmptyText(t, status, filtered) : filtered ? t('sessions.emptyFiltered') : t('sessions.empty')}</EmptyState>

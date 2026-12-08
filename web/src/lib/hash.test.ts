@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decodeHash, DEFAULTS, encodeHash, type HashState } from './hash';
+import { bucketSessions, decodeHash, DEFAULTS, encodeHash, type HashState } from './hash';
 
 describe('hash state', () => {
   it('leaves defaults out of the URL', () => {
@@ -27,6 +27,7 @@ describe('hash state', () => {
       { ...DEFAULTS, range: 'custom', from: '2026-11-20T09', to: '2026-11-20T18' },
       { ...DEFAULTS, page: 'sessions', range: 'custom', from: '2026-11-20', to: '2026-11-20', model: 'a b&c', day: '2026-11-20' },
       { ...DEFAULTS, section: 'quality', block: 'tool-health' },
+      { ...DEFAULTS, page: 'sessions', range: '24h', slot: '2026-12-08T0500_60' },
       { ...DEFAULTS, page: 'findings', finding: 'tool_failure_loop' },
     ];
     for (const s of states) expect(decodeHash(encodeHash(s))).toEqual(s);
@@ -37,7 +38,7 @@ describe('hash state', () => {
   });
 
   it('falls back to defaults for unknown or malformed values', () => {
-    const s = decodeHash('#/nowhere?range=12&measure=vibes&section=x&unit=usd&group=kind&agent=gemini&day=yesterday&block=Tool%20Health&finding=A-1&limitView=peak');
+    const s = decodeHash('#/nowhere?range=12&measure=vibes&section=x&unit=usd&group=kind&agent=gemini&day=yesterday&slot=2026-12-08T0560_60&block=Tool%20Health&finding=A-1&limitView=peak');
     expect(s).toEqual(DEFAULTS);
   });
 
@@ -85,6 +86,14 @@ describe('hash state', () => {
   it('accepts only project IDs the API can filter by', () => {
     expect(decodeHash('#/?project=7').project).toBe('7');
     for (const bad of ['0', '-1', '1.5', 'web', '07']) expect(decodeHash('#/?project=' + bad).project).toBe('');
+  });
+
+  it('opens a day bucket by its start day and a shorter bucket by its slot', () => {
+    const at = new Date(2026, 11, 8, 5).getTime();
+    expect(bucketSessions(at, 'day')).toEqual({ page: 'sessions', day: '2026-12-08', slot: '', session: '' });
+    expect(bucketSessions(at, 'hour')).toEqual({ page: 'sessions', day: '', slot: '2026-12-08T0500_60', session: '' });
+    expect(bucketSessions(at + 45 * 60_000, '15m').slot).toBe('2026-12-08T0545_15');
+    expect(decodeHash('#/sessions?slot=2026-12-08T0545_5').slot).toBe('2026-12-08T0545_5');
   });
 
   it('accepts a bare query without a path', () => {

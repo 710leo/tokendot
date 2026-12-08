@@ -13,6 +13,7 @@ import { MIN_RATE_SAMPLES, TIME_PARTS, type Bucket, type TimePart, type TurnStat
 import { comparable } from '../../lib/compare';
 import { delta } from '../../lib/delta';
 import { DASH, fmtDay, fmtDayTime, fmtDuration, fmtDurationTick, fmtInt, fmtRate, fmtSpan, fmtTime, roundShares, type Lang, type Translate } from '../../lib/format';
+import { bucketSessions } from '../../lib/hash';
 import { durationScale, fitScale } from '../../lib/scale';
 import { dayKey } from '../../lib/time';
 import { EmptyState } from '../EmptyState';
@@ -65,10 +66,10 @@ function fmtComparePeriod(from: number, to: number, lang: Lang, t: Translate): s
   return t('usage.rangeSub', { from: fmtDayTime(from, lang), to: fmtDayTime(to, lang) });
 }
 
-function usePickDay(res: Resource<TurnsData>, update: Update) {
+function usePickBucket(res: Resource<TurnsData>, update: Update) {
   return (i: number) => {
     const ts = res.data?.buckets[i];
-    if (ts != null) update({ page: 'sessions', day: dayKey(ts), session: '' }, { push: true });
+    if (ts != null) update(bucketSessions(ts, res.data!.bucket), { push: true });
   };
 }
 
@@ -79,7 +80,7 @@ function ariaOf(t: Translate, d: TurnsData, title: string): string {
 /** How long one waits after a prompt, split by model: one percentile line per model over time and a per-model summary table below. */
 export function TurnsBlock({ res, earliest, update }: Shared) {
   const { t, lang } = useI18n();
-  const pickDay = usePickDay(res, update);
+  const pickBucket = usePickBucket(res, update);
   const [stat, setStat] = useState<TurnStat>('p50');
   const [pickedModel, setPickedModel] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
@@ -176,7 +177,7 @@ export function TurnsBlock({ res, earliest, update }: Shared) {
                     return <div className="tip-note">{t('stats.turns.tipTotal', { n: total, count: fmtInt(total) })}</div>;
                   }}
                   ariaLabel={ariaOf(t, data, t('stats.turns.chartTitle', { stat: statLabel }))}
-                  onPick={pickDay}
+                  onPick={pickBucket}
                   lang={lang}
                   t={t}
                 />
@@ -296,7 +297,7 @@ export function TurnsBlock({ res, earliest, update }: Shared) {
 /** Where the waited time went: each bucket's turn time stacked by part, and the period's shares under it. */
 export function TimePartsBlock({ res, update }: Shared) {
   const { t, lang } = useI18n();
-  const pickDay = usePickDay(res, update);
+  const pickBucket = usePickBucket(res, update);
   return (
     <StatBlock id="time-parts" title={t('stats.parts.title')} note={t('stats.parts.note')} wide>
       <Block res={res} what={t('block.turns')} skeleton={<ChartSkeleton height={200} />} minHeight={260}>
@@ -322,7 +323,7 @@ export function TimePartsBlock({ res, update }: Shared) {
                 tick={v => fmtDurationTick(v, t)}
                 scale={max => durationScale(max)}
                 ariaLabel={ariaOf(t, data, t('stats.parts.chartTitle'))}
-                onPick={pickDay}
+                onPick={pickBucket}
                 lang={lang}
                 t={t}
               />
@@ -345,7 +346,7 @@ export function TimePartsBlock({ res, update }: Shared) {
 /** How often somebody stopped the agent: the interrupt rate on an axis fitted to it, with its counts. */
 export function InterruptsBlock({ res, canCompare, range, update }: Shared) {
   const { t, lang } = useI18n();
-  const pickDay = usePickDay(res, update);
+  const pickBucket = usePickBucket(res, update);
   return (
     <StatBlock id="interrupts" title={t('stats.interrupts.title')} note={t('stats.interrupts.note', { n: MIN_RATE_SAMPLES })}>
       <Block res={res} what={t('block.turns')} skeleton={<ChartSkeleton height={180} />} minHeight={240}>
@@ -385,7 +386,7 @@ export function InterruptsBlock({ res, canCompare, range, update }: Shared) {
                     <div className="tip-note">{t('stats.interrupts.counts', { n: data.turns[i]!, interrupted: fmtInt(data.interrupted[i]), turns: fmtInt(data.turns[i]) })}</div>
                   )}
                   ariaLabel={ariaOf(t, data, t('stats.interrupts.rate'))}
-                  onPick={pickDay}
+                  onPick={pickBucket}
                   lang={lang}
                   t={t}
                 />

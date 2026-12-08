@@ -188,6 +188,13 @@ func parseSessionQuery(q url.Values) (store.SessionQuery, error) {
 	}
 	sq.Limit = int(limit)
 	sq.Cursor = q.Get("cursor")
+	switch q.Get("active") {
+	case "", "0":
+	case "1":
+		sq.Active = true
+	default:
+		return sq, badRequest("active must be 0 or 1")
+	}
 	return sq, nil
 }
 

@@ -9,7 +9,8 @@ import { apiGet, type Params } from '../../lib/api';
 import { MIN_RATE_SAMPLES, type Bucket, type ContextBand, type ContextStats } from '../../lib/api-types';
 import { delta } from '../../lib/delta';
 import { fmtDuration, fmtInt, fmtTok, fmtTokTick, roundShares, type Translate } from '../../lib/format';
-import { dayKey, timeZone } from '../../lib/time';
+import { bucketSessions } from '../../lib/hash';
+import { timeZone } from '../../lib/time';
 import { EmptyState } from '../EmptyState';
 import { Num, Nums, StatBlock } from './StatBlock';
 
@@ -44,9 +45,9 @@ export function ContextBlock({ scope, bucket, canCompare, range, update }: { sco
   const res = useResource<ContextStats & { bucket: Bucket }>('context' + JSON.stringify(params), s =>
     apiGet<ContextStats>('/stats/context', params, s).then(d => ({ ...d, bucket })),
   );
-  const pickDay = (i: number) => {
+  const pickBucket = (i: number) => {
     const ts = res.data?.buckets[i];
-    if (ts != null) update({ page: 'sessions', day: dayKey(ts), session: '' }, { push: true });
+    if (ts != null) update(bucketSessions(ts, res.data!.bucket), { push: true });
   };
   const start = res.data?.start.filter(s => s.sessions > 0) ?? [];
   const sep = t('scope.sentenceSep');
@@ -122,7 +123,7 @@ export function ContextBlock({ scope, bucket, canCompare, range, update }: { sco
                 fmt={fmtTok}
                 tick={fmtTokTick}
                 ariaLabel={t(data.bucket === 'day' ? 'chart.aria' : 'chart.ariaSlots', { title, n: data.buckets.length })}
-                onPick={pickDay}
+                onPick={pickBucket}
                 lang={lang}
                 t={t}
               />

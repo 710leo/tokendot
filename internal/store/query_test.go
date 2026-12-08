@@ -426,11 +426,12 @@ func TestSessionsPaging(t *testing.T) {
 		}
 	}
 
-	collect := func(f Filter, limit int) []SessionRow {
+	collectQ := func(q SessionQuery, limit int) []SessionRow {
 		var out []SessionRow
 		cursor := ""
 		for pages := 0; ; pages++ {
-			page, err := s.Sessions(ctx, SessionQuery{Filter: f, Limit: limit, Cursor: cursor})
+			q.Limit, q.Cursor = limit, cursor
+			page, err := s.Sessions(ctx, q)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -444,6 +445,7 @@ func TestSessionsPaging(t *testing.T) {
 			cursor = page.NextCursor
 		}
 	}
+	collect := func(f Filter, limit int) []SessionRow { return collectQ(SessionQuery{Filter: f}, limit) }
 	expect := func(f Filter, pred func(model.Session) bool) []string {
 		var ids []model.Session
 		for _, ss := range d.sessions {
@@ -526,6 +528,28 @@ func TestSessionsPaging(t *testing.T) {
 	pid := testFilters(t, s)[6].ProjectID
 	if got, want := idsOf(collect(Filter{ProjectID: pid}, 5)), expect(Filter{}, func(ss model.Session) bool { return d.project[ss.ID] == pid }); !slices.Equal(got, want) {
 		t.Fatalf("project filter\n got %v\nwant %v", got, want)
+	}
+	// Active: the sessions with a request in the range, whenever they started;
+	// a subagent's request counts for its parent.
+	af := Filter{From: genStart + 30*hourMS, To: genStart + 33*hourMS}
+	active := map[string]bool{}
+	for _, r := range d.reqs {
+		if inRange(af, r.TS) {
+			active[owner(r.SessionID)] = true
+		}
+	}
+	activeWant := expect(Filter{}, func(ss model.Session) bool { return active[ss.ID] })
+	earlier := 0
+	for _, id := range activeWant {
+		if d.sessions[id].StartedAt < af.From {
+			earlier++
+		}
+	}
+	if len(activeWant) < 2 || earlier == 0 {
+		t.Fatalf("active window holds %d sessions, %d started before it; widen it", len(activeWant), earlier)
+	}
+	if got := idsOf(collectQ(SessionQuery{Filter: af, Active: true}, 3)); !slices.Equal(got, activeWant) {
+		t.Fatalf("active filter\n got %v\nwant %v", got, activeWant)
 	}
 	// A model used only by a subagent lists the parent.
 	sub := collect(Filter{Model: "subonly"}, 5)

@@ -10,7 +10,8 @@ import { apiGet, type Params } from '../../lib/api';
 import { MIN_RATE_SAMPLES, type Bucket, type CacheStats, type MissCause } from '../../lib/api-types';
 import { delta } from '../../lib/delta';
 import { fmtInt, fmtPct, fmtRate, fmtUSD } from '../../lib/format';
-import { dayKey, timeZone } from '../../lib/time';
+import { bucketSessions } from '../../lib/hash';
+import { timeZone } from '../../lib/time';
 import { EmptyState } from '../EmptyState';
 import { FindingLinks } from './FindingLinks';
 import { Num, Nums, StatBlock } from './StatBlock';
@@ -50,9 +51,9 @@ export function CacheBlock({ scope, bucket, cost, canCompare, range, update, onO
   const res = useResource<CacheStats & { bucket: Bucket }>('cache' + JSON.stringify(params), s =>
     apiGet<CacheStats>('/stats/cache', params, s).then(d => ({ ...d, bucket })),
   );
-  const pickDay = (i: number) => {
+  const pickBucket = (i: number) => {
     const ts = res.data?.buckets[i];
-    if (ts != null) update({ page: 'sessions', day: dayKey(ts), session: '' }, { push: true });
+    if (ts != null) update(bucketSessions(ts, res.data!.bucket), { push: true });
   };
 
   return (
@@ -90,7 +91,7 @@ export function CacheBlock({ scope, bucket, cost, canCompare, range, update, onO
                     miss={miss}
                     minRequests={MIN_RATE_SAMPLES}
                     ariaLabel={t(data.bucket === 'day' ? 'chart.aria' : 'chart.ariaSlots', { title: t('stats.cache.chartTitle'), n: data.buckets.length })}
-                    onPick={pickDay}
+                    onPick={pickBucket}
                     lang={lang}
                     t={t}
                   />

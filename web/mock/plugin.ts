@@ -439,7 +439,7 @@ function handle(req: IncomingMessage, res: ServerResponse, next: Connect.NextFun
     }
     case '/sessions': {
       const limit = Math.min(200, Math.max(1, num(url, 'limit') ?? 50));
-      return send(res, 200, store.sessionList(q, limit, url.searchParams.get('cursor') ?? '', tz));
+      return send(res, 200, store.sessionList(q, limit, url.searchParams.get('cursor') ?? '', tz, url.searchParams.get('active') === '1'));
     }
     case '/projects':
       return send(res, 200, noData ? [] : PROJECTS.map(p => ({ id: p.id, root: p.root, name: p.name, kind: 'repo' })));

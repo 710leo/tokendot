@@ -9,9 +9,9 @@ import { ChartSkeleton, TableSkeleton } from '../../components/Skeleton';
 import { apiGet, type Params } from '../../lib/api';
 import type { Bucket, Series, Summary, TableRow } from '../../lib/api-types';
 import { OTHER_KEY } from '../../lib/colors';
-import { TABLE_VIEWS, type HashState, type UsageGroup } from '../../lib/hash';
+import { bucketSessions, TABLE_VIEWS, type HashState, type UsageGroup } from '../../lib/hash';
 import { isAdditive, type UsageMeasure } from '../../lib/metrics';
-import { dayKey, timeZone } from '../../lib/time';
+import { timeZone } from '../../lib/time';
 import { EmptyState } from '../EmptyState';
 import { BucketTable } from './BucketTable';
 import { drillPatch } from './drill';
@@ -67,9 +67,9 @@ export function SpendBlock({ id, title, tools, note, state, update, scope, bucke
   const empty = chartSeries.every(x => x.values.every(v => v == null || v === 0));
   const chartTitle = t('usage.chartTitle', { measure: t('axis.' + measure), by: t('groupBy.' + group) });
 
-  const pickDay = (i: number) => {
+  const pickBucket = (i: number) => {
     const ts = series.data?.data.buckets[i];
-    if (ts != null) update({ page: 'sessions', day: dayKey(ts), session: '' }, { push: true });
+    if (ts != null) update(bucketSessions(ts, series.data!.bucket), { push: true });
   };
   // Each step down is a history entry, so Back steps up again.
   const drillOf = (g: UsageGroup) => (key: string): Drill | null => {
@@ -107,7 +107,7 @@ export function SpendBlock({ id, title, tools, note, state, update, scope, bucke
               fmt={view.fmt}
               tick={view.tick}
               ariaLabel={t(drawn === 'day' ? 'chart.aria' : 'chart.ariaSlots', { title: chartTitle, n: data.buckets.length })}
-              onPick={pickDay}
+              onPick={pickBucket}
               lang={lang}
               t={t}
             />
@@ -135,7 +135,7 @@ export function SpendBlock({ id, title, tools, note, state, update, scope, bucke
               fmt={view.fmt}
               additive={isAdditive(measure)}
               otherNames={otherNames}
-              onPick={pickDay}
+              onPick={pickBucket}
             />
           </div>
         )

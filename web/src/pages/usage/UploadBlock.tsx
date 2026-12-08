@@ -9,7 +9,8 @@ import { apiGet, type Params } from '../../lib/api';
 import { MIN_RATE_SAMPLES, UPLOAD_BIG_BYTES, UPLOAD_MIN_BIG, UPLOAD_NOISE_SEC_PER_MB, type Bucket, type UploadBin, type UploadStats } from '../../lib/api-types';
 import { delta } from '../../lib/delta';
 import { DASH, fmtDuration, fmtInt, fmtPct, fmtSpan, type Translate } from '../../lib/format';
-import { dayKey, timeZone } from '../../lib/time';
+import { bucketSessions } from '../../lib/hash';
+import { timeZone } from '../../lib/time';
 import { EmptyState } from '../EmptyState';
 import { Num, Nums, StatBlock } from './StatBlock';
 
@@ -63,9 +64,9 @@ export function UploadBlock({ scope, bucket, canCompare, range, update, onOpenSe
   const res = useResource<UploadStats & { bucket: Bucket }>('upload' + JSON.stringify(params), s =>
     apiGet<UploadStats>('/stats/upload', params, s).then(d => ({ ...d, bucket })),
   );
-  const pickDay = (i: number) => {
+  const pickBucket = (i: number) => {
     const ts = res.data?.series.buckets[i];
-    if (ts != null) update({ page: 'sessions', day: dayKey(ts), session: '' }, { push: true });
+    if (ts != null) update(bucketSessions(ts, res.data!.bucket), { push: true });
   };
   const big = UPLOAD_BIG_BYTES / 1e6 + 'MB';
 
@@ -124,7 +125,7 @@ export function UploadBlock({ scope, bucket, canCompare, range, update, onOpenSe
                   tipSub={(_, i) => t('stats.upload.tipSub', { n: data.series.big[i]!, count: fmtInt(data.series.big[i]!), mbps: mbpsText(data.series.sec_per_mb[i]!, t) })}
                   gapTip={i => (data.series.slow[i] ? t('stats.upload.gapSlow') : t('stats.upload.gap', { n: UPLOAD_MIN_BIG, big }))}
                   ariaLabel={t(data.bucket === 'day' ? 'chart.aria' : 'chart.ariaSlots', { title: t('stats.upload.chartTitle'), n: data.series.buckets.length })}
-                  onPick={pickDay}
+                  onPick={pickBucket}
                   lang={lang}
                   t={t}
                 />

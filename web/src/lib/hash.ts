@@ -1,8 +1,8 @@
 // Page state lives in the location hash so reloads and links keep it.
 // Shape: "#/<page>?range=7&section=speed". Defaults are left out, so the
 // home page with default settings has an empty hash.
-import type { Agent, Origin } from './api-types';
-import { customSpan } from './time';
+import type { Agent, Bucket, Origin } from './api-types';
+import { BUCKET_MS, customSpan, dayKey, slotKey, slotSpan } from './time';
 
 export type Page = 'usage' | 'sessions' | 'findings' | 'report' | 'settings' | 'status' | 'popover';
 /** A rolling window of hours, today, this week so far, or a number of calendar days ending today. */
@@ -47,6 +47,8 @@ export interface HashState {
   limitView: LimitView;
   /** Local calendar day, "YYYY-MM-DD", or "". */
   day: string;
+  /** A slot shorter than a day, "YYYY-MM-DDTHHMM_<minutes>" (see slotKey), or "". The sessions page lists the sessions active in it. */
+  slot: string;
   /** Open session id, or "". */
   session: string;
   /** Turn of the open session whose spans are shown, or "". */
@@ -78,6 +80,7 @@ export const DEFAULTS: HashState = {
   view: 'total',
   limitView: 'period',
   day: '',
+  slot: '',
   session: '',
   turn: '',
   span: '',
@@ -100,7 +103,7 @@ export const TABLE_VIEWS: readonly TableView[] = ['total', 'time'];
 export const LIMIT_VIEWS: readonly LimitView[] = ['period', 'cumulative'];
 
 const PARAM_KEYS = [
-  'range', 'from', 'to', 'section', 'unit', 'group', 'by', 'stat', 'agent', 'origin', 'model', 'project', 'view', 'day', 'session', 'turn', 'span', 'report',
+  'range', 'from', 'to', 'section', 'unit', 'group', 'by', 'stat', 'agent', 'origin', 'model', 'project', 'view', 'day', 'slot', 'session', 'turn', 'span', 'report',
   'block', 'finding', 'limitView',
 ] as const;
 
@@ -133,6 +136,7 @@ export function decodeHash(hash: string): HashState {
   }
   const p = new URLSearchParams(h);
   const day = p.get('day') ?? '';
+  const slot = p.get('slot') ?? '';
   const m = p.get('measure');
   const old = m && Object.hasOwn(OLD_MEASURES, m) ? OLD_MEASURES[m] : undefined;
   // A custom range with malformed or backwards bounds falls back to the default range.
@@ -160,6 +164,7 @@ export function decodeHash(hash: string): HashState {
     view: pick(TABLE_VIEWS, p.get('view'), DEFAULTS.view),
     limitView: pick(LIMIT_VIEWS, p.get('limitView'), DEFAULTS.limitView),
     day: /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : '',
+    slot: slotSpan(slot) ? slot : '',
     session: p.get('session') ?? '',
     turn: p.get('turn') ?? '',
     span: p.get('span') ?? '',
@@ -179,4 +184,14 @@ export function encodeHash(s: HashState): string {
   const path = s.page === DEFAULTS.page ? '' : s.page;
   if (!path && !q) return '';
   return '#/' + path + (q ? '?' + q : '');
+}
+
+/**
+ * Opens a chart bucket's sessions: a day's are those that started on it; a
+ * slot shorter than a day lists those active in it, so a long session that
+ * began earlier still shows under the hour it ran in.
+ */
+export function bucketSessions(ts: number, bucket: Bucket): Partial<HashState> {
+  const short = bucket !== 'day' && bucket !== 'week';
+  return { page: 'sessions', day: short ? '' : dayKey(ts), slot: short ? slotKey(ts, BUCKET_MS[bucket]) : '', session: '' };
 }

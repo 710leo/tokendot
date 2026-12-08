@@ -8,8 +8,8 @@ import { ChartSkeleton, TableSkeleton } from '../../components/Skeleton';
 import { apiGet, type Params } from '../../lib/api';
 import type { Bucket, Series, SpanStats } from '../../lib/api-types';
 import { OTHER_KEY } from '../../lib/colors';
-import { SPAN_BYS, SPAN_STATS, TABLE_VIEWS, type HashState } from '../../lib/hash';
-import { dayKey, timeZone } from '../../lib/time';
+import { bucketSessions, SPAN_BYS, SPAN_STATS, TABLE_VIEWS, type HashState } from '../../lib/hash';
+import { timeZone } from '../../lib/time';
 import { EmptyState } from '../EmptyState';
 import { BucketTable } from './BucketTable';
 import { colorsFor, type Split } from './colors';
@@ -45,9 +45,9 @@ export function LatencyBlock({ state, update, scope, bucket }: { state: HashStat
   const otherNames = series.data?.data.other?.map(n => dimName(series.data!.dim, '', n, t)).join(', ');
   const empty = chartSeries.every(x => x.values.every(v => v == null || v === 0));
   const chartTitle = t('usage.chartTitle', { measure: t('axis.latency', { stat: t('stat.' + state.stat) }), by: t('spanBy.' + state.by) });
-  const pickDay = (i: number) => {
+  const pickBucket = (i: number) => {
     const ts = series.data?.data.buckets[i];
-    if (ts != null) update({ page: 'sessions', day: dayKey(ts), session: '' }, { push: true });
+    if (ts != null) update(bucketSessions(ts, series.data!.bucket), { push: true });
   };
 
   const tools = (
@@ -88,7 +88,7 @@ export function LatencyBlock({ state, update, scope, bucket }: { state: HashStat
               fmt={view.fmt}
               tick={view.tick}
               ariaLabel={t(drawn === 'day' ? 'chart.aria' : 'chart.ariaSlots', { title: chartTitle, n: data.buckets.length })}
-              onPick={pickDay}
+              onPick={pickBucket}
               lang={lang}
               t={t}
             />
@@ -108,7 +108,7 @@ export function LatencyBlock({ state, update, scope, bucket }: { state: HashStat
         !series.error &&
         !empty && (
           <div className={series.stale ? 'stale' : undefined}>
-            <BucketTable buckets={series.data.data.buckets} bucket={series.data.bucket} series={chartSeries} fmt={view.fmt} additive={false} otherNames={otherNames} onPick={pickDay} />
+            <BucketTable buckets={series.data.data.buckets} bucket={series.data.bucket} series={chartSeries} fmt={view.fmt} additive={false} otherNames={otherNames} onPick={pickBucket} />
           </div>
         )
       ) : (

@@ -16,6 +16,8 @@ import {
   lastDays,
   rangeHours,
   rangeSpan,
+  slotKey,
+  slotSpan,
   spanOf,
 } from './time';
 
@@ -91,6 +93,16 @@ describe('ranges', () => {
     const now = Date.UTC(2026, 10, 19, 6, 32);
     expect(spanOf({ range: 7, from: '', to: '' }, now)).toEqual(rangeSpan(7, now));
     expect(spanOf({ range: 'custom', from: '2026-10-01', to: '2026-10-31' }, now)).toEqual(customSpan('2026-10-01', '2026-10-31'));
+  });
+
+  it('keys a slot by its local start and length in minutes', () => {
+    const at = new Date(2026, 11, 8, 23, 45).getTime();
+    expect(slotKey(at, 15 * 60_000)).toBe('2026-12-08T2345_15');
+    expect(slotSpan('2026-12-08T2345_15')).toEqual({ from: at, to: new Date(2026, 11, 9).getTime() });
+    expect(slotSpan('2026-12-08T0500_60')).toEqual({ from: new Date(2026, 11, 8, 5).getTime(), to: new Date(2026, 11, 8, 6).getTime() });
+    for (const bad of ['2026-12-08T0500', '2026-12-08T2400_60', '2026-12-08T0560_60', '2026-02-30T0500_60', '2026-12-08T0500_0', '2026-12-08T0500_1441', '2026-12-08T05:00_60']) {
+      expect(slotSpan(bad)).toBeNull();
+    }
   });
 
   it('parses and spans hour-granularity custom ranges with matching buckets', () => {

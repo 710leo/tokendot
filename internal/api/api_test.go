@@ -679,9 +679,14 @@ func TestSessions(t *testing.T) {
 	}
 
 	get(h, "/api/v1/sessions?from=1&to=2")
-	if st.gotSessions.Limit != defaultLimit || st.gotSessions.Cursor != "" {
+	if st.gotSessions.Limit != defaultLimit || st.gotSessions.Cursor != "" || st.gotSessions.Active {
 		t.Errorf("defaults: %+v", st.gotSessions)
 	}
+	get(h, "/api/v1/sessions?from=1&to=2&active=1")
+	if !st.gotSessions.Active {
+		t.Errorf("active=1: %+v", st.gotSessions)
+	}
+	wantError(t, get(h, "/api/v1/sessions?from=1&to=2&active=yes"), http.StatusBadRequest, codeBadRequest)
 
 	st.page = store.SessionPage{Items: []store.SessionRow{{ID: "cc:x", Turns: 3}}, NextCursor: "n"}
 	if got := decode[store.SessionPage](t, get(h, "/api/v1/sessions?from=1&to=2")); !reflect.DeepEqual(got, st.page) {

@@ -11,7 +11,8 @@ import { MIN_RATE_SAMPLES, type Bucket, type ErrorSeries, type ErrorSpans, type 
 import { OTHER_KEY } from '../../lib/colors';
 import { delta } from '../../lib/delta';
 import { fmtCountTick, fmtInt, fmtPct, fmtRate } from '../../lib/format';
-import { dayKey, timeZone } from '../../lib/time';
+import { bucketSessions } from '../../lib/hash';
+import { timeZone } from '../../lib/time';
 import { ErrorList, groupLabel } from './ErrorList';
 import { EmptyState } from '../EmptyState';
 import { colorsFor } from './colors';
@@ -48,9 +49,9 @@ export function ErrorsBlock({ scope, bucket, canCompare, range, update, onOpenSe
   const codexOnly = scope.agent === 'codex';
   const apiErrorsUnavailable = codexOnly || scope.agent === 'agy' || res.data?.current.api_errors === null;
   const apiErrorNote = t(codexOnly ? 'stats.errors.noApi' : 'stats.errors.apiUnavailable');
-  const pickDay = (i: number) => {
+  const pickBucket = (i: number) => {
     const ts = res.data?.buckets[i];
-    if (ts != null) update({ page: 'sessions', day: dayKey(ts), session: '' }, { push: true });
+    if (ts != null) update(bucketSessions(ts, res.data!.bucket), { push: true });
   };
   const name = (g: Pick<ErrorSeries, 'key' | 'type' | 'name'>) => (g.key === OTHER_KEY ? t('group.other') : groupLabel(g, t));
 
@@ -96,7 +97,7 @@ export function ErrorsBlock({ scope, bucket, canCompare, range, update, onOpenSe
                     fmt={fmtInt}
                     tick={fmtCountTick}
                     ariaLabel={t(data.bucket === 'day' ? 'chart.aria' : 'chart.ariaSlots', { title: t('stats.errors.chartTitle'), n: data.buckets.length })}
-                    onPick={pickDay}
+                    onPick={pickBucket}
                     lang={lang}
                     t={t}
                   />

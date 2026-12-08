@@ -216,6 +216,24 @@ export function hourKey(ts: number): string {
   return `${dayKey(ts)}T${pad2(d.getHours())}`;
 }
 
+/** "YYYY-MM-DDTHHMM_<minutes>" of the slot of length `ms` that starts at ts, in local time. */
+export function slotKey(ts: number, ms: number): string {
+  const d = new Date(ts);
+  return `${dayKey(ts)}T${pad2(d.getHours())}${pad2(d.getMinutes())}_${Math.round(ms / MINUTE_MS)}`;
+}
+
+/** The span of a slot key, or null when the key is malformed. Slots last from 1 minute to a day. */
+export function slotSpan(key: string): Span | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2})(\d{2})_(\d{1,4})$/.exec(key);
+  if (!m) return null;
+  const y = +m[1]!, mo = +m[2]! - 1, d = +m[3]!, h = +m[4]!, mi = +m[5]!, len = +m[6]!;
+  if (h > 23 || mi > 59 || len < 1 || len > 1440) return null;
+  const mid = new Date(y, mo, d);
+  if (mid.getFullYear() !== y || mid.getMonth() !== mo || mid.getDate() !== d) return null;
+  const from = new Date(y, mo, d, h, mi).getTime();
+  return { from, to: from + len * MINUTE_MS };
+}
+
 /** The local day for a "YYYY-MM-DD" key, or null when the key is malformed. */
 export function daySpan(key: string): Span | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(key);

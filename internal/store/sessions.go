@@ -40,8 +40,9 @@ func decodeCursor(c string) (int64, string, error) {
 	return n, id, nil
 }
 
-// Sessions lists top-level sessions that started within the range, newest
-// first, with their subagents folded in.
+// Sessions lists top-level sessions that started within the range, or with
+// q.Active that made a request within it, newest first, with their
+// subagents folded in.
 func (s *Store) Sessions(ctx context.Context, q SessionQuery) (SessionPage, error) {
 	if err := validRange(q.Filter); err != nil {
 		return SessionPage{}, err
@@ -58,11 +59,25 @@ func (s *Store) Sessions(ctx context.Context, q SessionQuery) (SessionPage, erro
 		conds = append(conds, c)
 		args = append(args, a...)
 	}
-	if q.From != 0 {
-		add("s.started_at >= ?", q.From)
-	}
-	if q.To != 0 {
-		add("s.started_at < ?", q.To)
+	if q.Active && (q.From != 0 || q.To != 0) {
+		// A subagent's request counts for its parent.
+		var in []string
+		var a []any
+		if q.From != 0 {
+			in, a = append(in, "r.ts >= ?"), append(a, q.From)
+		}
+		if q.To != 0 {
+			in, a = append(in, "r.ts < ?"), append(a, q.To)
+		}
+		add(`s.id IN (SELECT COALESCE(c.parent_id, c.id) FROM requests r JOIN sessions c ON c.id = r.session_id
+			WHERE `+strings.Join(in, " AND ")+`)`, a...)
+	} else {
+		if q.From != 0 {
+			add("s.started_at >= ?", q.From)
+		}
+		if q.To != 0 {
+			add("s.started_at < ?", q.To)
+		}
 	}
 	if q.Agent != "" {
 		add("s.agent = ?", q.Agent)

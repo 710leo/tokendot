@@ -63,8 +63,8 @@ export function BucketTable({ buckets, bucket, series, fmt, additive, otherNames
               data-ts={ts}
               tabIndex={0}
               className="clickable"
-              title={t('chart.clickHint')}
-              aria-label={t('usage.openBucket', { when: when(ts) })}
+              title={t(slotMs ? 'chart.clickHintSlot' : 'chart.clickHint')}
+              aria-label={t(slotMs ? 'usage.openSlot' : 'usage.openBucket', { when: when(ts) })}
               onClick={() => onPick(i)}
               onKeyDown={e => {
                 if (e.key === 'Enter' || e.key === ' ') {

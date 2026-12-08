@@ -288,7 +288,7 @@ export function Chart({ buckets, bucket, series, line, area = false, log = false
             )
           )}
           {tipExtra?.(active)}
-          {onPick && <div className="tip-hint">{t('chart.clickHint')}</div>}
+          {onPick && <div className="tip-hint">{t(slotMs ? 'chart.clickHintSlot' : 'chart.clickHint')}</div>}
         </div>
       )}
     </div>

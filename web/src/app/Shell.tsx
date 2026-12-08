@@ -20,7 +20,7 @@ const STALE_MS = 10 * 60_000;
 
 export function Shell({ state, update }: { state: HashState; update: Update }) {
   const { t } = useI18n();
-  const go = (page: Page) => update({ page, day: '', session: '', report: '' }, { push: true });
+  const go = (page: Page) => update({ page, day: '', slot: '', session: '', report: '' }, { push: true });
   const page: Page = state.page === 'popover' ? 'usage' : state.page;
 
   useEffect(() => {

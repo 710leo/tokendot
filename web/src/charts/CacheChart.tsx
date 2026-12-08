@@ -179,7 +179,7 @@ export function CacheChart({ buckets, bucket, hitRate, hitColor, miss, minReques
               <span className="tip-val">{fmtUSD(tipMiss.reduce((a, x) => a + x.values[active]!, 0))}</span>
             </div>
           )}
-          <div className="tip-hint">{t('chart.clickHint')}</div>
+          <div className="tip-hint">{t(slotMs ? 'chart.clickHintSlot' : 'chart.clickHint')}</div>
         </div>
       )}
     </div>

@@ -1028,6 +1028,9 @@ type TableRow struct {
 // first. Subagent sessions are folded into their parents.
 type SessionQuery struct {
 	Filter
+	// Active lists the sessions with a request within the range, their
+	// subagents' included, instead of those that started within it.
+	Active bool   `json:"active"`
 	Limit  int    `json:"limit"`  // default 50, max 200
 	Cursor string `json:"cursor"` // opaque; empty for the first page
 }

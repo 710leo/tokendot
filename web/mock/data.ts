@@ -1044,9 +1044,15 @@ export class MockStore {
       });
   }
 
-  sessionList(q: Query, limit: number, cursor: string, tz: string): SessionPage {
+  /** With `active`, the sessions that ran during the range (the mock has no per-session requests), not those that started in it. */
+  sessionList(q: Query, limit: number, cursor: string, tz: string, active = false): SessionPage {
     this.ensure(Date.now(), tz);
-    const all = this.sessions.filter(s => inScope({ ts: s.started_at, agent: s.agent, origin: s.origin, model: s.model, project: s.project_id }, q));
+    // Active sessions pass inScope's range check as of the range's start, then must overlap it.
+    const all = this.sessions.filter(
+      s =>
+        inScope({ ts: active ? q.from : s.started_at, agent: s.agent, origin: s.origin, model: s.model, project: s.project_id }, q) &&
+        (!active || (s.started_at < q.to && s.last_at >= q.from)),
+    );
     const offset = cursor ? Number.parseInt(Buffer.from(cursor, 'base64url').toString(), 10) || 0 : 0;
     const items = all.slice(offset, offset + limit).map(({ seed: _s, ...row }) => {
       void _s;

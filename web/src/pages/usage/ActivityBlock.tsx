@@ -55,7 +55,7 @@ export function ActivityBlock({ scope, update }: { scope: Params; update: Update
   const res = useResource<Series>('activity' + JSON.stringify(params), s => apiGet<Series>('/usage/series', params, s));
   const act = useMemo(() => (res.data ? buildActivity(res.data, span) : null), [res.data, span]);
 
-  const openDay = (key: string) => update({ page: 'sessions', day: key, session: '' }, { push: true });
+  const openDay = (key: string) => update({ page: 'sessions', day: key, slot: '', session: '' }, { push: true });
 
   const tools = (
     <Segmented
