@@ -957,7 +957,8 @@ body.popover-route { background: transparent; overflow: hidden; }
 .pop-limits .meter.warn i { background: var(--warn); }
 .pop-limits .meter.critical i { background: var(--critical); }
 .limit-used { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.limit-left { text-align: right; font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* The extra 4px sets the time to the reset apart from the used share beside it. */
+.limit-left { margin-left: 4px; text-align: right; font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .limit-wide { grid-column: 3 / 5; text-align: right; font-size: 12px; color: var(--ink-2); white-space: nowrap; }
 /* Added: the global reset badge at the right end of its agent's line in the limits. */
 .pop-reset { display: inline-flex; min-width: 0; }

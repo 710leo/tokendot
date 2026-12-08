@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DASH, fmtDay, fmtDayWeek, fmtDuration, fmtDurationTick, fmtInt, fmtLatency, fmtPct, fmtSlot, fmtSpan, fmtTok, fmtTokIn, fmtTokTick, fmtUSD, fmtUSDTick, fmtTime, roundShares, windowShort } from './format';
+import { DASH, fmtDay, fmtDayWeek, fmtDuration, fmtDurationTick, fmtInt, fmtLatency, fmtPct, fmtSlot, fmtSpan, fmtTok, fmtTokIn, fmtTokTick, fmtUSD, fmtUSDTick, fmtTime, roundShares, windowShort, countdown, countdownShort } from './format';
 import { makeT } from './i18n';
 
 const zh = makeT('zh');
@@ -44,6 +44,19 @@ describe('numbers', () => {
     expect(windowShort(1440)).toBe('1d');
     expect(windowShort(30)).toBe('30m');
     expect(windowShort(90)).toBe('90m');
+  });
+
+  it('writes the time to a reset in its two largest units, as symbols in the table and in words for the hover', () => {
+    const min = 60_000;
+    expect(countdownShort((4 * 1440 + 17 * 60 + 10) * min)).toBe('4d 17h');
+    expect(countdownShort((4 * 60 + 15) * min)).toBe('4h 15m');
+    expect(countdownShort(5 * 60 * min)).toBe('5h 0m');
+    expect(countdownShort(45 * min)).toBe('45m');
+    expect(countdownShort(59.6 * min)).toBe('1h 0m');
+    expect(countdownShort(1000)).toBe('1m');
+    expect(countdown((4 * 60 + 15) * min, zh)).toBe('4 小时 15 分钟');
+    expect(countdown((2 * 1440 + 4 * 60) * min, en)).toBe('2d 4h');
+    expect(countdown(45 * min, en)).toBe('45 min');
   });
 
   it('writes round axis ticks without float noise', () => {

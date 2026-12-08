@@ -10,7 +10,7 @@ import { LinesSkeleton } from '../../components/Skeleton';
 import { apiGet } from '../../lib/api';
 import type { CodexResetForecast, GeminiResetEvent, GeminiResetStatus, RateLimitRow, Today } from '../../lib/api-types';
 import { OTHER, OTHER_KEY, slotColor, slotsFor } from '../../lib/colors';
-import { fmtDayTime, fmtTime, fmtTok, fmtTokIn, fmtUSD, windowName, windowShort, type Translate } from '../../lib/format';
+import { countdown, countdownShort, fmtDayTime, fmtTime, fmtTok, fmtTokIn, fmtUSD, windowName, windowShort } from '../../lib/format';
 import { tokensOf } from '../../lib/metrics';
 import { timeZone } from '../../lib/time';
 import { codexResetView, type CodexResetView } from './codexReset';
@@ -351,7 +351,8 @@ function LimitRow({ agent, r, now }: { agent: string; r: RateLimitRow; now: numb
   const reset = r.resets_at > 0 && r.resets_at <= now;
   const pct = reset ? 0 : Math.max(0, Math.min(100, r.used_percent));
   const used = reset ? t('popover.limitReset') : t('popover.used', { pct: Math.round(r.used_percent) });
-  const left = r.resets_at > now ? countdown(r.resets_at - now, t) : '';
+  const until = r.resets_at - now;
+  const left = until > 0 ? countdown(until, t) : '';
   const full = t('popover.limitOf', { agent, window: windowName(r.window_minutes, t) });
   const label = [full, used, left && t('popover.resetsIn', { span: left })].filter(Boolean).join(' · ');
   // Near the end of a window the bar takes the status colors; the percentage beside it says the same in words.
@@ -370,7 +371,7 @@ function LimitRow({ agent, r, now }: { agent: string; r: RateLimitRow; now: numb
       ) : (
         <>
           <span className="limit-used" aria-hidden="true">{Math.round(r.used_percent)}%</span>
-          <span className="limit-left" aria-hidden="true">{left}</span>
+          <span className="limit-left" aria-hidden="true">{until > 0 ? countdownShort(until) : ''}</span>
         </>
       )}
     </div>
@@ -562,10 +563,3 @@ function OpenIcon() {
 const LIMIT_WARN = 80;
 const LIMIT_CRITICAL = 95;
 
-export function countdown(ms: number, t: Translate): string {
-  const totalM = Math.max(1, Math.round(ms / 60_000));
-  const d = Math.floor(totalM / 1440), h = Math.floor((totalM % 1440) / 60), m = totalM % 60;
-  if (d > 0) return t('countdown.dh', { d, h });
-  if (h > 0) return t('countdown.hm', { h, m });
-  return t('countdown.m', { m });
-}

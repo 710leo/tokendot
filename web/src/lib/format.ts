@@ -139,6 +139,31 @@ export function windowShort(min: number): string {
   return min + 'm';
 }
 
+/** The time to a reset as days, hours and minutes, rounded to the minute and never below one. */
+function untilParts(ms: number): { d: number; h: number; m: number } {
+  const total = Math.max(1, Math.round(ms / 60_000));
+  return { d: Math.floor(total / 1440), h: Math.floor((total % 1440) / 60), m: total % 60 };
+}
+
+/** The time to a reset in words, in its two largest units: "4 天 17 小时", "45 分钟". For hovers and screen readers. */
+export function countdown(ms: number, t: Translate): string {
+  const { d, h, m } = untilParts(ms);
+  if (d > 0) return t('countdown.dh', { d, h });
+  if (h > 0) return t('countdown.hm', { h, m });
+  return t('countdown.m', { m });
+}
+
+/**
+ * The time to a reset in unit symbols, the same in every language like windowShort: "4d 17h", "4h 15m", "45m".
+ * The limits table shows it, short enough that the bars keep their length; the full words are in the hover.
+ */
+export function countdownShort(ms: number): string {
+  const { d, h, m } = untilParts(ms);
+  if (d > 0) return `${d}d ${h}h`;
+  if (h > 0) return `${h}h ${m}m`;
+  return `${m}m`;
+}
+
 export function fmtRate(v: number | null | undefined): string {
   return v == null ? DASH : v.toFixed(1) + '%';
 }
