@@ -9,6 +9,10 @@ export interface ShellBridge {
   open(hash?: string): void;
   /** Opens an allowlisted external https URL in the system default browser. */
   openExternal?(url: string): void;
+  /** Fits the tray panel window to its content height (logical px, clamped by the shell). */
+  resizePanel?(height: number): void | Promise<void>;
+  /** Syncs the resolved UI language to the tray menu, and optionally notifies the other window to reload settings. */
+  syncPrefs?(lang: 'zh' | 'en', broadcast?: boolean): void | Promise<void>;
   quit(): void;
 }
 

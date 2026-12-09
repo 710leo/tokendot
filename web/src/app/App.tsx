@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { apiGet, onUnauthorized } from '../lib/api';
 import { PopoverPage } from '../pages/popover/PopoverPage';
 import { useI18n } from './i18n';
@@ -28,26 +28,48 @@ export function App() {
 /**
  * Language and theme are saved on the server so the main window and the tray
  * panel agree. Local storage only bridges the first paint; a value the server
- * holds wins. An unset key keeps the local choice.
+ * holds wins. Re-syncs when the window is focused or shown, or when the desktop
+ * shell broadcasts a change from the other window.
  */
 function useServerPrefs() {
-  const { prefs, setPrefs } = useI18n();
-  const applied = useRef(false);
+  const { applyServerPrefs } = useI18n();
   useEffect(() => {
-    if (applied.current) return;
-    applied.current = true;
-    apiGet<Record<string, string>>('/settings').then(
-      s => {
-        const next = { ...prefs };
-        if ('language' in s) next.lang = s.language === 'zh' || s.language === 'en' ? s.language : 'auto';
-        if ('theme' in s) next.theme = s.theme === 'light' || s.theme === 'dark' ? s.theme : 'auto';
-        if (next.lang !== prefs.lang || next.theme !== prefs.theme) setPrefs(next);
-      },
-      () => {
-        // Settings unavailable: keep the local choice.
-      },
-    );
-  }, [prefs, setPrefs]);
+    let ctrl: AbortController | null = null;
+    let lastAt = 0;
+    const sync = (force = false) => {
+      const now = Date.now();
+      if (!force && (ctrl || now - lastAt < 250)) return;
+      ctrl?.abort();
+      const next = new AbortController();
+      ctrl = next;
+      lastAt = now;
+      apiGet<Record<string, string>>('/settings', undefined, next.signal)
+        .then(
+          s => applyServerPrefs(s),
+          () => {
+            // Settings unavailable or aborted: keep the current choice.
+          },
+        )
+        .finally(() => {
+          if (ctrl === next) ctrl = null;
+        });
+    };
+    const onFocus = () => sync(false);
+    const onVisible = () => {
+      if (!document.hidden) sync(false);
+    };
+    const onBroadcast = () => sync(true);
+    sync(true);
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('tokendot:prefs', onBroadcast);
+    return () => {
+      ctrl?.abort();
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('tokendot:prefs', onBroadcast);
+    };
+  }, [applyServerPrefs]);
 }
 
 /** Every request was refused: the page was not opened through the link with the token. */

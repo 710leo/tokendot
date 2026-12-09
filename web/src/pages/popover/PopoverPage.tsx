@@ -16,6 +16,7 @@ import { timeZone } from '../../lib/time';
 import { codexResetView, type CodexResetView } from './codexReset';
 import { geminiResetView, type GeminiResetView } from './geminiReset';
 import { hasClaudeCode } from './limits';
+import { panelTargetHeight } from './panelSize';
 import { pickResetHost, type ResetTone } from './resetReminder';
 
 /**
@@ -28,7 +29,7 @@ export function PopoverPage() {
   const tz = timeZone();
   const res = useResource<Today>('today', s => apiGet('/today', { tz }, s));
   const sh = shell();
-  const { scroller, body, thumb } = useScrollThumb();
+  const { scroller, body, thumb } = usePanelFrame(sh?.resizePanel);
   const today = res.error ? undefined : res.data;
   const codex = limitsOf(today, 'codex');
   const gemini = limitsOf(today, 'agy');
@@ -51,7 +52,7 @@ export function PopoverPage() {
   return (
     <main className="pop" aria-label="TokenDot" data-testid="popover">
       <div className="pop-scroll" ref={scroller}>
-        <div ref={body}>
+        <div className="pop-body" ref={body}>
           <Block res={res} what={t('block.today')} skeleton={<section><LinesSkeleton lines={5} /></section>} minHeight={160}>
             {d => (
               <TodayView
@@ -111,12 +112,13 @@ const THUMB_INSET = 6;
 const THUMB_MIN = 24;
 
 /**
- * The panel's scroll bar, as a menu's: drawn over the
- * content so it takes no width, shown while the panel scrolls and briefly
- * when it opens, and draggable. A styled native bar can't do this: WebKit
- * does not repaint it when a class changes, and a hidden one keeps its width.
+ * Fits the tray panel window to its content height up to PANEL_MAX_HEIGHT, and
+ * drives the panel's scroll bar as a menu's: drawn over the content so it takes
+ * no width, shown while the panel scrolls and briefly when it opens, and draggable.
+ * A styled native bar can't do this: WebKit does not repaint it when a class
+ * changes, and a hidden one keeps its width.
  */
-function useScrollThumb() {
+function usePanelFrame(resizePanel?: (height: number) => void | Promise<void>) {
   const scroller = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const thumb = useRef<HTMLElement>(null);
@@ -124,6 +126,19 @@ function useScrollThumb() {
     const el = scroller.current, inner = body.current, th = thumb.current;
     if (!el || !inner || !th) return;
     let timer = 0;
+    let lastHeight = 0;
+    const syncHeight = () => {
+      if (!resizePanel) return;
+      const cs = getComputedStyle(el);
+      const padY = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+      const next = panelTargetHeight(inner.getBoundingClientRect().height, padY);
+      if (next == null || next === lastHeight) return;
+      lastHeight = next;
+      void Promise.resolve(resizePanel(next)).catch(() => {
+        // Retry on the next resize or focus if the shell call failed while restarting.
+        lastHeight = 0;
+      });
+    };
     const metrics = () => {
       const range = el.scrollHeight - el.clientHeight;
       const track = el.clientHeight - 2 * THUMB_INSET;
@@ -131,9 +146,10 @@ function useScrollThumb() {
       return { range, travel: track - size, size };
     };
     const place = () => {
+      syncHeight();
       const { range, travel, size } = metrics();
-      th.hidden = range <= 0;
-      if (range <= 0) return;
+      th.hidden = range <= 1;
+      if (range <= 1) return;
       th.style.height = `${size}px`;
       th.style.transform = `translateY(${THUMB_INSET + el.scrollTop / range * travel}px)`;
     };
@@ -162,6 +178,7 @@ function useScrollThumb() {
     const ro = new ResizeObserver(place);
     ro.observe(el);
     ro.observe(inner);
+    place();
     el.addEventListener('scroll', flash, { passive: true });
     // The shell shows the same page again on every tray click, which focuses the window.
     window.addEventListener('focus', flash);
@@ -179,7 +196,7 @@ function useScrollThumb() {
       th.removeEventListener('pointerup', up);
       th.removeEventListener('pointercancel', up);
     };
-  }, []);
+  }, [resizePanel]);
   return { scroller, body, thumb };
 }
 

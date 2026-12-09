@@ -397,16 +397,27 @@ export function Hint({ tip, children, icon, label, focusable = true, className, 
     const b = box.current;
     const left = Math.min(Math.max(8, r.left + r.width / 2 - b.offsetWidth / 2), window.innerWidth - b.offsetWidth - 8);
     const below = r.bottom + 6;
+    const above = r.top - b.offsetHeight - 6;
+    const maxTop = Math.max(8, window.innerHeight - b.offsetHeight - 8);
+    const top = below + b.offsetHeight <= window.innerHeight - 8
+      ? below
+      : above >= 8
+        ? above
+        : Math.max(8, Math.min(below, maxTop));
     b.style.left = left + 'px';
-    b.style.top = (below + b.offsetHeight > window.innerHeight - 8 ? r.top - b.offsetHeight - 6 : below) + 'px';
+    b.style.top = top + 'px';
     const close = () => setOpen(false);
+    const onScroll = (e: Event) => {
+      if (box.current?.contains(e.target as Node)) return;
+      close();
+    };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') close();
     };
-    window.addEventListener('scroll', close, true);
+    window.addEventListener('scroll', onScroll, true);
     window.addEventListener('keydown', onKey);
     return () => {
-      window.removeEventListener('scroll', close, true);
+      window.removeEventListener('scroll', onScroll, true);
       window.removeEventListener('keydown', onKey);
     };
   }, [open]);

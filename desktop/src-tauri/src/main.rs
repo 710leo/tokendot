@@ -15,7 +15,7 @@ use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::webview::{cookie::SameSite, Cookie, PageLoadEvent, PageLoadPayload};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager, PhysicalPosition, RunEvent, Url, Webview, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
+use tauri::{AppHandle, LogicalSize, Manager, PhysicalPosition, RunEvent, Url, Webview, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 
 use crate::core::{Core, Event};
 
@@ -28,6 +28,13 @@ const TOKEN_COOKIE: &str = "tokendot_token";
 const MAIN: &str = "main";
 const PANEL: &str = "panel";
 const TRAY: &str = "tray";
+
+/// Logical size bounds of the tray panel. Its width stays fixed; its height
+/// follows the rendered content up to PANEL_MAX_HEIGHT so short views leave no
+/// empty band below the footer and tall ones scroll inside the panel.
+const PANEL_WIDTH: f64 = 340.0;
+const PANEL_MIN_HEIGHT: f64 = 80.0;
+const PANEL_MAX_HEIGHT: f64 = 440.0;
 
 static ZH: LazyLock<bool> = LazyLock::new(|| sys_locale::get_locale().is_some_and(|l| l.starts_with("zh")));
 
@@ -44,7 +51,7 @@ const LOCAL_ORIGIN: &str = "tauri://localhost";
 
 /// Defines `window.__TOKENDOT_SHELL__` in both windows. The origin test only
 /// keeps the object off other pages; the real check happens in Rust, and the
-/// main window's capability grants it `open_external` only.
+/// main window's capability grants it `open_external` and `sync_prefs` only.
 const SHELL_BRIDGE: &str = r#"
 if (location.protocol === "http:" && location.hostname === "127.0.0.1") {
   const call = (cmd, args) => window.__TAURI_INTERNALS__.invoke(cmd, args);
@@ -52,6 +59,8 @@ if (location.protocol === "http:" && location.hostname === "127.0.0.1") {
     value: Object.freeze({
       open: (hash) => call("open", hash ? { hash } : {}),
       openExternal: (url) => call("open_external", { url }),
+      resizePanel: (height) => call("resize_panel", { height }),
+      syncPrefs: (lang, broadcast = false) => call("sync_prefs", { lang, broadcast: !!broadcast }),
       quit: () => call("quit"),
     }),
   });
@@ -64,7 +73,7 @@ fn main() {
         // before anything else (including the core) starts.
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show_main(app)))
         .manage(Arc::new(Core::new()))
-        .invoke_handler(tauri::generate_handler![open, open_external, quit, retry])
+        .invoke_handler(tauri::generate_handler![open, open_external, quit, retry, resize_panel, sync_prefs])
         .setup(|app| {
             let app = app.handle();
             create_main(app)?;
@@ -119,7 +128,7 @@ fn create_panel(app: &AppHandle) -> tauri::Result<()> {
     let win = WebviewWindowBuilder::new(app, PANEL, local_page())
         .on_page_load(page_loaded)
         .title("TokenDot") // never drawn, but read by accessibility tools
-        .inner_size(340.0, 440.0)
+        .inner_size(PANEL_WIDTH, PANEL_MAX_HEIGHT)
         .decorations(false)
         // The page defines the panel's rounded shape.
         .transparent(true)
@@ -156,10 +165,32 @@ fn hide_on_close(win: &WebviewWindow) {
     });
 }
 
+static TRAY_ZH: Mutex<Option<bool>> = Mutex::new(None);
+
+fn build_tray_menu(app: &AppHandle, zh: bool) -> tauri::Result<Menu<tauri::Wry>> {
+    let open = MenuItem::with_id(app, "open", if zh { "打开 TokenDot" } else { "Open TokenDot" }, true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", if zh { "退出" } else { "Quit" }, true, None::<&str>)?;
+    Menu::with_items(app, &[&open, &PredefinedMenuItem::separator(app)?, &quit])
+}
+
+fn update_tray_menu(app: &AppHandle, zh: bool) {
+    let mut cur = TRAY_ZH.lock().unwrap();
+    if *cur == Some(zh) {
+        return;
+    }
+    if let Some(tray) = app.tray_by_id(TRAY) {
+        if let Ok(menu) = build_tray_menu(app, zh) {
+            if tray.set_menu(Some(menu)).is_ok() {
+                *cur = Some(zh);
+            }
+        }
+    }
+}
+
 fn create_tray(app: &AppHandle) -> tauri::Result<()> {
-    let open = MenuItem::with_id(app, "open", t("打开 TokenDot", "Open TokenDot"), true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", t("退出", "Quit"), true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open, &PredefinedMenuItem::separator(app)?, &quit])?;
+    let zh = *ZH;
+    let menu = build_tray_menu(app, zh)?;
+    *TRAY_ZH.lock().unwrap() = Some(zh);
 
     // Linux tray hosts only show the menu, whatever is set here.
     let tray = TrayIconBuilder::with_id(TRAY)
@@ -188,6 +219,8 @@ fn create_tray(app: &AppHandle) -> tauri::Result<()> {
 }
 
 static PANEL_BLURRED_AT: Mutex<Option<Instant>> = Mutex::new(None);
+static PANEL_HEIGHT: Mutex<f64> = Mutex::new(PANEL_MAX_HEIGHT);
+static LAST_TRAY_RECT: Mutex<Option<tauri::Rect>> = Mutex::new(None);
 
 fn toggle_panel(app: &AppHandle, icon: tauri::Rect) {
     let Some(panel) = app.get_webview_window(PANEL) else { return };
@@ -200,6 +233,7 @@ fn toggle_panel(app: &AppHandle, icon: tauri::Rect) {
     if PANEL_BLURRED_AT.lock().unwrap().is_some_and(|at| at.elapsed() < Duration::from_millis(300)) {
         return;
     }
+    *LAST_TRAY_RECT.lock().unwrap() = Some(icon.clone());
     place_panel(&panel, icon);
     if panel.show().is_err() {
         return;
@@ -228,7 +262,8 @@ fn place_panel(panel: &WebviewWindow, icon: tauri::Rect) {
         return;
     };
     let scale = monitor.scale_factor();
-    let (w, h) = (340.0 * scale, 440.0 * scale);
+    let panel_h = *PANEL_HEIGHT.lock().unwrap();
+    let (w, h) = (PANEL_WIDTH * scale, panel_h * scale);
     let x = cx - w / 2.0;
     let y = if cfg!(target_os = "macos") { pos.y + size.height } else { pos.y - h };
     let area = monitor.work_area();
@@ -374,9 +409,9 @@ fn format_tokens(n: f64) -> String {
 // How the shell's commands are restricted to the core's pages:
 //  1. build.rs lists the app's commands, which puts them under the capability
 //     system: a page may call a command only if a capability grants it.
-//  2. capabilities/core-panel.json grants open/open_external/quit to the
-//     panel window, and capabilities/core-main.json grants open_external
-//     alone to the main window, each only while the window shows a page from
+//  2. capabilities/core-panel.json grants open/open_external/quit/resize_panel/sync_prefs
+//     to the panel window, and capabilities/core-main.json grants open_external and
+//     sync_prefs to the main window, each only while the window shows a page from
 //     http://127.0.0.1 (any port: capability files are static and the port is
 //     chosen at run time). No other capability names a remote URL, and no
 //     Tauri core or plugin permission is granted to any page, so nothing else
@@ -481,6 +516,67 @@ fn launch_browser(url: &str) -> std::io::Result<()> {
     }
 }
 
+fn clamp_panel_height(height: f64) -> Result<f64, String> {
+    if !height.is_finite() || height <= 0.0 {
+        return Err("invalid panel height".into());
+    }
+    Ok(height.ceil().clamp(PANEL_MIN_HEIGHT, PANEL_MAX_HEIGHT))
+}
+
+#[tauri::command]
+fn resize_panel(webview: Webview, height: f64) -> Result<(), String> {
+    from_core(&webview)?;
+    if webview.label() != PANEL {
+        return Err("only the tray panel may resize itself".into());
+    }
+    let h = clamp_panel_height(height)?;
+    {
+        let mut cur = PANEL_HEIGHT.lock().unwrap();
+        if (*cur - h).abs() < 0.5 {
+            return Ok(());
+        }
+        *cur = h;
+    }
+    let Some(panel) = webview.app_handle().get_webview_window(PANEL) else {
+        return Ok(());
+    };
+    let _ = panel.set_size(LogicalSize::new(PANEL_WIDTH, h));
+    if panel.is_visible().unwrap_or(false) {
+        if let Some(icon) = LAST_TRAY_RECT.lock().unwrap().clone() {
+            place_panel(&panel, icon);
+        }
+    }
+    Ok(())
+}
+
+fn parse_lang(lang: &str) -> Result<bool, String> {
+    match lang {
+        "zh" => Ok(true),
+        "en" => Ok(false),
+        _ => Err("unsupported language".into()),
+    }
+}
+
+#[tauri::command]
+fn sync_prefs(webview: Webview, lang: String, broadcast: Option<bool>) -> Result<(), String> {
+    from_core(&webview)?;
+    let zh = parse_lang(&lang)?;
+    let app = webview.app_handle();
+    update_tray_menu(app, zh);
+    if broadcast.unwrap_or(false) {
+        let port = app.state::<Arc<Core>>().port();
+        for label in [MAIN, PANEL] {
+            if label == webview.label() {
+                continue;
+            }
+            if let Some(win) = app.get_webview_window(label).filter(|w| w.url().is_ok_and(|u| is_core_url(&u, port))) {
+                let _ = win.eval("window.dispatchEvent(new Event('tokendot:prefs'))");
+            }
+        }
+    }
+    Ok(())
+}
+
 #[tauri::command]
 fn quit(webview: Webview) -> Result<(), String> {
     from_core(&webview)?;
@@ -577,5 +673,26 @@ mod tests {
         assert!(parse_external_url("http://github.com/710leo/tokendot/releases/tag/v0.1.1").is_err());
         assert!(parse_external_url("https://user@github.com/710leo/tokendot/releases/tag/v0.1.1").is_err());
         assert!(parse_external_url("https://github.com:8443/710leo/tokendot/releases/tag/v0.1.1").is_err());
+    }
+
+    #[test]
+    fn panel_height_bounds() {
+        assert_eq!(clamp_panel_height(280.0).unwrap(), 280.0);
+        assert_eq!(clamp_panel_height(280.2).unwrap(), 281.0);
+        assert_eq!(clamp_panel_height(20.0).unwrap(), PANEL_MIN_HEIGHT);
+        assert_eq!(clamp_panel_height(600.0).unwrap(), PANEL_MAX_HEIGHT);
+        assert!(clamp_panel_height(0.0).is_err());
+        assert!(clamp_panel_height(-10.0).is_err());
+        assert!(clamp_panel_height(f64::NAN).is_err());
+        assert!(clamp_panel_height(f64::INFINITY).is_err());
+    }
+
+    #[test]
+    fn lang_validation() {
+        assert_eq!(parse_lang("zh"), Ok(true));
+        assert_eq!(parse_lang("en"), Ok(false));
+        assert!(parse_lang("").is_err());
+        assert!(parse_lang("auto").is_err());
+        assert!(parse_lang("fr").is_err());
     }
 }
