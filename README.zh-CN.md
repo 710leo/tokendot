@@ -1,6 +1,14 @@
+<div align="center">
+
+<img src="desktop/src-tauri/icons/128x128@2x.png" width="96" alt="">
+
 # TokenDot
 
+[![版本](https://img.shields.io/github/v/release/710leo/tokendot?include_prereleases&label=release&color=141413)](https://github.com/710leo/tokendot/releases) [![测试](https://img.shields.io/github/actions/workflow/status/710leo/tokendot/test.yml?branch=main&label=test)](https://github.com/710leo/tokendot/actions/workflows/test.yml) [![许可证](https://img.shields.io/badge/license-Apache--2.0-141413)](LICENSE) [![平台](https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-141413)](#安装)
+
 [English](README.md) | 简体中文
+
+</div>
 
 TokenDot 统计你使用编程助手的情况：Claude Code、Codex、Antigravity 和 Kimi Code 的 Token 用量、估算费用、速度、错误和套餐额度。它对助手无侵入：只读取助手已经写在你电脑上的会话文件，不加代理、不装 hook、不包装命令，也不需要 API Key。它没有服务器，不用注册账号，数据库里只存数字，不存你的对话。
 

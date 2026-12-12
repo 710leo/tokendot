@@ -1,6 +1,14 @@
+<div align="center">
+
+<img src="desktop/src-tauri/icons/128x128@2x.png" width="96" alt="">
+
 # TokenDot
 
+[![Release](https://img.shields.io/github/v/release/710leo/tokendot?include_prereleases&label=release&color=141413)](https://github.com/710leo/tokendot/releases) [![Test](https://img.shields.io/github/actions/workflow/status/710leo/tokendot/test.yml?branch=main&label=test)](https://github.com/710leo/tokendot/actions/workflows/test.yml) [![License](https://img.shields.io/badge/license-Apache--2.0-141413)](LICENSE) [![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-141413)](#install)
+
 English | [简体中文](README.zh-CN.md)
+
+</div>
 
 TokenDot shows how you use coding agents: tokens, estimated cost, speed, errors and plan limits for Claude Code, Codex, Antigravity and Kimi Code. It only reads the session files those agents already write on your machine, so there is nothing to put between you and them: no proxy, no hooks, no wrapper commands, no API keys. It has no server and no account, and its database keeps numbers, not your conversations.
 
