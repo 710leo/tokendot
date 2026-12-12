@@ -1,0 +1,47 @@
+import { describe, expect, it, vi } from 'vitest';
+import { MockStore } from './data';
+import { CJK, englishReplacer, toEnglish } from './english';
+import { findingsResult } from './findings';
+import { insightPreview, reportById } from './insight';
+
+vi.hoisted(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(Date.UTC(2026, 10, 19, 6));
+});
+
+const tz = 'Asia/Shanghai';
+const store = new MockStore();
+const now = Date.now();
+const day = 86_400_000;
+const inEnglish = (v: unknown) => JSON.stringify(v, englishReplacer);
+const chinese = (json: string) => json.match(new RegExp(`.{0,20}${CJK.source}.{0,20}`, 'g')) ?? [];
+
+describe('English sample text', () => {
+  it('replaces every Chinese title, prompt and reply in the sessions', () => {
+    const page = store.sessionList({ from: now - 40 * day, to: now + day }, 1000, '', tz);
+    expect(page.items.length).toBeGreaterThan(50);
+    expect(page.items.some(s => CJK.test(s.title))).toBe(true);
+    expect(chinese(inEnglish(page))).toEqual([]);
+    for (const s of page.items) {
+      const texts = store.turnTexts(s.id, tz);
+      expect(chinese(inEnglish(texts))).toEqual([]);
+      const turns = Object.keys(texts?.turns ?? {}).slice(0, 3);
+      for (const t of turns) for (const sp of store.turnSpans(t, tz)) expect(chinese(inEnglish(store.spanText(sp.id, tz)))).toEqual([]);
+    }
+  });
+
+  it('replaces the Chinese in findings, the analysis preview and report quotes', () => {
+    const findings = findingsResult(store, now, tz, false);
+    expect(CJK.test(JSON.stringify(findings))).toBe(true);
+    expect(chinese(inEnglish(findings))).toEqual([]);
+    expect(chinese(inEnglish(insightPreview(store, now, tz)))).toEqual([]);
+    const marks = reportById(store, 'two', now, tz, 'latest')!.dimensions.flatMap(d => d.behaviors.flatMap(b => b.marks));
+    expect(marks.some(m => CJK.test(m.quote))).toBe(true);
+    expect(chinese(inEnglish(marks))).toEqual([]);
+  });
+
+  it('leaves text without Chinese alone', () => {
+    expect(toEnglish('Run the tests again')).toBe('Run the tests again');
+    expect(toEnglish('用这个连接串跑一下迁移：postgres://[redacted]@db:5432/app')).toBe('Run the migration with this connection string: postgres://[redacted]@db:5432/app');
+  });
+});

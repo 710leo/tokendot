@@ -28,7 +28,8 @@ import { cacheStats, contextStats, errorStats, habitStats, headSummary, limitSta
 import { addDays, startOfDay, validZone } from './tz';
 import { findingsResult, resetFindings, setFindingState } from './findings';
 import { cancelRun, insightPreview, insightStatus, reportById, reportList, resetInsight, startRun, type InsightMode } from './insight';
-import { getSettings, priceList, putPrice, putSettings, overrides, resetSettings } from './settings';
+import { getSettings, priceList, putPrice, putSettings, overrides, resetSettings, settings } from './settings';
+import { englishReplacer } from './english';
 import type { CodexResetForecast, GeminiResetEvent, GeminiResetStatus, InsightRun, RateLimitRow, UpdateStatus } from '../src/lib/api-types';
 
 type Mode = 'normal' | 'backfill' | 'empty' | 'unauthorized' | 'recent' | 'no-claude-limits';
@@ -93,7 +94,8 @@ function send(res: ServerResponse, code: number, body: unknown): void {
   res.statusCode = code;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store');
-  res.end(JSON.stringify(body));
+  // With the language set to English, the sample's Chinese text is given in English too.
+  res.end(JSON.stringify(body, settings.get('language') === 'en' ? englishReplacer : undefined));
 }
 
 function fail(res: ServerResponse, code: number, errCode: string, message: string): void {
