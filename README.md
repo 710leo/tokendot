@@ -36,7 +36,7 @@ TokenDot is a desktop app for macOS, Windows and Linux:
 - **Weekly report** (optional). Your own `claude` or `codex` command line reads a sample of the week's sessions and writes a verdict and suggestions. See [Your data](#your-data).
 
 <p>
-  <img src="docs/images/tray.png" width="300" alt="The tray panel: today's tokens and cost by model, and the Codex and Claude Code plan limits">
+  <img src="docs/images/tray.png" width="300" alt="The tray panel: today's tokens and cost, tokens by model, and the Codex and Claude Code plan limits">
   &nbsp;
   <img src="docs/images/findings.png" width="520" alt="The Findings page: a prompt cache rebuilt after an idle gap, and a top-tier model used for read-only turns">
 </p>

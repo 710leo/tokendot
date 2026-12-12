@@ -36,7 +36,7 @@ TokenDot 是桌面应用，支持 macOS、Windows 和 Linux：
 - **周期报告**（可选）：用你自己的 `claude` 或 `codex` 命令行抽样阅读一周的会话，给出结论和建议。见[你的数据](#你的数据)。
 
 <p>
-  <img src="docs/images/tray.png" width="300" alt="托盘面板：今天按模型的 Token 和费用，以及 Codex 和 Claude Code 的额度">
+  <img src="docs/images/tray.png" width="300" alt="托盘面板：今天的 Token 和费用、按模型的 Token，以及 Codex 和 Claude Code 的额度">
   &nbsp;
   <img src="docs/images/findings.png" width="520" alt="发现页：空闲后重建提示缓存，以及最高档模型用于只读回合">
 </p>
