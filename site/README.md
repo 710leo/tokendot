@@ -1,0 +1,71 @@
+# TokenDot website
+
+A static site with no build step: `index.html` (English), `zh/index.html` (Chinese), `404.html`, one stylesheet (`styles.css`) and one script (`site.js`). The folder is uploaded to Cloudflare Pages as it is. The pages request nothing from other origins; `_headers` sets a Content-Security-Policy that enforces this, so there are no inline scripts or `style` attributes. The script is optional: without it the download buttons point at the install section and the tray panel shows fixed numbers.
+
+## Preview
+
+```sh
+python3 -m http.server -d site 8000
+```
+
+Then open <http://127.0.0.1:8000/>. Opening `index.html` directly also works, except that the language links point at folders (`./zh/`, `../`), which only a server turns into pages. `404.html` uses root paths (`/styles.css`), because Pages serves it for missing pages at any depth, so it only looks right through a server.
+
+## Screenshots
+
+The screenshots in `assets/shots/en/` and `assets/shots/zh/` come from the e2e build with its built-in sample data, never from a real database:
+
+```sh
+cd web
+pnpm build:e2e
+node e2e/site-shots.mjs /tmp/tokendot-site-shots ../site/assets/shots
+```
+
+The first argument is where the PNGs go; with the second, each one is also converted with `cwebp` (which must be on `PATH`) and the script reports any WebP over 180 KB. The sample data follows the clock, so the times in the shots are the time the script ran.
+
+Each shot is a crop of the blocks its feature row talks about, without the app's sidebar or page header, so that it shows at close to actual size in the 715 px image column. The script prints every image's size in pixels; when one changes, update the `width` and `height` of its `<img>` in both pages.
+
+The tour videos and their posters are converted from the README's animations:
+
+```sh
+for l in en zh; do
+  src=docs/images/demo.gif; [ $l = zh ] && src=docs/images/demo-zh.gif
+  ffmpeg -y -i $src -vf "fps=25,format=yuv420p" -c:v libx264 -profile:v high -preset veryslow -tune animation -crf 23 -movflags +faststart -an site/assets/tour-$l.mp4
+  ffmpeg -y -i $src -frames:v 1 /tmp/tour-$l.png
+  cwebp -q 82 -m 6 -sharp_yuv /tmp/tour-$l.png -o site/assets/tour-$l.webp
+done
+```
+
+The share images (`assets/og-en.png`, `assets/og-zh.png`, 1200×630) are screenshots of the hero's slogan and tray panel, built with this stylesheet. `favicon.svg` is drawn after the app icon; `favicon-32.png` and `apple-touch-icon.png` come from `desktop/src-tauri/icons/`.
+
+Assets are cached for 30 days (`_headers`). A regenerated file keeps its name, so returning visitors may see the old one until their cache expires.
+
+## Version number
+
+The version appears in several places in both pages: `data-version` on the `<html>` element, the download links (`releases/download/v0.1.0/TokenDot-0.1.0-…`), and the file names and commands in the install steps (`sudo apt install ./TokenDot-0.1.0-linux-amd64.deb`). Releasing a new version means replacing the version string everywhere in the two pages, for example:
+
+```sh
+grep -n '0\.1\.0' site/index.html site/zh/index.html
+perl -pi -e 's/0\.1\.0/0.2.0/g' site/index.html site/zh/index.html
+```
+
+## Domain
+
+The pages are written for `https://tokendot.app`. The domain appears in the canonical and `hreflang` links, the Open Graph and Twitter tags and the JSON-LD block of both pages, in `robots.txt` and in `sitemap.xml`. To move to another domain, replace it in all of them:
+
+```sh
+grep -rl 'tokendot\.app' site
+```
+
+## Deploy
+
+Upload the folder with Wrangler, for example:
+
+```sh
+npx wrangler pages deploy site --project-name <project> --branch main
+```
+
+`_headers` sets the security headers and caching, and `_redirects` sends `/en` to `/` and `/zh-CN` and `/cn` to `/zh/`.
+
+## Keeping it in step with the README
+
+The facts on the site come from `README.md` and `README.zh-CN.md`, often sentence for sentence: supported agents, platforms and requirements, install steps, the folders TokenDot reads, the list of times it goes online, the comparison and the disclaimer. When the README changes any of these, change both pages too.

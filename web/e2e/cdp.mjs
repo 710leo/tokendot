@@ -121,8 +121,14 @@ export async function startChrome() {
     await mouse('mousePressed', x, y);
     await mouse('mouseReleased', x, y);
   };
-  const shot = async path => writeFileSync(path, Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
-  const viewport = (width, height) => send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+  // clip: { x, y, width, height } in CSS pixels; beyond: capture past the viewport (a full page).
+  const shot = async (path, { clip, beyond = false } = {}) => {
+    const params = { format: 'png' };
+    if (clip) params.clip = { ...clip, scale: 1 };
+    if (beyond) params.captureBeyondViewport = true;
+    writeFileSync(path, Buffer.from((await send('Page.captureScreenshot', params)).data, 'base64'));
+  };
+  const viewport = (width, height, { scale = 1, mobile = false } = {}) => send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: scale, mobile });
   const colorScheme = value => send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value }] });
   const waitFor = async (expr, timeout = 5000) => {
     const end = Date.now() + timeout;
@@ -136,9 +142,10 @@ export async function startChrome() {
     }
     return false;
   };
-  const navigate = async url => {
+  // ready: an expression that is true once the page has rendered; the app's root by default.
+  const navigate = async (url, ready = `!!document.getElementById('root')?.firstChild`) => {
     await send('Page.navigate', { url });
-    await waitFor(`document.readyState === 'complete' && !!document.getElementById('root')?.firstChild`, 8000);
+    await waitFor(`document.readyState === 'complete' && (${ready})`, 8000);
   };
   await send('Runtime.enable');
   await send('Page.enable');
