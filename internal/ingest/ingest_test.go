@@ -789,3 +789,110 @@ func TestSubscribers(t *testing.T) {
 		t.Errorf("event after cancel: %+v", ev)
 	}
 }
+
+// cursorAdapter reads files ending in .cdb as a database with a cursor: the
+// file holds the latest cursor value, and each read emits one request.
+type cursorAdapter struct {
+	root    string
+	version atomic.Int64
+
+	mu      sync.Mutex
+	cursors []int64
+}
+
+var _ model.CursorSnapshotAdapter = (*cursorAdapter)(nil)
+
+func (a *cursorAdapter) Name() string                { return "cursor" }
+func (a *cursorAdapter) Version() int                { return int(a.version.Load()) }
+func (a *cursorAdapter) Roots() []string             { return []string{a.root} }
+func (a *cursorAdapter) Match(path string) bool      { return strings.HasSuffix(path, ".cdb") }
+func (a *cursorAdapter) CompanionSuffixes() []string { return nil }
+
+func (a *cursorAdapter) ParseSnapshot(context.Context, model.SourceFile, func(model.Record)) (model.ParseResult, error) {
+	return model.ParseResult{}, errors.New("ParseSnapshot called on a cursor adapter")
+}
+
+func (a *cursorAdapter) ParseSnapshotSince(_ context.Context, f model.SourceFile, cursor int64, emit func(model.Record)) (model.ParseResult, error) {
+	a.mu.Lock()
+	a.cursors = append(a.cursors, cursor)
+	a.mu.Unlock()
+	data, err := os.ReadFile(f.Path)
+	if err != nil {
+		return model.ParseResult{}, err
+	}
+	next, err := strconv.ParseInt(strings.TrimSpace(string(data)), 10, 64)
+	if err != nil {
+		return model.ParseResult{}, err
+	}
+	emit(model.Session{ID: "cursor:s", Agent: "cursor", FilePath: f.Path})
+	emit(model.Request{ID: fmt.Sprintf("cursor:%d", next), SessionID: "cursor:s", Agent: "cursor", Model: "fake-model"})
+	return model.ParseResult{NextOffset: next}, nil
+}
+
+func (a *cursorAdapter) seen() []int64 {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return slices.Clone(a.cursors)
+}
+
+func TestCursorSnapshotAdapter(t *testing.T) {
+	e := newEnv(t)
+	ad := &cursorAdapter{root: e.root}
+	ad.version.Store(1)
+	s := e.service(func(o *Options) { o.Adapters = []model.Adapter{ad} })
+	db := e.write("all.cdb", "100\n")
+
+	syncOnce(t, s)
+	syncOnce(t, s) // unchanged: not read again
+	if st := e.store.state(db); st.CommittedOff != 100 {
+		t.Fatalf("cursor stored = %d", st.CommittedOff)
+	}
+	e.write("all.cdb", "2500\n") // sizes differ, in case mtimes do not
+	syncOnce(t, s)
+	if got := ad.seen(); !slices.Equal(got, []int64{0, 100}) {
+		t.Fatalf("cursors passed = %v", got)
+	}
+
+	// A failed store keeps the cursor; the retry resumes from it.
+	e.store.setFailApply(func(b store.Batch) error {
+		if hasRecords(b) {
+			return errors.New("disk full")
+		}
+		return nil
+	})
+	e.write("all.cdb", "30000\n")
+	syncOnce(t, s)
+	if st := e.store.state(db); st.CommittedOff != 2500 || st.LastError == "" {
+		t.Fatalf("after a failed store: %+v", st)
+	}
+	e.store.setFailApply(nil)
+	syncOnce(t, s)
+	if got := ad.seen(); !slices.Equal(got, []int64{0, 100, 2500, 2500}) {
+		t.Fatalf("cursors after the retry = %v", got)
+	}
+
+	// A new parser version reads everything again, without deleting what
+	// is stored.
+	ad.version.Store(2)
+	syncOnce(t, s)
+	if got := ad.seen(); got[len(got)-1] != 0 {
+		t.Errorf("cursor after a version change = %d", got[len(got)-1])
+	}
+	if resets, _ := e.store.calls(); len(resets) != 0 {
+		t.Errorf("snapshot reset: %v", resets)
+	}
+
+	// A file that comes back may be another one.
+	if err := os.Remove(db); err != nil {
+		t.Fatal(err)
+	}
+	syncOnce(t, s)
+	e.write("all.cdb", "50\n")
+	syncOnce(t, s)
+	if got := ad.seen(); got[len(got)-1] != 0 {
+		t.Errorf("cursor after the file came back = %d", got[len(got)-1])
+	}
+	if st := e.store.state(db); st.CommittedOff != 50 || st.MissingSince != 0 {
+		t.Errorf("file state = %+v", st)
+	}
+}

@@ -321,6 +321,11 @@ func (s *Service) syncFile(ctx context.Context, j job) {
 		}
 		prev = store.FileState{Path: j.path, Agent: ad.Name(), ParserVersion: ad.Version()}
 	}
+	// A snapshot cursor is kept across parser versions only when the parser
+	// stayed the same, and a file that came back may be another file.
+	if _, ok := ad.(model.CursorSnapshotAdapter); ok && (prev.ParserVersion != ad.Version() || prev.MissingSince != 0) {
+		prev.CommittedOff = 0
+	}
 
 	b, res, err := s.parse(ctx, ad, f, j.size, prev.CommittedOff)
 	if err != nil {
@@ -381,6 +386,8 @@ func (s *Service) parse(ctx context.Context, ad model.Adapter, f *os.File, size,
 	switch parser := ad.(type) {
 	case model.StreamAdapter:
 		res, err = parser.Parse(ctx, src, io.LimitReader(f, size), since, emit)
+	case model.CursorSnapshotAdapter:
+		res, err = parser.ParseSnapshotSince(ctx, src, since, emit)
 	case model.SnapshotAdapter:
 		res, err = parser.ParseSnapshot(ctx, src, emit)
 	default:

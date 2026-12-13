@@ -20,6 +20,7 @@ import (
 	"github.com/710leo/tokendot/internal/adapter/claudecode"
 	"github.com/710leo/tokendot/internal/adapter/codex"
 	"github.com/710leo/tokendot/internal/adapter/kimicode"
+	"github.com/710leo/tokendot/internal/adapter/opencode"
 	"github.com/710leo/tokendot/internal/api"
 	"github.com/710leo/tokendot/internal/codexreset"
 	"github.com/710leo/tokendot/internal/detect"
@@ -152,7 +153,7 @@ func openCore(ctx context.Context, dataDir string, log *slog.Logger) (*core, err
 	}
 
 	c.ingest = ingest.New(ingest.Options{
-		Adapters:  []model.Adapter{claudecode.New(), codex.New(), agy.New(), kimicode.New()},
+		Adapters:  []model.Adapter{claudecode.New(), codex.New(), agy.New(), kimicode.New(), opencode.New()},
 		Store:     st,
 		Prices:    prices,
 		Resolve:   project.Resolve,

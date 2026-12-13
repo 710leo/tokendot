@@ -18,6 +18,7 @@ import (
 	"strings"
 
 	"github.com/710leo/tokendot/internal/adapter/agy"
+	"github.com/710leo/tokendot/internal/adapter/opencode"
 	"github.com/710leo/tokendot/internal/model"
 )
 
@@ -310,6 +311,13 @@ func TurnTexts(agent, path string, turnIDs []string) (map[string]TurnText, error
 		return out, err
 	case model.AgentKimiCode:
 		return readKimiText(path, turnIDs)
+	case model.AgentOpenCode:
+		texts, err := opencode.TurnTexts(context.Background(), path, turnIDs)
+		out := make(map[string]TurnText, len(texts))
+		for id, text := range texts {
+			out[id] = TurnText{Prompt: text.Prompt, Last: text.Reply}
+		}
+		return out, err
 	}
 	return nil, nil
 }

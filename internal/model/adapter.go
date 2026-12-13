@@ -14,7 +14,8 @@ type SourceFile struct {
 // ParseResult is what Adapter.Parse learned about the file as a whole.
 type ParseResult struct {
 	// NextOffset is the byte offset just past the last complete line. A
-	// trailing line without a newline is not consumed.
+	// trailing line without a newline is not consumed. For a
+	// CursorSnapshotAdapter it is the cursor to resume from instead.
 	NextOffset int64
 	// UnknownTypes counts record types the adapter does not understand. They
 	// are skipped, never an error.
@@ -61,4 +62,16 @@ type SnapshotAdapter interface {
 	Adapter
 	CompanionSuffixes() []string
 	ParseSnapshot(ctx context.Context, f SourceFile, emit func(Record)) (ParseResult, error)
+}
+
+// CursorSnapshotAdapter is a SnapshotAdapter whose source holds many sessions,
+// such as one database for all of them, where emitting everything on every
+// change would cost too much. Ingest passes back the ParseResult.NextOffset of
+// the last read it stored, and the adapter emits only what changed after that
+// cursor. A cursor of 0 asks for everything: on the first read, after a
+// Version change, and when the file comes back after going missing. A failed
+// read or store keeps the previous cursor, so nothing is skipped.
+type CursorSnapshotAdapter interface {
+	SnapshotAdapter
+	ParseSnapshotSince(ctx context.Context, f SourceFile, cursor int64, emit func(Record)) (ParseResult, error)
 }

@@ -620,7 +620,7 @@ function tokensSum(t: Tokens): number {
   return t.input + t.output + t.cache_read + t.cache_write;
 }
 
-export const AGENT_NAMES: Record<Agent, string> = { 'claude-code': 'Claude Code', codex: 'Codex', agy: 'Antigravity', 'kimi-code': 'Kimi Code' };
+export const AGENT_NAMES: Record<Agent, string> = { 'claude-code': 'Claude Code', codex: 'Codex', agy: 'Antigravity', 'kimi-code': 'Kimi Code', opencode: 'OpenCode' };
 
 type GroupFn = (r: Row) => [string, string];
 export const GROUP_FNS: Record<string, GroupFn> = {

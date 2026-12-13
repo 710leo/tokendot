@@ -12,6 +12,7 @@ const (
 	AgentCodex      = "codex"
 	AgentAgy        = "agy"
 	AgentKimiCode   = "kimi-code"
+	AgentOpenCode   = "opencode"
 )
 
 // Origin says who started the work a request belongs to.
@@ -131,8 +132,9 @@ type Request struct {
 	ErrorType   string
 	ErrorStatus int
 	// TTFTMS is the request's time to first token, derived for Claude Code
-	// and Codex and reported by Antigravity. ThinkingMS is the time spent
-	// thinking. Both are nil when the records do not tell.
+	// and Codex and reported by Antigravity, Kimi Code and OpenCode.
+	// ThinkingMS is the time spent thinking. Both are nil when the records
+	// do not tell.
 	TTFTMS     *int64
 	ThinkingMS *int64
 	// GenTokens counts the tokens after the first token of each timed

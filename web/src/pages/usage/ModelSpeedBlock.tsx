@@ -26,7 +26,7 @@ interface SpeedData {
  */
 export function ModelSpeedBlock({ scope }: { scope: Params }) {
   const { t } = useI18n();
-  const nativeTimed = scope.agent === 'agy' || scope.agent === 'kimi-code';
+  const nativeTimed = scope.agent === 'agy' || scope.agent === 'kimi-code' || scope.agent === 'opencode';
   const res = useResource<SpeedData>('model-speed' + JSON.stringify(scope), s =>
     Promise.all([apiGet<SpanStats>('/usage/spans', { ...scope, by: 'type' }, s), apiGet<SpanStats>('/usage/spans', { ...scope, by: 'name' }, s)]).then(([byType, byName]) => ({
       overall: byType.spans.find(r => r.key === 'llm'),

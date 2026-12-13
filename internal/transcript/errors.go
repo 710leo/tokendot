@@ -3,12 +3,14 @@ package transcript
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"os"
 	"strconv"
 	"strings"
 
+	"github.com/710leo/tokendot/internal/adapter/opencode"
 	"github.com/710leo/tokendot/internal/model"
 )
 
@@ -26,6 +28,11 @@ func ErrorText(agent, path, id string, off int64) (text string, found bool, err 
 	if agent == model.AgentAgy {
 		c, found, err := ToolContent(agent, path, id)
 		return c.Output, found && c.Output != "", err
+	}
+	if agent == model.AgentOpenCode {
+		// One database holds every session; the offset is a message's seq.
+		text, found, err := opencode.ReadSpan(context.Background(), path, id)
+		return text.Error, found && text.Error != "", err
 	}
 	line, err := lineAt(path, off)
 	if err != nil && !isShortRead(err) {

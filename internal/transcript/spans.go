@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/710leo/tokendot/internal/adapter/agy"
+	"github.com/710leo/tokendot/internal/adapter/opencode"
 	"github.com/710leo/tokendot/internal/model"
 )
 
@@ -42,6 +43,10 @@ func ToolContent(agent, path, id string) (c Content, found bool, err error) {
 		if raw, ok := strings.CutPrefix(id, "km:tool:"); ok && raw != "" {
 			return kimiTool(path, raw)
 		}
+	case model.AgentOpenCode:
+		if strings.HasPrefix(id, "oc:tool:") {
+			return openCodeSpan(path, id)
+		}
 	}
 	return Content{}, false, nil
 }
@@ -75,12 +80,21 @@ func RequestContent(agent, path, id string) (c Content, found bool, err error) {
 		if raw, ok := strings.CutPrefix(id, "km:r:"); ok && raw != "" {
 			return kimiRequest(path, raw)
 		}
+	case model.AgentOpenCode:
+		if strings.HasPrefix(id, "oc:r:") {
+			return openCodeSpan(path, id)
+		}
 	}
 	return Content{}, false, nil
 }
 
 func agySpan(path, id string, tool bool) (Content, bool, error) {
 	text, found, err := agy.ReadSpan(context.Background(), path, id, tool)
+	return Content{Input: pretty(text.Input), Output: text.Output, Calls: text.Calls}, found, err
+}
+
+func openCodeSpan(path, id string) (Content, bool, error) {
+	text, found, err := opencode.ReadSpan(context.Background(), path, id)
 	return Content{Input: pretty(text.Input), Output: text.Output, Calls: text.Calls}, found, err
 }
 

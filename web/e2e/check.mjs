@@ -675,7 +675,7 @@ try {
     spd.note.includes('（输出 Token 数 − 1）除以首 Token 后的耗时') && spd.note.includes('Claude Code 从先思考的请求推算首 Token') &&
       spd.note.includes('不少于 200 Token') && spd.note.includes('不少于 50 Token 的正文片段') &&
       spd.note.includes('Codex 从无思考或带思考摘要的请求推算首 Token，生成速度采不少于 50 Token 的正文片段和无思考请求输出，回合级首 Token 时间见回合详情') &&
-      spd.note.includes('Antigravity 和 Kimi Code 使用原生流式耗时') && spd.note.includes('中位数') && spd.note.includes('不到 20 个'),
+      spd.note.includes('Antigravity、Kimi Code 和 OpenCode 使用原生流式耗时') && spd.note.includes('中位数') && spd.note.includes('不到 20 个'),
     spd.note,
   );
   // A project whose scope holds a model with only a few requests with a generation speed: that speed and its sample are muted, with the reason on hover.
