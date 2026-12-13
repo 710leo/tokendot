@@ -1,14 +1,15 @@
 // Screenshots for the website (site/), taken from the e2e build with the
-// built-in sample data: light theme, English and Chinese, 2x pixels.
+// built-in sample data: light theme, every interface language, 2x pixels.
 //
 //   pnpm build:e2e
-//   node e2e/site-shots.mjs [png-dir] [webp-dir]
+//   node e2e/site-shots.mjs [png-dir] [webp-dir] [langs]
 //
+// langs is a comma-separated list such as "ja,ko"; all five by default.
 // Each image is a crop of the blocks a feature row talks about, without the
 // sidebar or the page header, so that the site shows it at close to actual
 // size. PNGs go to png-dir (default e2e/out/site). With webp-dir (normally
 // ../site/assets/shots), each PNG is also converted with cwebp into
-// webp-dir/<lang>/<name>.webp. The script prints each image's size in pixels,
+// webp-dir/<lang>/<name>.webp, the folder named in lower case (zh-hant). The script prints each image's size in pixels,
 // which the width and height attributes in the pages must match. The sample
 // data is anchored to the current time, so clock times follow the moment the
 // script runs.
@@ -21,6 +22,15 @@ import { sleep, startChrome, startPreview } from './cdp.mjs';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = resolve(process.argv[2] || join(HERE, 'out/site'));
 const WEBP = process.argv[3] ? resolve(process.argv[3]) : null;
+const LANGS = process.argv[4] ? process.argv[4].split(',') : ['en', 'zh', 'zh-Hant', 'ja', 'ko'];
+// Text in a language: the sample mixes English with the interface's language.
+const IN_LANG = {
+  en: `!/[\\u3040-\\u30ff\\u4e00-\\u9fff\\uac00-\\ud7af]/.test(s)`,
+  zh: `/[\\u4e00-\\u9fff]/.test(s)`,
+  'zh-Hant': `/[\\u4e00-\\u9fff]/.test(s)`,
+  ja: `/[\\u3040-\\u30ff]/.test(s)`,
+  ko: `/[\\uac00-\\ud7af]/.test(s)`,
+};
 const SCALE = 2;
 // A 1000 px window leaves a 760 px main column; the site's 715 px image column shows
 // a crop of it at about 0.9. A block whose table needs more room gets a wider window.
@@ -96,11 +106,11 @@ try {
   };
 
   // A Claude Code turn with model requests and tool calls on its trace, so the timeline shows both.
-  // The sample data mixes English and Chinese: the session title and the selected request's
-  // text are picked in the page's language.
-  const findTurn = lang => `(async()=>{const j=u=>fetch(u).then(r=>r.json());const cjk=s=>/[\\u4e00-\\u9fff]/.test(s);const fits=s=>${lang === 'zh' ? 'cjk(s)' : '!cjk(s)'};const p=await j('/api/v1/sessions?agent=claude-code&limit=60&from='+(Date.now()-30*864e5)+'&to='+Date.now());let best=null;for(const x of p.items){if(!x.title||!fits(x.title))continue;const d=await j('/api/v1/sessions/'+encodeURIComponent(x.id));for(const t of d.turns.slice(0,8)){const sp=await j('/api/v1/spans?turn='+encodeURIComponent(t.id));const llm=sp.filter(s=>s.type==='llm'),tool=sp.filter(s=>s.type==='tool').length;const n=Math.min(llm.length,tool);if(llm.length<3||tool<3||sp.length>12||sp.some(s=>s.ok===false)||(best&&n<=best.n))continue;for(const s of llm.filter(s=>s.ttft_ms!=null).concat(llm.filter(s=>s.ttft_ms==null))){const txt=await j('/api/v1/content/span?id='+encodeURIComponent(s.id));if(fits(JSON.stringify(txt))){best={session:x.id,turn:t.id,span:s.id,n};break}}}if(best&&best.n>=4)break}return best})()`;
+  // The sample data mixes English with the interface's language: the session title and the
+  // selected request's text are picked in the page's language.
+  const findTurn = lang => `(async()=>{const j=u=>fetch(u).then(r=>r.json());const fits=s=>${IN_LANG[lang]};const p=await j('/api/v1/sessions?agent=claude-code&limit=60&from='+(Date.now()-30*864e5)+'&to='+Date.now());let best=null;for(const x of p.items){if(!x.title||!fits(x.title))continue;const d=await j('/api/v1/sessions/'+encodeURIComponent(x.id));for(const t of d.turns.slice(0,8)){const sp=await j('/api/v1/spans?turn='+encodeURIComponent(t.id));const llm=sp.filter(s=>s.type==='llm'),tool=sp.filter(s=>s.type==='tool').length;const n=Math.min(llm.length,tool);if(llm.length<3||tool<3||sp.length>12||sp.some(s=>s.ok===false)||(best&&n<=best.n))continue;for(const s of llm.filter(s=>s.ttft_ms!=null).concat(llm.filter(s=>s.ttft_ms==null))){const txt=await j('/api/v1/content/span?id='+encodeURIComponent(s.id));if(fits(JSON.stringify(txt))){best={session:x.id,turn:t.id,span:s.id,n};break}}}if(best&&best.n>=4)break}return best})()`;
 
-  for (const lang of ['en', 'zh']) {
+  for (const lang of LANGS) {
     // Language and theme live on the server, with local storage bridging the first paint.
     await fetch(base + '/api/v1/settings', { method: 'PUT', body: JSON.stringify({ theme: 'light', language: lang }) });
     await viewport(...WINDOW, { scale: SCALE });
@@ -194,7 +204,7 @@ for (const w of written) console.log(`png   ${w.file}  ${w.width}x${w.height}`);
 if (WEBP) {
   let tooBig = 0;
   for (const w of written) {
-    const dir = join(WEBP, w.lang);
+    const dir = join(WEBP, w.lang.toLowerCase());
     mkdirSync(dir, { recursive: true });
     const out = join(dir, `${w.name}.webp`);
     execFileSync('cwebp', [...CWEBP, w.file, '-o', out], { stdio: 'ignore' });

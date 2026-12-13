@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TokenDot: 개인정보 보호</title>
+<meta name="description" content="TokenDot이 무엇을 읽고, 내 컴퓨터에 무엇을 보관하며, 언제 인터넷에 연결하는지, 그리고 이 웹사이트가 무엇을 수집하는지 설명합니다.">
+<link rel="canonical" href="https://tokendot.app/ko/privacy/">
+<link rel="alternate" hreflang="en" href="https://tokendot.app/privacy/">
+<link rel="alternate" hreflang="zh-Hans" href="https://tokendot.app/zh/privacy/">
+<link rel="alternate" hreflang="zh-Hant" href="https://tokendot.app/zh-hant/privacy/">
+<link rel="alternate" hreflang="ja" href="https://tokendot.app/ja/privacy/">
+<link rel="alternate" hreflang="ko" href="https://tokendot.app/ko/privacy/">
+<link rel="alternate" hreflang="x-default" href="https://tokendot.app/privacy/">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#faf9f5">
+<link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="../../assets/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="../../assets/apple-touch-icon.png">
+<link rel="stylesheet" href="../../styles.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand" href="../"><span class="brand-dot" aria-hidden="true"></span>TokenDot</a>
+    <div class="head-end">
+      <details class="lang-menu">
+        <summary aria-label="언어: 한국어"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><circle cx="8" cy="8" r="6.4"/><path d="M1.6 8h12.8M8 1.6c1.7 1.8 2.6 4 2.6 6.4S9.7 12.6 8 14.4M8 1.6C6.3 3.4 5.4 5.6 5.4 8s.9 4.6 2.6 6.4"/></svg>한국어</summary>
+        <ul>
+          <li><a href="../../privacy/" lang="en" hreflang="en">English</a></li>
+          <li><a href="../../zh/privacy/" lang="zh-Hans" hreflang="zh-Hans">简体中文</a></li>
+          <li><a href="../../zh-hant/privacy/" lang="zh-Hant" hreflang="zh-Hant">繁體中文</a></li>
+          <li><a href="../../ja/privacy/" lang="ja" hreflang="ja">日本語</a></li>
+          <li><span aria-current="true">한국어</span></li>
+        </ul>
+      </details>
+      <a class="head-github" href="https://github.com/710leo/tokendot" rel="noopener">GitHub</a>
+      <a class="btn btn-primary" href="../#install">다운로드</a>
+    </div>
+  </div>
+</header>
+
+<main id="top">
+  <div class="doc-head">
+    <div class="wrap">
+      <h1>개인정보 보호</h1>
+      <p class="lede">TokenDot은 내 컴퓨터에서 실행됩니다. 서버도 계정도 없으며, 세션 내용은 모델 분석을 켰을 때만 내 컴퓨터 밖으로 나갑니다. 이 페이지에서는 앱이 무엇을 읽고, 보관하고, 보내는지, 그리고 이 웹사이트가 무엇을 수집하는지 설명합니다.</p>
+      <p class="note">최종 업데이트: 2026년 12월 13일. 질문은 <a href="https://github.com/710leo/tokendot/discussions" rel="noopener">Discussions</a>에 남겨 주세요.</p>
+    </div>
+  </div>
+
+  <section class="section" id="app" aria-labelledby="app-title">
+    <div class="wrap">
+      <h2 id="app-title">앱</h2>
+      <div class="blocks">
+        <div class="block block-wide">
+          <h3>읽는 파일</h3>
+          <div class="table-scroll">
+            <table class="reads">
+              <thead><tr><th scope="col">에이전트</th><th scope="col">폴더</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">Claude Code</th><td><code>~/.claude/projects/</code></td></tr>
+                <tr><th scope="row">Codex</th><td><code>~/.codex/sessions/</code></td></tr>
+                <tr><th scope="row">Antigravity</th><td><code>~/.gemini/antigravity-cli/conversations/</code>(CLI)와 <code>~/.gemini/antigravity/conversations/</code>(앱)</td></tr>
+                <tr><th scope="row">Kimi Code</th><td><code>~/.kimi-code/sessions/</code></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>TokenDot은 이 파일들을 읽기만 합니다. 파일을 바꾸지 않으며, 로그인 항목이나 백그라운드 서비스도 추가하지 않습니다.</p>
+        </div>
+        <div class="block block-wide">
+          <h3>보관하는 데이터</h3>
+          <p>데이터베이스에는 숫자가 저장됩니다. 토큰 수, 비용, 소요 시간, 오류 유형입니다. 세션을 찾을 수 있도록 각 세션의 제목, 작업 디렉터리, 세션 파일 경로도 보관합니다. 프롬프트나 응답은 복사하지 않습니다. 세션을 열면 에이전트 자체 파일에서 대화를 읽고, 비밀 정보로 보이는 문자열을 가리며, 아무것도 보관하지 않습니다.</p>
+          <p>데이터베이스는 내 컴퓨터의 다음 폴더에 있습니다.</p>
+          <div class="table-scroll">
+            <table class="reads">
+              <thead><tr><th scope="col">시스템</th><th scope="col">폴더</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">macOS</th><td><code>~/Library/Application Support/TokenDot/</code></td></tr>
+                <tr><th scope="row">Windows</th><td><code>%LOCALAPPDATA%\TokenDot\</code></td></tr>
+                <tr><th scope="row">Linux</th><td><code>$XDG_DATA_HOME/tokendot/</code> 또는 <code>~/.local/share/tokendot/</code></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>세부 기록(요청, 턴, 도구 호출)은 기본적으로 13개월간 보관하고, 시간별 합계는 계속 보관하므로 장기 추이가 끊기지 않습니다. 보관 기간은 <strong>설정 → 일반</strong>에서 바꿀 수 있습니다.</p>
+          <p>앱과 데이터를 제거하려면 README의 <a href="https://github.com/710leo/tokendot/blob/main/README.ko.md#제거" rel="noopener">제거</a> 절차를 따르세요.</p>
+        </div>
+        <div class="block block-wide">
+          <h3>인터넷에 연결하는 경우</h3>
+          <p>수집, 차트, 발견 사항은 모두 내 컴퓨터에서 처리됩니다. TokenDot은 다음 경우에만 인터넷에 연결합니다.</p>
+          <div class="table-scroll">
+            <table class="online">
+              <thead><tr><th scope="col">항목</th><th scope="col">시점</th><th scope="col">연결 대상</th></tr></thead>
+              <tbody>
+                <tr><td>Codex 한도 일괄 초기화 알림</td><td data-label="시점">Codex 한도가 있는 상태에서 트레이 패널을 열 때. 기본값은 켜짐이며, <strong>설정 → Codex 한도 일괄 초기화</strong>에서 끌 수 있습니다.</td><td data-label="연결 대상"><code>codex-reset.com</code>, UI 언어와 시간대 포함</td></tr>
+                <tr><td>Gemini 한도 일괄 초기화 알림</td><td data-label="시점">Gemini 한도가 있는 상태에서 트레이 패널을 열 때. 기본값은 켜짐이며, <strong>설정 → Gemini 한도 일괄 초기화</strong>에서 끌 수 있습니다.</td><td data-label="연결 대상"><code>nextreset.org</code></td></tr>
+                <tr><td>Gemini 한도</td><td data-label="시점">트레이 패널을 열거나 새로고침할 때</td><td data-label="연결 대상">설치된 <code>agy</code> 명령, Antigravity 로그인 사용</td></tr>
+                <tr><td>Kimi Code 한도</td><td data-label="시점">기본값은 꺼짐. 켜면 트레이 패널을 열거나 새로고침할 때</td><td data-label="연결 대상"><code>api.kimi.com</code>, Kimi Code 로그인 사용</td></tr>
+                <tr><td>가격표</td><td data-label="시점"><strong>설정 → 가격</strong>에서 <strong>기본 제공 가격 업데이트</strong>를 클릭할 때만</td><td data-label="연결 대상">GitHub에 있는 LiteLLM의 가격 파일</td></tr>
+                <tr><td>업데이트 확인</td><td data-label="시점">트레이 패널이나 메인 창을 열 때, 하루 최대 한 번. 기본값은 켜짐이며, <strong>설정 → 일반</strong>에서 끌 수 있습니다.</td><td data-label="연결 대상"><code>api.github.com</code>, 이 저장소의 최신 릴리스 조회</td></tr>
+                <tr><td>모델 분석</td><td data-label="시점">기본값은 꺼짐. 켜면 일부 세션을 샘플링한 요약을 대상으로 실행되며, 켜기 전에 무엇이 전송될지 보여 줍니다. 세션 내용을 보내는 유일한 기능입니다.</td><td data-label="연결 대상">직접 설치한 <code>claude</code> 또는 <code>codex</code> 명령, 이미 쓰고 있는 로그인을 통해</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="website" aria-labelledby="website-title">
+    <div class="wrap">
+      <h2 id="website-title">이 웹사이트</h2>
+      <div class="blocks">
+        <div class="block">
+          <h3>수집하는 정보</h3>
+          <p>사이트 자체로는 아무것도 수집하지 않습니다. 이 사이트는 쿠키를 설정하지 않고, 분석 도구를 실행하지 않으며, 다른 사이트에서 아무것도 불러오지 않습니다. 사이트의 Content-Security-Policy가 이를 강제합니다. 유일한 스크립트는 브라우저 안에서만 실행됩니다. 알맞은 다운로드를 고르기 위해 사용 중인 시스템을 확인하고, 샘플 트레이 패널의 숫자를 움직입니다.</p>
+        </div>
+        <div class="block">
+          <h3>호스팅과 다운로드</h3>
+          <p>이 사이트는 Cloudflare Pages에서 제공되며, 각 요청은 <a href="https://www.cloudflare.com/privacypolicy/" rel="noopener">Cloudflare 개인정보 처리방침</a>에 따라 처리됩니다. 다운로드와 소스 코드, Discussions, Issues 링크는 GitHub로 연결되며, <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement" rel="noopener">GitHub 개인정보 처리방침</a>이 적용됩니다.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="site-foot">
+  <div class="wrap">
+    <div class="foot-main">
+      <div class="foot-brand">
+        <a class="brand" href="../"><span class="brand-dot" aria-hidden="true"></span>TokenDot</a>
+        <p>코딩 에이전트를 엑스레이로 들여다보세요</p>
+      </div>
+      <nav class="foot-nav" aria-label="바닥글">
+        <div>
+          <h2 class="foot-h">제품</h2>
+          <ul>
+            <li><a href="../#install">다운로드</a></li>
+            <li><a href="https://github.com/710leo/tokendot/releases" rel="noopener">릴리스</a></li>
+            <li><a href="./" aria-current="page">개인정보 보호</a></li>
+          </ul>
+        </div>
+        <div>
+          <h2 class="foot-h">오픈 소스</h2>
+          <ul>
+            <li><a href="https://github.com/710leo/tokendot" rel="noopener">GitHub</a></li>
+            <li><a href="https://github.com/710leo/tokendot/discussions" rel="noopener">토론</a></li>
+            <li><a href="https://github.com/710leo/tokendot/issues" rel="noopener">이슈</a></li>
+            <li><a href="https://github.com/710leo/tokendot/blob/main/SECURITY.md" rel="noopener">보안</a></li>
+          </ul>
+        </div>
+      </nav>
+    </div>
+    <div class="foot-legal">
+      <p class="disclaimer">TokenDot은 독립 프로젝트입니다. Anthropic, OpenAI, Google, Moonshot AI와 제휴 관계가 없으며, 이들의 보증이나 후원을 받지 않습니다. Claude Code, Codex, Antigravity, Gemini, Kimi Code는 각 소유자의 이름 또는 상표이며, 여기서는 TokenDot이 어떤 도구를 읽는지 밝히기 위해서만 사용합니다. 비용은 API 정가 기준 추정치이며, 요금제나 청구서의 실제 금액이 아닙니다. 한도 일괄 초기화 알림은 독립 커뮤니티 사이트인 <a href="https://codex-reset.com/" rel="noopener">codex-reset.com</a>과 <a href="https://nextreset.org/" rel="noopener">NextReset</a>에서 가져오며, 공식 일정이 아닙니다.</p>
+      <div class="foot-bar">
+        <p>© 2026 The TokenDot Authors · <a href="https://github.com/710leo/tokendot/blob/main/LICENSE" rel="noopener">Apache 2.0</a></p>
+        <p class="foot-lang"><a href="../../privacy/" lang="en" hreflang="en">English</a><a href="../../zh/privacy/" lang="zh-Hans" hreflang="zh-Hans">简体中文</a><a href="../../zh-hant/privacy/" lang="zh-Hant" hreflang="zh-Hant">繁體中文</a><a href="../../ja/privacy/" lang="ja" hreflang="ja">日本語</a><span aria-current="true">한국어</span></p>
+      </div>
+    </div>
+  </div>
+</footer>
+</body>
+</html>

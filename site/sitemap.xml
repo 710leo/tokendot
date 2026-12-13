@@ -4,24 +4,90 @@
     <loc>https://tokendot.app/</loc>
     <xhtml:link rel="alternate" hreflang="en" href="https://tokendot.app/"/>
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://tokendot.app/zh/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://tokendot.app/zh-hant/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://tokendot.app/ja/"/>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://tokendot.app/ko/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://tokendot.app/"/>
   </url>
   <url>
     <loc>https://tokendot.app/zh/</loc>
     <xhtml:link rel="alternate" hreflang="en" href="https://tokendot.app/"/>
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://tokendot.app/zh/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://tokendot.app/zh-hant/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://tokendot.app/ja/"/>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://tokendot.app/ko/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://tokendot.app/"/>
+  </url>
+  <url>
+    <loc>https://tokendot.app/zh-hant/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://tokendot.app/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://tokendot.app/zh/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://tokendot.app/zh-hant/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://tokendot.app/ja/"/>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://tokendot.app/ko/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://tokendot.app/"/>
+  </url>
+  <url>
+    <loc>https://tokendot.app/ja/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://tokendot.app/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://tokendot.app/zh/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://tokendot.app/zh-hant/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://tokendot.app/ja/"/>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://tokendot.app/ko/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://tokendot.app/"/>
+  </url>
+  <url>
+    <loc>https://tokendot.app/ko/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://tokendot.app/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://tokendot.app/zh/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://tokendot.app/zh-hant/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://tokendot.app/ja/"/>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://tokendot.app/ko/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://tokendot.app/"/>
   </url>
   <url>
     <loc>https://tokendot.app/privacy/</loc>
     <xhtml:link rel="alternate" hreflang="en" href="https://tokendot.app/privacy/"/>
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://tokendot.app/zh/privacy/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://tokendot.app/zh-hant/privacy/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://tokendot.app/ja/privacy/"/>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://tokendot.app/ko/privacy/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://tokendot.app/privacy/"/>
   </url>
   <url>
     <loc>https://tokendot.app/zh/privacy/</loc>
     <xhtml:link rel="alternate" hreflang="en" href="https://tokendot.app/privacy/"/>
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://tokendot.app/zh/privacy/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://tokendot.app/zh-hant/privacy/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://tokendot.app/ja/privacy/"/>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://tokendot.app/ko/privacy/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://tokendot.app/privacy/"/>
+  </url>
+  <url>
+    <loc>https://tokendot.app/zh-hant/privacy/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://tokendot.app/privacy/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://tokendot.app/zh/privacy/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://tokendot.app/zh-hant/privacy/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://tokendot.app/ja/privacy/"/>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://tokendot.app/ko/privacy/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://tokendot.app/privacy/"/>
+  </url>
+  <url>
+    <loc>https://tokendot.app/ja/privacy/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://tokendot.app/privacy/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://tokendot.app/zh/privacy/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://tokendot.app/zh-hant/privacy/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://tokendot.app/ja/privacy/"/>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://tokendot.app/ko/privacy/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://tokendot.app/privacy/"/>
+  </url>
+  <url>
+    <loc>https://tokendot.app/ko/privacy/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://tokendot.app/privacy/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://tokendot.app/zh/privacy/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://tokendot.app/zh-hant/privacy/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://tokendot.app/ja/privacy/"/>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://tokendot.app/ko/privacy/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://tokendot.app/privacy/"/>
   </url>
 </urlset>

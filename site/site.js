@@ -1,7 +1,8 @@
 // TokenDot website. The page works without this file; it only
 // 1. points the download buttons at the visitor's system and moves that
-//    system's download card first, and
-// 2. adds sample tokens to the hero's tray panel every few seconds.
+//    system's download card first,
+// 2. adds sample tokens to the hero's tray panel every few seconds, and
+// 3. closes the language menu on a click outside it or on Escape.
 (() => {
   'use strict';
 
@@ -107,6 +108,20 @@
     if (reduce.addEventListener) reduce.addEventListener('change', schedule);
   }
 
+  function closeLangMenu() {
+    const menu = document.querySelector('.lang-menu');
+    if (!menu) return;
+    document.addEventListener('click', e => {
+      if (menu.open && !menu.contains(e.target)) menu.open = false;
+    });
+    document.addEventListener('keydown', e => {
+      if (e.key !== 'Escape' || !menu.open) return;
+      menu.open = false;
+      menu.querySelector('summary').focus();
+    });
+  }
+
   adaptDownloads();
   tickTray();
+  closeLangMenu();
 })();

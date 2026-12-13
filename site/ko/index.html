@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="ko" data-version="0.1.0">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TokenDot: 코딩 에이전트를 엑스레이로 들여다보세요</title>
+<meta name="description" content="Claude Code, Codex, Antigravity, Kimi Code의 토큰, 비용, 속도, 오류, 요금제 한도를 보여 주는 무료 오픈 소스 메뉴 막대 앱입니다. 로컬 세션 파일만 읽습니다.">
+<link rel="canonical" href="https://tokendot.app/ko/">
+<link rel="alternate" hreflang="en" href="https://tokendot.app/">
+<link rel="alternate" hreflang="zh-Hans" href="https://tokendot.app/zh/">
+<link rel="alternate" hreflang="zh-Hant" href="https://tokendot.app/zh-hant/">
+<link rel="alternate" hreflang="ja" href="https://tokendot.app/ja/">
+<link rel="alternate" hreflang="ko" href="https://tokendot.app/ko/">
+<link rel="alternate" hreflang="x-default" href="https://tokendot.app/">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#faf9f5">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="../assets/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
+<link rel="stylesheet" href="../styles.css">
+<script src="../site.js" defer></script>
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="TokenDot">
+<meta property="og:title" content="TokenDot: 코딩 에이전트를 엑스레이로 들여다보세요">
+<meta property="og:description" content="Claude Code, Codex, Antigravity, Kimi Code의 토큰, 비용, 속도, 오류, 요금제 한도를 보여 주는 무료 오픈 소스 메뉴 막대 앱입니다. 로컬 세션 파일만 읽습니다.">
+<meta property="og:url" content="https://tokendot.app/ko/">
+<meta property="og:locale" content="ko_KR">
+<meta property="og:locale:alternate" content="en_US">
+<meta property="og:locale:alternate" content="zh_CN">
+<meta property="og:locale:alternate" content="zh_TW">
+<meta property="og:locale:alternate" content="ja_JP">
+<meta property="og:image" content="https://tokendot.app/assets/og-ko.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="TokenDot: 코딩 에이전트를 엑스레이로 들여다보세요. 오늘의 토큰과 비용, 모델별 토큰, 요금제 한도를 보여 주는 트레이 패널.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="TokenDot: 코딩 에이전트를 엑스레이로 들여다보세요">
+<meta name="twitter:description" content="Claude Code, Codex, Antigravity, Kimi Code의 토큰, 비용, 속도, 오류, 요금제 한도를 보여 주는 무료 오픈 소스 메뉴 막대 앱입니다. 로컬 세션 파일만 읽습니다.">
+<meta name="twitter:image" content="https://tokendot.app/assets/og-ko.png">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "TokenDot",
+  "description": "Claude Code, Codex, Antigravity, Kimi Code의 토큰, 비용, 속도, 오류, 요금제 한도를 보여 주는 무료 오픈 소스 메뉴 막대 앱입니다. 로컬 세션 파일만 읽습니다.",
+  "url": "https://tokendot.app/ko/",
+  "image": "https://tokendot.app/assets/og-ko.png",
+  "inLanguage": "ko",
+  "operatingSystem": ["macOS", "Windows", "Linux"],
+  "applicationCategory": "DeveloperApplication",
+  "isAccessibleForFree": true,
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+  "license": "https://www.apache.org/licenses/LICENSE-2.0",
+  "downloadUrl": "https://github.com/710leo/tokendot/releases/latest",
+  "sameAs": ["https://github.com/710leo/tokendot"]
+}
+</script>
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand" href="#top"><span class="brand-dot" aria-hidden="true"></span>TokenDot</a>
+    <nav aria-label="페이지 내 탐색">
+      <ul class="nav">
+        <li><a href="#features">보여 주는 것</a></li>
+        <li><a href="#data">내 데이터</a></li>
+        <li><a href="#compare">비교</a></li>
+        <li><a href="#install">설치</a></li>
+      </ul>
+    </nav>
+    <div class="head-end">
+      <details class="lang-menu">
+        <summary aria-label="언어: 한국어"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><circle cx="8" cy="8" r="6.4"/><path d="M1.6 8h12.8M8 1.6c1.7 1.8 2.6 4 2.6 6.4S9.7 12.6 8 14.4M8 1.6C6.3 3.4 5.4 5.6 5.4 8s.9 4.6 2.6 6.4"/></svg>한국어</summary>
+        <ul>
+          <li><a href="../" lang="en" hreflang="en">English</a></li>
+          <li><a href="../zh/" lang="zh-Hans" hreflang="zh-Hans">简体中文</a></li>
+          <li><a href="../zh-hant/" lang="zh-Hant" hreflang="zh-Hant">繁體中文</a></li>
+          <li><a href="../ja/" lang="ja" hreflang="ja">日本語</a></li>
+          <li><span aria-current="true">한국어</span></li>
+        </ul>
+      </details>
+      <a class="head-github" href="https://github.com/710leo/tokendot" rel="noopener">GitHub</a>
+      <a class="btn btn-primary" href="#install">다운로드</a>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section class="hero">
+    <div class="wrap">
+      <div class="hero-text">
+        <h1>코딩 에이전트를 엑스레이로 들여다보세요</h1>
+        <p class="hero-sub">Claude Code, Codex, Antigravity, Kimi Code에서 토큰이 어디에 쓰이는지, 어느 모델이 느린지, 어디서 턴이 실패하거나 중단되는지 볼 수 있습니다. TokenDot은 토큰을 낭비하는 습관을 짚어 주고, 요금제 한도와 초기화 알림을 메뉴 막대에 띄워 둡니다.</p>
+        <div class="actions">
+          <a class="btn btn-primary btn-lg" href="#install" data-download data-label-mac="macOS용 다운로드" data-label-win="Windows용 다운로드" data-label-linux="Linux용 다운로드">다운로드</a>
+          <a class="btn btn-secondary btn-lg" href="https://github.com/710leo/tokendot" rel="noopener">GitHub에서 보기</a>
+        </div>
+        <p class="fine">무료 오픈 소스이며, 내 컴퓨터의 세션 파일만 읽습니다. macOS 12 이상, Windows x64, Linux x86_64를 지원하며, <a class="nobr" href="#install">전체 다운로드</a>는 아래에 있습니다.</p>
+      </div>
+      <div class="hero-visual">
+        <div class="tray" role="img" aria-label="샘플 데이터를 띄운 트레이 패널: 오늘 토큰 66.5M, 비용 $73.33, Codex와 Claude Code 요금제 한도.">
+          <div aria-hidden="true">
+            <div class="menubar">
+              <span class="mb-glyph mb-ring"></span>
+              <span class="mb-glyph mb-box"></span>
+              <span class="mb-glyph mb-battery"></span>
+              <span class="mb-item"><i class="mb-dot"></i><span data-bar-tokens>66.5M</span></span>
+              <span>13:15</span>
+            </div>
+            <div class="pop">
+              <div class="pop-sec pop-day">
+                <span class="pop-when">오늘, 13:15 기준</span>
+                <div class="pop-head-main">
+                  <div class="pop-today"><span data-total-tokens>66.5M</span><span class="pop-unit">토큰</span></div>
+                  <div class="pop-cost-v" data-total-cost>$73.33</div>
+                </div>
+                <div class="pop-strip"><i class="c1"></i><i class="c2"></i><i class="c3"></i><i class="c4"></i><i class="c7"></i><i class="c-other"></i></div>
+                <div class="pop-model" data-tokens="27000000" data-cost="33.96"><span class="ident"><i class="dot c1"></i><span class="pop-name">claude-opus-5-5</span></span><span class="r">27.0M</span></div>
+                <div class="pop-model" data-tokens="16300000" data-cost="32.57"><span class="ident"><i class="dot c2"></i><span class="pop-name">claude-fable-5-2</span></span><span class="r">16.3M</span></div>
+                <div class="pop-model" data-tokens="14400000" data-cost="4.89"><span class="ident"><i class="dot c3"></i><span class="pop-name">gpt-6.1-sol</span></span><span class="r">14.4M</span></div>
+                <div class="pop-model" data-tokens="6500000" data-cost="1.53"><span class="ident"><i class="dot c4"></i><span class="pop-name">claude-haiku-5-5</span></span><span class="r">6.5M</span></div>
+                <div class="pop-model" data-tokens="1100000"><span class="ident"><i class="dot c7"></i><span class="pop-name">gpt-6.2-preview</span></span><span class="r">1.1M</span></div>
+                <div class="pop-model" data-tokens="1200000" data-cost="0.38"><span class="ident"><i class="dot c-other"></i><span class="pop-name">기타</span></span><span class="r">1.2M</span></div>
+              </div>
+              <div class="pop-sec pop-limits">
+                <div class="lim-head"><span class="t">한도</span><span class="c">사용</span><span class="c">초기화까지</span></div>
+                <div class="lim-group">
+                  <div class="lim-agent"><span class="lim-agent-name">Codex</span><span class="pop-reset">일괄 초기화: 16:15까지</span></div>
+                  <div class="limit"><span class="limit-win">5h</span><div class="meter"><i class="w23"></i></div><span class="limit-used">23%</span><span class="limit-left">2h 13m</span></div>
+                  <div class="limit"><span class="limit-win">7d</span><div class="meter"><i class="w59"></i></div><span class="limit-used">59%</span><span class="limit-left">3d 20h</span></div>
+                </div>
+                <div class="lim-group">
+                  <div class="lim-agent"><span class="lim-agent-name">Claude Code</span></div>
+                  <div class="limit"><span class="limit-win">5h</span><div class="meter"><i class="w41"></i></div><span class="limit-used">41%</span><span class="limit-left">3h 5m</span></div>
+                  <div class="limit"><span class="limit-win">7d</span><div class="meter"><i class="w18"></i></div><span class="limit-used">18%</span><span class="limit-left">5d 2h</span></div>
+                </div>
+              </div>
+              <div class="pop-foot"><span class="pop-credit">Global reset · Data: <span class="pop-credit-link">codex-reset.com</span></span><span class="pop-quit">종료</span></div>
+            </div>
+          </div>
+        </div>
+        <p class="tray-caption">샘플 데이터</p>
+      </div>
+    </div>
+  </section>
+
+  <div class="wrap">
+    <figure class="tour" id="tour">
+      <div class="window">
+        <video controls muted playsinline preload="none" width="1280" height="800" poster="../assets/tour-ko.webp" aria-label="30초 둘러보기: 모델별 일일 토큰, 비용, 모델별 턴 시간, 중단된 턴과 오류, 한 세션의 턴과 도구 호출, 발견 사항, 트레이 패널">
+          <source src="../assets/tour-ko.mp4" type="video/mp4">
+        </video>
+      </div>
+      <figcaption class="caption">기본 제공 샘플 데이터로 녹화한 30초 둘러보기입니다.</figcaption>
+    </figure>
+  </div>
+
+  <section class="section" id="features" aria-labelledby="features-title">
+    <div class="wrap">
+      <h2 id="features-title">사용량만이 아니라 속도와 품질도 볼 수 있습니다</h2>
+      <div class="features">
+        <div class="feature">
+          <div class="feature-text">
+            <h3>토큰이 어디에 쓰이는지, 비용은 얼마인지</h3>
+            <p>토큰과 API 가격 기준 추정 비용을 에이전트, 모델, 프로젝트, 출처(직접 사용, 자동화, 서브에이전트)별로 보여 줍니다. TokenDot은 기록을 따로 보관하므로, 차트는 에이전트의 세션 파일보다 더 과거까지 거슬러 올라갑니다.</p>
+          </div>
+          <figure class="shot"><img src="../assets/shots/ko/stats.webp" width="1576" height="1194" loading="lazy" decoding="async" alt="30일간 모델별 일일 토큰과, 차트 아래에 각 모델의 비용, 토큰 비중, 요청 수, 오류 수를 담은 표"></figure>
+        </div>
+        <div class="feature">
+          <div class="feature-text">
+            <h3>어느 모델이 언제부터 느려졌는지</h3>
+            <p>턴 시간, 모델 요청 시간, 도구 호출 시간, 첫 토큰까지 걸린 시간을 기간별, 모델별 P50과 P90으로 보여 줍니다.</p>
+          </div>
+          <figure class="shot"><img src="../assets/shots/ko/speed.webp" width="1576" height="1222" loading="lazy" decoding="async" alt="30일간 모델별 턴 시간 P50과, 각 모델의 P50, 전날 대비 변화, P90, 턴 수를 담은 표"></figure>
+        </div>
+        <div class="feature">
+          <div class="feature-text">
+            <h3>어디서 턴이 중단되고 도구가 실패했는지</h3>
+            <p>중단된 턴, API 오류, 도구 실패가 각각 발생한 세션으로 연결됩니다.</p>
+          </div>
+          <figure class="shot"><img src="../assets/shots/ko/quality.webp" width="1576" height="1132" loading="lazy" decoding="async" alt="30일간 중단된 턴의 비율과, 그 옆에 도구와 오류 유형별 일일 오류와 각각의 횟수"></figure>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="findings" aria-labelledby="findings-title">
+    <div class="wrap">
+      <h2 id="findings-title">무엇을 바꾸면 좋을지 알려 줍니다</h2>
+      <div class="features">
+        <div class="feature">
+          <div class="feature-text">
+            <h3>어떤 습관이 토큰을 낭비하는지</h3>
+            <p>파일만 읽는 턴에 가장 비싼 모델을 쓰는 것처럼, 토큰을 낭비하거나 재작업을 부르는 습관을 규칙으로 찾아냅니다. 각 발견 사항은 근거가 된 세션을 짚어 주고 그 뒤 몇 주 동안 지표 하나를 추적하므로, 바꾼 것이 효과가 있었는지 볼 수 있습니다.</p>
+          </div>
+          <figure class="shot"><img src="../assets/shots/ko/findings.webp" width="1576" height="1174" loading="lazy" decoding="async" alt="발견 사항 두 개: 유휴 후 재구축된 프롬프트 캐시와 읽기 전용 턴에 쓰인 최상위 모델, 각각의 근거, 발생 지점, 조언, 주별 추이"></figure>
+        </div>
+        <div class="feature">
+          <div class="feature-text">
+            <h3>무엇이 작업을 늦추는지, 대신 무엇을 해 볼지</h3>
+            <p>인사이트 리포트에서는 직접 설치한 claude 또는 codex CLI가 최근 7일 세션의 샘플을 읽고, 가장 알아 둘 만한 세 가지와 제안을 씁니다. 각 제안은 근거가 된 세션을 인용하고, 다음 리포트에서 효과가 있었는지 확인합니다.</p>
+            <p>프롬프트 작성과 컨텍스트부터 품질과 자율성까지 8개 영역마다 판정, 이전 기간과 비교한 수치, 읽은 세션마다 점 하나가 표시됩니다.</p>
+            <p class="note">선택 기능이며 기본적으로 꺼져 있습니다. 수치는 TokenDot이 내 컴퓨터에서 계산하고, 모델은 판단만 씁니다.</p>
+          </div>
+          <figure class="shot"><img src="../assets/shots/ko/insights.webp" width="1576" height="1400" loading="lazy" decoding="async" alt="인사이트 페이지: 이번 기간에 알아 둘 세 가지, 각각 지표로 재확인하는 제안 세 개, 자율성 수준, 읽은 세션마다 점 하나가 찍힌 프롬프트 작성 영역"></figure>
+        </div>
+        <div class="feature">
+          <div class="feature-text">
+            <h3>세션 안에서 무슨 일이 있었는지</h3>
+            <p>각 세션의 턴, 모델 요청, 도구 호출을 하나의 타임라인에 보여 줍니다. 프롬프트와 응답은 세션을 열 때 에이전트의 파일에서 읽으며, 저장하지 않습니다.</p>
+          </div>
+          <figure class="shot"><img src="../assets/shots/ko/session.webp" width="1576" height="956" loading="lazy" decoding="async" alt="한 턴의 모델 요청과 도구 호출을 하나의 시간축에 놓고, 그 옆에 선택한 요청의 비용, 토큰, 응답을 보여 주는 화면"></figure>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="limits" aria-labelledby="limits-title">
+    <div class="wrap">
+      <h2 id="limits-title">요금제 한도와 초기화 알림은 메뉴 막대에 있습니다</h2>
+      <div class="features">
+        <div class="feature">
+          <div class="feature-text">
+            <h3>얼마나 썼는지, 언제 초기화되는지</h3>
+            <p>Codex, Claude Code, Antigravity를 통한 Gemini, Kimi Code의 5시간 한도와 주간 한도를 각각의 초기화 시각과 함께 트레이 패널에 보여 줍니다. 통계 페이지에는 일별 기록이 남습니다.</p>
+            <h3>한도가 앞당겨 초기화되면 알려 줍니다</h3>
+            <p>Codex나 Gemini 한도의 일괄 초기화가 예고되거나 적용되면 트레이 패널의 해당 한도 위에 표시되므로, 남은 한도를 아낄지 쓸지 정할 수 있습니다.</p>
+            <p class="note">Claude Code 한도는 설정 한 단계가 필요하고, Kimi Code 한도는 기본적으로 꺼져 있습니다. 초기화 데이터는 공지를 추적하는 커뮤니티 사이트인 codex-reset.com과 NextReset에서 가져옵니다.</p>
+          </div>
+          <div class="shot-pair">
+            <figure class="shot shot-tray"><img src="../assets/shots/ko/limits.webp" width="680" height="368" loading="lazy" decoding="async" alt="트레이 패널의 요금제 한도: Codex와 Claude Code의 5시간 한도와 주간 한도, 각각의 초기화 시각과 사용 비율, Codex 줄 끝에 표시된 Codex 초기화 예고"></figure>
+            <figure class="shot shot-history"><img src="../assets/shots/ko/limits-history.webp" width="708" height="638" loading="lazy" decoding="async" alt="통계 페이지의 주간 한도 사용량: 30일간 Claude Code와 Codex가 날마다 쓴 주간 한도 비율"></figure>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="data" aria-labelledby="data-title">
+    <div class="wrap">
+      <h2 id="data-title">에이전트가 이미 기록하는 파일만 읽습니다</h2>
+      <p class="lede">설치할 프록시, 훅, 래퍼 명령이 없고, 넘겨줄 API 키도 없습니다. TokenDot에는 서버도 계정도 없습니다. 프롬프트나 응답을 저장하지 않으며, 세션 내용은 모델 분석을 켰을 때만 내 컴퓨터 밖으로 나갑니다. 자세한 내용은 <a href="privacy/">개인정보 보호 페이지</a>에 있습니다.</p>
+      <div class="blocks">
+        <div class="block block-wide">
+          <h3>읽는 파일</h3>
+          <div class="table-scroll">
+            <table class="reads">
+              <thead><tr><th scope="col">에이전트</th><th scope="col">폴더</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">Claude Code</th><td><code>~/.claude/projects/</code></td></tr>
+                <tr><th scope="row">Codex</th><td><code>~/.codex/sessions/</code></td></tr>
+                <tr><th scope="row">Antigravity</th><td><code>~/.gemini/antigravity-cli/conversations/</code>(CLI)와 <code>~/.gemini/antigravity/conversations/</code>(앱)</td></tr>
+                <tr><th scope="row">Kimi Code</th><td><code>~/.kimi-code/sessions/</code></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>TokenDot은 이 파일들을 읽기만 합니다. 파일을 바꾸지 않으며, 로그인 항목이나 백그라운드 서비스도 추가하지 않습니다. 다른 에이전트에 대한 아이디어는 <a href="https://github.com/710leo/tokendot/discussions" rel="noopener">Discussions</a>에 남겨 주세요.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="compare" aria-labelledby="compare-title">
+    <div class="wrap">
+      <h2 id="compare-title">ccusage, CodexBar와는 이렇게 다릅니다</h2>
+      <p class="lede">널리 쓰이는 오픈 소스 도구 두 가지가 이 중 일부를 다룹니다. TokenDot은 현재 에이전트 네 개를 지원하며, 각 에이전트를 더 깊이 들여다봅니다.</p>
+      <div class="table-scroll compare">
+        <table>
+          <thead>
+            <tr><td></td><th scope="col"><a href="https://github.com/ryoppippi/ccusage" rel="noopener">ccusage</a></th><th scope="col"><a href="https://github.com/steipete/CodexBar" rel="noopener">CodexBar</a></th><th scope="col">TokenDot</th></tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">형태</th><td>CLI 도구</td><td>macOS와 Linux용 메뉴 막대 앱</td><td>macOS, Windows, Linux용 데스크톱 앱</td></tr>
+            <tr><th scope="row">대상</th><td>코딩 에이전트 약 20개</td><td>AI 공급사 약 100개</td><td>코딩 에이전트 4개</td></tr>
+            <tr><th scope="row">보여 주는 것</th><td>일, 주, 월, 세션별 토큰과 비용, JSON 출력 지원</td><td>요금제 한도와 초기화 시각</td><td>토큰, 비용, 속도, 오류, 요금제 한도, 세션, 발견 사항</td></tr>
+            <tr><th scope="row">데이터 출처</th><td>로컬 파일</td><td>이미 갖고 있는 로그인: OAuth, API 키, 브라우저 쿠키, CLI 도구</td><td>로컬 세션 파일</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="after">이 비교는 2026년 12월 기준 각 프로젝트의 README를 바탕으로 합니다.</p>
+    </div>
+  </section>
+
+  <section class="section" id="install" aria-labelledby="install-title">
+    <div class="wrap">
+      <div class="get">
+        <h2 id="install-title">TokenDot 설치</h2>
+        <p class="get-sub">무료 오픈 소스이며, macOS, Windows, Linux를 지원합니다.</p>
+        <div class="actions">
+          <a class="btn btn-primary btn-lg" href="#downloads" data-download data-label-mac="macOS용 다운로드" data-label-win="Windows용 다운로드" data-label-linux="Linux용 다운로드">다운로드</a>
+          <a class="btn btn-secondary btn-lg" href="https://github.com/710leo/tokendot" rel="noopener">GitHub에서 보기</a>
+        </div>
+        <p class="fine">버전 0.1.0 · <a href="https://github.com/710leo/tokendot/releases/tag/v0.1.0" rel="noopener">릴리스 노트</a> · <a href="https://github.com/710leo/tokendot/releases" rel="noopener">모든 릴리스와 <code>SHA256SUMS</code></a></p>
+      </div>
+      <div class="os-cards" id="downloads">
+        <div class="os-card" data-os="mac">
+          <div class="os-card-head">
+            <h3>macOS</h3>
+            <p class="req">12 이상</p>
+          </div>
+          <p class="os-files"><a data-file="dmg" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-universal.dmg"><span class="vh">다운로드 </span>.dmg</a></p>
+          <p class="os-hint">Apple silicon과 Intel을 모두 지원합니다. 파일을 열고 TokenDot을 응용 프로그램 폴더로 드래그하세요. 앱은 서명과 공증을 거쳤습니다.</p>
+        </div>
+        <div class="os-card" data-os="win">
+          <div class="os-card-head">
+            <h3>Windows</h3>
+            <p class="req">x64</p>
+          </div>
+          <p class="os-files"><a data-file="exe" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-windows-x64-setup.exe"><span class="vh">다운로드 </span>.exe</a><a data-file="msi" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-windows-x64.msi"><span class="vh">다운로드 </span>.msi</a></p>
+          <p class="os-hint">.msi도 같은 앱을 설치하며, 배포 도구용입니다. 설치 프로그램에는 아직 코드 서명이 없습니다. SmartScreen이 경고하면 <strong>추가 정보</strong>를 클릭한 다음 <strong>실행</strong>을 클릭하세요.</p>
+        </div>
+        <div class="os-card" data-os="linux">
+          <div class="os-card-head">
+            <h3>Linux</h3>
+            <p class="req">x86_64, glibc 2.35 이상</p>
+          </div>
+          <p class="os-files"><a data-file="deb" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-linux-amd64.deb"><span class="vh">다운로드 </span>.deb</a><a data-file="rpm" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-linux-x86_64.rpm"><span class="vh">다운로드 </span>.rpm</a><a data-file="appimage" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-linux-x86_64.AppImage"><span class="vh">다운로드 </span>.AppImage</a></p>
+          <p class="os-hint"><code>apt</code>나 <code>dnf</code>로 설치하거나, AppImage를 실행하세요(<code>libfuse2</code> 필요). Linux에는 트레이 패널이 없으며, 트레이 아이콘을 누르면 메뉴가 열립니다.</p>
+        </div>
+      </div>
+      <ul class="install-notes">
+        <li>처음 실행하면 TokenDot은 디스크에 이미 있는 세션 파일을 읽으며, 보통 몇 초 걸립니다.</li>
+        <li>Claude Code 요금제 한도에는 설정이 한 단계 더 필요합니다. 상태 표시줄이 작은 파일을 저장해야 하는데, 이 변경은 Claude Code에게 맡길 수 있습니다. <a href="https://github.com/710leo/tokendot/blob/main/README.ko.md#claude-code-요금제-한도" rel="noopener">설정 방법</a></li>
+        <li><a href="https://github.com/710leo/tokendot/blob/main/README.ko.md#설치" rel="noopener">시스템별 설치 방법</a> · <a href="https://github.com/710leo/tokendot/blob/main/README.ko.md#소스에서-빌드" rel="noopener">소스에서 빌드</a></li>
+      </ul>
+    </div>
+  </section>
+
+</main>
+
+<footer class="site-foot">
+  <div class="wrap">
+    <div class="foot-main">
+      <div class="foot-brand">
+        <a class="brand" href="#top"><span class="brand-dot" aria-hidden="true"></span>TokenDot</a>
+        <p>코딩 에이전트를 엑스레이로 들여다보세요</p>
+      </div>
+      <nav class="foot-nav" aria-label="바닥글">
+        <div>
+          <h2 class="foot-h">제품</h2>
+          <ul>
+            <li><a href="#install">다운로드</a></li>
+            <li><a href="https://github.com/710leo/tokendot/releases" rel="noopener">릴리스</a></li>
+            <li><a href="privacy/">개인정보 보호</a></li>
+          </ul>
+        </div>
+        <div>
+          <h2 class="foot-h">오픈 소스</h2>
+          <ul>
+            <li><a href="https://github.com/710leo/tokendot" rel="noopener">GitHub</a></li>
+            <li><a href="https://github.com/710leo/tokendot/discussions" rel="noopener">토론</a></li>
+            <li><a href="https://github.com/710leo/tokendot/issues" rel="noopener">이슈</a></li>
+            <li><a href="https://github.com/710leo/tokendot/blob/main/SECURITY.md" rel="noopener">보안</a></li>
+          </ul>
+        </div>
+      </nav>
+    </div>
+    <div class="foot-legal">
+      <p class="disclaimer">TokenDot은 독립 프로젝트입니다. Anthropic, OpenAI, Google, Moonshot AI와 제휴 관계가 없으며, 이들의 보증이나 후원을 받지 않습니다. Claude Code, Codex, Antigravity, Gemini, Kimi Code는 각 소유자의 이름 또는 상표이며, 여기서는 TokenDot이 어떤 도구를 읽는지 밝히기 위해서만 사용합니다. 비용은 API 정가 기준 추정치이며, 요금제나 청구서의 실제 금액이 아닙니다. 한도 일괄 초기화 알림은 독립 커뮤니티 사이트인 <a href="https://codex-reset.com/" rel="noopener">codex-reset.com</a>과 <a href="https://nextreset.org/" rel="noopener">NextReset</a>에서 가져오며, 공식 일정이 아닙니다.</p>
+      <div class="foot-bar">
+        <p>© 2026 The TokenDot Authors · <a href="https://github.com/710leo/tokendot/blob/main/LICENSE" rel="noopener">Apache 2.0</a></p>
+        <p class="foot-lang"><a href="../" lang="en" hreflang="en">English</a><a href="../zh/" lang="zh-Hans" hreflang="zh-Hans">简体中文</a><a href="../zh-hant/" lang="zh-Hant" hreflang="zh-Hant">繁體中文</a><a href="../ja/" lang="ja" hreflang="ja">日本語</a><span aria-current="true">한국어</span></p>
+      </div>
+    </div>
+  </div>
+</footer>
+</body>
+</html>

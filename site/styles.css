@@ -2,7 +2,7 @@
    Colors are the app's light tokens (web/src/styles/tokens.css), same names.
    Color belongs to data: the page itself is warm gray and ink, clay is only
    the brand dot and the focus ring. Hairlines and spacing make the layers;
-   only the hero's tray panel, a popover, has a shadow. */
+   only popovers (the hero's tray panel, the language menu) have a shadow. */
 :root {
   color-scheme: light;
   --surface: #faf9f5;
@@ -27,6 +27,11 @@
   --pad: clamp(20px, 4vw, 40px);
   --head-h: 64px;
 }
+/* The Han and kana fallback follows the language, so a character takes its Simplified Chinese,
+   Traditional Chinese or Japanese shape. */
+:lang(zh-Hant) { --sans: system-ui, -apple-system, "Segoe UI", "PingFang TC", "Microsoft JhengHei", sans-serif; }
+:lang(ja) { --sans: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", Meiryo, sans-serif; }
+:lang(ko) { --sans: system-ui, -apple-system, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; }
 
 *, *::before, *::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
@@ -38,7 +43,11 @@ body {
   font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
 }
-html:lang(zh) body { line-height: 1.75; }
+html:is(:lang(zh), :lang(ja), :lang(ko)) body { line-height: 1.75; }
+/* Korean is written with spaces and breaks lines between words. */
+html:lang(ko) body { word-break: keep-all; overflow-wrap: break-word; }
+/* A language's own name, such as 日本語 in the language menu, in that language's font. */
+body [lang] { font-family: var(--sans); }
 h1, h2, h3, p, ul, ol, dl, figure { margin: 0; }
 p, li { text-wrap: pretty; }
 img, video { display: block; max-width: 100%; height: auto; }
@@ -85,6 +94,20 @@ a:hover { text-decoration-color: currentColor; }
 .nav a, .head-end a:not(.btn) { color: var(--ink-2); text-decoration: none; }
 .nav a:hover, .head-end a:not(.btn):hover { color: var(--ink); }
 .head-end { display: flex; align-items: center; gap: 20px; margin-left: auto; font-size: 14px; }
+/* The language menu: a details element, so it opens without the script; site.js closes it on an
+   outside click or Escape. */
+.lang-menu { position: relative; }
+.lang-menu summary { display: flex; align-items: center; gap: 6px; color: var(--ink-2); list-style: none; cursor: pointer; }
+.lang-menu summary::-webkit-details-marker { display: none; }
+.lang-menu summary:hover, .lang-menu[open] summary { color: var(--ink); }
+.lang-menu svg { flex: none; }
+.lang-menu ul {
+  position: absolute; top: calc(100% + 12px); right: -12px; z-index: 1; min-width: 148px; padding: 6px 0; list-style: none;
+  background: var(--raised); border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--overlay-shadow);
+}
+.lang-menu li > * { display: block; padding: 6px 16px; white-space: nowrap; }
+.lang-menu a:hover { background: var(--hover); }
+.lang-menu [aria-current] { color: var(--ink); font-weight: 600; }
 
 /* Hero */
 .hero { padding: 80px 0 88px; }
@@ -93,9 +116,9 @@ h1 {
   font-size: clamp(40px, 5.6vw, 68px); font-weight: 700; line-height: 1.05; letter-spacing: -0.025em;
   text-wrap: balance;
 }
-h1:lang(zh) { line-height: 1.2; letter-spacing: 0; }
+h1:is(:lang(zh), :lang(ja), :lang(ko)) { line-height: 1.2; letter-spacing: 0; }
 .hero-sub { max-width: 30em; margin-top: 28px; font-size: 20px; line-height: 1.5; color: var(--ink-2); }
-.hero-sub:lang(zh) { line-height: 1.7; }
+.hero-sub:is(:lang(zh), :lang(ja), :lang(ko)) { line-height: 1.7; }
 .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 36px; }
 .fine { margin-top: 16px; font-size: 13px; color: var(--ink-2); }
 .hero-visual { justify-self: end; width: 340px; }
@@ -190,7 +213,7 @@ h1:lang(zh) { line-height: 1.2; letter-spacing: 0; }
 h2 { font-size: 28px; font-weight: 600; line-height: 1.25; text-wrap: balance; }
 h3 { font-size: 20px; font-weight: 600; line-height: 1.35; text-wrap: balance; }
 .lede { max-width: 62ch; margin-top: 16px; color: var(--ink-2); }
-.lede:lang(zh), .feature-text p:lang(zh), .block p:lang(zh) { max-width: 34em; }
+:is(.lede, .feature-text p, .block p):is(:lang(zh), :lang(ja), :lang(ko)) { max-width: 34em; }
 .note { font-size: 13px; color: var(--ink-2); }
 
 /* What it shows: text on the left, the screenshot on the right, rows split by hairlines. */
@@ -239,7 +262,7 @@ td code, th code { font-size: 13px; }
 .compare thead th { font-size: 14px; font-weight: 600; color: var(--ink); }
 .compare tbody td { width: 28%; }
 .after { max-width: 62ch; margin-top: 28px; color: var(--ink-2); }
-.after:lang(zh) { max-width: 34em; }
+.after:is(:lang(zh), :lang(ja), :lang(ko)) { max-width: 34em; }
 
 /* Install. Added 2026-12-13, after Magpie's download area: a centered head with one button for the
    visitor's system, then a small card per system with its files and the one thing to know. */
@@ -256,7 +279,7 @@ td code, th code { font-size: 13px; }
 .os-files { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 10px; font-size: 15px; font-weight: 600; }
 .os-hint { margin-top: 10px; font-size: 13px; line-height: 1.6; color: var(--ink-2); }
 .install-notes { max-width: 62ch; margin: 40px auto 0; padding: 0; list-style: none; text-align: center; font-size: 14px; color: var(--ink-2); }
-.install-notes:lang(zh) { max-width: 40em; }
+.install-notes:is(:lang(zh), :lang(ja), :lang(ko)) { max-width: 40em; }
 .install-notes li + li { margin-top: 8px; }
 
 /* Footer. Added: a hairline on top, like the sections above it. Changed 2026-12-13: the brand on the left and
@@ -273,7 +296,7 @@ td code, th code { font-size: 13px; }
 .foot-nav a:hover, .foot-bar a:hover { color: var(--ink); }
 .foot-legal { margin-top: 40px; padding-top: 24px; border-top: 1px solid var(--line); font-size: 13px; color: var(--ink-3); }
 .foot-bar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 24px; margin-top: 16px; }
-.foot-lang { display: flex; gap: 16px; }
+.foot-lang { display: flex; flex-wrap: wrap; gap: 4px 16px; }
 .foot-lang [aria-current] { color: var(--ink); }
 
 /* Added: the privacy page. A plain title and lede, then the "Your data" blocks. */
@@ -284,6 +307,7 @@ td code, th code { font-size: 13px; }
 /* Not found */
 .lost { padding: 120px 0 160px; }
 .lost p { margin-top: 16px; color: var(--ink-2); }
+.lost p[lang] + p[lang] { margin-top: 4px; }
 .lost .actions { margin-top: 32px; }
 
 @media (max-width: 900px) {

@@ -1,6 +1,6 @@
 # TokenDot website
 
-A static site with no build step: `index.html` (English), `zh/index.html` (Chinese), the privacy pages `privacy/index.html` and `zh/privacy/index.html`, `404.html`, one stylesheet (`styles.css`) and one script (`site.js`). The folder is uploaded to Cloudflare Pages as it is. The pages request nothing from other origins; `_headers` sets a Content-Security-Policy that enforces this, so there are no inline scripts or `style` attributes. The script is optional: without it the download buttons point at the install section and the tray panel shows fixed numbers.
+A static site with no build step: a home page and a privacy page in each language (`index.html` and `privacy/index.html` in English; the same two under `zh/` for Simplified Chinese, `zh-hant/` for Traditional Chinese, `ja/` for Japanese and `ko/` for Korean), `404.html`, one stylesheet (`styles.css`) and one script (`site.js`). The folder is uploaded to Cloudflare Pages as it is. The pages request nothing from other origins; `_headers` sets a Content-Security-Policy that enforces this, so there are no inline scripts or `style` attributes. The script is optional: without it the download buttons point at the install section, the tray panel shows fixed numbers and the language menu closes only when its button is clicked again.
 
 ## Preview
 
@@ -8,11 +8,11 @@ A static site with no build step: `index.html` (English), `zh/index.html` (Chine
 python3 -m http.server -d site 8000
 ```
 
-Then open <http://127.0.0.1:8000/>. Opening `index.html` directly also works, except that the language links point at folders (`./zh/`, `../`), which only a server turns into pages. `404.html` uses root paths (`/styles.css`), because Pages serves it for missing pages at any depth, so it only looks right through a server.
+Then open <http://127.0.0.1:8000/>. Opening `index.html` directly also works, except that the language links point at folders (`./ja/`, `../`), which only a server turns into pages. `404.html` uses root paths (`/styles.css`), because Pages serves it for missing pages at any depth, so it only looks right through a server.
 
 ## Screenshots
 
-The screenshots in `assets/shots/en/` and `assets/shots/zh/` come from the e2e build with its built-in sample data, never from a real database:
+The screenshots in `assets/shots/<lang>/` (`en`, `zh`, `zh-hant`, `ja`, `ko`) come from the e2e build with its built-in sample data, never from a real database:
 
 ```sh
 cd web
@@ -20,22 +20,22 @@ pnpm build:e2e
 node e2e/site-shots.mjs /tmp/tokendot-site-shots ../site/assets/shots
 ```
 
-The first argument is where the PNGs go; with the second, each one is also converted with `cwebp` (which must be on `PATH`) and the script reports any WebP over 180 KB. The sample data follows the clock, so the times in the shots are the time the script ran.
+The first argument is where the PNGs go; with the second, each one is also converted with `cwebp` (which must be on `PATH`) and the script reports any WebP over 180 KB. A third argument such as `ja,ko` takes only those languages. The sample sessions are written in Chinese and English; in the other languages the mock shows its Chinese in that language (`web/mock/samples/`). The sample data follows the clock, so the times in the shots are the time the script ran.
 
-Each shot is a crop of the blocks its feature row talks about, without the app's sidebar or page header, so that it shows at close to actual size in the 715 px image column. The script prints every image's size in pixels; when one changes, update the `width` and `height` of its `<img>` in both pages.
+Each shot is a crop of the blocks its feature row talks about, without the app's sidebar or page header, so that it shows at close to actual size in the 715 px image column. The script prints every image's size in pixels; when one changes, update the `width` and `height` of its `<img>` in every page.
 
 The tour videos and their posters are converted from the README's animations:
 
 ```sh
-for l in en zh; do
-  src=docs/images/demo.gif; [ $l = zh ] && src=docs/images/demo-zh.gif
+for l in en zh zh-hant ja ko; do
+  src=docs/images/demo-$l.gif; [ $l = en ] && src=docs/images/demo.gif
   ffmpeg -y -i $src -vf "fps=25,format=yuv420p" -c:v libx264 -profile:v high -preset veryslow -tune animation -crf 23 -movflags +faststart -an site/assets/tour-$l.mp4
   ffmpeg -y -i $src -frames:v 1 /tmp/tour-$l.png
   cwebp -q 82 -m 6 -sharp_yuv /tmp/tour-$l.png -o site/assets/tour-$l.webp
 done
 ```
 
-The share images (`assets/og-en.png`, `assets/og-zh.png`, 1200×630) are screenshots of the hero's slogan and tray panel, built from the tray markup in the two pages and this stylesheet. Rerun this after changing the hero's tray panel:
+The share images (`assets/og-<lang>.png`, 1200×630) are screenshots of the hero's slogan and tray panel, built from each home page's `<h1>` and tray markup and this stylesheet. Rerun this after changing the hero's tray panel:
 
 ```sh
 cd web
@@ -48,16 +48,16 @@ Assets are cached for 30 days (`_headers`). A regenerated file keeps its name, s
 
 ## Version number
 
-The version appears in several places in both pages: `data-version` on the `<html>` element, the download links (`releases/download/v0.1.0/TokenDot-0.1.0-…`), and the version line under the install section's button (`Version 0.1.0`, `版本 0.1.0`, and the link to the release notes at `releases/tag/v0.1.0`). Releasing a new version means replacing the version string everywhere in the two pages, for example:
+The version appears in several places in every home page: `data-version` on the `<html>` element, the download links (`releases/download/v0.1.0/TokenDot-0.1.0-…`), and the version line under the install section's button (`Version 0.1.0`, `版本 0.1.0`, and the link to the release notes at `releases/tag/v0.1.0`). Releasing a new version means replacing the version string everywhere in those pages, for example:
 
 ```sh
-grep -n '0\.1\.0' site/index.html site/zh/index.html
-perl -pi -e 's/0\.1\.0/0.2.0/g' site/index.html site/zh/index.html
+grep -n '0\.1\.0' site/index.html site/*/index.html
+perl -pi -e 's/0\.1\.0/0.2.0/g' site/index.html site/*/index.html
 ```
 
 ## Domain
 
-The pages are written for `https://tokendot.app`. The domain appears in the canonical and `hreflang` links, the Open Graph and Twitter tags and the JSON-LD block of both pages, in `robots.txt` and in `sitemap.xml`. To move to another domain, replace it in all of them:
+The pages are written for `https://tokendot.app`. The domain appears in the canonical and `hreflang` links, the Open Graph and Twitter tags and the JSON-LD block of every page, in `robots.txt` and in `sitemap.xml`. To move to another domain, replace it in all of them:
 
 ```sh
 grep -rl 'tokendot\.app' site
@@ -71,8 +71,12 @@ Upload the folder with Wrangler, for example:
 npx wrangler pages deploy site --project-name <project> --branch main
 ```
 
-`_headers` sets the security headers and caching, and `_redirects` sends `/en` to `/` and `/zh-CN` and `/cn` to `/zh/`.
+`_headers` sets the security headers and caching, and `_redirects` sends `/en` to `/`, `/zh-CN` and `/cn` to `/zh/`, `/zh-TW`, `/zh-HK` and `/tw` to `/zh-hant/`, `/jp` and `/ja-JP` to `/ja/`, and `/kr` and `/ko-KR` to `/ko/`. A new page needs its own lines in `_headers`.
+
+## Languages
+
+Every page lists all the languages in four places: the `hreflang` links in its head (with `x-default` pointing at English), the `og:locale:alternate` tags (home pages), the header's language menu and the footer's language list. `sitemap.xml` lists every page with the same alternates. Adding a language means a new folder with both pages, an entry in each of those places on every page, its lines in `_headers`, and its screenshots, tour video and share image (the scripts above take the language list).
 
 ## Keeping it in step with the README
 
-The facts on the site come from `README.md` and `README.zh-CN.md`, often sentence for sentence: supported agents, platforms and requirements, install steps, the folders TokenDot reads, the list of times it goes online, the comparison and the disclaimer. When the README changes any of these, change both pages too.
+The facts on the site come from the READMEs (`README.md`, `README.zh-CN.md`, `README.zh-TW.md`, `README.ja.md`, `README.ko.md`), often sentence for sentence: supported agents, platforms and requirements, install steps, the folders TokenDot reads, the list of times it goes online, the comparison and the disclaimer. When the README changes any of these, change every page too.

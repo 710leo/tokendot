@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TokenDot：隱私說明</title>
+<meta name="description" content="TokenDot 讀取什麼、在本機存什麼、什麼時候連網，以及這個網站收集什麼。">
+<link rel="canonical" href="https://tokendot.app/zh-hant/privacy/">
+<link rel="alternate" hreflang="en" href="https://tokendot.app/privacy/">
+<link rel="alternate" hreflang="zh-Hans" href="https://tokendot.app/zh/privacy/">
+<link rel="alternate" hreflang="zh-Hant" href="https://tokendot.app/zh-hant/privacy/">
+<link rel="alternate" hreflang="ja" href="https://tokendot.app/ja/privacy/">
+<link rel="alternate" hreflang="ko" href="https://tokendot.app/ko/privacy/">
+<link rel="alternate" hreflang="x-default" href="https://tokendot.app/privacy/">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#faf9f5">
+<link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="../../assets/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="../../assets/apple-touch-icon.png">
+<link rel="stylesheet" href="../../styles.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand" href="../"><span class="brand-dot" aria-hidden="true"></span>TokenDot</a>
+    <div class="head-end">
+      <details class="lang-menu">
+        <summary aria-label="語言：繁體中文"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><circle cx="8" cy="8" r="6.4"/><path d="M1.6 8h12.8M8 1.6c1.7 1.8 2.6 4 2.6 6.4S9.7 12.6 8 14.4M8 1.6C6.3 3.4 5.4 5.6 5.4 8s.9 4.6 2.6 6.4"/></svg>繁體中文</summary>
+        <ul>
+          <li><a href="../../privacy/" lang="en" hreflang="en">English</a></li>
+          <li><a href="../../zh/privacy/" lang="zh-Hans" hreflang="zh-Hans">简体中文</a></li>
+          <li><span aria-current="true">繁體中文</span></li>
+          <li><a href="../../ja/privacy/" lang="ja" hreflang="ja">日本語</a></li>
+          <li><a href="../../ko/privacy/" lang="ko" hreflang="ko">한국어</a></li>
+        </ul>
+      </details>
+      <a class="head-github" href="https://github.com/710leo/tokendot" rel="noopener">GitHub</a>
+      <a class="btn btn-primary" href="../#install">下載</a>
+    </div>
+  </div>
+</header>
+
+<main id="top">
+  <div class="doc-head">
+    <div class="wrap">
+      <h1>隱私說明</h1>
+      <p class="lede">TokenDot 在你的電腦上執行，沒有伺服器，不用註冊帳號。除非你開啟模型分析，Session 內容不會離開你的電腦。下面先說應用程式讀取什麼、存什麼、什麼時候連網，再說這個網站收集什麼。</p>
+      <p class="note">更新於 2026 年 12 月 13 日。有問題可以到 <a href="https://github.com/710leo/tokendot/discussions" rel="noopener">Discussions</a> 提出。</p>
+    </div>
+  </div>
+
+  <section class="section" id="app" aria-labelledby="app-title">
+    <div class="wrap">
+      <h2 id="app-title">應用程式</h2>
+      <div class="blocks">
+        <div class="block block-wide">
+          <h3>讀取什麼</h3>
+          <div class="table-scroll">
+            <table class="reads">
+              <thead><tr><th scope="col">Agent</th><th scope="col">資料夾</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">Claude Code</th><td><code>~/.claude/projects/</code></td></tr>
+                <tr><th scope="row">Codex</th><td><code>~/.codex/sessions/</code></td></tr>
+                <tr><th scope="row">Antigravity</th><td><code>~/.gemini/antigravity-cli/conversations/</code>（命令列）和 <code>~/.gemini/antigravity/conversations/</code>（應用程式）</td></tr>
+                <tr><th scope="row">Kimi Code</th><td><code>~/.kimi-code/sessions/</code></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>TokenDot 只讀取這些檔案，不修改，也不新增登入項目和背景服務。</p>
+        </div>
+        <div class="block block-wide">
+          <h3>存什麼</h3>
+          <p>資料庫裡存的是數字：Token 數、費用、耗時和錯誤類型。為了能找到 Session，還會儲存每個 Session 的標題、工作目錄和 Session 檔案的路徑。提示和回覆不會複製進資料庫。開啟 Session 時，TokenDot 從 agent 自己的檔案裡讀取對話來顯示，遮蔽看起來像金鑰的字串，看完不保留。</p>
+          <p>資料庫存在本機的這個資料夾：</p>
+          <div class="table-scroll">
+            <table class="reads">
+              <thead><tr><th scope="col">系統</th><th scope="col">資料夾</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">macOS</th><td><code>~/Library/Application Support/TokenDot/</code></td></tr>
+                <tr><th scope="row">Windows</th><td><code>%LOCALAPPDATA%\TokenDot\</code></td></tr>
+                <tr><th scope="row">Linux</th><td><code>$XDG_DATA_HOME/tokendot/</code>，或 <code>~/.local/share/tokendot/</code></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>明細資料（請求、回合、工具呼叫）預設保留 13 個月，每小時的彙總則永久保留，所以長期趨勢不會中斷。保留時間可以在 <strong>設定 → 一般</strong> 裡修改。</p>
+          <p>刪除應用程式和資料的步驟見 README 裡的<a href="https://github.com/710leo/tokendot/blob/main/README.zh-TW.md#解除安裝" rel="noopener">解除安裝</a>一節。</p>
+        </div>
+        <div class="block block-wide">
+          <h3>什麼時候連網</h3>
+          <p>資料收集、圖表和發現都在本機完成。TokenDot 只在下面幾件事上連網。</p>
+          <div class="table-scroll">
+            <table class="online">
+              <thead><tr><th scope="col">內容</th><th scope="col">什麼時候</th><th scope="col">連到哪裡</th></tr></thead>
+              <tbody>
+                <tr><td>Codex 全域重置提醒</td><td data-label="什麼時候">開啟系統匣面板且有 Codex 額度時。預設開啟，可以在 <strong>設定 → Codex 全域重置</strong> 裡關閉。</td><td data-label="連到哪裡"><code>codex-reset.com</code>，附上介面語言和時區</td></tr>
+                <tr><td>Gemini 全域重置提醒</td><td data-label="什麼時候">開啟系統匣面板且有 Gemini 額度時。預設開啟，可以在 <strong>設定 → Gemini 全域重置</strong> 裡關閉。</td><td data-label="連到哪裡"><code>nextreset.org</code></td></tr>
+                <tr><td>Gemini 額度</td><td data-label="什麼時候">開啟系統匣面板或手動重新整理時</td><td data-label="連到哪裡">本機安裝的 <code>agy</code> 指令，使用你的 Antigravity 登入身分</td></tr>
+                <tr><td>Kimi Code 額度</td><td data-label="什麼時候">預設關閉。開啟後，在開啟系統匣面板或手動重新整理時</td><td data-label="連到哪裡"><code>api.kimi.com</code>，使用你的 Kimi Code 登入身分</td></tr>
+                <tr><td>價格表</td><td data-label="什麼時候">只在你點 <strong>設定 → 價格表</strong> 裡的 <strong>更新內建價格</strong> 時</td><td data-label="連到哪裡">GitHub 上 LiteLLM 的價格檔案</td></tr>
+                <tr><td>檢查更新</td><td data-label="什麼時候">開啟系統匣面板或主視窗時，每天最多一次。預設開啟，可以在 <strong>設定 → 一般</strong> 裡關閉。</td><td data-label="連到哪裡"><code>api.github.com</code>，查詢本儲存庫最新發布的版本</td></tr>
+                <tr><td>模型分析</td><td data-label="什麼時候">預設關閉。開啟後用你自己的命令列工具處理少量 Session 的摘要，開啟前會先讓你看要傳送的內容。這是唯一會傳送 Session 內容的功能。</td><td data-label="連到哪裡">你自己的 <code>claude</code> 或 <code>codex</code> 指令，透過你已有的登入身分</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="website" aria-labelledby="website-title">
+    <div class="wrap">
+      <h2 id="website-title">這個網站</h2>
+      <div class="blocks">
+        <div class="block">
+          <h3>收集什麼</h3>
+          <p>網站本身什麼都不收集：不設 Cookie，沒有流量分析，也不從別的網站載入任何內容，網站的 Content-Security-Policy 確保了這一點。頁面上唯一的腳本只在你的瀏覽器裡執行：根據你用的系統挑選對應的下載，以及讓範例系統匣面板裡的數字跳動。</p>
+        </div>
+        <div class="block">
+          <h3>託管和下載</h3>
+          <p>網站由 Cloudflare Pages 託管，每個請求依 <a href="https://www.cloudflare.com/privacypolicy/" rel="noopener">Cloudflare 隱私權政策</a>處理。下載檔案，以及原始碼、Discussions 和 Issues 的連結都在 GitHub 上，適用 <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement" rel="noopener">GitHub 隱私權聲明</a>。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="site-foot">
+  <div class="wrap">
+    <div class="foot-main">
+      <div class="foot-brand">
+        <a class="brand" href="../"><span class="brand-dot" aria-hidden="true"></span>TokenDot</a>
+        <p>幫 coding agents 照張 X 光</p>
+      </div>
+      <nav class="foot-nav" aria-label="頁尾導覽">
+        <div>
+          <h2 class="foot-h">產品</h2>
+          <ul>
+            <li><a href="../#install">下載</a></li>
+            <li><a href="https://github.com/710leo/tokendot/releases" rel="noopener">版本發布</a></li>
+            <li><a href="./" aria-current="page">隱私</a></li>
+          </ul>
+        </div>
+        <div>
+          <h2 class="foot-h">開源</h2>
+          <ul>
+            <li><a href="https://github.com/710leo/tokendot" rel="noopener">GitHub</a></li>
+            <li><a href="https://github.com/710leo/tokendot/discussions" rel="noopener">討論區</a></li>
+            <li><a href="https://github.com/710leo/tokendot/issues" rel="noopener">問題回報</a></li>
+            <li><a href="https://github.com/710leo/tokendot/blob/main/SECURITY.md" rel="noopener">安全性</a></li>
+          </ul>
+        </div>
+      </nav>
+    </div>
+    <div class="foot-legal">
+      <p class="disclaimer">TokenDot 是獨立專案，與 Anthropic、OpenAI、Google 和 Moonshot AI 沒有關聯，也未獲得它們的認可或贊助。Claude Code、Codex、Antigravity、Gemini 和 Kimi Code 是各自所有者的名稱或商標，這裡只用來說明 TokenDot 讀取哪些工具的資料。費用是依 API 公開價格估算的，不等於你的方案或帳單實際收取的金額。全域重置提醒的資料來自 <a href="https://codex-reset.com/" rel="noopener">codex-reset.com</a> 和 <a href="https://nextreset.org/" rel="noopener">NextReset</a>，它們是獨立的社群網站，不是官方排程。</p>
+      <div class="foot-bar">
+        <p>© 2026 The TokenDot Authors · <a href="https://github.com/710leo/tokendot/blob/main/LICENSE" rel="noopener">Apache 2.0</a></p>
+        <p class="foot-lang"><a href="../../privacy/" lang="en" hreflang="en">English</a><a href="../../zh/privacy/" lang="zh-Hans" hreflang="zh-Hans">简体中文</a><span aria-current="true">繁體中文</span><a href="../../ja/privacy/" lang="ja" hreflang="ja">日本語</a><a href="../../ko/privacy/" lang="ko" hreflang="ko">한국어</a></p>
+      </div>
+    </div>
+  </div>
+</footer>
+</body>
+</html>

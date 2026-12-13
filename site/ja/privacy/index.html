@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TokenDot：プライバシー</title>
+<meta name="description" content="TokenDot が何を読み、マシンに何を保存し、いつインターネットに接続するのか。そして、このウェブサイトが何を収集するのか。">
+<link rel="canonical" href="https://tokendot.app/ja/privacy/">
+<link rel="alternate" hreflang="en" href="https://tokendot.app/privacy/">
+<link rel="alternate" hreflang="zh-Hans" href="https://tokendot.app/zh/privacy/">
+<link rel="alternate" hreflang="zh-Hant" href="https://tokendot.app/zh-hant/privacy/">
+<link rel="alternate" hreflang="ja" href="https://tokendot.app/ja/privacy/">
+<link rel="alternate" hreflang="ko" href="https://tokendot.app/ko/privacy/">
+<link rel="alternate" hreflang="x-default" href="https://tokendot.app/privacy/">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#faf9f5">
+<link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="../../assets/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="../../assets/apple-touch-icon.png">
+<link rel="stylesheet" href="../../styles.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand" href="../"><span class="brand-dot" aria-hidden="true"></span>TokenDot</a>
+    <div class="head-end">
+      <details class="lang-menu">
+        <summary aria-label="言語：日本語"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><circle cx="8" cy="8" r="6.4"/><path d="M1.6 8h12.8M8 1.6c1.7 1.8 2.6 4 2.6 6.4S9.7 12.6 8 14.4M8 1.6C6.3 3.4 5.4 5.6 5.4 8s.9 4.6 2.6 6.4"/></svg>日本語</summary>
+        <ul>
+          <li><a href="../../privacy/" lang="en" hreflang="en">English</a></li>
+          <li><a href="../../zh/privacy/" lang="zh-Hans" hreflang="zh-Hans">简体中文</a></li>
+          <li><a href="../../zh-hant/privacy/" lang="zh-Hant" hreflang="zh-Hant">繁體中文</a></li>
+          <li><span aria-current="true">日本語</span></li>
+          <li><a href="../../ko/privacy/" lang="ko" hreflang="ko">한국어</a></li>
+        </ul>
+      </details>
+      <a class="head-github" href="https://github.com/710leo/tokendot" rel="noopener">GitHub</a>
+      <a class="btn btn-primary" href="../#install">ダウンロード</a>
+    </div>
+  </div>
+</header>
+
+<main id="top">
+  <div class="doc-head">
+    <div class="wrap">
+      <h1>プライバシー</h1>
+      <p class="lede">TokenDot は手元のマシン上で動きます。サーバーもアカウントもなく、セッションのテキストがマシンの外に出るのは、モデル分析をオンにした場合だけです。このページでは、アプリが何を読み、何を保存し、何を送信するのか、そしてこのウェブサイトが何を収集するのかを説明します。</p>
+      <p class="note">最終更新：2026 年 12 月 13 日。質問は <a href="https://github.com/710leo/tokendot/discussions" rel="noopener">Discussions</a> へどうぞ。</p>
+    </div>
+  </div>
+
+  <section class="section" id="app" aria-labelledby="app-title">
+    <div class="wrap">
+      <h2 id="app-title">アプリ</h2>
+      <div class="blocks">
+        <div class="block block-wide">
+          <h3>読むもの</h3>
+          <div class="table-scroll">
+            <table class="reads">
+              <thead><tr><th scope="col">エージェント</th><th scope="col">フォルダー</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">Claude Code</th><td><code>~/.claude/projects/</code></td></tr>
+                <tr><th scope="row">Codex</th><td><code>~/.codex/sessions/</code></td></tr>
+                <tr><th scope="row">Antigravity</th><td><code>~/.gemini/antigravity-cli/conversations/</code>（CLI）と <code>~/.gemini/antigravity/conversations/</code>（アプリ）</td></tr>
+                <tr><th scope="row">Kimi Code</th><td><code>~/.kimi-code/sessions/</code></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>TokenDot はこれらのファイルを読むだけです。変更はせず、ログイン項目やバックグラウンドサービスも追加しません。</p>
+        </div>
+        <div class="block block-wide">
+          <h3>保存するもの</h3>
+          <p>データベースに保存するのは、トークン数、コスト、所要時間、エラーの種類といった数値です。セッションを探せるように、各セッションのタイトル、作業ディレクトリ、セッションファイルのパスも保存します。プロンプトや返答はコピーしません。セッションを開くと、会話はエージェント自身のファイルから読み込まれ、秘密情報らしき文字列はマスクされ、何も保存されません。</p>
+          <p>データベースは、マシン上の次のフォルダーにあります。</p>
+          <div class="table-scroll">
+            <table class="reads">
+              <thead><tr><th scope="col">OS</th><th scope="col">フォルダー</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">macOS</th><td><code>~/Library/Application Support/TokenDot/</code></td></tr>
+                <tr><th scope="row">Windows</th><td><code>%LOCALAPPDATA%\TokenDot\</code></td></tr>
+                <tr><th scope="row">Linux</th><td><code>$XDG_DATA_HOME/tokendot/</code>、または <code>~/.local/share/tokendot/</code></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>詳細（リクエスト、ターン、ツール呼び出し）は既定で 13 か月保持し、1 時間ごとの合計は無期限に保持するため、推移は途切れません。保持期間は <strong>設定 → 一般</strong> で変更できます。</p>
+          <p>アプリとそのデータを削除するには、README の<a href="https://github.com/710leo/tokendot/blob/main/README.ja.md#アンインストール" rel="noopener">アンインストール</a>の手順に従ってください。</p>
+        </div>
+        <div class="block block-wide">
+          <h3>インターネットに接続するとき</h3>
+          <p>収集、グラフ、指摘は、すべて手元のマシン上で処理します。TokenDot がインターネットに接続するのは次の場合だけです。</p>
+          <div class="table-scroll">
+            <table class="online">
+              <thead><tr><th scope="col">内容</th><th scope="col">タイミング</th><th scope="col">接続先</th></tr></thead>
+              <tbody>
+                <tr><td>Codex 一斉リセットのお知らせ</td><td data-label="タイミング">トレイパネルを開いたときに、Codex の使用制限がある場合。既定でオンで、<strong>設定 → Codex 一斉リセット</strong> でオフにできます。</td><td data-label="接続先"><code>codex-reset.com</code>（UI の言語とタイムゾーンを送信）</td></tr>
+                <tr><td>Gemini 一斉リセットのお知らせ</td><td data-label="タイミング">トレイパネルを開いたときに、Gemini の使用制限がある場合。既定でオンで、<strong>設定 → Gemini 一斉リセット</strong> でオフにできます。</td><td data-label="接続先"><code>nextreset.org</code></td></tr>
+                <tr><td>Gemini の使用制限</td><td data-label="タイミング">トレイパネルを開いたとき、または使用制限を再取得したとき</td><td data-label="接続先">インストール済みの <code>agy</code> コマンド（Antigravity のログインを使用）</td></tr>
+                <tr><td>Kimi Code の使用制限</td><td data-label="タイミング">既定でオフ。オンにすると、トレイパネルを開いたとき、または使用制限を再取得したとき。</td><td data-label="接続先"><code>api.kimi.com</code>（Kimi Code のログインを使用）</td></tr>
+                <tr><td>価格表</td><td data-label="タイミング"><strong>設定 → 価格</strong> で <strong>組み込み価格を更新</strong> をクリックしたときだけ</td><td data-label="接続先">GitHub 上の LiteLLM の価格ファイル</td></tr>
+                <tr><td>アップデートの確認</td><td data-label="タイミング">トレイパネルかメインウィンドウを開いたとき（1 日 1 回まで）。既定でオンで、<strong>設定 → 一般</strong> でオフにできます。</td><td data-label="接続先"><code>api.github.com</code>（このリポジトリの最新リリースを確認）</td></tr>
+                <tr><td>モデル分析</td><td data-label="タイミング">既定でオフ。オンにすると、少数のサンプルセッションの要約に対して実行します。オンにする前に、送信される内容を表示します。セッションのテキストを送信する機能はこれだけです。</td><td data-label="接続先">手元の <code>claude</code> か <code>codex</code> のコマンド（すでに使っているログインを通じて送信）</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="website" aria-labelledby="website-title">
+    <div class="wrap">
+      <h2 id="website-title">このウェブサイト</h2>
+      <div class="blocks">
+        <div class="block">
+          <h3>収集するもの</h3>
+          <p>このサイト自体は何も収集しません。Cookie を設定せず、アクセス解析も行わず、他のサイトから何も読み込みません。これはサイトの Content-Security-Policy で強制しています。唯一のスクリプトはブラウザーの中だけで動き、適切なダウンロードを選ぶためにお使いの OS を判定し、サンプルのトレイパネルの数値を動かします。</p>
+        </div>
+        <div class="block">
+          <h3>ホスティングとダウンロード</h3>
+          <p>このサイトは Cloudflare Pages で配信しており、各リクエストは <a href="https://www.cloudflare.com/privacypolicy/" rel="noopener">Cloudflare のプライバシーポリシー</a>に基づいて処理されます。ダウンロードと、ソースコード、Discussions、Issues へのリンクは GitHub に移動し、<a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement" rel="noopener">GitHub のプライバシーステートメント</a>が適用されます。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="site-foot">
+  <div class="wrap">
+    <div class="foot-main">
+      <div class="foot-brand">
+        <a class="brand" href="../"><span class="brand-dot" aria-hidden="true"></span>TokenDot</a>
+        <p>コーディングエージェントをレントゲンで見る</p>
+      </div>
+      <nav class="foot-nav" aria-label="フッター">
+        <div>
+          <h2 class="foot-h">製品</h2>
+          <ul>
+            <li><a href="../#install">ダウンロード</a></li>
+            <li><a href="https://github.com/710leo/tokendot/releases" rel="noopener">リリース</a></li>
+            <li><a href="./" aria-current="page">プライバシー</a></li>
+          </ul>
+        </div>
+        <div>
+          <h2 class="foot-h">オープンソース</h2>
+          <ul>
+            <li><a href="https://github.com/710leo/tokendot" rel="noopener">GitHub</a></li>
+            <li><a href="https://github.com/710leo/tokendot/discussions" rel="noopener">Discussions</a></li>
+            <li><a href="https://github.com/710leo/tokendot/issues" rel="noopener">Issues</a></li>
+            <li><a href="https://github.com/710leo/tokendot/blob/main/SECURITY.md" rel="noopener">セキュリティ</a></li>
+          </ul>
+        </div>
+      </nav>
+    </div>
+    <div class="foot-legal">
+      <p class="disclaimer">TokenDot は独立したプロジェクトです。Anthropic、OpenAI、Google、Moonshot AI とは提携しておらず、これらの企業による承認や支援も受けていません。Claude Code、Codex、Antigravity、Gemini、Kimi Code は各所有者の名称または商標であり、ここでは TokenDot がどのツールのデータを読むかを示すためだけに使っています。コストは API の公開価格に基づく推定値であり、プランや請求書で実際に請求される金額ではありません。一斉リセットのお知らせは、独立したコミュニティサイトである <a href="https://codex-reset.com/" rel="noopener">codex-reset.com</a> と <a href="https://nextreset.org/" rel="noopener">NextReset</a> のデータに基づいており、公式のスケジュールではありません。</p>
+      <div class="foot-bar">
+        <p>© 2026 The TokenDot Authors · <a href="https://github.com/710leo/tokendot/blob/main/LICENSE" rel="noopener">Apache 2.0</a></p>
+        <p class="foot-lang"><a href="../../privacy/" lang="en" hreflang="en">English</a><a href="../../zh/privacy/" lang="zh-Hans" hreflang="zh-Hans">简体中文</a><a href="../../zh-hant/privacy/" lang="zh-Hant" hreflang="zh-Hant">繁體中文</a><span aria-current="true">日本語</span><a href="../../ko/privacy/" lang="ko" hreflang="ko">한국어</a></p>
+      </div>
+    </div>
+  </div>
+</footer>
+</body>
+</html>
