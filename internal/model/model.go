@@ -13,6 +13,7 @@ const (
 	AgentAgy        = "agy"
 	AgentKimiCode   = "kimi-code"
 	AgentOpenCode   = "opencode"
+	AgentDsh        = "dsh" // DeepSeek Harness, named after its CLI like agy
 )
 
 // Origin says who started the work a request belongs to.

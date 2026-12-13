@@ -18,6 +18,12 @@ type Price struct {
 	CacheRead    float64 `json:"cache_read"`
 	CacheWrite5m float64 `json:"cache_write_5m"`
 	CacheWrite1h float64 `json:"cache_write_1h"`
+
+	// offPeak is a lower price that applies at set hours, as DeepSeek's
+	// does. Only the built-in and downloaded lists carry one, and it is not
+	// part of the price list's JSON: a price the user sets applies at all
+	// hours.
+	offPeak *offPeak
 }
 
 // Entry is one row of the merged price list.
@@ -43,7 +49,9 @@ func Builtin() (*Table, error) { return newBuiltin() }
 func (t *Table) Lookup(modelName string) (Price, bool) { return t.lookup(modelName) }
 
 // Cost estimates the cost of a request in US dollars, or nil when the model
-// has no price. Error rows (ErrorType set) cost zero.
+// has no price. Error rows (ErrorType set) cost zero. A built-in price with
+// off-peak hours charges a request by the hour of its TS; a request without
+// a TS pays the standard price.
 func (t *Table) Cost(r model.Request) *float64 { return t.cost(r) }
 
 // SetOverrides replaces all user overrides.
@@ -64,6 +72,6 @@ func (t *Table) Entries() []Entry { return t.entries() }
 func (t *Table) Fingerprint() string { return t.fingerprint() }
 
 // ParseLiteLLM reads LiteLLM's model_prices_and_context_window.json and keeps
-// the Anthropic, OpenAI, Google Gemini and Moonshot chat models, converted to
-// dollars per million tokens.
+// the Anthropic, OpenAI, Google Gemini, Moonshot and DeepSeek chat models,
+// converted to dollars per million tokens, with their off-peak prices.
 func ParseLiteLLM(r io.Reader) (map[string]Price, error) { return parseLiteLLM(r) }

@@ -1,0 +1,12 @@
+{"type":"session","version":4,"id":"6f1c2d3e-4a5b-4c6d-8e7f-90a1b2c3d4e5","createdAt":1796090441002,"cwd":"/work/demo","parentSession":"session-0b7e6c1e-5f0a-4c55-9d1e-2a4f3c9d8e01","isSeeded":false,"origin":"subagent","delegationDepth":1}
+{"type":"subagent/descriptor","seq":1,"time":1796090441003,"data":{"version":3,"mode":"continuable","provider":"spawn","label":"Review the diff","agentProvider":"deepseek-official","agentModel":"deepseek-v4-pro","agentReasoningEffort":"max"}}
+{"type":"turn/start","seq":2,"time":1796090441100,"data":{"turn":1}}
+{"type":"step/start","seq":3,"time":1796090441101,"data":{"turn":1,"step":1}}
+{"type":"user/message","seq":4,"time":1796090441102,"data":{"role":"user","content":[{"type":"text","text":"xx"}],"source":{"kind":"user"},"id":"cu-1"},"surfaceOp":"append"}
+{"type":"user/message","seq":5,"time":1796090441102,"data":{"role":"user","content":[{"type":"text","text":"xx"}],"source":{"kind":"runtime-context"},"id":"cu-2"},"surfaceOp":"append"}
+{"type":"request/header","seq":6,"time":1796090441103,"data":{"header":{"config":{"provider":"deepseek-official","model":"deepseek-v4-pro","reasoningEffort":"max"}},"reason":"initial"}}
+{"type":"assistant/message","seq":7,"time":1796090445000,"data":{"turn":1,"step":1,"message":{"role":"assistant","content":[{"type":"tool-call","id":"call_00_d4","name":"read","arguments":"{\"file_path\": \"internal/app/main.go\"}"}],"source":{"kind":"model","provider":"deepseek-official","model":"deepseek-v4-pro"},"id":"ca-1"},"stream":[{"type":"tool-call-chunks","time0":1796090444000,"index":0,"dt":[],"id":"call_00_d4","name":"read","args":["{\"file_path\": \"internal/app/main.go\"}"]},{"type":"chunk","time":1796090444990,"chunk":{"type":"finish","reason":{"kind":"tool-calls"}}}],"usage":{"inputTokens":4000,"outputTokens":60,"cacheReadTokens":0,"cacheWriteTokens":0}},"surfaceOp":"append"}
+{"type":"tool/call","seq":8,"time":1796090445001,"data":{"turn":1,"step":1,"callId":"call_00_d4","name":"read","arguments":"{\"file_path\": \"internal/app/main.go\"}"}}
+{"type":"tool/result","seq":9,"time":1796090445020,"data":{"turn":1,"step":1,"message":{"role":"tool","content":[{"type":"text","text":"xx\nxx"}],"source":{"kind":"tool","callId":"call_00_d4"},"toolCallId":"call_00_d4","isError":false,"id":"ctr-1"},"meta":{}},"surfaceOp":"append"}
+{"type":"step/end","seq":10,"time":1796090445021,"data":{"turn":1,"step":1}}
+{"type":"turn/end","seq":11,"time":1796090451000,"data":{"turn":1,"reason":{"kind":"completed"}}}

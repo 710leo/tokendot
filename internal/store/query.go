@@ -522,6 +522,8 @@ func agentName(k string) string {
 		return "Kimi Code"
 	case model.AgentOpenCode:
 		return "OpenCode"
+	case model.AgentDsh:
+		return "DeepSeek Harness"
 	}
 	return k
 }

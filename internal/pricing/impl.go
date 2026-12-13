@@ -46,11 +46,21 @@ type tableImpl struct {
 // told apart from a price that is really zero. Other keys, such as the note
 // on a price added by hand, are ignored.
 type rawPrice struct {
-	Input        *float64 `json:"input"`
-	Output       *float64 `json:"output"`
-	CacheRead    *float64 `json:"cache_read"`
-	CacheWrite5m *float64 `json:"cache_write_5m"`
-	CacheWrite1h *float64 `json:"cache_write_1h"`
+	Input        *float64    `json:"input"`
+	Output       *float64    `json:"output"`
+	CacheRead    *float64    `json:"cache_read"`
+	CacheWrite5m *float64    `json:"cache_write_5m"`
+	CacheWrite1h *float64    `json:"cache_write_1h"`
+	OffPeak      *rawOffPeak `json:"off_peak"`
+}
+
+// rawOffPeak is an off-peak price as builtin.json stores it: the prices
+// that change and the hours they apply, in LiteLLM's form.
+type rawOffPeak struct {
+	Input     *float64        `json:"input"`
+	Output    *float64        `json:"output"`
+	CacheRead *float64        `json:"cache_read"`
+	Windows   json.RawMessage `json:"windows"`
 }
 
 func newBuiltin() (*Table, error) {
@@ -70,7 +80,15 @@ func newBuiltin() (*Table, error) {
 		if r.Input == nil || r.Output == nil {
 			return nil, fmt.Errorf("pricing: builtin.json: model %q has no input or output price", name)
 		}
-		prices[name] = withFallbacks(*r.Input, *r.Output, r.CacheRead, r.CacheWrite5m, r.CacheWrite1h)
+		p := withFallbacks(*r.Input, *r.Output, r.CacheRead, r.CacheWrite5m, r.CacheWrite1h)
+		if o := r.OffPeak; o != nil {
+			op, err := newOffPeak(p, o.Input, o.Output, o.CacheRead, o.Windows)
+			if err != nil {
+				return nil, fmt.Errorf("pricing: builtin.json: model %q: %w", name, err)
+			}
+			p.offPeak = op
+		}
+		prices[name] = p
 	}
 	t := &Table{}
 	t.impl.builtin = layer{source: SourceBuiltin, prices: prices, at: fetched}
@@ -194,6 +212,9 @@ func (t *Table) cost(r model.Request) *float64 {
 	}
 	var c float64
 	if r.ErrorType == "" {
+		if p.offPeak != nil && r.TS > 0 && p.offPeak.at(r.TS) {
+			p.Input, p.Output, p.CacheRead = p.offPeak.input, p.offPeak.output, p.offPeak.cacheRead
+		}
 		// A 1-hour count above the total is inconsistent input; charging all
 		// cache writes at the 1-hour price avoids a negative 5-minute part.
 		write1h := min(r.CacheWrite1hTokens, r.CacheWriteTokens)
@@ -267,7 +288,18 @@ func (t *Table) fingerprint() string {
 		}
 		return m
 	}
-	b, err := json.Marshal([]map[string]Price{enc(t.impl.overrides), enc(lists[0].prices), enc(lists[1].prices)})
+	// Off-peak prices are not in a Price's JSON. They are added apart, so a
+	// change to them alone reprices too.
+	offPeaks := func(m map[string]Price) map[string]string {
+		out := map[string]string{}
+		for name, p := range m {
+			if p.offPeak != nil {
+				out[name] = p.offPeak.String()
+			}
+		}
+		return out
+	}
+	b, err := json.Marshal([]any{enc(t.impl.overrides), enc(lists[0].prices), enc(lists[1].prices), offPeaks(lists[0].prices), offPeaks(lists[1].prices)})
 	t.impl.mu.RUnlock()
 	if err != nil {
 		// Prices are plain numbers; only NaN or Inf could fail, and an
@@ -288,6 +320,13 @@ type liteLLMEntry struct {
 	CacheRead    *json.Number `json:"cache_read_input_token_cost"`
 	CacheWrite5m *json.Number `json:"cache_creation_input_token_cost"`
 	CacheWrite1h *json.Number `json:"cache_creation_input_token_cost_above_1hr"`
+	// OffPeak is DeepSeek's: lower prices outside its busy hours.
+	OffPeak *struct {
+		Input     *json.Number    `json:"input_cost_per_token"`
+		Output    *json.Number    `json:"output_cost_per_token"`
+		CacheRead *json.Number    `json:"cache_read_input_token_cost"`
+		Windows   json.RawMessage `json:"windows"`
+	} `json:"off_peak_pricing"`
 }
 
 func parseLiteLLM(r io.Reader) (map[string]Price, error) {
@@ -314,6 +353,10 @@ func parseLiteLLM(r io.Reader) (map[string]Price, error) {
 		} else if e.Provider == "moonshot" {
 			// LiteLLM gives Moonshot AI prices a moonshot/ prefix.
 			name = strings.TrimPrefix(name, "moonshot/")
+		} else if e.Provider == "deepseek" {
+			// LiteLLM lists most DeepSeek prices twice, with and without a
+			// deepseek/ prefix.
+			name = strings.TrimPrefix(name, "deepseek/")
 		} else if e.Provider != "anthropic" && e.Provider != "openai" {
 			continue
 		}
@@ -342,11 +385,34 @@ func parseLiteLLM(r io.Reader) (map[string]Price, error) {
 		if !ok {
 			continue
 		}
+		p := withFallbacks(*vals[0], *vals[1], vals[2], vals[3], vals[4])
+		if o := e.OffPeak; o != nil {
+			// An off-peak price that cannot be read leaves the standard
+			// price at all hours.
+			in, err1 := optPerMillion(o.Input)
+			outp, err2 := optPerMillion(o.Output)
+			read, err3 := optPerMillion(o.CacheRead)
+			if err1 == nil && err2 == nil && err3 == nil {
+				p.offPeak, _ = newOffPeak(p, in, outp, read, o.Windows)
+			}
+		}
 		if _, exists := out[name]; !exists || name == rawName {
-			out[name] = withFallbacks(*vals[0], *vals[1], vals[2], vals[3], vals[4])
+			out[name] = p
 		}
 	}
 	return out, nil
+}
+
+// optPerMillion is perMillion for an optional field.
+func optPerMillion(n *json.Number) (*float64, error) {
+	if n == nil {
+		return nil, nil
+	}
+	v, err := perMillion(*n)
+	if err != nil {
+		return nil, err
+	}
+	return &v, nil
 }
 
 // perMillion converts a per-token price to a per-million-token price. Doing

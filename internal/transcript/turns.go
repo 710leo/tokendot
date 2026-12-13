@@ -318,6 +318,8 @@ func TurnTexts(agent, path string, turnIDs []string) (map[string]TurnText, error
 			out[id] = TurnText{Prompt: text.Prompt, Last: text.Reply}
 		}
 		return out, err
+	case model.AgentDsh:
+		return readDshText(path)
 	}
 	return nil, nil
 }

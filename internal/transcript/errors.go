@@ -34,6 +34,14 @@ func ErrorText(agent, path, id string, off int64) (text string, found bool, err 
 		text, found, err := opencode.ReadSpan(context.Background(), path, id)
 		return text.Error, found && text.Error != "", err
 	}
+	if agent == model.AgentDsh {
+		// The offset of a compressed log names a frame, not a line.
+		if rest, ok := strings.CutPrefix(id, "ds:err:"); ok {
+			return dshError(path, rest)
+		}
+		c, found, err := ToolContent(agent, path, id)
+		return c.Output, found, err
+	}
 	line, err := lineAt(path, off)
 	if err != nil && !isShortRead(err) {
 		return "", false, err

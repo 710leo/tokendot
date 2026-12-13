@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"math"
 	"os"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -17,8 +18,8 @@ func TestBuiltinKnownModels(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := len(tab.Entries()); n != 170 {
-		t.Errorf("builtin has %d models, want 170", n)
+	if n := len(tab.Entries()); n != 180 {
+		t.Errorf("builtin has %d models, want 180", n)
 	}
 	cases := map[string]Price{
 		"claude-opus-5-5": {Input: 4, Output: 20, CacheRead: 0.2, CacheWrite5m: 5, CacheWrite1h: 8},
@@ -29,9 +30,15 @@ func TestBuiltinKnownModels(t *testing.T) {
 		"gemini-4-neon": {Input: 3, Output: 15, CacheRead: 0.15, CacheWrite5m: 3, CacheWrite1h: 3},
 		"k3":            {Input: 3, Output: 15, CacheRead: 0.3, CacheWrite5m: 3, CacheWrite1h: 6},
 		"k3.1-pro":      {Input: 2, Output: 10, CacheRead: 0.2, CacheWrite5m: 2, CacheWrite1h: 2},
+		// DeepSeek charges nothing for cache writes. Its off-peak price is
+		// not part of the list.
+		"deepseek-flash":  {Input: 0.3, Output: 1.2, CacheRead: 0.006},
+		"deepseek-v4-pro": {Input: 1.32, Output: 3.96, CacheRead: 0.044},
+		"deepseek-chat":   {Input: 0.28, Output: 0.42, CacheRead: 0.028, CacheWrite5m: 0.28, CacheWrite1h: 0.28},
 	}
 	for name, want := range cases {
 		got, ok := tab.Lookup(name)
+		got.offPeak = nil
 		if !ok || got != want {
 			t.Errorf("Lookup(%q) = %+v, %v; want %+v", name, got, ok, want)
 		}
@@ -182,6 +189,81 @@ func TestCost(t *testing.T) {
 	if got := tab.Cost(model.Request{Model: "unknown", InputTokens: 1}); got != nil {
 		t.Errorf("unpriced model: Cost = %v, want nil", *got)
 	}
+}
+
+func TestCostOffPeak(t *testing.T) {
+	tab, err := Builtin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := func(s string) int64 {
+		tm, err := time.Parse(time.RFC3339, s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tm.UnixMilli()
+	}
+	// 1M uncached input, 1M output and 10M cache reads of deepseek-flash:
+	// 0.3 + 1.2 + 0.06 at the standard price, half that off-peak.
+	r := model.Request{Model: "deepseek-flash", InputTokens: 1_000_000, OutputTokens: 1_000_000, CacheReadTokens: 10_000_000}
+	for _, c := range []struct {
+		ts   string
+		want float64
+	}{
+		{"2026-12-01T02:30:00Z", 1.56}, // Tuesday, 01:00-04:00 UTC is busy
+		{"2026-12-01T04:00:00Z", 0.78}, // Tuesday, 04:00-06:00 UTC is not
+		{"2026-12-01T09:59:00Z", 1.56}, // Tuesday, 06:00-10:00 UTC is busy
+		{"2026-12-01T10:00:00Z", 0.78}, // Tuesday evening
+		{"2026-12-01T00:30:00Z", 0.78}, // Tuesday, before 01:00 UTC
+		{"2026-12-05T03:00:00Z", 0.78}, // Saturday, all day
+		{"2026-12-07T07:00:00Z", 1.56}, // Monday
+	} {
+		r.TS = at(c.ts)
+		if got := tab.Cost(r); got == nil || math.Abs(*got-c.want) > 1e-9 {
+			t.Errorf("%s: Cost = %v, want %v", c.ts, got, c.want)
+		}
+	}
+	// Without a time, as for the unit prices of the statistics, the standard price.
+	r.TS = 0
+	if got := tab.Cost(r); got == nil || math.Abs(*got-1.56) > 1e-9 {
+		t.Errorf("no TS: Cost = %v", got)
+	}
+	// A price the user sets applies at all hours.
+	tab.SetOverrides(map[string]Price{"deepseek-flash": {Input: 0.3, Output: 1.2, CacheRead: 0.006}})
+	r.TS = at("2026-12-05T03:00:00Z")
+	if got := tab.Cost(r); got == nil || math.Abs(*got-1.56) > 1e-9 {
+		t.Errorf("override: Cost = %v", got)
+	}
+}
+
+func TestOffPeakWindows(t *testing.T) {
+	std := Price{Input: 2, Output: 4, CacheRead: 1}
+	in := 1.0
+	o, err := newOffPeak(std, &in, nil, nil, []byte(`[{"hours_utc":"22:00-02:00","weekdays":[3]}]`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.input != 1 || o.output != 4 || o.cacheRead != 1 {
+		t.Errorf("prices = %+v", o)
+	}
+	wed := time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC) // a Wednesday
+	for h, want := range map[int]bool{1: true, 2: false, 21: false, 22: true, 23: true} {
+		if got := o.at(wed.Add(time.Duration(h) * time.Hour).UnixMilli()); got != want {
+			t.Errorf("%02d:00: off-peak = %v, want %v", h, got, want)
+		}
+	}
+	for _, bad := range []string{`[]`, `{}`, `[{"hours_utc":"x","weekdays":[1]}]`, `[{"hours_utc":"01:00-02:00","weekdays":[8]}]`, `[{"hours_utc":"25:00-02:00","weekdays":[1]}]`} {
+		if _, err := newOffPeak(std, nil, nil, nil, []byte(bad)); err == nil {
+			t.Errorf("newOffPeak(%s) succeeded", bad)
+		}
+	}
+}
+
+func TestCostUnknownModel(t *testing.T) {
+	tab := &Table{}
+	if got := tab.Cost(model.Request{Model: "unknown", InputTokens: 1}); got != nil {
+		t.Errorf("unpriced model: Cost = %v, want nil", *got)
+	}
 	if got := tab.Cost(model.Request{Model: "unknown", ErrorType: model.ErrOther}); got != nil {
 		t.Errorf("unpriced error row: Cost = %v, want nil", *got)
 	}
@@ -246,6 +328,16 @@ const liteLLMSample = `{
     "input_cost_per_token": 3e-06, "output_cost_per_token": 1.5e-05, "cache_read_input_token_cost": 1.5e-07},
   "moonshot/kimi-k3": {"litellm_provider": "moonshot", "mode": "chat",
     "input_cost_per_token": 3e-06, "output_cost_per_token": 1.5e-05, "cache_read_input_token_cost": 3e-07},
+  "deepseek-flash": {"litellm_provider": "deepseek", "mode": "chat",
+    "input_cost_per_token": 3e-07, "output_cost_per_token": 1.2e-06, "cache_read_input_token_cost": 6e-09, "cache_creation_input_token_cost": 0.0,
+    "off_peak_pricing": {"input_cost_per_token": 1.5e-07, "output_cost_per_token": 6e-07, "cache_read_input_token_cost": 3e-09,
+      "windows": [{"hours_utc": ["00:00-01:00", "04:00-06:00", "10:00-00:00"], "weekdays": [1, 2, 3, 4, 5]}, {"hours_utc": "00:00-00:00", "weekdays": [6, 7]}]}},
+  "deepseek/deepseek-flash": {"litellm_provider": "deepseek", "mode": "chat",
+    "input_cost_per_token": 9e-07, "output_cost_per_token": 9e-06},
+  "deepseek/deepseek-v3.2": {"litellm_provider": "deepseek", "mode": "chat",
+    "input_cost_per_token": 2.8e-07, "output_cost_per_token": 4e-07, "cache_read_input_token_cost": 2.8e-08,
+    "off_peak_pricing": {"input_cost_per_token": 1e-07, "windows": []}},
+  "deepseek/search": {"litellm_provider": "deepseek", "mode": "search", "input_cost_per_query": 0.00075},
   "no-output": {"litellm_provider": "openai", "mode": "chat", "input_cost_per_token": 1e-06},
   "no-input": {"litellm_provider": "anthropic", "mode": "chat", "output_cost_per_token": 1e-06},
   "bad-type": {"litellm_provider": "openai", "mode": "chat", "input_cost_per_token": "cheap", "output_cost_per_token": 1e-06},
@@ -265,6 +357,9 @@ func TestParseLiteLLM(t *testing.T) {
 		"no-cache":        {Input: 1.1, Output: 4.4, CacheRead: 1.1, CacheWrite5m: 1.1, CacheWrite1h: 1.1},
 		"gemini-4-neon":   {Input: 3, Output: 15, CacheRead: 0.15, CacheWrite5m: 3, CacheWrite1h: 3},
 		"kimi-k3":         {Input: 3, Output: 15, CacheRead: 0.3, CacheWrite5m: 3, CacheWrite1h: 3},
+		// The unprefixed DeepSeek entry wins; a broken off-peak price is dropped.
+		"deepseek-flash": {Input: 0.3, Output: 1.2, CacheRead: 0.006},
+		"deepseek-v3.2":  {Input: 0.28, Output: 0.4, CacheRead: 0.028, CacheWrite5m: 0.28, CacheWrite1h: 0.28},
 		// A present zero is a price, not a missing field.
 		"free": {},
 	}
@@ -278,9 +373,17 @@ func TestParseLiteLLM(t *testing.T) {
 			continue
 		}
 		// Exact comparison: the conversion must not leave float noise.
+		op := g.offPeak
+		g.offPeak = nil
 		if g != w {
 			t.Errorf("%s = %+v, want %+v", name, g, w)
 		}
+		if (op != nil) != (name == "deepseek-flash") {
+			t.Errorf("%s: off-peak = %+v", name, op)
+		}
+	}
+	if op := got["deepseek-flash"].offPeak; op == nil || op.input != 0.15 || op.output != 0.6 || op.cacheRead != 0.003 || len(op.windows) != 2 {
+		t.Errorf("deepseek-flash off-peak = %+v", op)
 	}
 }
 
@@ -329,7 +432,7 @@ func TestParseLiteLLMUpstream(t *testing.T) {
 		g, ok := got[e.Model]
 		if !ok {
 			t.Errorf("%s: in builtin, not parsed", e.Model)
-		} else if g != e.Price {
+		} else if !reflect.DeepEqual(g, e.Price) {
 			t.Errorf("%s: parsed %+v, builtin %+v", e.Model, g, e.Price)
 		}
 	}
@@ -471,6 +574,24 @@ func TestFingerprint(t *testing.T) {
 	d := twoLists(map[string]Price{"m": {Input: 1}}, at, map[string]Price{"m": {Input: 2}}, at.Add(-time.Hour))
 	if d.Fingerprint() == fp {
 		t.Error("swapping which list is newer did not change the fingerprint")
+	}
+	// An off-peak price is not in a Price's JSON, but changing it reprices.
+	std := Price{Input: 1, Output: 2}
+	half := func(in float64) Price {
+		v := in
+		op, err := newOffPeak(std, &v, nil, nil, []byte(`[{"hours_utc":"10:00-01:00","weekdays":[1,2,3,4,5,6,7]}]`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		p := std
+		p.offPeak = op
+		return p
+	}
+	e := twoLists(map[string]Price{"m": half(0.5)}, at, nil, time.Time{})
+	f := twoLists(map[string]Price{"m": half(0.4)}, at, nil, time.Time{})
+	g := twoLists(map[string]Price{"m": std}, at, nil, time.Time{})
+	if e.Fingerprint() == f.Fingerprint() || e.Fingerprint() == g.Fingerprint() {
+		t.Error("a different off-peak price did not change the fingerprint")
 	}
 }
 

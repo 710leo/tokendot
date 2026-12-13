@@ -47,6 +47,8 @@ func ToolContent(agent, path, id string) (c Content, found bool, err error) {
 		if strings.HasPrefix(id, "oc:tool:") {
 			return openCodeSpan(path, id)
 		}
+	case model.AgentDsh:
+		return dshTool(path, id)
 	}
 	return Content{}, false, nil
 }
@@ -84,6 +86,8 @@ func RequestContent(agent, path, id string) (c Content, found bool, err error) {
 		if strings.HasPrefix(id, "oc:r:") {
 			return openCodeSpan(path, id)
 		}
+	case model.AgentDsh:
+		return dshRequest(path, id)
 	}
 	return Content{}, false, nil
 }

@@ -2,7 +2,7 @@
 // Contract file: keep it in step with the Go types, field for field.
 // Timestamps are UTC unix milliseconds. Costs are US dollars.
 
-export type Agent = 'claude-code' | 'codex' | 'agy' | 'kimi-code' | 'opencode';
+export type Agent = 'claude-code' | 'codex' | 'agy' | 'kimi-code' | 'opencode' | 'dsh';
 export type Origin = 'human' | 'automation' | 'subagent' | 'tokendot';
 export type RequestKind = 'message' | 'advisor' | 'unrecorded';
 
