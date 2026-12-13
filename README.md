@@ -35,13 +35,23 @@ TokenDot is a desktop app for macOS, Windows and Linux:
 - **Findings.** Rules flag habits that cost tokens or cause rework, such as using the most expensive model for turns that only read files. Each finding names its sessions and tracks a number for weeks, so you can see whether a change helped.
 - **Insights** (optional, off by default). What slows you down, and what to try instead. When you generate a report, the `claude` or `codex` command line you pick reads summaries of your last 7 days of sessions (all eligible ones by default, or a sample) and sends them to its provider. Each suggestion cites its sessions, and the next report checks whether it helped. See [Your data](#your-data).
 
-<p>
-  <img src="docs/images/tray.png" width="300" alt="The tray panel: today's tokens and cost, tokens by model, and the Codex and Claude Code plan limits">
-  &nbsp;
-  <img src="docs/images/findings.png" width="520" alt="The Findings page: a prompt cache rebuilt after an idle gap, and a top-tier model used for read-only turns">
-</p>
+![The Findings page: a prompt cache rebuilt after an idle gap, and a top-tier model used for read-only turns](docs/images/findings.png)
 
 ![The speed section: turn time P50 by model over 30 days](docs/images/speed.png)
+
+## Tray panel
+
+<img src="docs/images/tray.png" width="300" align="right" alt="The tray panel: today's tokens and cost, tokens by model, and the Codex and Claude Code plan limits">
+
+Click TokenDot in the menu bar, or its tray icon on Windows, to see where today stands without opening the main window:
+
+- **Today's usage.** Tokens and estimated cost so far, split by model.
+- **Plan limits.** For each agent, the share of the 5-hour and weekly limits used, and the time until each resets.
+- **Global resets.** When a global reset of Codex or Gemini limits is announced or has landed, a note appears beside that agent's name. Hover over it for the details. The news comes from codex-reset.com and NextReset, community sites that track the announcements.
+
+Claude Code limits need [one setup step](#claude-code-plan-limits), and Kimi Code limits are off by default. Linux has no tray panel: the tray icon opens a menu instead.
+
+<br clear="right">
 
 ## How it compares
 

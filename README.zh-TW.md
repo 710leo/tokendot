@@ -35,13 +35,23 @@ TokenDot 是桌面應用程式，支援 macOS、Windows 和 Linux：
 - **發現**：用規則指出浪費 Token 或導致重工的習慣，例如只讀檔案的回合也用了最貴的模型。每條發現都列出相關的 Session，並在之後幾週追蹤一個指標，方便看改了之後有沒有效果。
 - **洞察**（選用，預設關閉）：哪些做法在拖慢進度、可以怎麼改。產生報告時，你選的 `claude` 或 `codex` 命令列工具會閱讀最近 7 天 Session 的摘要（預設是全部符合條件的 Session，也可以改為抽樣），摘要會傳送給該命令列工具的服務供應商。每條建議都附上 Session 裡的依據，下一期報告會複查有沒有改善。見[你的資料](#你的資料)。
 
-<p>
-  <img src="docs/images/tray.png" width="300" alt="系統匣面板：今天的 Token 和費用、依模型的 Token，以及 Codex 和 Claude Code 的額度">
-  &nbsp;
-  <img src="docs/images/findings.png" width="520" alt="發現頁：閒置後重建提示快取，以及最高階模型用於唯讀回合">
-</p>
+![發現頁：閒置後重建提示快取，以及最高階模型用於唯讀回合](docs/images/findings.png)
 
 ![效率分區：30 天內各模型的回合耗時 P50](docs/images/speed.png)
+
+## 系統匣面板
+
+<img src="docs/images/tray.png" width="300" align="right" alt="系統匣面板：今天的 Token 和費用、依模型的 Token，以及 Codex 和 Claude Code 的額度">
+
+點一下選單列裡的 TokenDot（Windows 上是系統匣圖示），不必開啟主視窗就能看到今天的狀況：
+
+- **今天的用量**：到目前為止的 Token 和估算費用，依模型拆開。
+- **方案額度**：每個 coding agent 的 5 小時額度和每週額度各用了多少，還有多久重置。
+- **全域重置**：Codex 或 Gemini 的全域重置一旦預告或生效，對應 coding agent 名稱旁邊就會出現提示，滑鼠移上去可以看詳情。消息來自 codex-reset.com 和 NextReset 這兩個追蹤重置公告的社群網站。
+
+Claude Code 額度[需要設定一步](#claude-code-額度)，Kimi Code 額度預設關閉。Linux 沒有系統匣面板，點系統匣圖示會跳出選單。
+
+<br clear="right">
 
 ## 和同類工具的區別
 
