@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TokenDot：给 coding agents 拍张 X 光</title>
-<meta name="description" content="TokenDot 是免费开源的桌面应用，统计 Claude Code、Codex、Antigravity 和 Kimi Code 的 Token、费用、速度、错误和套餐额度。只读本地会话文件，不加代理，不需要 API Key 和账号。">
+<meta name="description" content="TokenDot 是免费开源的桌面应用，统计 Claude Code、Codex、Antigravity、Kimi Code、OpenCode 和 DeepSeek Harness 的 Token、费用、速度、错误和套餐额度。只读本地会话文件，不加代理，不需要 API Key 和账号。">
 <link rel="canonical" href="https://tokendot.app/zh/">
 <link rel="alternate" hreflang="en" href="https://tokendot.app/">
 <link rel="alternate" hreflang="zh-Hans" href="https://tokendot.app/zh/">
@@ -22,7 +22,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="TokenDot">
 <meta property="og:title" content="TokenDot：给 coding agents 拍张 X 光">
-<meta property="og:description" content="TokenDot 是免费开源的桌面应用，统计 Claude Code、Codex、Antigravity 和 Kimi Code 的 Token、费用、速度、错误和套餐额度。只读本地会话文件，不加代理，不需要 API Key 和账号。">
+<meta property="og:description" content="TokenDot 是免费开源的桌面应用，统计 Claude Code、Codex、Antigravity、Kimi Code、OpenCode 和 DeepSeek Harness 的 Token、费用、速度、错误和套餐额度。只读本地会话文件，不加代理，不需要 API Key 和账号。">
 <meta property="og:url" content="https://tokendot.app/zh/">
 <meta property="og:locale" content="zh_CN">
 <meta property="og:locale:alternate" content="en_US">
@@ -35,14 +35,14 @@
 <meta property="og:image:alt" content="TokenDot：给 coding agents 拍张 X 光。托盘面板显示今天的 Token 和费用、按模型的 Token，以及套餐额度。">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="TokenDot：给 coding agents 拍张 X 光">
-<meta name="twitter:description" content="TokenDot 是免费开源的桌面应用，统计 Claude Code、Codex、Antigravity 和 Kimi Code 的 Token、费用、速度、错误和套餐额度。只读本地会话文件，不加代理，不需要 API Key 和账号。">
+<meta name="twitter:description" content="TokenDot 是免费开源的桌面应用，统计 Claude Code、Codex、Antigravity、Kimi Code、OpenCode 和 DeepSeek Harness 的 Token、费用、速度、错误和套餐额度。只读本地会话文件，不加代理，不需要 API Key 和账号。">
 <meta name="twitter:image" content="https://tokendot.app/assets/og-zh.png">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
   "name": "TokenDot",
-  "description": "TokenDot 是免费开源的桌面应用，统计 Claude Code、Codex、Antigravity 和 Kimi Code 的 Token、费用、速度、错误和套餐额度。只读本地会话文件，不加代理，不需要 API Key 和账号。",
+  "description": "TokenDot 是免费开源的桌面应用，统计 Claude Code、Codex、Antigravity、Kimi Code、OpenCode 和 DeepSeek Harness 的 Token、费用、速度、错误和套餐额度。只读本地会话文件，不加代理，不需要 API Key 和账号。",
   "url": "https://tokendot.app/zh/",
   "image": "https://tokendot.app/assets/og-zh.png",
   "inLanguage": "zh-Hans",
@@ -90,7 +90,7 @@
     <div class="wrap">
       <div class="hero-text">
         <h1><span class="nobr">给 coding agents</span> <span class="nobr">拍张 X 光</span></h1>
-        <p class="hero-sub">Claude Code、Codex、Antigravity 和 Kimi Code 把 Token 花在了哪里、哪个模型变慢了、哪里中断和报错，TokenDot 都记了下来。它会指出哪些用法在多花 Token，套餐额度和重置提醒就在菜单栏里。</p>
+        <p class="hero-sub">Claude Code、Codex、Antigravity、Kimi Code、OpenCode 和 DeepSeek Harness 把 Token 花在了哪里、哪个模型变慢了、哪里中断和报错，TokenDot 都记了下来。它会指出哪些用法在多花 Token，套餐额度和重置提醒就在菜单栏里。</p>
         <div class="actions">
           <a class="btn btn-primary btn-lg" href="#install" data-download data-label-mac="下载 macOS 版" data-label-win="下载 Windows 版" data-label-linux="下载 Linux 版">下载</a>
           <a class="btn btn-secondary btn-lg" href="https://github.com/710leo/tokendot" rel="noopener">在 GitHub 查看</a>
@@ -251,6 +251,8 @@
                 <tr><th scope="row">Codex</th><td><code>~/.codex/sessions/</code></td></tr>
                 <tr><th scope="row">Antigravity</th><td><code>~/.gemini/antigravity-cli/conversations/</code>（命令行）和 <code>~/.gemini/antigravity/conversations/</code>（应用）</td></tr>
                 <tr><th scope="row">Kimi Code</th><td><code>~/.kimi-code/sessions/</code></td></tr>
+                <tr><th scope="row">OpenCode</th><td><code>~/.local/share/opencode/opencode.db</code></td></tr>
+                <tr><th scope="row">DeepSeek Harness</th><td><code>~/.dsh/sessions/</code></td></tr>
               </tbody>
             </table>
           </div>
@@ -263,7 +265,7 @@
   <section class="section" id="compare" aria-labelledby="compare-title">
     <div class="wrap">
       <h2 id="compare-title">和 ccusage、CodexBar 的区别</h2>
-      <p class="lede">有两个常用的开源工具覆盖了其中一部分。TokenDot 目前支持四个 coding agent，每个都看得更细。</p>
+      <p class="lede">有两个常用的开源工具覆盖了其中一部分。TokenDot 目前支持六个 coding agent，每个都看得更细。</p>
       <div class="table-scroll compare">
         <table>
           <thead>
@@ -271,7 +273,7 @@
           </thead>
           <tbody>
             <tr><th scope="row">形态</th><td>命令行工具</td><td>macOS 和 Linux 的菜单栏应用</td><td>macOS、Windows 和 Linux 的桌面应用</td></tr>
-            <tr><th scope="row">覆盖</th><td>约 20 种 coding agent</td><td>约 100 个 AI 服务</td><td>4 个 coding agent</td></tr>
+            <tr><th scope="row">覆盖</th><td>约 20 种 coding agent</td><td>约 100 个 AI 服务</td><td>6 个 coding agent</td></tr>
             <tr><th scope="row">能看什么</th><td>按天、周、月或会话的 Token 和费用，支持 JSON 输出</td><td>套餐额度和重置时间</td><td>Token、费用、速度、错误、套餐额度、会话和发现</td></tr>
             <tr><th scope="row">数据来源</th><td>本地文件</td><td>你已有的登录：OAuth、API Key、浏览器 Cookie、命令行工具</td><td>本地会话文件</td></tr>
           </tbody>
@@ -356,7 +358,7 @@
       </nav>
     </div>
     <div class="foot-legal">
-      <p class="disclaimer">TokenDot 是独立项目，与 Anthropic、OpenAI、Google 和 Moonshot AI 没有关联，也未获得它们的认可或赞助。Claude Code、Codex、Antigravity、Gemini 和 Kimi Code 是各自所有者的名称或商标，这里只用来说明 TokenDot 读取哪些工具的数据。费用是按 API 公开价格估算的，不等于你的套餐或账单实际收取的金额。全局重置提醒的数据来自 <a href="https://codex-reset.com/" rel="noopener">codex-reset.com</a> 和 <a href="https://nextreset.org/" rel="noopener">NextReset</a>，它们是独立的社区网站，不是官方排期。</p>
+      <p class="disclaimer">TokenDot 是独立项目，与 Anthropic、OpenAI、Google、Moonshot AI、DeepSeek 和 OpenCode 的开发者没有关联，也未获得它们的认可或赞助。Claude Code、Codex、Antigravity、Gemini、Kimi Code、OpenCode 和 DeepSeek Harness 是各自所有者的名称或商标，这里只用来说明 TokenDot 读取哪些工具的数据。费用是按 API 公开价格估算的，不等于你的套餐或账单实际收取的金额。DeepSeek 的模型在它工作日高峰时段以外按半价计；中国法定节假日 DeepSeek 也按半价收，TokenDot 按普通日期算。全局重置提醒的数据来自 <a href="https://codex-reset.com/" rel="noopener">codex-reset.com</a> 和 <a href="https://nextreset.org/" rel="noopener">NextReset</a>，它们是独立的社区网站，不是官方排期。</p>
       <div class="foot-bar">
         <p>© 2026 The TokenDot Authors · <a href="https://github.com/710leo/tokendot/blob/main/LICENSE" rel="noopener">Apache 2.0</a></p>
         <p class="foot-lang"><a href="../" lang="en" hreflang="en">English</a><span aria-current="true">简体中文</span><a href="../zh-hant/" lang="zh-Hant" hreflang="zh-Hant">繁體中文</a><a href="../ja/" lang="ja" hreflang="ja">日本語</a><a href="../ko/" lang="ko" hreflang="ko">한국어</a></p>

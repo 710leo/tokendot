@@ -10,7 +10,7 @@
 
 </div>
 
-TokenDot は、コーディングエージェントをどう使っているかを表示します。対象は Claude Code、Codex、Antigravity、Kimi Code で、トークン、推定コスト、速度、エラー、プランの使用制限がわかります。これらのエージェントがすでにマシンに書き出しているセッションファイルを読むだけなので、あなたとエージェントの間に何かを挟む必要はありません。プロキシもフックもラッパーコマンドも API キーも不要です。サーバーもアカウントもありません。使用状況の集計は手元のマシンで行い、セッションのテキストがマシンの外に出るのは、任意のインサイトをオンにした場合だけです（[データの扱い](#データの扱い)）。
+TokenDot は、コーディングエージェントをどう使っているかを表示します。対象は Claude Code、Codex、Antigravity、Kimi Code、OpenCode、DeepSeek Harness で、トークン、推定コスト、速度、エラー、プランの使用制限がわかります。これらのエージェントがすでにマシンに書き出しているセッションファイルを読むだけなので、あなたとエージェントの間に何かを挟む必要はありません。プロキシもフックもラッパーコマンドも API キーも不要です。サーバーもアカウントもありません。使用状況の集計は手元のマシンで行い、セッションのテキストがマシンの外に出るのは、任意のインサイトをオンにした場合だけです（[データの扱い](#データの扱い)）。
 
 ![30 秒のツアー：モデル別の日ごとのトークン、コスト、モデル別のターン時間、中断されたターンとエラー、1 つのセッションのターンとツール呼び出し、指摘、トレイパネル](docs/images/demo-ja.gif)
 
@@ -50,7 +50,7 @@ TokenDot は macOS、Windows、Linux 向けのデスクトップアプリです�
 - [ccusage](https://github.com/ryoppippi/ccusage) はコマンドラインツールです。約 20 種類のコーディングエージェントのローカルファイルを読み、トークンとコストを日、週、月、セッションごとにレポートし、JSON でも出力できます。ターミナルでのちょっとしたレポートやスクリプトに向いています。
 - [CodexBar](https://github.com/steipete/CodexBar) は macOS と Linux 向けのメニューバーアプリです。すでにあるログイン（OAuth、API キー、ブラウザーの Cookie、コマンドラインツール）を使い、約 100 の AI プロバイダーのプランの使用制限とリセット時刻を表示します。
 
-TokenDot が現在対応しているのは 4 つのエージェントですが、それぞれをより深く見られます。
+TokenDot が現在対応しているのは 6 つのエージェントですが、それぞれをより深く見られます。
 
 - SQLite に独自の履歴を保持するため、グラフは、エージェントのセッションファイルに残っている期間より前までさかのぼれます。
 - 速度（ターン時間、モデルリクエストの時間、ツール呼び出しの時間、初回トークンまでの時間）と品質（中断されたターン、API エラー、ツールの失敗）を、モデル別・時系列で計測します。
@@ -113,6 +113,10 @@ TokenDot は次のフォルダーを読みます。エージェントのデー�
 | Codex | `~/.codex/sessions/` | `CODEX_HOME` |
 | Antigravity | `~/.gemini/antigravity-cli/conversations/`（CLI）と `~/.gemini/antigravity/conversations/`（アプリ） | `AGY_HOME` |
 | Kimi Code | `~/.kimi-code/sessions/` | `KIMI_CODE_HOME` |
+| OpenCode | `~/.local/share/opencode/opencode.db` | `XDG_DATA_HOME`, `OPENCODE_DB` |
+| DeepSeek Harness | `~/.dsh/sessions/` | `DSH_HOME` |
+
+OpenCode はバージョン 2.0 以降に対応しています。OpenCode 1.x が保存したセッションは、OpenCode 2 を一度起動して新しい形式に移行すると表示されます。
 
 TokenDot はこれらのファイルを読むだけです。変更はせず、フックもインストールしません。
 
@@ -240,9 +244,9 @@ TokenDot は現在、プルリクエストを受け付けていません。バ�
 
 ## 免責事項
 
-TokenDot は独立したプロジェクトです。Anthropic、OpenAI、Google、Moonshot AI とは提携しておらず、これらの企業による承認や支援も受けていません。Claude Code、Codex、Antigravity、Gemini、Kimi Code は各所有者の名称または商標であり、ここでは TokenDot がどのツールのデータを読むかを示すためだけに使っています。
+TokenDot は独立したプロジェクトです。Anthropic、OpenAI、Google、Moonshot AI、DeepSeek、OpenCode の開発元とは提携しておらず、これらの企業による承認や支援も受けていません。Claude Code、Codex、Antigravity、Gemini、Kimi Code、OpenCode、DeepSeek Harness は各所有者の名称または商標であり、ここでは TokenDot がどのツールのデータを読むかを示すためだけに使っています。
 
-コストは API の公開価格に基づく推定値であり、プランや請求書で実際に請求される金額ではありません。一斉リセットのお知らせは、独立したコミュニティサイトである [codex-reset.com](https://codex-reset.com/) と [NextReset](https://nextreset.org/) のデータに基づいており、公式のスケジュールではありません。
+コストは API の公開価格に基づく推定値であり、プランや請求書で実際に請求される金額ではありません。DeepSeek のモデルは、平日のピーク時間帯以外は DeepSeek の半額で計算します。DeepSeek は中国の祝日も半額ですが、TokenDot は通常の日として計算します。一斉リセットのお知らせは、独立したコミュニティサイトである [codex-reset.com](https://codex-reset.com/) と [NextReset](https://nextreset.org/) のデータに基づいており、公式のスケジュールではありません。
 
 ## ライセンス
 

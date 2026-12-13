@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TokenDot: 코딩 에이전트를 엑스레이로 들여다보세요</title>
-<meta name="description" content="Claude Code, Codex, Antigravity, Kimi Code의 토큰, 비용, 속도, 오류, 요금제 한도를 보여 주는 무료 오픈 소스 메뉴 막대 앱입니다. 로컬 세션 파일만 읽습니다.">
+<meta name="description" content="Claude Code, Codex, Antigravity, Kimi Code, OpenCode, DeepSeek Harness의 토큰, 비용, 속도, 오류, 요금제 한도를 보여 주는 무료 오픈 소스 메뉴 막대 앱입니다. 로컬 세션 파일만 읽습니다.">
 <link rel="canonical" href="https://tokendot.app/ko/">
 <link rel="alternate" hreflang="en" href="https://tokendot.app/">
 <link rel="alternate" hreflang="zh-Hans" href="https://tokendot.app/zh/">
@@ -22,7 +22,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="TokenDot">
 <meta property="og:title" content="TokenDot: 코딩 에이전트를 엑스레이로 들여다보세요">
-<meta property="og:description" content="Claude Code, Codex, Antigravity, Kimi Code의 토큰, 비용, 속도, 오류, 요금제 한도를 보여 주는 무료 오픈 소스 메뉴 막대 앱입니다. 로컬 세션 파일만 읽습니다.">
+<meta property="og:description" content="Claude Code, Codex, Antigravity, Kimi Code, OpenCode, DeepSeek Harness의 토큰, 비용, 속도, 오류, 요금제 한도를 보여 주는 무료 오픈 소스 메뉴 막대 앱입니다. 로컬 세션 파일만 읽습니다.">
 <meta property="og:url" content="https://tokendot.app/ko/">
 <meta property="og:locale" content="ko_KR">
 <meta property="og:locale:alternate" content="en_US">
@@ -35,14 +35,14 @@
 <meta property="og:image:alt" content="TokenDot: 코딩 에이전트를 엑스레이로 들여다보세요. 오늘의 토큰과 비용, 모델별 토큰, 요금제 한도를 보여 주는 트레이 패널.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="TokenDot: 코딩 에이전트를 엑스레이로 들여다보세요">
-<meta name="twitter:description" content="Claude Code, Codex, Antigravity, Kimi Code의 토큰, 비용, 속도, 오류, 요금제 한도를 보여 주는 무료 오픈 소스 메뉴 막대 앱입니다. 로컬 세션 파일만 읽습니다.">
+<meta name="twitter:description" content="Claude Code, Codex, Antigravity, Kimi Code, OpenCode, DeepSeek Harness의 토큰, 비용, 속도, 오류, 요금제 한도를 보여 주는 무료 오픈 소스 메뉴 막대 앱입니다. 로컬 세션 파일만 읽습니다.">
 <meta name="twitter:image" content="https://tokendot.app/assets/og-ko.png">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
   "name": "TokenDot",
-  "description": "Claude Code, Codex, Antigravity, Kimi Code의 토큰, 비용, 속도, 오류, 요금제 한도를 보여 주는 무료 오픈 소스 메뉴 막대 앱입니다. 로컬 세션 파일만 읽습니다.",
+  "description": "Claude Code, Codex, Antigravity, Kimi Code, OpenCode, DeepSeek Harness의 토큰, 비용, 속도, 오류, 요금제 한도를 보여 주는 무료 오픈 소스 메뉴 막대 앱입니다. 로컬 세션 파일만 읽습니다.",
   "url": "https://tokendot.app/ko/",
   "image": "https://tokendot.app/assets/og-ko.png",
   "inLanguage": "ko",
@@ -90,7 +90,7 @@
     <div class="wrap">
       <div class="hero-text">
         <h1>코딩 에이전트를 엑스레이로 들여다보세요</h1>
-        <p class="hero-sub">Claude Code, Codex, Antigravity, Kimi Code에서 토큰이 어디에 쓰이는지, 어느 모델이 느린지, 어디서 턴이 실패하거나 중단되는지 볼 수 있습니다. TokenDot은 토큰을 낭비하는 습관을 짚어 주고, 요금제 한도와 초기화 알림을 메뉴 막대에 띄워 둡니다.</p>
+        <p class="hero-sub">Claude Code, Codex, Antigravity, Kimi Code, OpenCode, DeepSeek Harness에서 토큰이 어디에 쓰이는지, 어느 모델이 느린지, 어디서 턴이 실패하거나 중단되는지 볼 수 있습니다. TokenDot은 토큰을 낭비하는 습관을 짚어 주고, 요금제 한도와 초기화 알림을 메뉴 막대에 띄워 둡니다.</p>
         <div class="actions">
           <a class="btn btn-primary btn-lg" href="#install" data-download data-label-mac="macOS용 다운로드" data-label-win="Windows용 다운로드" data-label-linux="Linux용 다운로드">다운로드</a>
           <a class="btn btn-secondary btn-lg" href="https://github.com/710leo/tokendot" rel="noopener">GitHub에서 보기</a>
@@ -251,6 +251,8 @@
                 <tr><th scope="row">Codex</th><td><code>~/.codex/sessions/</code></td></tr>
                 <tr><th scope="row">Antigravity</th><td><code>~/.gemini/antigravity-cli/conversations/</code>(CLI)와 <code>~/.gemini/antigravity/conversations/</code>(앱)</td></tr>
                 <tr><th scope="row">Kimi Code</th><td><code>~/.kimi-code/sessions/</code></td></tr>
+                <tr><th scope="row">OpenCode</th><td><code>~/.local/share/opencode/opencode.db</code></td></tr>
+                <tr><th scope="row">DeepSeek Harness</th><td><code>~/.dsh/sessions/</code></td></tr>
               </tbody>
             </table>
           </div>
@@ -263,7 +265,7 @@
   <section class="section" id="compare" aria-labelledby="compare-title">
     <div class="wrap">
       <h2 id="compare-title">ccusage, CodexBar와는 이렇게 다릅니다</h2>
-      <p class="lede">널리 쓰이는 오픈 소스 도구 두 가지가 이 중 일부를 다룹니다. TokenDot은 현재 에이전트 네 개를 지원하며, 각 에이전트를 더 깊이 들여다봅니다.</p>
+      <p class="lede">널리 쓰이는 오픈 소스 도구 두 가지가 이 중 일부를 다룹니다. TokenDot은 현재 에이전트 여섯 개를 지원하며, 각 에이전트를 더 깊이 들여다봅니다.</p>
       <div class="table-scroll compare">
         <table>
           <thead>
@@ -271,7 +273,7 @@
           </thead>
           <tbody>
             <tr><th scope="row">형태</th><td>CLI 도구</td><td>macOS와 Linux용 메뉴 막대 앱</td><td>macOS, Windows, Linux용 데스크톱 앱</td></tr>
-            <tr><th scope="row">대상</th><td>코딩 에이전트 약 20개</td><td>AI 공급사 약 100개</td><td>코딩 에이전트 4개</td></tr>
+            <tr><th scope="row">대상</th><td>코딩 에이전트 약 20개</td><td>AI 공급사 약 100개</td><td>코딩 에이전트 6개</td></tr>
             <tr><th scope="row">보여 주는 것</th><td>일, 주, 월, 세션별 토큰과 비용, JSON 출력 지원</td><td>요금제 한도와 초기화 시각</td><td>토큰, 비용, 속도, 오류, 요금제 한도, 세션, 발견 사항</td></tr>
             <tr><th scope="row">데이터 출처</th><td>로컬 파일</td><td>이미 갖고 있는 로그인: OAuth, API 키, 브라우저 쿠키, CLI 도구</td><td>로컬 세션 파일</td></tr>
           </tbody>
@@ -356,7 +358,7 @@
       </nav>
     </div>
     <div class="foot-legal">
-      <p class="disclaimer">TokenDot은 독립 프로젝트입니다. Anthropic, OpenAI, Google, Moonshot AI와 제휴 관계가 없으며, 이들의 보증이나 후원을 받지 않습니다. Claude Code, Codex, Antigravity, Gemini, Kimi Code는 각 소유자의 이름 또는 상표이며, 여기서는 TokenDot이 어떤 도구를 읽는지 밝히기 위해서만 사용합니다. 비용은 API 정가 기준 추정치이며, 요금제나 청구서의 실제 금액이 아닙니다. 한도 일괄 초기화 알림은 독립 커뮤니티 사이트인 <a href="https://codex-reset.com/" rel="noopener">codex-reset.com</a>과 <a href="https://nextreset.org/" rel="noopener">NextReset</a>에서 가져오며, 공식 일정이 아닙니다.</p>
+      <p class="disclaimer">TokenDot은 독립 프로젝트입니다. Anthropic, OpenAI, Google, Moonshot AI, DeepSeek, OpenCode 개발사와 제휴 관계가 없으며, 이들의 보증이나 후원을 받지 않습니다. Claude Code, Codex, Antigravity, Gemini, Kimi Code, OpenCode, DeepSeek Harness는 각 소유자의 이름 또는 상표이며, 여기서는 TokenDot이 어떤 도구를 읽는지 밝히기 위해서만 사용합니다. 비용은 API 정가 기준 추정치이며, 요금제나 청구서의 실제 금액이 아닙니다. DeepSeek 모델은 평일 피크 시간대가 아니면 DeepSeek의 반값으로 계산합니다. DeepSeek는 중국 공휴일에도 반값을 받지만, TokenDot은 평일로 계산합니다. 한도 일괄 초기화 알림은 독립 커뮤니티 사이트인 <a href="https://codex-reset.com/" rel="noopener">codex-reset.com</a>과 <a href="https://nextreset.org/" rel="noopener">NextReset</a>에서 가져오며, 공식 일정이 아닙니다.</p>
       <div class="foot-bar">
         <p>© 2026 The TokenDot Authors · <a href="https://github.com/710leo/tokendot/blob/main/LICENSE" rel="noopener">Apache 2.0</a></p>
         <p class="foot-lang"><a href="../" lang="en" hreflang="en">English</a><a href="../zh/" lang="zh-Hans" hreflang="zh-Hans">简体中文</a><a href="../zh-hant/" lang="zh-Hant" hreflang="zh-Hant">繁體中文</a><a href="../ja/" lang="ja" hreflang="ja">日本語</a><span aria-current="true">한국어</span></p>

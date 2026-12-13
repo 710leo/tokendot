@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TokenDot：幫 coding agents 照張 X 光</title>
-<meta name="description" content="TokenDot 是免費開源的桌面應用程式，統計 Claude Code、Codex、Antigravity 和 Kimi Code 的 Token、費用、速度、錯誤和方案額度。只讀取本機 Session 檔案，不加代理，不需要 API 金鑰和帳號。">
+<meta name="description" content="TokenDot 是免費開源的桌面應用程式，統計 Claude Code、Codex、Antigravity、Kimi Code、OpenCode 和 DeepSeek Harness 的 Token、費用、速度、錯誤和方案額度。只讀取本機 Session 檔案，不加代理，不需要 API 金鑰和帳號。">
 <link rel="canonical" href="https://tokendot.app/zh-hant/">
 <link rel="alternate" hreflang="en" href="https://tokendot.app/">
 <link rel="alternate" hreflang="zh-Hans" href="https://tokendot.app/zh/">
@@ -22,7 +22,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="TokenDot">
 <meta property="og:title" content="TokenDot：幫 coding agents 照張 X 光">
-<meta property="og:description" content="TokenDot 是免費開源的桌面應用程式，統計 Claude Code、Codex、Antigravity 和 Kimi Code 的 Token、費用、速度、錯誤和方案額度。只讀取本機 Session 檔案，不加代理，不需要 API 金鑰和帳號。">
+<meta property="og:description" content="TokenDot 是免費開源的桌面應用程式，統計 Claude Code、Codex、Antigravity、Kimi Code、OpenCode 和 DeepSeek Harness 的 Token、費用、速度、錯誤和方案額度。只讀取本機 Session 檔案，不加代理，不需要 API 金鑰和帳號。">
 <meta property="og:url" content="https://tokendot.app/zh-hant/">
 <meta property="og:locale" content="zh_TW">
 <meta property="og:locale:alternate" content="en_US">
@@ -35,14 +35,14 @@
 <meta property="og:image:alt" content="TokenDot：幫 coding agents 照張 X 光。系統匣面板顯示今天的 Token 和費用、依模型的 Token，以及方案額度。">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="TokenDot：幫 coding agents 照張 X 光">
-<meta name="twitter:description" content="TokenDot 是免費開源的桌面應用程式，統計 Claude Code、Codex、Antigravity 和 Kimi Code 的 Token、費用、速度、錯誤和方案額度。只讀取本機 Session 檔案，不加代理，不需要 API 金鑰和帳號。">
+<meta name="twitter:description" content="TokenDot 是免費開源的桌面應用程式，統計 Claude Code、Codex、Antigravity、Kimi Code、OpenCode 和 DeepSeek Harness 的 Token、費用、速度、錯誤和方案額度。只讀取本機 Session 檔案，不加代理，不需要 API 金鑰和帳號。">
 <meta name="twitter:image" content="https://tokendot.app/assets/og-zh-hant.png">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
   "name": "TokenDot",
-  "description": "TokenDot 是免費開源的桌面應用程式，統計 Claude Code、Codex、Antigravity 和 Kimi Code 的 Token、費用、速度、錯誤和方案額度。只讀取本機 Session 檔案，不加代理，不需要 API 金鑰和帳號。",
+  "description": "TokenDot 是免費開源的桌面應用程式，統計 Claude Code、Codex、Antigravity、Kimi Code、OpenCode 和 DeepSeek Harness 的 Token、費用、速度、錯誤和方案額度。只讀取本機 Session 檔案，不加代理，不需要 API 金鑰和帳號。",
   "url": "https://tokendot.app/zh-hant/",
   "image": "https://tokendot.app/assets/og-zh-hant.png",
   "inLanguage": "zh-Hant",
@@ -90,7 +90,7 @@
     <div class="wrap">
       <div class="hero-text">
         <h1><span class="nobr">幫 coding agents</span> <span class="nobr">照張 X 光</span></h1>
-        <p class="hero-sub">Claude Code、Codex、Antigravity 和 Kimi Code 把 Token 花在了哪裡、哪個模型變慢了、哪裡中斷和出錯，TokenDot 都記了下來。它會指出哪些用法在多花 Token，方案額度和重置提醒就在選單列裡。</p>
+        <p class="hero-sub">Claude Code、Codex、Antigravity、Kimi Code、OpenCode 和 DeepSeek Harness 把 Token 花在了哪裡、哪個模型變慢了、哪裡中斷和出錯，TokenDot 都記了下來。它會指出哪些用法在多花 Token，方案額度和重置提醒就在選單列裡。</p>
         <div class="actions">
           <a class="btn btn-primary btn-lg" href="#install" data-download data-label-mac="下載 macOS 版" data-label-win="下載 Windows 版" data-label-linux="下載 Linux 版">下載</a>
           <a class="btn btn-secondary btn-lg" href="https://github.com/710leo/tokendot" rel="noopener">在 GitHub 查看</a>
@@ -251,6 +251,8 @@
                 <tr><th scope="row">Codex</th><td><code>~/.codex/sessions/</code></td></tr>
                 <tr><th scope="row">Antigravity</th><td><code>~/.gemini/antigravity-cli/conversations/</code>（命令列）和 <code>~/.gemini/antigravity/conversations/</code>（應用程式）</td></tr>
                 <tr><th scope="row">Kimi Code</th><td><code>~/.kimi-code/sessions/</code></td></tr>
+                <tr><th scope="row">OpenCode</th><td><code>~/.local/share/opencode/opencode.db</code></td></tr>
+                <tr><th scope="row">DeepSeek Harness</th><td><code>~/.dsh/sessions/</code></td></tr>
               </tbody>
             </table>
           </div>
@@ -263,7 +265,7 @@
   <section class="section" id="compare" aria-labelledby="compare-title">
     <div class="wrap">
       <h2 id="compare-title">和 ccusage、CodexBar 的區別</h2>
-      <p class="lede">有兩個常用的開源工具涵蓋了其中一部分。TokenDot 目前支援四個 coding agent，每個都看得更細。</p>
+      <p class="lede">有兩個常用的開源工具涵蓋了其中一部分。TokenDot 目前支援六個 coding agent，每個都看得更細。</p>
       <div class="table-scroll compare">
         <table>
           <thead>
@@ -271,7 +273,7 @@
           </thead>
           <tbody>
             <tr><th scope="row">形式</th><td>命令列工具</td><td>macOS 和 Linux 的選單列應用程式</td><td>macOS、Windows 和 Linux 的桌面應用程式</td></tr>
-            <tr><th scope="row">涵蓋</th><td>約 20 種 coding agent</td><td>約 100 個 AI 服務</td><td>4 個 coding agent</td></tr>
+            <tr><th scope="row">涵蓋</th><td>約 20 種 coding agent</td><td>約 100 個 AI 服務</td><td>6 個 coding agent</td></tr>
             <tr><th scope="row">能看什麼</th><td>依天、週、月或 Session 的 Token 和費用，支援 JSON 輸出</td><td>方案額度和重置時間</td><td>Token、費用、速度、錯誤、方案額度、Session 和發現</td></tr>
             <tr><th scope="row">資料來源</th><td>本機檔案</td><td>你已有的登入方式：OAuth、API 金鑰、瀏覽器 Cookie、命令列工具</td><td>本機 Session 檔案</td></tr>
           </tbody>
@@ -356,7 +358,7 @@
       </nav>
     </div>
     <div class="foot-legal">
-      <p class="disclaimer">TokenDot 是獨立專案，與 Anthropic、OpenAI、Google 和 Moonshot AI 沒有關聯，也未獲得它們的認可或贊助。Claude Code、Codex、Antigravity、Gemini 和 Kimi Code 是各自所有者的名稱或商標，這裡只用來說明 TokenDot 讀取哪些工具的資料。費用是依 API 公開價格估算的，不等於你的方案或帳單實際收取的金額。全域重置提醒的資料來自 <a href="https://codex-reset.com/" rel="noopener">codex-reset.com</a> 和 <a href="https://nextreset.org/" rel="noopener">NextReset</a>，它們是獨立的社群網站，不是官方排程。</p>
+      <p class="disclaimer">TokenDot 是獨立專案，與 Anthropic、OpenAI、Google、Moonshot AI、DeepSeek 和 OpenCode 的開發者沒有關聯，也未獲得它們的認可或贊助。Claude Code、Codex、Antigravity、Gemini、Kimi Code、OpenCode 和 DeepSeek Harness 是各自所有者的名稱或商標，這裡只用來說明 TokenDot 讀取哪些工具的資料。費用是依 API 公開價格估算的，不等於你的方案或帳單實際收取的金額。DeepSeek 的模型在它平日尖峰時段以外按半價計算；中國法定節假日 DeepSeek 也按半價收費，TokenDot 按一般日期計算。全域重置提醒的資料來自 <a href="https://codex-reset.com/" rel="noopener">codex-reset.com</a> 和 <a href="https://nextreset.org/" rel="noopener">NextReset</a>，它們是獨立的社群網站，不是官方排程。</p>
       <div class="foot-bar">
         <p>© 2026 The TokenDot Authors · <a href="https://github.com/710leo/tokendot/blob/main/LICENSE" rel="noopener">Apache 2.0</a></p>
         <p class="foot-lang"><a href="../" lang="en" hreflang="en">English</a><a href="../zh/" lang="zh-Hans" hreflang="zh-Hans">简体中文</a><span aria-current="true">繁體中文</span><a href="../ja/" lang="ja" hreflang="ja">日本語</a><a href="../ko/" lang="ko" hreflang="ko">한국어</a></p>

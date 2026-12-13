@@ -10,7 +10,7 @@
 
 </div>
 
-TokenDot은 코딩 에이전트를 어떻게 쓰고 있는지 보여 줍니다. Claude Code, Codex, Antigravity, Kimi Code의 토큰, 추정 비용, 속도, 오류, 요금제 한도를 확인할 수 있습니다. 에이전트가 이미 내 컴퓨터에 기록하는 세션 파일만 읽으므로, 나와 에이전트 사이에 끼워 넣을 것이 없습니다. 프록시도, 훅도, 래퍼 명령도, API 키도 필요 없습니다. 서버도 계정도 없습니다. 사용량 통계는 내 컴퓨터에서 계산하며, 세션 내용은 선택 기능인 인사이트를 켰을 때만 내 컴퓨터 밖으로 나갑니다([내 데이터](#내-데이터)).
+TokenDot은 코딩 에이전트를 어떻게 쓰고 있는지 보여 줍니다. Claude Code, Codex, Antigravity, Kimi Code, OpenCode, DeepSeek Harness의 토큰, 추정 비용, 속도, 오류, 요금제 한도를 확인할 수 있습니다. 에이전트가 이미 내 컴퓨터에 기록하는 세션 파일만 읽으므로, 나와 에이전트 사이에 끼워 넣을 것이 없습니다. 프록시도, 훅도, 래퍼 명령도, API 키도 필요 없습니다. 서버도 계정도 없습니다. 사용량 통계는 내 컴퓨터에서 계산하며, 세션 내용은 선택 기능인 인사이트를 켰을 때만 내 컴퓨터 밖으로 나갑니다([내 데이터](#내-데이터)).
 
 ![30초 둘러보기: 모델별 일일 토큰, 비용, 모델별 턴 시간, 중단된 턴과 오류, 한 세션의 턴과 도구 호출, 발견 사항, 트레이 패널](docs/images/demo-ko.gif)
 
@@ -50,7 +50,7 @@ TokenDot은 macOS, Windows, Linux용 데스크톱 앱입니다.
 - [ccusage](https://github.com/ryoppippi/ccusage)는 CLI 도구입니다. 약 20개 코딩 에이전트의 로컬 파일을 읽어 토큰과 비용을 일, 주, 월, 세션별로 집계하며, JSON으로도 출력합니다. 터미널에서 빠르게 보는 리포트와 스크립트에 적합합니다.
 - [CodexBar](https://github.com/steipete/CodexBar)는 macOS와 Linux용 메뉴 막대 앱입니다. 이미 갖고 있는 로그인(OAuth, API 키, 브라우저 쿠키, CLI 도구)을 사용해 약 100개 AI 공급사의 요금제 한도와 초기화 시각을 보여 줍니다.
 
-TokenDot은 현재 에이전트 네 개를 지원하며, 각 에이전트를 더 깊이 들여다봅니다.
+TokenDot은 현재 에이전트 여섯 개를 지원하며, 각 에이전트를 더 깊이 들여다봅니다.
 
 - SQLite에 기록을 따로 보관하므로, 차트는 에이전트가 남겨 두는 세션 파일보다 더 과거까지 거슬러 올라갑니다.
 - 속도(턴 시간, 모델 요청 시간, 도구 호출 시간, 첫 토큰까지 걸린 시간)와 품질(중단된 턴, API 오류, 도구 실패)을 모델별, 기간별로 측정합니다.
@@ -113,6 +113,10 @@ TokenDot은 다음 폴더를 읽습니다. 에이전트의 데이터를 다른 �
 | Codex | `~/.codex/sessions/` | `CODEX_HOME` |
 | Antigravity | `~/.gemini/antigravity-cli/conversations/`(CLI)와 `~/.gemini/antigravity/conversations/`(앱) | `AGY_HOME` |
 | Kimi Code | `~/.kimi-code/sessions/` | `KIMI_CODE_HOME` |
+| OpenCode | `~/.local/share/opencode/opencode.db` | `XDG_DATA_HOME`, `OPENCODE_DB` |
+| DeepSeek Harness | `~/.dsh/sessions/` | `DSH_HOME` |
+
+OpenCode는 2.0 버전부터 지원합니다. OpenCode 1.x가 저장한 세션은 OpenCode 2를 한 번 실행해 새 형식으로 옮긴 뒤에 보입니다.
 
 TokenDot은 이 파일들을 읽기만 합니다. 파일을 바꾸지 않으며 훅도 설치하지 않습니다.
 
@@ -240,9 +244,9 @@ TokenDot은 당분간 풀 리퀘스트를 받지 않습니다. 버그 보고와 
 
 ## 면책 조항
 
-TokenDot은 독립 프로젝트입니다. Anthropic, OpenAI, Google, Moonshot AI와 제휴 관계가 없으며, 이들의 보증이나 후원을 받지 않습니다. Claude Code, Codex, Antigravity, Gemini, Kimi Code는 각 소유자의 이름 또는 상표이며, 여기서는 TokenDot이 어떤 도구를 읽는지 밝히기 위해서만 사용합니다.
+TokenDot은 독립 프로젝트입니다. Anthropic, OpenAI, Google, Moonshot AI, DeepSeek, OpenCode 개발사와 제휴 관계가 없으며, 이들의 보증이나 후원을 받지 않습니다. Claude Code, Codex, Antigravity, Gemini, Kimi Code, OpenCode, DeepSeek Harness는 각 소유자의 이름 또는 상표이며, 여기서는 TokenDot이 어떤 도구를 읽는지 밝히기 위해서만 사용합니다.
 
-비용은 API 정가 기준 추정치이며, 요금제나 청구서의 실제 금액이 아닙니다. 한도 일괄 초기화 알림은 독립 커뮤니티 사이트인 [codex-reset.com](https://codex-reset.com/)과 [NextReset](https://nextreset.org/)에서 가져오며, 공식 일정이 아닙니다.
+비용은 API 정가 기준 추정치이며, 요금제나 청구서의 실제 금액이 아닙니다. DeepSeek 모델은 평일 피크 시간대가 아니면 DeepSeek의 반값으로 계산합니다. DeepSeek는 중국 공휴일에도 반값을 받지만, TokenDot은 평일로 계산합니다. 한도 일괄 초기화 알림은 독립 커뮤니티 사이트인 [codex-reset.com](https://codex-reset.com/)과 [NextReset](https://nextreset.org/)에서 가져오며, 공식 일정이 아닙니다.
 
 ## 라이선스
 

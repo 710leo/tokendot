@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TokenDot: X-ray your coding agents</title>
-<meta name="description" content="A free, open source menu bar app that shows tokens, cost, speed, errors and plan limits for Claude Code, Codex, Antigravity and Kimi Code. It only reads local session files.">
+<meta name="description" content="A free, open source menu bar app that shows tokens, cost, speed, errors and plan limits for Claude Code, Codex, Antigravity, Kimi Code, OpenCode and DeepSeek Harness. It only reads local session files.">
 <link rel="canonical" href="https://tokendot.app/">
 <link rel="alternate" hreflang="en" href="https://tokendot.app/">
 <link rel="alternate" hreflang="zh-Hans" href="https://tokendot.app/zh/">
@@ -22,7 +22,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="TokenDot">
 <meta property="og:title" content="TokenDot: X-ray your coding agents">
-<meta property="og:description" content="A free, open source menu bar app that shows tokens, cost, speed, errors and plan limits for Claude Code, Codex, Antigravity and Kimi Code. It only reads local session files.">
+<meta property="og:description" content="A free, open source menu bar app that shows tokens, cost, speed, errors and plan limits for Claude Code, Codex, Antigravity, Kimi Code, OpenCode and DeepSeek Harness. It only reads local session files.">
 <meta property="og:url" content="https://tokendot.app/">
 <meta property="og:locale" content="en_US">
 <meta property="og:locale:alternate" content="zh_CN">
@@ -35,14 +35,14 @@
 <meta property="og:image:alt" content="TokenDot: X-ray your coding agents. The tray panel with today's tokens and cost, tokens by model, and plan limits.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="TokenDot: X-ray your coding agents">
-<meta name="twitter:description" content="A free, open source menu bar app that shows tokens, cost, speed, errors and plan limits for Claude Code, Codex, Antigravity and Kimi Code. It only reads local session files.">
+<meta name="twitter:description" content="A free, open source menu bar app that shows tokens, cost, speed, errors and plan limits for Claude Code, Codex, Antigravity, Kimi Code, OpenCode and DeepSeek Harness. It only reads local session files.">
 <meta name="twitter:image" content="https://tokendot.app/assets/og-en.png">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
   "name": "TokenDot",
-  "description": "A free, open source menu bar app that shows tokens, cost, speed, errors and plan limits for Claude Code, Codex, Antigravity and Kimi Code. It only reads local session files.",
+  "description": "A free, open source menu bar app that shows tokens, cost, speed, errors and plan limits for Claude Code, Codex, Antigravity, Kimi Code, OpenCode and DeepSeek Harness. It only reads local session files.",
   "url": "https://tokendot.app/",
   "image": "https://tokendot.app/assets/og-en.png",
   "inLanguage": "en",
@@ -90,7 +90,7 @@
     <div class="wrap">
       <div class="hero-text">
         <h1>X-ray your coding agents.</h1>
-        <p class="hero-sub">See where your tokens go, which model is slow, and where turns fail or get interrupted, across Claude Code, Codex, Antigravity and Kimi Code. TokenDot points out habits that waste tokens, and keeps plan limits and reset reminders in your menu bar.</p>
+        <p class="hero-sub">See where your tokens go, which model is slow, and where turns fail or get interrupted, across Claude Code, Codex, Antigravity, Kimi Code, OpenCode and DeepSeek Harness. TokenDot points out habits that waste tokens, and keeps plan limits and reset reminders in your menu bar.</p>
         <div class="actions">
           <a class="btn btn-primary btn-lg" href="#install" data-download data-label-mac="Download for macOS" data-label-win="Download for Windows" data-label-linux="Download for Linux">Download</a>
           <a class="btn btn-secondary btn-lg" href="https://github.com/710leo/tokendot" rel="noopener">View on GitHub</a>
@@ -251,6 +251,8 @@
                 <tr><th scope="row">Codex</th><td><code>~/.codex/sessions/</code></td></tr>
                 <tr><th scope="row">Antigravity</th><td><code>~/.gemini/antigravity-cli/conversations/</code> (CLI) and <code>~/.gemini/antigravity/conversations/</code> (App)</td></tr>
                 <tr><th scope="row">Kimi Code</th><td><code>~/.kimi-code/sessions/</code></td></tr>
+                <tr><th scope="row">OpenCode</th><td><code>~/.local/share/opencode/opencode.db</code></td></tr>
+                <tr><th scope="row">DeepSeek Harness</th><td><code>~/.dsh/sessions/</code></td></tr>
               </tbody>
             </table>
           </div>
@@ -263,7 +265,7 @@
   <section class="section" id="compare" aria-labelledby="compare-title">
     <div class="wrap">
       <h2 id="compare-title">How it compares with ccusage and CodexBar</h2>
-      <p class="lede">Two popular open source tools cover parts of this. TokenDot supports four agents today and goes further into each one.</p>
+      <p class="lede">Two popular open source tools cover parts of this. TokenDot supports six agents today and goes further into each one.</p>
       <div class="table-scroll compare">
         <table>
           <thead>
@@ -271,7 +273,7 @@
           </thead>
           <tbody>
             <tr><th scope="row">Form</th><td>Command line tool</td><td>Menu bar app for macOS and Linux</td><td>Desktop app for macOS, Windows and Linux</td></tr>
-            <tr><th scope="row">Covers</th><td>About 20 coding agents</td><td>About 100 AI providers</td><td>4 coding agents</td></tr>
+            <tr><th scope="row">Covers</th><td>About 20 coding agents</td><td>About 100 AI providers</td><td>6 coding agents</td></tr>
             <tr><th scope="row">Shows</th><td>Tokens and cost by day, week, month or session, with JSON output</td><td>Plan limits and reset times</td><td>Tokens, cost, speed, errors, plan limits, sessions and findings</td></tr>
             <tr><th scope="row">Gets data from</th><td>Local files</td><td>Logins you already have: OAuth, API keys, browser cookies, command line tools</td><td>Local session files</td></tr>
           </tbody>
@@ -356,7 +358,7 @@
       </nav>
     </div>
     <div class="foot-legal">
-      <p class="disclaimer">TokenDot is an independent project. It is not affiliated with, endorsed by or sponsored by Anthropic, OpenAI, Google or Moonshot AI. Claude Code, Codex, Antigravity, Gemini and Kimi Code are names or trademarks of their owners, used here only to say which tools TokenDot reads. Costs are estimates at API list prices, not what your plan or invoice charges. The global reset reminders come from <a href="https://codex-reset.com/" rel="noopener">codex-reset.com</a> and <a href="https://nextreset.org/" rel="noopener">NextReset</a>, independent community sites; they are not official schedules.</p>
+      <p class="disclaimer">TokenDot is an independent project. It is not affiliated with, endorsed by or sponsored by Anthropic, OpenAI, Google, Moonshot AI, DeepSeek or the makers of OpenCode. Claude Code, Codex, Antigravity, Gemini, Kimi Code, OpenCode and DeepSeek Harness are names or trademarks of their owners, used here only to say which tools TokenDot reads. Costs are estimates at API list prices, not what your plan or invoice charges. DeepSeek models get DeepSeek's half price outside its weekday peak hours; Chinese public holidays, which DeepSeek also bills at half price, are priced as ordinary days. The global reset reminders come from <a href="https://codex-reset.com/" rel="noopener">codex-reset.com</a> and <a href="https://nextreset.org/" rel="noopener">NextReset</a>, independent community sites; they are not official schedules.</p>
       <div class="foot-bar">
         <p>© 2026 The TokenDot Authors · <a href="https://github.com/710leo/tokendot/blob/main/LICENSE" rel="noopener">Apache 2.0</a></p>
         <p class="foot-lang"><span aria-current="true">English</span><a href="./zh/" lang="zh-Hans" hreflang="zh-Hans">简体中文</a><a href="./zh-hant/" lang="zh-Hant" hreflang="zh-Hant">繁體中文</a><a href="./ja/" lang="ja" hreflang="ja">日本語</a><a href="./ko/" lang="ko" hreflang="ko">한국어</a></p>

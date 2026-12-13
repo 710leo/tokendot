@@ -10,7 +10,7 @@ English | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [�
 
 </div>
 
-TokenDot shows how you use coding agents: tokens, estimated cost, speed, errors and plan limits for Claude Code, Codex, Antigravity and Kimi Code. It only reads the session files those agents already write on your machine, so there is nothing to put between you and them: no proxy, no hooks, no wrapper commands, no API keys. It has no server and no account. Usage stats are computed on your machine, and session text leaves it only if you turn on the optional Insights ([Your data](#your-data)).
+TokenDot shows how you use coding agents: tokens, estimated cost, speed, errors and plan limits for Claude Code, Codex, Antigravity, Kimi Code, OpenCode and DeepSeek Harness. It only reads the session files those agents already write on your machine, so there is nothing to put between you and them: no proxy, no hooks, no wrapper commands, no API keys. It has no server and no account. Usage stats are computed on your machine, and session text leaves it only if you turn on the optional Insights ([Your data](#your-data)).
 
 ![A 30-second tour: tokens per day by model, cost, turn time by model, interrupted turns and errors, a session's turns and tool calls, findings, and the tray panel](docs/images/demo.gif)
 
@@ -50,7 +50,7 @@ Two popular open source tools cover parts of this:
 - [ccusage](https://github.com/ryoppippi/ccusage) is a command line tool. It reads the local files of about 20 coding agents and reports tokens and cost by day, week, month or session, with JSON output. It suits quick reports in a terminal and scripts.
 - [CodexBar](https://github.com/steipete/CodexBar) is a menu bar app for macOS and Linux. It shows plan limits and reset times for about 100 AI providers, using logins you already have: OAuth, API keys, browser cookies and command line tools.
 
-TokenDot supports four agents today and goes further into each one:
+TokenDot supports six agents today and goes further into each one:
 
 - It keeps its own history in SQLite, so charts go back further than the session files the agents keep.
 - It measures speed (turn time, model request time, tool call time, time to first token) and quality (interrupted turns, API errors, tool failures), by model and over time.
@@ -113,6 +113,10 @@ TokenDot reads these folders. Set the variable in the last column if you moved a
 | Codex | `~/.codex/sessions/` | `CODEX_HOME` |
 | Antigravity | `~/.gemini/antigravity-cli/conversations/` (CLI) and `~/.gemini/antigravity/conversations/` (App) | `AGY_HOME` |
 | Kimi Code | `~/.kimi-code/sessions/` | `KIMI_CODE_HOME` |
+| OpenCode | `~/.local/share/opencode/opencode.db` | `XDG_DATA_HOME`, `OPENCODE_DB` |
+| DeepSeek Harness | `~/.dsh/sessions/` | `DSH_HOME` |
+
+OpenCode is read from version 2.0 on. Sessions kept by OpenCode 1.x appear once OpenCode 2 has started and moved them to its new format.
 
 TokenDot only reads these files. It does not change them and does not install hooks.
 
@@ -240,9 +244,9 @@ TokenDot does not accept pull requests for now. Bug reports and ideas are welcom
 
 ## Disclaimer
 
-TokenDot is an independent project. It is not affiliated with, endorsed by or sponsored by Anthropic, OpenAI, Google or Moonshot AI. Claude Code, Codex, Antigravity, Gemini and Kimi Code are names or trademarks of their owners, used here only to say which tools TokenDot reads.
+TokenDot is an independent project. It is not affiliated with, endorsed by or sponsored by Anthropic, OpenAI, Google, Moonshot AI, DeepSeek or the makers of OpenCode. Claude Code, Codex, Antigravity, Gemini, Kimi Code, OpenCode and DeepSeek Harness are names or trademarks of their owners, used here only to say which tools TokenDot reads.
 
-Costs are estimates at API list prices, not what your plan or invoice charges. The global reset reminders come from [codex-reset.com](https://codex-reset.com/) and [NextReset](https://nextreset.org/), independent community sites; they are not official schedules.
+Costs are estimates at API list prices, not what your plan or invoice charges. DeepSeek models get DeepSeek's half price outside its weekday peak hours; Chinese public holidays, which DeepSeek also bills at half price, are priced as ordinary days. The global reset reminders come from [codex-reset.com](https://codex-reset.com/) and [NextReset](https://nextreset.org/), independent community sites; they are not official schedules.
 
 ## License
 

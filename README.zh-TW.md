@@ -10,7 +10,7 @@
 
 </div>
 
-TokenDot 統計你使用 coding agent 的情況：Claude Code、Codex、Antigravity 和 Kimi Code 的 Token 用量、估算費用、速度、錯誤和方案額度。它不介入 coding agent 的運作：只讀取 coding agent 已經寫在你電腦上的 Session 檔案，不加代理、不裝 hook、不包裝指令，也不需要 API 金鑰。它沒有伺服器，不用註冊帳號。統計在本機完成；只有開啟選用的「洞察」後，Session 內容才會傳送出去，見[你的資料](#你的資料)。
+TokenDot 統計你使用 coding agent 的情況：Claude Code、Codex、Antigravity、Kimi Code、OpenCode 和 DeepSeek Harness 的 Token 用量、估算費用、速度、錯誤和方案額度。它不介入 coding agent 的運作：只讀取 coding agent 已經寫在你電腦上的 Session 檔案，不加代理、不裝 hook、不包裝指令，也不需要 API 金鑰。它沒有伺服器，不用註冊帳號。統計在本機完成；只有開啟選用的「洞察」後，Session 內容才會傳送出去，見[你的資料](#你的資料)。
 
 ![30 秒示範：依模型的每日 Token、費用、各模型回合耗時、中斷和錯誤、一個 Session 的回合與工具呼叫、發現，以及系統匣面板](docs/images/demo-zh-hant.gif)
 
@@ -50,7 +50,7 @@ TokenDot 是桌面應用程式，支援 macOS、Windows 和 Linux：
 - [ccusage](https://github.com/ryoppippi/ccusage) 是命令列工具，讀取約 20 種 coding agent 的本機檔案，依天、週、月或 Session 輸出 Token 和費用報告，支援 JSON 輸出，適合在終端機裡快速查看或寫進腳本。
 - [CodexBar](https://github.com/steipete/CodexBar) 是 macOS 和 Linux 上的選單列應用程式，藉助你已有的登入方式（OAuth、API 金鑰、瀏覽器 Cookie、命令列工具）顯示約 100 個 AI 服務的方案額度和重置時間。
 
-TokenDot 目前支援四個 coding agent，每個都看得更細：
+TokenDot 目前支援六個 coding agent，每個都看得更細：
 
 - 用 SQLite 保留自己的歷史紀錄，圖表能看到比 coding agent Session 檔案更早的資料。
 - 統計速度（回合耗時、模型請求耗時、工具呼叫耗時、首 Token 時間）和品質（中斷的回合、API 錯誤、工具失敗），可以依模型、依時間查看。
@@ -113,6 +113,10 @@ TokenDot 讀取下面這些資料夾。如果你改過某個 coding agent 的資
 | Codex | `~/.codex/sessions/` | `CODEX_HOME` |
 | Antigravity | `~/.gemini/antigravity-cli/conversations/`（命令列）和 `~/.gemini/antigravity/conversations/`（應用程式） | `AGY_HOME` |
 | Kimi Code | `~/.kimi-code/sessions/` | `KIMI_CODE_HOME` |
+| OpenCode | `~/.local/share/opencode/opencode.db` | `XDG_DATA_HOME`, `OPENCODE_DB` |
+| DeepSeek Harness | `~/.dsh/sessions/` | `DSH_HOME` |
+
+OpenCode 從 2.0 版起支援。OpenCode 1.x 保存的 Session，要等 OpenCode 2 啟動一次、把它們遷移到新格式後才看得到。
 
 TokenDot 只讀取這些檔案，不會修改，也不安裝 hook。
 
@@ -240,9 +244,9 @@ TokenDot 暫時不接受 Pull Request。發現 bug 或有想法，歡迎開 Issu
 
 ## 聲明
 
-TokenDot 是獨立專案，與 Anthropic、OpenAI、Google 和 Moonshot AI 沒有關聯，也未獲得它們的認可或贊助。Claude Code、Codex、Antigravity、Gemini 和 Kimi Code 是各自所有者的名稱或商標，這裡只用來說明 TokenDot 讀取哪些工具的資料。
+TokenDot 是獨立專案，與 Anthropic、OpenAI、Google、Moonshot AI、DeepSeek 和 OpenCode 的開發者沒有關聯，也未獲得它們的認可或贊助。Claude Code、Codex、Antigravity、Gemini、Kimi Code、OpenCode 和 DeepSeek Harness 是各自所有者的名稱或商標，這裡只用來說明 TokenDot 讀取哪些工具的資料。
 
-費用是依 API 公開價格估算的，不等於你的方案或帳單實際收取的金額。全域重置提醒的資料來自 [codex-reset.com](https://codex-reset.com/) 和 [NextReset](https://nextreset.org/)，它們是獨立的社群網站，不是官方排程。
+費用是依 API 公開價格估算的，不等於你的方案或帳單實際收取的金額。DeepSeek 的模型在它平日尖峰時段以外按半價計算；中國法定節假日 DeepSeek 也按半價收費，TokenDot 按一般日期計算。全域重置提醒的資料來自 [codex-reset.com](https://codex-reset.com/) 和 [NextReset](https://nextreset.org/)，它們是獨立的社群網站，不是官方排程。
 
 ## 授權條款
 

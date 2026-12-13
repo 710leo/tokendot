@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TokenDot：コーディングエージェントをレントゲンで見る</title>
-<meta name="description" content="Claude Code、Codex、Antigravity、Kimi Code のトークン、コスト、速度、エラー、プランの使用制限を表示する、無料でオープンソースのメニューバーアプリです。読むのはローカルのセッションファイルだけです。">
+<meta name="description" content="Claude Code、Codex、Antigravity、Kimi Code、OpenCode、DeepSeek Harness のトークン、コスト、速度、エラー、プランの使用制限を表示する、無料でオープンソースのメニューバーアプリです。読むのはローカルのセッションファイルだけです。">
 <link rel="canonical" href="https://tokendot.app/ja/">
 <link rel="alternate" hreflang="en" href="https://tokendot.app/">
 <link rel="alternate" hreflang="zh-Hans" href="https://tokendot.app/zh/">
@@ -22,7 +22,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="TokenDot">
 <meta property="og:title" content="TokenDot：コーディングエージェントをレントゲンで見る">
-<meta property="og:description" content="Claude Code、Codex、Antigravity、Kimi Code のトークン、コスト、速度、エラー、プランの使用制限を表示する、無料でオープンソースのメニューバーアプリです。読むのはローカルのセッションファイルだけです。">
+<meta property="og:description" content="Claude Code、Codex、Antigravity、Kimi Code、OpenCode、DeepSeek Harness のトークン、コスト、速度、エラー、プランの使用制限を表示する、無料でオープンソースのメニューバーアプリです。読むのはローカルのセッションファイルだけです。">
 <meta property="og:url" content="https://tokendot.app/ja/">
 <meta property="og:locale" content="ja_JP">
 <meta property="og:locale:alternate" content="en_US">
@@ -35,14 +35,14 @@
 <meta property="og:image:alt" content="TokenDot：コーディングエージェントをレントゲンで見る。今日のトークンとコスト、モデル別のトークン、プランの使用制限を表示するトレイパネル。">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="TokenDot：コーディングエージェントをレントゲンで見る">
-<meta name="twitter:description" content="Claude Code、Codex、Antigravity、Kimi Code のトークン、コスト、速度、エラー、プランの使用制限を表示する、無料でオープンソースのメニューバーアプリです。読むのはローカルのセッションファイルだけです。">
+<meta name="twitter:description" content="Claude Code、Codex、Antigravity、Kimi Code、OpenCode、DeepSeek Harness のトークン、コスト、速度、エラー、プランの使用制限を表示する、無料でオープンソースのメニューバーアプリです。読むのはローカルのセッションファイルだけです。">
 <meta name="twitter:image" content="https://tokendot.app/assets/og-ja.png">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
   "name": "TokenDot",
-  "description": "Claude Code、Codex、Antigravity、Kimi Code のトークン、コスト、速度、エラー、プランの使用制限を表示する、無料でオープンソースのメニューバーアプリです。読むのはローカルのセッションファイルだけです。",
+  "description": "Claude Code、Codex、Antigravity、Kimi Code、OpenCode、DeepSeek Harness のトークン、コスト、速度、エラー、プランの使用制限を表示する、無料でオープンソースのメニューバーアプリです。読むのはローカルのセッションファイルだけです。",
   "url": "https://tokendot.app/ja/",
   "image": "https://tokendot.app/assets/og-ja.png",
   "inLanguage": "ja",
@@ -90,7 +90,7 @@
     <div class="wrap">
       <div class="hero-text">
         <h1><span class="nobr">コーディング</span><span class="nobr">エージェントを</span><span class="nobr">レントゲンで見る</span></h1>
-        <p class="hero-sub">Claude Code、Codex、Antigravity、Kimi Code で、トークンがどこに使われているか、どのモデルが遅いか、どこでターンが失敗したり中断されたりしたかがわかります。TokenDot はトークンを無駄にする習慣を指摘し、プランの使用制限とリセットのお知らせをメニューバーに表示します。</p>
+        <p class="hero-sub">Claude Code、Codex、Antigravity、Kimi Code、OpenCode、DeepSeek Harness で、トークンがどこに使われているか、どのモデルが遅いか、どこでターンが失敗したり中断されたりしたかがわかります。TokenDot はトークンを無駄にする習慣を指摘し、プランの使用制限とリセットのお知らせをメニューバーに表示します。</p>
         <div class="actions">
           <a class="btn btn-primary btn-lg" href="#install" data-download data-label-mac="macOS 版をダウンロード" data-label-win="Windows 版をダウンロード" data-label-linux="Linux 版をダウンロード">ダウンロード</a>
           <a class="btn btn-secondary btn-lg" href="https://github.com/710leo/tokendot" rel="noopener">GitHub で見る</a>
@@ -251,6 +251,8 @@
                 <tr><th scope="row">Codex</th><td><code>~/.codex/sessions/</code></td></tr>
                 <tr><th scope="row">Antigravity</th><td><code>~/.gemini/antigravity-cli/conversations/</code>（CLI）と <code>~/.gemini/antigravity/conversations/</code>（アプリ）</td></tr>
                 <tr><th scope="row">Kimi Code</th><td><code>~/.kimi-code/sessions/</code></td></tr>
+                <tr><th scope="row">OpenCode</th><td><code>~/.local/share/opencode/opencode.db</code></td></tr>
+                <tr><th scope="row">DeepSeek Harness</th><td><code>~/.dsh/sessions/</code></td></tr>
               </tbody>
             </table>
           </div>
@@ -263,7 +265,7 @@
   <section class="section" id="compare" aria-labelledby="compare-title">
     <div class="wrap">
       <h2 id="compare-title">ccusage や CodexBar との違い</h2>
-      <p class="lede">よく使われているオープンソースのツール 2 つが、この一部をカバーしています。TokenDot が現在対応しているのは 4 つのエージェントですが、それぞれをより深く見られます。</p>
+      <p class="lede">よく使われているオープンソースのツール 2 つが、この一部をカバーしています。TokenDot が現在対応しているのは 6 つのエージェントですが、それぞれをより深く見られます。</p>
       <div class="table-scroll compare">
         <table>
           <thead>
@@ -271,7 +273,7 @@
           </thead>
           <tbody>
             <tr><th scope="row">形態</th><td>コマンドラインツール</td><td>macOS と Linux 向けのメニューバーアプリ</td><td>macOS、Windows、Linux 向けのデスクトップアプリ</td></tr>
-            <tr><th scope="row">対象</th><td>約 20 種類のコーディングエージェント</td><td>約 100 の AI プロバイダー</td><td>4 つのコーディングエージェント</td></tr>
+            <tr><th scope="row">対象</th><td>約 20 種類のコーディングエージェント</td><td>約 100 の AI プロバイダー</td><td>6 つのコーディングエージェント</td></tr>
             <tr><th scope="row">表示内容</th><td>日、週、月、セッションごとのトークンとコスト、JSON 出力</td><td>プランの使用制限とリセット時刻</td><td>トークン、コスト、速度、エラー、プランの使用制限、セッション、指摘</td></tr>
             <tr><th scope="row">データの取得元</th><td>ローカルファイル</td><td>既存のログイン：OAuth、API キー、ブラウザーの Cookie、コマンドラインツール</td><td>ローカルのセッションファイル</td></tr>
           </tbody>
@@ -356,7 +358,7 @@
       </nav>
     </div>
     <div class="foot-legal">
-      <p class="disclaimer">TokenDot は独立したプロジェクトです。Anthropic、OpenAI、Google、Moonshot AI とは提携しておらず、これらの企業による承認や支援も受けていません。Claude Code、Codex、Antigravity、Gemini、Kimi Code は各所有者の名称または商標であり、ここでは TokenDot がどのツールのデータを読むかを示すためだけに使っています。コストは API の公開価格に基づく推定値であり、プランや請求書で実際に請求される金額ではありません。一斉リセットのお知らせは、独立したコミュニティサイトである <a href="https://codex-reset.com/" rel="noopener">codex-reset.com</a> と <a href="https://nextreset.org/" rel="noopener">NextReset</a> のデータに基づいており、公式のスケジュールではありません。</p>
+      <p class="disclaimer">TokenDot は独立したプロジェクトです。Anthropic、OpenAI、Google、Moonshot AI、DeepSeek、OpenCode の開発元とは提携しておらず、これらの企業による承認や支援も受けていません。Claude Code、Codex、Antigravity、Gemini、Kimi Code、OpenCode、DeepSeek Harness は各所有者の名称または商標であり、ここでは TokenDot がどのツールのデータを読むかを示すためだけに使っています。コストは API の公開価格に基づく推定値であり、プランや請求書で実際に請求される金額ではありません。DeepSeek のモデルは、平日のピーク時間帯以外は DeepSeek の半額で計算します。DeepSeek は中国の祝日も半額ですが、TokenDot は通常の日として計算します。一斉リセットのお知らせは、独立したコミュニティサイトである <a href="https://codex-reset.com/" rel="noopener">codex-reset.com</a> と <a href="https://nextreset.org/" rel="noopener">NextReset</a> のデータに基づいており、公式のスケジュールではありません。</p>
       <div class="foot-bar">
         <p>© 2026 The TokenDot Authors · <a href="https://github.com/710leo/tokendot/blob/main/LICENSE" rel="noopener">Apache 2.0</a></p>
         <p class="foot-lang"><a href="../" lang="en" hreflang="en">English</a><a href="../zh/" lang="zh-Hans" hreflang="zh-Hans">简体中文</a><a href="../zh-hant/" lang="zh-Hant" hreflang="zh-Hant">繁體中文</a><span aria-current="true">日本語</span><a href="../ko/" lang="ko" hreflang="ko">한국어</a></p>
