@@ -27,8 +27,8 @@ TokenDot は macOS、Windows、Linux 向けのデスクトップアプリです�
 | OS | 内容 | インストール |
 | --- | --- | --- |
 | macOS 12 以降 | 今日のトークンを表示するメニューバー項目、トレイパネル、メインウィンドウ | [ディスクイメージ](#macos) |
-| Windows（x64） | システムトレイのアイコン、トレイパネル、メインウィンドウ | [インストーラー](#windows) |
-| Linux（x86_64） | メインウィンドウとトレイメニュー | [AppImage、.deb、.rpm](#linux) |
+| Windows 10 以降 | システムトレイのアイコン、トレイパネル、メインウィンドウ | [インストーラー](#windows) |
+| Linux | メインウィンドウとトレイメニュー | [AppImage](#linux) |
 
 ## 表示できること
 
@@ -99,19 +99,20 @@ macOS 12 以降が必要です。Apple シリコンと Intel のどちらにも�
 
 ### Windows
 
-インストーラーは 64 ビット（x64）の Windows 用です。
+Windows 10 以降が必要です。x64 と ARM64 のどちらにも対応しています。
 
-1. [Releases](https://github.com/710leo/tokendot/releases) から `TokenDot-<version>-windows-x64-setup.exe` をダウンロードします。`TokenDot-<version>-windows-x64.msi` も同じアプリをインストールするもので、MSI パッケージを配布するツール向けです。
+1. [Releases](https://github.com/710leo/tokendot/releases) から `TokenDot-<version>-windows-x64-setup.exe` をダウンロードします。ARM64 の PC では `TokenDot-<version>-windows-arm64-setup.exe` を選びます。同じページにある `.msi` も同じアプリをインストールするもので、MSI パッケージを配布するツール向けです。
 2. インストーラーを実行します。インストーラーはコード署名されていないため、Microsoft Defender SmartScreen が「Windows によって PC が保護されました」と表示することがあります。その場合は **詳細情報** をクリックし、続けて **実行** をクリックしてください。
 3. スタートメニューから TokenDot を開きます。トレイアイコンをクリックするとトレイパネルが開き、右クリックすると **TokenDot を開く** と **終了** が表示されます。
 
 ### Linux
 
-パッケージは x86_64 用です。Ubuntu 22.04 でビルドしているため、それと同じかより新しいディストリビューション（glibc 2.35 以降）が必要です。[Releases](https://github.com/710leo/tokendot/releases) からいずれかをダウンロードしてください。
+Linux 版は AppImage で、x86_64 用と ARM64 用があります。Ubuntu 22.04 でビルドしているため、それと同じかより新しいディストリビューション（glibc 2.35 以降）が必要です。
 
-- Debian、Ubuntu とその派生ディストリビューション：`TokenDot-<version>-linux-amd64.deb`。`sudo apt install ./TokenDot-<version>-linux-amd64.deb` でインストールします。
-- Fedora など RPM ベースのシステム：`TokenDot-<version>-linux-x86_64.rpm`。Fedora では `sudo dnf install ./TokenDot-<version>-linux-x86_64.rpm` でインストールします。
-- その他のディストリビューション：`TokenDot-<version>-linux-x86_64.AppImage`。`chmod +x` で実行権限を付けて実行します。AppImage には FUSE 2（`libfuse2`）が必要です。
+1. [Releases](https://github.com/710leo/tokendot/releases) から `TokenDot-<version>-linux-x86_64.AppImage` をダウンロードします。ARM64 では `TokenDot-<version>-linux-aarch64.AppImage` を選びます。
+2. `chmod +x` で実行権限を付けて実行します。起動には `fusermount` が必要です。デスクトップ環境にはたいてい入っていますが、見つからないと表示された場合は `fuse3` パッケージをインストールしてください。
+
+同じページには、両方のアーキテクチャ向けの `.deb` と `.rpm` パッケージもあります。インストールするとアプリケーションメニューに追加され、システムの WebKitGTK を使います。Debian、Ubuntu とその派生ディストリビューションでは `sudo apt install ./TokenDot-<version>-linux-amd64.deb`、Fedora では `sudo dnf install ./TokenDot-<version>-linux-x86_64.rpm` でインストールします。
 
 Linux にはトレイパネルがありません。トレイアイコンをクリックすると、**TokenDot を開く** と **終了** のメニューが開きます。
 

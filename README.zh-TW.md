@@ -27,8 +27,8 @@ TokenDot 是桌面應用程式，支援 macOS、Windows 和 Linux：
 | 系統 | 形式 | 安裝 |
 | --- | --- | --- |
 | macOS 12 以上 | 選單列顯示今天的 Token，另有系統匣面板和主視窗 | [磁碟映像檔](#macos) |
-| Windows（x64） | 系統匣圖示、系統匣面板和主視窗 | [安裝程式](#windows) |
-| Linux（x86_64） | 主視窗和系統匣選單 | [AppImage、deb 或 rpm 套件](#linux) |
+| Windows 10 以上 | 系統匣圖示、系統匣面板和主視窗 | [安裝程式](#windows) |
+| Linux | 主視窗和系統匣選單 | [AppImage](#linux) |
 
 ## 能看到什麼
 
@@ -99,19 +99,20 @@ TokenDot 只讀取這些檔案，不會修改，也不安裝 hook。想要支援
 
 ### Windows
 
-安裝程式適用於 64 位元（x64）Windows。
+需要 Windows 10 或更新版本，x64 和 ARM64 都支援。
 
-1. 從 [Releases](https://github.com/710leo/tokendot/releases) 下載 `TokenDot-<version>-windows-x64-setup.exe`。`TokenDot-<version>-windows-x64.msi` 安裝的是同一個應用程式，適合用部署工具大量安裝。
+1. 從 [Releases](https://github.com/710leo/tokendot/releases) 下載 `TokenDot-<version>-windows-x64-setup.exe`，ARM64 電腦下載 `TokenDot-<version>-windows-arm64-setup.exe`。同一頁面上的 `.msi` 安裝的是同一個應用程式，適合用部署工具大量安裝。
 2. 執行安裝程式。安裝程式沒有程式碼簽章，Microsoft Defender SmartScreen 可能會顯示「Windows 已保護您的電腦」，點 **其他資訊**，再點 **仍要執行** 即可。
 3. 從「開始」功能表開啟 TokenDot。點一下系統匣圖示開啟系統匣面板，按右鍵則有 **開啟 TokenDot** 和 **結束**。
 
 ### Linux
 
-安裝套件只有 x86_64 版本，在 Ubuntu 22.04 上建置，發行版不能比它更舊（需要 glibc 2.35 以上）。從 [Releases](https://github.com/710leo/tokendot/releases) 依發行版選一個下載：
+Linux 版是 AppImage，有 x86_64 和 ARM64 兩個版本，在 Ubuntu 22.04 上建置，發行版不能比它更舊（需要 glibc 2.35 以上）。
 
-- Debian、Ubuntu 及其衍生版：下載 `TokenDot-<version>-linux-amd64.deb`，用 `sudo apt install ./TokenDot-<version>-linux-amd64.deb` 安裝。
-- Fedora 等使用 RPM 的發行版：下載 `TokenDot-<version>-linux-x86_64.rpm`，在 Fedora 上用 `sudo dnf install ./TokenDot-<version>-linux-x86_64.rpm` 安裝。
-- 其他發行版：下載 `TokenDot-<version>-linux-x86_64.AppImage`，用 `chmod +x` 加上執行權限後直接執行。AppImage 需要系統裝有 FUSE 2（`libfuse2`）。
+1. 從 [Releases](https://github.com/710leo/tokendot/releases) 下載 `TokenDot-<version>-linux-x86_64.AppImage`，ARM64 下載 `TokenDot-<version>-linux-aarch64.AppImage`。
+2. 用 `chmod +x` 加上執行權限後直接執行。啟動需要 `fusermount`，桌面系統通常已內建；如果顯示找不到，請安裝 `fuse3` 套件。
+
+同一頁面上還有兩種架構的 `.deb` 和 `.rpm` 套件，安裝後會出現在應用程式選單裡，使用的是系統的 WebKitGTK：Debian、Ubuntu 及其衍生版用 `sudo apt install ./TokenDot-<version>-linux-amd64.deb` 安裝，在 Fedora 上用 `sudo dnf install ./TokenDot-<version>-linux-x86_64.rpm` 安裝。
 
 Linux 沒有系統匣面板，點一下系統匣圖示會跳出選單，裡面有 **開啟 TokenDot** 和 **結束**。
 

@@ -95,7 +95,7 @@
           <a class="btn btn-primary btn-lg" href="#install" data-download data-label-mac="Download for macOS" data-label-win="Download for Windows" data-label-linux="Download for Linux">Download</a>
           <a class="btn btn-secondary btn-lg" href="https://github.com/710leo/tokendot" rel="noopener">View on GitHub</a>
         </div>
-        <p class="fine">Free and open source. It only reads session files on your machine. For macOS 12 or later, Windows x64 and Linux x86_64: <a class="nobr" href="#install">all downloads</a>.</p>
+        <p class="fine">Free and open source. It only reads session files on your machine. For macOS 12 or later, Windows 10 or later and Linux: <a class="nobr" href="#install">all downloads</a>.</p>
       </div>
       <div class="hero-visual">
         <div class="tray" role="img" aria-label="The tray panel with sample data: 66.5M tokens today at a cost of $73.33, and the Codex and Claude Code plan limits.">
@@ -306,18 +306,18 @@
         <div class="os-card" data-os="win">
           <div class="os-card-head">
             <h3>Windows</h3>
-            <p class="req">x64</p>
+            <p class="req">10 or later</p>
           </div>
-          <p class="os-files"><a data-file="exe" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-windows-x64-setup.exe"><span class="vh">Download </span>.exe</a><a data-file="msi" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-windows-x64.msi"><span class="vh">Download </span>.msi</a></p>
-          <p class="os-hint">The .msi installs the same app, for deployment tools. The installers are not code-signed yet: if SmartScreen warns, click <strong>More info</strong>, then <strong>Run anyway</strong>.</p>
+          <p class="os-files"><a data-file="exe" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-windows-x64-setup.exe"><span class="vh">Download </span>x64</a><a data-file="exe-arm64" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-windows-arm64-setup.exe"><span class="vh">Download </span>ARM64</a></p>
+          <p class="os-hint">The installers are not code-signed yet: if SmartScreen warns, click <strong>More info</strong>, then <strong>Run anyway</strong>. For deployment tools, .msi packages are on the <a href="https://github.com/710leo/tokendot/releases/tag/v0.1.0" rel="noopener">release page</a>.</p>
         </div>
         <div class="os-card" data-os="linux">
           <div class="os-card-head">
             <h3>Linux</h3>
-            <p class="req">x86_64, glibc 2.35 or later</p>
+            <p class="req">glibc 2.35 or later</p>
           </div>
-          <p class="os-files"><a data-file="deb" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-linux-amd64.deb"><span class="vh">Download </span>.deb</a><a data-file="rpm" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-linux-x86_64.rpm"><span class="vh">Download </span>.rpm</a><a data-file="appimage" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-linux-x86_64.AppImage"><span class="vh">Download </span>.AppImage</a></p>
-          <p class="os-hint">Install with <code>apt</code> or <code>dnf</code>, or run the AppImage (needs <code>libfuse2</code>). Linux has no tray panel: the tray icon opens a menu.</p>
+          <p class="os-files"><a data-file="appimage" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-linux-x86_64.AppImage"><span class="vh">Download </span>x86_64</a><a data-file="appimage-arm64" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-linux-aarch64.AppImage"><span class="vh">Download </span>ARM64</a></p>
+          <p class="os-hint">An AppImage: make it executable with <code>chmod +x</code>, then run it. The <a href="https://github.com/710leo/tokendot/releases/tag/v0.1.0" rel="noopener">release page</a> also has .deb and .rpm packages. Linux has no tray panel: the tray icon opens a menu.</p>
         </div>
       </div>
       <ul class="install-notes">

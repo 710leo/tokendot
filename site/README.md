@@ -48,7 +48,7 @@ Assets are cached for 30 days (`_headers`). A regenerated file keeps its name, s
 
 ## Version number
 
-The version appears in several places in every home page: `data-version` on the `<html>` element, the download links (`releases/download/v0.1.0/TokenDot-0.1.0-…`), and the version line under the install section's button (`Version 0.1.0`, `版本 0.1.0`, and the link to the release notes at `releases/tag/v0.1.0`). Releasing a new version means replacing the version string everywhere in those pages, for example:
+The version appears in several places in every home page: `data-version` on the `<html>` element, the download links (`releases/download/v0.1.0/TokenDot-0.1.0-…`), the links to the release page in the Windows and Linux cards (`releases/tag/v0.1.0`), and the version line under the install section's button (`Version 0.1.0`, `版本 0.1.0`, and the link to the release notes at `releases/tag/v0.1.0`). Releasing a new version means replacing the version string everywhere in those pages, for example:
 
 ```sh
 grep -n '0\.1\.0' site/index.html site/*/index.html

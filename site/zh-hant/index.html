@@ -95,7 +95,7 @@
           <a class="btn btn-primary btn-lg" href="#install" data-download data-label-mac="下載 macOS 版" data-label-win="下載 Windows 版" data-label-linux="下載 Linux 版">下載</a>
           <a class="btn btn-secondary btn-lg" href="https://github.com/710leo/tokendot" rel="noopener">在 GitHub 查看</a>
         </div>
-        <p class="fine">免費開源，只讀取本機的 Session 檔案。支援 macOS 12 以上、Windows x64 和 Linux x86_64，<a class="nobr" href="#install">查看全部安裝檔</a>。</p>
+        <p class="fine">免費開源，只讀取本機的 Session 檔案。支援 macOS 12 以上、Windows 10 以上和 Linux，<a class="nobr" href="#install">查看全部安裝檔</a>。</p>
       </div>
       <div class="hero-visual">
         <div class="tray" role="img" aria-label="系統匣面板，範例資料：今天 66.5M Token，費用 $73.33，以及 Codex 和 Claude Code 的額度。">
@@ -306,18 +306,18 @@
         <div class="os-card" data-os="win">
           <div class="os-card-head">
             <h3>Windows</h3>
-            <p class="req">x64</p>
+            <p class="req">10 或更新版本</p>
           </div>
-          <p class="os-files"><a data-file="exe" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-windows-x64-setup.exe"><span class="vh">下載 </span>.exe</a><a data-file="msi" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-windows-x64.msi"><span class="vh">下載 </span>.msi</a></p>
-          <p class="os-hint">.msi 安裝的是同一個應用程式，適合用部署工具大量安裝。安裝程式還沒有程式碼簽章，如果 SmartScreen 攔截，點 <strong>其他資訊</strong>，再點 <strong>仍要執行</strong>。</p>
+          <p class="os-files"><a data-file="exe" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-windows-x64-setup.exe"><span class="vh">下載 </span>x64</a><a data-file="exe-arm64" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-windows-arm64-setup.exe"><span class="vh">下載 </span>ARM64</a></p>
+          <p class="os-hint">安裝程式還沒有程式碼簽章，如果 SmartScreen 攔截，點 <strong>其他資訊</strong>，再點 <strong>仍要執行</strong>。給部署工具用的 .msi 在<a href="https://github.com/710leo/tokendot/releases/tag/v0.1.0" rel="noopener">發布頁面</a>。</p>
         </div>
         <div class="os-card" data-os="linux">
           <div class="os-card-head">
             <h3>Linux</h3>
-            <p class="req">x86_64，glibc 2.35 以上</p>
+            <p class="req">glibc 2.35 以上</p>
           </div>
-          <p class="os-files"><a data-file="deb" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-linux-amd64.deb"><span class="vh">下載 </span>.deb</a><a data-file="rpm" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-linux-x86_64.rpm"><span class="vh">下載 </span>.rpm</a><a data-file="appimage" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-linux-x86_64.AppImage"><span class="vh">下載 </span>.AppImage</a></p>
-          <p class="os-hint">用 <code>apt</code> 或 <code>dnf</code> 安裝，或直接執行 AppImage（需要 <code>libfuse2</code>）。Linux 沒有系統匣面板，點系統匣圖示會跳出選單。</p>
+          <p class="os-files"><a data-file="appimage" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-linux-x86_64.AppImage"><span class="vh">下載 </span>x86_64</a><a data-file="appimage-arm64" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-linux-aarch64.AppImage"><span class="vh">下載 </span>ARM64</a></p>
+          <p class="os-hint">下載的是 AppImage，用 <code>chmod +x</code> 加上執行權限後直接執行。<a href="https://github.com/710leo/tokendot/releases/tag/v0.1.0" rel="noopener">發布頁面</a>還有 .deb 和 .rpm 套件。Linux 沒有系統匣面板，點系統匣圖示會跳出選單。</p>
         </div>
       </div>
       <ul class="install-notes">

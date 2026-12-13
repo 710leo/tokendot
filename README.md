@@ -27,8 +27,8 @@ TokenDot is a desktop app for macOS, Windows and Linux:
 | System | What you get | Install |
 | --- | --- | --- |
 | macOS 12 or later | A menu bar item with today's tokens, a tray panel and a main window | [Disk image](#macos) |
-| Windows (x64) | A system tray icon, a tray panel and a main window | [Installer](#windows) |
-| Linux (x86_64) | A main window and a tray menu | [AppImage, .deb or .rpm](#linux) |
+| Windows 10 or later | A system tray icon, a tray panel and a main window | [Installer](#windows) |
+| Linux | A main window and a tray menu | [AppImage](#linux) |
 
 ## What it shows
 
@@ -99,19 +99,20 @@ Requires macOS 12 or later, on Apple silicon or Intel.
 
 ### Windows
 
-The installers are for 64-bit (x64) Windows.
+Requires Windows 10 or later, on x64 or ARM64.
 
-1. Download `TokenDot-<version>-windows-x64-setup.exe` from [Releases](https://github.com/710leo/tokendot/releases). `TokenDot-<version>-windows-x64.msi` installs the same app, for tools that deploy MSI packages.
+1. Download `TokenDot-<version>-windows-x64-setup.exe` from [Releases](https://github.com/710leo/tokendot/releases), or `TokenDot-<version>-windows-arm64-setup.exe` for an ARM64 PC. The `.msi` files on the same page install the same app, for tools that deploy MSI packages.
 2. Run the installer. The installers are not code-signed, so Microsoft Defender SmartScreen may say "Windows protected your PC": click **More info**, then **Run anyway**.
 3. Open TokenDot from the Start menu. Click its tray icon for the tray panel; right-click it for **Open TokenDot** and **Quit**.
 
 ### Linux
 
-The packages are for x86_64. They are built on Ubuntu 22.04 and need a distribution at least as recent (glibc 2.35 or later). Download one from [Releases](https://github.com/710leo/tokendot/releases):
+TokenDot for Linux is an AppImage, for x86_64 or ARM64. It is built on Ubuntu 22.04 and needs a distribution at least as recent (glibc 2.35 or later).
 
-- Debian, Ubuntu and their derivatives: `TokenDot-<version>-linux-amd64.deb`, installed with `sudo apt install ./TokenDot-<version>-linux-amd64.deb`.
-- Fedora and other RPM-based systems: `TokenDot-<version>-linux-x86_64.rpm`, installed with `sudo dnf install ./TokenDot-<version>-linux-x86_64.rpm` on Fedora.
-- Any other distribution: `TokenDot-<version>-linux-x86_64.AppImage`. Make it executable with `chmod +x` and run it. AppImages need FUSE 2 (`libfuse2`).
+1. Download `TokenDot-<version>-linux-x86_64.AppImage` from [Releases](https://github.com/710leo/tokendot/releases), or `TokenDot-<version>-linux-aarch64.AppImage` for ARM64.
+2. Make it executable with `chmod +x` and run it. It needs `fusermount` to start, which desktop systems usually have; if it reports that it found none, install the `fuse3` package.
+
+The same page has `.deb` and `.rpm` packages for both architectures. They add TokenDot to the application menu and use the system's WebKitGTK: install one with `sudo apt install ./TokenDot-<version>-linux-amd64.deb` on Debian, Ubuntu and their derivatives, or `sudo dnf install ./TokenDot-<version>-linux-x86_64.rpm` on Fedora.
 
 Linux has no tray panel: the tray icon opens a menu with **Open TokenDot** and **Quit**.
 

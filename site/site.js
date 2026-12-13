@@ -22,7 +22,8 @@
     const sys = detectSystem();
     if (!sys) return;
     // The download links live once, in the install section; the buttons borrow them.
-    // Linux keeps pointing at the download cards, since the right package depends on the distribution.
+    // Windows gets the x64 installer, which Windows 11 on ARM runs too. Linux keeps pointing at the
+    // download cards: the browser does not say which CPU to pick, and the AppImage needs a step first.
     const file = { mac: 'dmg', win: 'exe' }[sys];
     const link = file && document.querySelector('[data-file="' + file + '"]');
     const key = 'label' + sys.charAt(0).toUpperCase() + sys.slice(1);

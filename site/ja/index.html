@@ -95,7 +95,7 @@
           <a class="btn btn-primary btn-lg" href="#install" data-download data-label-mac="macOS 版をダウンロード" data-label-win="Windows 版をダウンロード" data-label-linux="Linux 版をダウンロード">ダウンロード</a>
           <a class="btn btn-secondary btn-lg" href="https://github.com/710leo/tokendot" rel="noopener">GitHub で見る</a>
         </div>
-        <p class="fine">無料のオープンソースで、読むのはマシン上のセッションファイルだけです。macOS 12 以降、Windows x64、Linux x86_64 に対応しています。<a class="nobr" href="#install">ダウンロード一覧</a></p>
+        <p class="fine">無料のオープンソースで、読むのはマシン上のセッションファイルだけです。macOS 12 以降、Windows 10 以降、Linux に対応しています。<a class="nobr" href="#install">ダウンロード一覧</a></p>
       </div>
       <div class="hero-visual">
         <div class="tray" role="img" aria-label="サンプルデータのトレイパネル：今日のトークンは 66.5M、コストは $73.33。Codex と Claude Code のプランの使用制限。">
@@ -306,18 +306,18 @@
         <div class="os-card" data-os="win">
           <div class="os-card-head">
             <h3>Windows</h3>
-            <p class="req">x64</p>
+            <p class="req">10 以降</p>
           </div>
-          <p class="os-files"><a data-file="exe" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-windows-x64-setup.exe"><span class="vh">ダウンロード </span>.exe</a><a data-file="msi" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-windows-x64.msi"><span class="vh">ダウンロード </span>.msi</a></p>
-          <p class="os-hint">.msi は同じアプリをインストールするもので、配布ツール向けです。インストーラーはまだコード署名されていません。SmartScreen の警告が出た場合は、<strong>詳細情報</strong> をクリックし、続けて <strong>実行</strong> をクリックしてください。</p>
+          <p class="os-files"><a data-file="exe" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-windows-x64-setup.exe"><span class="vh">ダウンロード </span>x64</a><a data-file="exe-arm64" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-windows-arm64-setup.exe"><span class="vh">ダウンロード </span>ARM64</a></p>
+          <p class="os-hint">インストーラーはまだコード署名されていません。SmartScreen の警告が出た場合は、<strong>詳細情報</strong> をクリックし、続けて <strong>実行</strong> をクリックしてください。配布ツール向けの .msi は<a href="https://github.com/710leo/tokendot/releases/tag/v0.1.0" rel="noopener">リリースページ</a>にあります。</p>
         </div>
         <div class="os-card" data-os="linux">
           <div class="os-card-head">
             <h3>Linux</h3>
-            <p class="req">x86_64、glibc 2.35 以降</p>
+            <p class="req">glibc 2.35 以降</p>
           </div>
-          <p class="os-files"><a data-file="deb" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-linux-amd64.deb"><span class="vh">ダウンロード </span>.deb</a><a data-file="rpm" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-linux-x86_64.rpm"><span class="vh">ダウンロード </span>.rpm</a><a data-file="appimage" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-linux-x86_64.AppImage"><span class="vh">ダウンロード </span>.AppImage</a></p>
-          <p class="os-hint"><code>apt</code> か <code>dnf</code> でインストールするか、AppImage を実行してください（<code>libfuse2</code> が必要です）。Linux にはトレイパネルがなく、トレイアイコンをクリックするとメニューが開きます。</p>
+          <p class="os-files"><a data-file="appimage" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-linux-x86_64.AppImage"><span class="vh">ダウンロード </span>x86_64</a><a data-file="appimage-arm64" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-linux-aarch64.AppImage"><span class="vh">ダウンロード </span>ARM64</a></p>
+          <p class="os-hint">AppImage です。<code>chmod +x</code> で実行権限を付けて実行してください。.deb と .rpm のパッケージは<a href="https://github.com/710leo/tokendot/releases/tag/v0.1.0" rel="noopener">リリースページ</a>にあります。Linux にはトレイパネルがなく、トレイアイコンをクリックするとメニューが開きます。</p>
         </div>
       </div>
       <ul class="install-notes">
