@@ -315,7 +315,8 @@ td code, th code { font-size: 13px; }
   .section { padding: 56px 0; }
   .hero { padding: 56px 0; }
   .hero .wrap { grid-template-columns: minmax(0, 1fr); row-gap: 48px; }
-  .hero-visual { justify-self: start; }
+  /* One column: the panel spans the text's width (up to a little more than the app's 340px), so on a phone its edges line up with the page margins on both sides. */
+  .hero-visual { justify-self: start; width: 100%; max-width: 400px; }
   h2 { font-size: 24px; }
   .tour { padding: 0 0 56px; }
   .get h2 { font-size: 28px; }
