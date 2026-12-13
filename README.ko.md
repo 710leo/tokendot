@@ -4,6 +4,8 @@
 
 # TokenDot
 
+### 코딩 에이전트를 엑스레이로 들여다보세요
+
 [![릴리스](https://img.shields.io/github/v/release/710leo/tokendot?include_prereleases&label=release&color=141413)](https://github.com/710leo/tokendot/releases) [![테스트](https://img.shields.io/github/actions/workflow/status/710leo/tokendot/test.yml?branch=main&label=test)](https://github.com/710leo/tokendot/actions/workflows/test.yml) [![라이선스](https://img.shields.io/badge/license-Apache--2.0-141413)](LICENSE) [![플랫폼](https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-141413)](#설치)
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | 한국어

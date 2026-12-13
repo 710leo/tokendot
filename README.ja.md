@@ -4,6 +4,8 @@
 
 # TokenDot
 
+### コーディングエージェントをレントゲンで見る
+
 [![リリース](https://img.shields.io/github/v/release/710leo/tokendot?include_prereleases&label=release&color=141413)](https://github.com/710leo/tokendot/releases) [![テスト](https://img.shields.io/github/actions/workflow/status/710leo/tokendot/test.yml?branch=main&label=test)](https://github.com/710leo/tokendot/actions/workflows/test.yml) [![ライセンス](https://img.shields.io/badge/license-Apache--2.0-141413)](LICENSE) [![プラットフォーム](https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-141413)](#インストール)
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | 日本語 | [한국어](README.ko.md)
