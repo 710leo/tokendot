@@ -26,14 +26,14 @@ TokenDot is a desktop app for macOS, Windows and Linux:
 
 ## What it shows
 
-- **Usage and cost.** Input, output and cache tokens, and an API-equivalent cost estimate, broken down by agent, model, project and origin (interactive use, automation, subagents). TokenDot keeps its own history, so the charts can go back further than the session files an agent keeps on disk.
-- **Speed.** Turn time, model request time, tool call time and time to first token, as P50 and P90 over time.
-- **Quality.** Interrupted turns, API errors and tool failures, with links back to the sessions they happened in.
-- **Plan limits.** How much of the 5-hour and weekly limits you have used, for Codex, Claude Code ([needs one step](#claude-code-plan-limits)), Gemini through Antigravity, and Kimi Code (off by default), with history.
-- **Global reset reminders.** Now and then the Codex team resets everyone's limits early, and Antigravity grants extra resets that cover Gemini. On the agent's line above its limits, the tray panel says whether a reset has been announced and for when, whether it has landed, and otherwise the historical chance of a Codex reset in the next 24 hours, with a link to the original post. So you know whether to save what is left or use it. The data comes from codex-reset.com and NextReset, community sites that track the announcements; either reminder can be turned off in Settings.
-- **Sessions.** Each session's turns, requests and tool calls on a timeline. Prompts and replies are read from the agent's own file when you open a session, and are not stored.
-- **Findings.** Rules that point out habits that cost tokens or cause rework, such as rebuilding a large prompt cache after a long break or using the most expensive model for turns that only read files. Each finding names the sessions behind it and tracks a number over the following weeks, so you can see whether a change helped.
-- **Insights** (optional). Your own `claude` or `codex` command line looks back at the last 7 days: it reads a sample of sessions closely and says, across eight areas (prompts, context, tools, iteration, workflow, quality, knowledge capture and autonomy), what works, what slows you down or causes rework, and what to try instead. Each suggestion cites the sessions behind it, and the next report checks whether it helped. TokenDot computes the numbers locally; the model only writes the judgments. See [Your data](#your-data).
+- **Usage and cost.** Where your tokens go: by agent, model, project and origin (interactive use, automation, subagents), with estimated cost at API prices. TokenDot keeps its own history, so charts go back further than the agents' session files.
+- **Speed.** Which model is slow, and since when: turn time, model request time, tool call time and time to first token, as P50 and P90 over time.
+- **Quality.** Where things went wrong: interrupted turns, API errors and tool failures, each linked back to the session it happened in.
+- **Plan limits.** How close you are to the 5-hour and weekly limits, with history, for Codex, Claude Code ([needs one step](#claude-code-plan-limits)), Gemini through Antigravity, and Kimi Code (off by default).
+- **Global reset reminders.** A note when a global reset of Codex or Gemini limits is announced or has landed, so you know whether to save what is left or use it. Either reminder can be turned off.
+- **Sessions.** What happened inside a session: its turns, requests and tool calls on one timeline. Prompts and replies are read from the agent's own file when you open it, and are not stored.
+- **Findings.** Rules flag habits that cost tokens or cause rework, such as using the most expensive model for turns that only read files. Each finding names its sessions and tracks a number for weeks, so you can see whether a change helped.
+- **Insights** (optional). What slows you down, and what to try instead: your own `claude` or `codex` command line reads a sample of the last 7 days of sessions. Each suggestion cites its sessions, and the next report checks whether it helped. See [Your data](#your-data).
 
 <p>
   <img src="docs/images/tray.png" width="300" alt="The tray panel: today's tokens and cost, tokens by model, and the Codex and Claude Code plan limits">
