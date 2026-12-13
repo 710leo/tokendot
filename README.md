@@ -43,11 +43,11 @@ TokenDot is a desktop app for macOS, Windows and Linux:
 
 <img src="docs/images/tray.png" width="300" align="right" alt="The tray panel: today's tokens and cost, tokens by model, and the Codex and Claude Code plan limits">
 
-Click TokenDot in the menu bar, or its tray icon on Windows, to see where today stands without opening the main window:
+Click TokenDot in the menu bar or system tray to see where today stands without opening the main window:
 
 - **Today's usage.** Tokens and estimated cost so far, split by model.
 - **Plan limits.** For each agent, the share of the 5-hour and weekly limits used, and the time until each resets.
-- **Global resets.** When a global reset of Codex or Gemini limits is announced or has landed, a note appears beside that agent's name. Hover over it for the details. The news comes from codex-reset.com and NextReset, community sites that track the announcements.
+- **Global resets.** When a global reset of Codex or Gemini limits is announced or has landed, a note appears beside that agent's name. Hover over it for the details.
 
 Claude Code limits need [one setup step](#claude-code-plan-limits), and Kimi Code limits are off by default. Linux has no tray panel: the tray icon opens a menu instead.
 

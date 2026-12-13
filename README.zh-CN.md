@@ -43,11 +43,11 @@ TokenDot 是桌面应用，支持 macOS、Windows 和 Linux：
 
 <img src="docs/images/tray.png" width="300" align="right" alt="托盘面板：今天的 Token 和费用、按模型的 Token，以及 Codex 和 Claude Code 的额度">
 
-点一下菜单栏里的 TokenDot（Windows 上是托盘图标），不用打开主窗口就能看到今天的情况：
+点一下菜单栏或系统托盘里的 TokenDot，不用打开主窗口就能看到今天的情况：
 
 - **今天的用量**：到现在为止的 Token 和估算费用，按模型拆开。
 - **套餐额度**：每个 coding agent 的 5 小时额度和周额度各用了多少，还有多久重置。
-- **全局重置**：Codex 或 Gemini 的全员额度重置一旦预告或生效，对应 coding agent 名字旁边就会出现提示，鼠标移上去可以看详情。消息来自 codex-reset.com 和 NextReset 这两个跟踪重置公告的社区网站。
+- **全局重置**：Codex 或 Gemini 的全员额度重置一旦预告或生效，对应 coding agent 名字旁边就会出现提示，鼠标移上去可以看详情。
 
 Claude Code 额度[需要设置一步](#claude-code-额度)，Kimi Code 额度默认关闭。Linux 没有托盘面板，点托盘图标会弹出菜单。
 
