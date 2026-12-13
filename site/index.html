@@ -177,10 +177,17 @@
           <div class="feature-text">
             <h3>Which habits cost tokens</h3>
             <p>Rules flag habits that cost tokens or cause rework, such as using the most expensive model for turns that only read files. Each finding names the sessions behind it and tracks one number over the following weeks, so you can see whether a change helped.</p>
-            <h3>What slows you down, and what to try instead</h3>
-            <p>For the optional Insights report, your own claude or codex command line reads a sample of the last 7 days of sessions. Each suggestion cites the sessions behind it, and the next report checks whether it helped. Off by default.</p>
           </div>
           <figure class="shot"><img src="assets/shots/en/findings.webp" width="1576" height="1174" loading="lazy" decoding="async" alt="Two findings, a prompt cache rebuilt after an idle gap and a top-tier model used for read-only turns, each with its basis, trigger, advice and weekly trend"></figure>
+        </div>
+        <div class="feature">
+          <div class="feature-text">
+            <h3>What slows you down, and what to try instead</h3>
+            <p>In the Insights report, your own claude or codex command line reads a sample of the last 7 days of sessions and writes the three things most worth knowing, with suggestions. Each suggestion cites the sessions behind it, and the next report checks whether it helped.</p>
+            <p>Eight areas, from prompting and context to quality and autonomy, each get a verdict, numbers compared with the previous period, and a dot for every session read.</p>
+            <p class="note">Optional and off by default. TokenDot computes the numbers on your machine; the model only writes the judgments.</p>
+          </div>
+          <figure class="shot"><img src="assets/shots/en/insights.webp" width="1576" height="1512" loading="lazy" decoding="async" alt="The Insights page: three things worth knowing this period, three suggestions each rechecked by a metric, the autonomy level, and the prompting area with a dot for every session read"></figure>
         </div>
         <div class="feature">
           <div class="feature-text">
@@ -217,9 +224,9 @@
   <section class="section" id="data" aria-labelledby="data-title">
     <div class="wrap">
       <h2 id="data-title">It only reads files your agents already write</h2>
-      <p class="lede">There is no proxy, hook or wrapper command to install, and no API key to hand over. TokenDot has no server and no account.</p>
+      <p class="lede">There is no proxy, hook or wrapper command to install, and no API key to hand over. TokenDot has no server and no account. It does not store prompts or replies, and session text leaves your machine only if you turn on model analysis; the <a href="privacy/">privacy page</a> has the details.</p>
       <div class="blocks">
-        <div class="block">
+        <div class="block block-wide">
           <h3>What it reads</h3>
           <div class="table-scroll">
             <table class="reads">
@@ -233,41 +240,6 @@
             </table>
           </div>
           <p>TokenDot only reads these files. It does not change them, and it adds no login items or background services. Ideas for other agents are welcome in <a href="https://github.com/710leo/tokendot/discussions" rel="noopener">Discussions</a>.</p>
-        </div>
-        <div class="block">
-          <h3>What it keeps</h3>
-          <p>The database stores numbers: token counts, costs, durations and error types. To make sessions findable it also keeps each session's title, its working directory and the path of its session file. It does not copy prompts or replies. When you open a session, the conversation is read from the agent's own file, strings that look like secrets are masked, and none of it is kept.</p>
-          <p>The database is in this folder on your machine:</p>
-          <div class="table-scroll">
-            <table class="reads">
-              <thead><tr><th scope="col">System</th><th scope="col">Folder</th></tr></thead>
-              <tbody>
-                <tr><th scope="row">macOS</th><td><code>~/Library/Application Support/TokenDot/</code></td></tr>
-                <tr><th scope="row">Windows</th><td><code>%LOCALAPPDATA%\TokenDot\</code></td></tr>
-                <tr><th scope="row">Linux</th><td><code>$XDG_DATA_HOME/tokendot/</code>, or <code>~/.local/share/tokendot/</code></td></tr>
-              </tbody>
-            </table>
-          </div>
-          <p>Details (requests, turns, tool calls) are kept for 13 months by default, and hourly totals are kept for good, so trends stay intact. Change the retention under <strong>Settings → General</strong>.</p>
-          <p>To remove the app and its data, follow <a href="https://github.com/710leo/tokendot#uninstall" rel="noopener">Uninstall</a> in the README.</p>
-        </div>
-        <div class="block block-wide">
-          <h3>When it goes online</h3>
-          <p>Collection, charts and findings run on your machine. TokenDot connects to the internet only for these.</p>
-          <div class="table-scroll">
-            <table class="online">
-              <thead><tr><th scope="col">What</th><th scope="col">When</th><th scope="col">Where</th></tr></thead>
-              <tbody>
-                <tr><td>Codex global reset reminder</td><td data-label="When">When you open the tray panel and Codex limits exist. On by default; turn it off under <strong>Settings → Codex global reset</strong>.</td><td data-label="Where"><code>codex-reset.com</code>, with your interface language and time zone</td></tr>
-                <tr><td>Gemini global reset reminder</td><td data-label="When">When you open the tray panel and Gemini limits exist. On by default; turn it off under <strong>Settings → Gemini global reset</strong>.</td><td data-label="Where"><code>nextreset.org</code></td></tr>
-                <tr><td>Gemini limits</td><td data-label="When">When you open the tray panel or refresh them</td><td data-label="Where">The installed <code>agy</code> command, with your Antigravity login</td></tr>
-                <tr><td>Kimi Code limits</td><td data-label="When">Off by default. Once on, when you open the tray panel or refresh them.</td><td data-label="Where"><code>api.kimi.com</code>, with your Kimi Code login</td></tr>
-                <tr><td>Price list</td><td data-label="When">Only when you click <strong>Update built-in prices</strong> under <strong>Settings → Prices</strong></td><td data-label="Where">LiteLLM's price file on GitHub</td></tr>
-                <tr><td>Update check</td><td data-label="When">When you open the tray panel or the main window, at most once a day. On by default; turn it off under <strong>Settings → General</strong>.</td><td data-label="Where"><code>api.github.com</code>, for the latest release of this repository</td></tr>
-                <tr><td>Model analysis</td><td data-label="When">Off by default. Once on, it runs on summaries of a small sample of sessions, and shows what would be sent before you turn it on. It is the only feature that sends session text.</td><td data-label="Where">Your own <code>claude</code> or <code>codex</code> command, through the login you already use</td></tr>
-              </tbody>
-            </table>
-          </div>
         </div>
       </div>
     </div>
@@ -296,65 +268,45 @@
 
   <section class="section" id="install" aria-labelledby="install-title">
     <div class="wrap">
-      <h2 id="install-title">Install</h2>
-      <p class="lede">Each release on the <a href="https://github.com/710leo/tokendot/releases" rel="noopener">Releases</a> page has installers for macOS, Windows and Linux, and a <code>SHA256SUMS</code> file to check them against.</p>
-      <div class="os-cols">
-        <div class="os" data-os="mac">
-          <div class="os-head">
+      <div class="get">
+        <h2 id="install-title">Install TokenDot</h2>
+        <p class="get-sub">Free and open source, for macOS, Windows and Linux.</p>
+        <div class="actions">
+          <a class="btn btn-primary btn-lg" href="#downloads" data-download data-label-mac="Download for macOS" data-label-win="Download for Windows" data-label-linux="Download for Linux">Download</a>
+          <a class="btn btn-secondary btn-lg" href="https://github.com/710leo/tokendot" rel="noopener">View on GitHub</a>
+        </div>
+        <p class="fine">Version 0.1.0 · <a href="https://github.com/710leo/tokendot/releases/tag/v0.1.0" rel="noopener">Release notes</a> · <a href="https://github.com/710leo/tokendot/releases" rel="noopener">All releases and <code>SHA256SUMS</code></a></p>
+      </div>
+      <div class="os-cards" id="downloads">
+        <div class="os-card" data-os="mac">
+          <div class="os-card-head">
             <h3>macOS</h3>
-            <p class="req">Requires macOS 12 or later, on Apple silicon or Intel.</p>
+            <p class="req">12 or later</p>
           </div>
-          <div class="dl">
-            <a class="btn btn-primary" data-file="dmg" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-universal.dmg">Download for macOS</a>
-          </div>
-          <div class="os-body">
-            <ol>
-              <li>Open the disk image and drag TokenDot to Applications. The app is signed and notarized.</li>
-              <li>Open TokenDot. It appears in the menu bar with today's token count. Click it for the tray panel; right-click it for <strong>Open TokenDot</strong> and <strong>Quit</strong>.</li>
-            </ol>
-          </div>
+          <p class="os-files"><a data-file="dmg" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-universal.dmg"><span class="vh">Download </span>.dmg</a></p>
+          <p class="os-hint">For Apple silicon and Intel. Open it and drag TokenDot to Applications; the app is signed and notarized.</p>
         </div>
-        <div class="os" data-os="win">
-          <div class="os-head">
+        <div class="os-card" data-os="win">
+          <div class="os-card-head">
             <h3>Windows</h3>
-            <p class="req">The installers are for 64-bit (x64) Windows.</p>
+            <p class="req">x64</p>
           </div>
-          <div class="dl">
-            <a class="btn btn-primary" data-file="exe" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-windows-x64-setup.exe">Download for Windows</a>
-            <a data-file="msi" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-windows-x64.msi">Download .msi</a>
-          </div>
-          <div class="os-body">
-            <p class="note">The .msi installs the same app, for tools that deploy MSI packages.</p>
-            <ol>
-              <li>Run the installer. The installers are not code-signed, so Microsoft Defender SmartScreen may say "Windows protected your PC": click <strong>More info</strong>, then <strong>Run anyway</strong>.</li>
-              <li>Open TokenDot from the Start menu. Click its tray icon for the tray panel; right-click it for <strong>Open TokenDot</strong> and <strong>Quit</strong>.</li>
-            </ol>
-          </div>
+          <p class="os-files"><a data-file="exe" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-windows-x64-setup.exe"><span class="vh">Download </span>.exe</a><a data-file="msi" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-windows-x64.msi"><span class="vh">Download </span>.msi</a></p>
+          <p class="os-hint">The .msi installs the same app, for deployment tools. The installers are not code-signed yet: if SmartScreen warns, click <strong>More info</strong>, then <strong>Run anyway</strong>.</p>
         </div>
-        <div class="os" data-os="linux">
-          <div class="os-head">
+        <div class="os-card" data-os="linux">
+          <div class="os-card-head">
             <h3>Linux</h3>
-            <p class="req">The packages are for x86_64. They are built on Ubuntu 22.04 and need a distribution at least as recent (glibc 2.35 or later).</p>
+            <p class="req">x86_64, glibc 2.35 or later</p>
           </div>
-          <div class="dl">
-            <a class="btn btn-secondary" data-file="deb" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-linux-amd64.deb"><span class="vh">Download </span>.deb</a>
-            <a class="btn btn-secondary" data-file="rpm" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-linux-x86_64.rpm"><span class="vh">Download </span>.rpm</a>
-            <a class="btn btn-secondary" data-file="appimage" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-linux-x86_64.AppImage"><span class="vh">Download </span>.AppImage</a>
-          </div>
-          <div class="os-body">
-            <ul>
-              <li>Debian, Ubuntu and their derivatives: <code>TokenDot-0.1.0-linux-amd64.deb</code>, installed with <code>sudo apt install ./TokenDot-0.1.0-linux-amd64.deb</code>.</li>
-              <li>Fedora and other RPM-based systems: <code>TokenDot-0.1.0-linux-x86_64.rpm</code>, installed with <code>sudo dnf install ./TokenDot-0.1.0-linux-x86_64.rpm</code> on Fedora.</li>
-              <li>Any other distribution: <code>TokenDot-0.1.0-linux-x86_64.AppImage</code>. Make it executable with <code>chmod +x</code> and run it. AppImages need FUSE 2 (<code>libfuse2</code>).</li>
-            </ul>
-            <p>Linux has no tray panel: the tray icon opens a menu with <strong>Open TokenDot</strong> and <strong>Quit</strong>.</p>
-          </div>
+          <p class="os-files"><a data-file="deb" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-linux-amd64.deb"><span class="vh">Download </span>.deb</a><a data-file="rpm" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-linux-x86_64.rpm"><span class="vh">Download </span>.rpm</a><a data-file="appimage" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-linux-x86_64.AppImage"><span class="vh">Download </span>.AppImage</a></p>
+          <p class="os-hint">Install with <code>apt</code> or <code>dnf</code>, or run the AppImage (needs <code>libfuse2</code>). Linux has no tray panel: the tray icon opens a menu.</p>
         </div>
       </div>
       <ul class="install-notes">
         <li>On first launch TokenDot reads the session files already on disk, which usually takes a few seconds.</li>
         <li>Claude Code plan limits need one more step: its status line has to save a small file. Claude Code can make the change for you. <a href="https://github.com/710leo/tokendot#claude-code-plan-limits" rel="noopener">How to set it up</a></li>
-        <li><a href="https://github.com/710leo/tokendot#build-from-source" rel="noopener">Build from source</a></li>
+        <li><a href="https://github.com/710leo/tokendot#install" rel="noopener">Install steps for each system</a> · <a href="https://github.com/710leo/tokendot#build-from-source" rel="noopener">Build from source</a></li>
       </ul>
     </div>
   </section>
@@ -370,6 +322,7 @@
       <li><a href="https://github.com/710leo/tokendot/issues" rel="noopener">Issues</a></li>
       <li><a href="https://github.com/710leo/tokendot/blob/main/SECURITY.md" rel="noopener">Security</a></li>
       <li><a href="https://github.com/710leo/tokendot/blob/main/LICENSE" rel="noopener">License (Apache 2.0)</a></li>
+      <li><a href="privacy/">Privacy</a></li>
     </ul>
     <p class="disclaimer">TokenDot is an independent project. It is not affiliated with, endorsed by or sponsored by Anthropic, OpenAI, Google or Moonshot AI. Claude Code, Codex, Antigravity, Gemini and Kimi Code are names or trademarks of their owners, used here only to say which tools TokenDot reads. Costs are estimates at API list prices, not what your plan or invoice charges. The global reset reminders come from <a href="https://codex-reset.com/" rel="noopener">codex-reset.com</a> and <a href="https://nextreset.org/" rel="noopener">NextReset</a>, independent community sites; they are not official schedules.</p>
     <p class="foot-lang"><a href="./zh/" lang="zh-Hans" hreflang="zh-Hans">中文</a></p>

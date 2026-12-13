@@ -1,6 +1,6 @@
 # TokenDot website
 
-A static site with no build step: `index.html` (English), `zh/index.html` (Chinese), `404.html`, one stylesheet (`styles.css`) and one script (`site.js`). The folder is uploaded to Cloudflare Pages as it is. The pages request nothing from other origins; `_headers` sets a Content-Security-Policy that enforces this, so there are no inline scripts or `style` attributes. The script is optional: without it the download buttons point at the install section and the tray panel shows fixed numbers.
+A static site with no build step: `index.html` (English), `zh/index.html` (Chinese), the privacy pages `privacy/index.html` and `zh/privacy/index.html`, `404.html`, one stylesheet (`styles.css`) and one script (`site.js`). The folder is uploaded to Cloudflare Pages as it is. The pages request nothing from other origins; `_headers` sets a Content-Security-Policy that enforces this, so there are no inline scripts or `style` attributes. The script is optional: without it the download buttons point at the install section and the tray panel shows fixed numbers.
 
 ## Preview
 
@@ -48,7 +48,7 @@ Assets are cached for 30 days (`_headers`). A regenerated file keeps its name, s
 
 ## Version number
 
-The version appears in several places in both pages: `data-version` on the `<html>` element, the download links (`releases/download/v0.1.0/TokenDot-0.1.0-…`), and the file names and commands in the install steps (`sudo apt install ./TokenDot-0.1.0-linux-amd64.deb`). Releasing a new version means replacing the version string everywhere in the two pages, for example:
+The version appears in several places in both pages: `data-version` on the `<html>` element, the download links (`releases/download/v0.1.0/TokenDot-0.1.0-…`), and the version line under the install section's button (`Version 0.1.0`, `版本 0.1.0`, and the link to the release notes at `releases/tag/v0.1.0`). Releasing a new version means replacing the version string everywhere in the two pages, for example:
 
 ```sh
 grep -n '0\.1\.0' site/index.html site/zh/index.html

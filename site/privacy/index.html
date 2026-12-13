@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TokenDot: privacy</title>
+<meta name="description" content="What TokenDot reads, what it keeps on your machine, when it goes online, and what this website collects.">
+<link rel="canonical" href="https://tokendot.app/privacy/">
+<link rel="alternate" hreflang="en" href="https://tokendot.app/privacy/">
+<link rel="alternate" hreflang="zh-Hans" href="https://tokendot.app/zh/privacy/">
+<link rel="alternate" hreflang="x-default" href="https://tokendot.app/privacy/">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#faf9f5">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="../assets/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
+<link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand" href="../"><span class="brand-dot" aria-hidden="true"></span>TokenDot</a>
+    <div class="head-end">
+      <a href="../zh/privacy/" lang="zh-Hans" hreflang="zh-Hans">中文</a>
+      <a class="head-github" href="https://github.com/710leo/tokendot" rel="noopener">GitHub</a>
+      <a class="btn btn-primary" href="../#install">Download</a>
+    </div>
+  </div>
+</header>
+
+<main id="top">
+  <div class="doc-head">
+    <div class="wrap">
+      <h1>Privacy</h1>
+      <p class="lede">TokenDot runs on your machine. It has no server and no account, and session text leaves your machine only if you turn on model analysis. This page covers what the app reads, keeps and sends, and what this website collects.</p>
+      <p class="note">Last updated 13 December 2026. Questions are welcome in <a href="https://github.com/710leo/tokendot/discussions" rel="noopener">Discussions</a>.</p>
+    </div>
+  </div>
+
+  <section class="section" id="app" aria-labelledby="app-title">
+    <div class="wrap">
+      <h2 id="app-title">The app</h2>
+      <div class="blocks">
+        <div class="block block-wide">
+          <h3>What it reads</h3>
+          <div class="table-scroll">
+            <table class="reads">
+              <thead><tr><th scope="col">Agent</th><th scope="col">Folder</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">Claude Code</th><td><code>~/.claude/projects/</code></td></tr>
+                <tr><th scope="row">Codex</th><td><code>~/.codex/sessions/</code></td></tr>
+                <tr><th scope="row">Antigravity</th><td><code>~/.gemini/antigravity-cli/conversations/</code> (CLI) and <code>~/.gemini/antigravity/conversations/</code> (App)</td></tr>
+                <tr><th scope="row">Kimi Code</th><td><code>~/.kimi-code/sessions/</code></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>TokenDot only reads these files. It does not change them, and it adds no login items or background services.</p>
+        </div>
+        <div class="block block-wide">
+          <h3>What it keeps</h3>
+          <p>The database stores numbers: token counts, costs, durations and error types. To make sessions findable it also keeps each session's title, its working directory and the path of its session file. It does not copy prompts or replies. When you open a session, the conversation is read from the agent's own file, strings that look like secrets are masked, and none of it is kept.</p>
+          <p>The database is in this folder on your machine:</p>
+          <div class="table-scroll">
+            <table class="reads">
+              <thead><tr><th scope="col">System</th><th scope="col">Folder</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">macOS</th><td><code>~/Library/Application Support/TokenDot/</code></td></tr>
+                <tr><th scope="row">Windows</th><td><code>%LOCALAPPDATA%\TokenDot\</code></td></tr>
+                <tr><th scope="row">Linux</th><td><code>$XDG_DATA_HOME/tokendot/</code>, or <code>~/.local/share/tokendot/</code></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>Details (requests, turns, tool calls) are kept for 13 months by default, and hourly totals are kept for good, so trends stay intact. Change the retention under <strong>Settings → General</strong>.</p>
+          <p>To remove the app and its data, follow <a href="https://github.com/710leo/tokendot#uninstall" rel="noopener">Uninstall</a> in the README.</p>
+        </div>
+        <div class="block block-wide">
+          <h3>When it goes online</h3>
+          <p>Collection, charts and findings run on your machine. TokenDot connects to the internet only for these.</p>
+          <div class="table-scroll">
+            <table class="online">
+              <thead><tr><th scope="col">What</th><th scope="col">When</th><th scope="col">Where</th></tr></thead>
+              <tbody>
+                <tr><td>Codex global reset reminder</td><td data-label="When">When you open the tray panel and Codex limits exist. On by default; turn it off under <strong>Settings → Codex global reset</strong>.</td><td data-label="Where"><code>codex-reset.com</code>, with your interface language and time zone</td></tr>
+                <tr><td>Gemini global reset reminder</td><td data-label="When">When you open the tray panel and Gemini limits exist. On by default; turn it off under <strong>Settings → Gemini global reset</strong>.</td><td data-label="Where"><code>nextreset.org</code></td></tr>
+                <tr><td>Gemini limits</td><td data-label="When">When you open the tray panel or refresh them</td><td data-label="Where">The installed <code>agy</code> command, with your Antigravity login</td></tr>
+                <tr><td>Kimi Code limits</td><td data-label="When">Off by default. Once on, when you open the tray panel or refresh them.</td><td data-label="Where"><code>api.kimi.com</code>, with your Kimi Code login</td></tr>
+                <tr><td>Price list</td><td data-label="When">Only when you click <strong>Update built-in prices</strong> under <strong>Settings → Prices</strong></td><td data-label="Where">LiteLLM's price file on GitHub</td></tr>
+                <tr><td>Update check</td><td data-label="When">When you open the tray panel or the main window, at most once a day. On by default; turn it off under <strong>Settings → General</strong>.</td><td data-label="Where"><code>api.github.com</code>, for the latest release of this repository</td></tr>
+                <tr><td>Model analysis</td><td data-label="When">Off by default. Once on, it runs on summaries of a small sample of sessions, and shows what would be sent before you turn it on. It is the only feature that sends session text.</td><td data-label="Where">Your own <code>claude</code> or <code>codex</code> command, through the login you already use</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="website" aria-labelledby="website-title">
+    <div class="wrap">
+      <h2 id="website-title">This website</h2>
+      <div class="blocks">
+        <div class="block">
+          <h3>What it collects</h3>
+          <p>Nothing of its own. The site sets no cookies, runs no analytics and loads nothing from other sites, and its Content-Security-Policy enforces this. Its one script runs only in your browser: it reads which system you use to pick the right download, and moves the numbers in the sample tray panel.</p>
+        </div>
+        <div class="block">
+          <h3>Hosting and downloads</h3>
+          <p>The site is served by Cloudflare Pages, which handles each request under the <a href="https://www.cloudflare.com/privacypolicy/" rel="noopener">Cloudflare privacy policy</a>. Downloads, and the links to the source, Discussions and Issues, go to GitHub, under the <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement" rel="noopener">GitHub privacy statement</a>.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="site-foot">
+  <div class="wrap">
+    <ul class="foot-links">
+      <li><a href="https://github.com/710leo/tokendot" rel="noopener">GitHub</a></li>
+      <li><a href="https://github.com/710leo/tokendot/releases" rel="noopener">Releases</a></li>
+      <li><a href="https://github.com/710leo/tokendot/discussions" rel="noopener">Discussions</a></li>
+      <li><a href="https://github.com/710leo/tokendot/issues" rel="noopener">Issues</a></li>
+      <li><a href="https://github.com/710leo/tokendot/blob/main/SECURITY.md" rel="noopener">Security</a></li>
+      <li><a href="https://github.com/710leo/tokendot/blob/main/LICENSE" rel="noopener">License (Apache 2.0)</a></li>
+      <li><a href="./" aria-current="page">Privacy</a></li>
+    </ul>
+    <p class="disclaimer">TokenDot is an independent project. It is not affiliated with, endorsed by or sponsored by Anthropic, OpenAI, Google or Moonshot AI. Claude Code, Codex, Antigravity, Gemini and Kimi Code are names or trademarks of their owners, used here only to say which tools TokenDot reads. Costs are estimates at API list prices, not what your plan or invoice charges. The global reset reminders come from <a href="https://codex-reset.com/" rel="noopener">codex-reset.com</a> and <a href="https://nextreset.org/" rel="noopener">NextReset</a>, independent community sites; they are not official schedules.</p>
+    <p class="foot-lang"><a href="../zh/privacy/" lang="zh-Hans" hreflang="zh-Hans">中文</a></p>
+  </div>
+</footer>
+</body>
+</html>

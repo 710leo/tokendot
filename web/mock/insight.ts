@@ -236,7 +236,9 @@ export function startRun(store: MockStore, mode: InsightMode, tz: string, langua
     } else if (next.step === 'reviewing') next.step = 'writing';
     else if (next.step === 'writing' && ticks > next.total + 3) {
       const now = Date.now();
-      const prev = reportById(store, mode, now, tz, 'latest');
+      // The previous period's report, not an earlier report of this same week.
+      const { from } = windowOf(now, tz, 0);
+      const prev = [...created, ...baseReports(store, mode, now, tz)].find(x => x.from < from) ?? null;
       const rep = buildReport(store, now, tz, 0, lang, 'r-' + now, prev);
       created = [rep, ...created];
       next = { ...next, state: 'done', step: '', report_id: rep.id };

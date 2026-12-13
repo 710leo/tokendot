@@ -1,6 +1,6 @@
 // TokenDot website. The page works without this file; it only
 // 1. points the download buttons at the visitor's system and moves that
-//    system's install column first, and
+//    system's download card first, and
 // 2. adds sample tokens to the hero's tray panel every few seconds.
 (() => {
   'use strict';
@@ -21,7 +21,7 @@
     const sys = detectSystem();
     if (!sys) return;
     // The download links live once, in the install section; the buttons borrow them.
-    // Linux keeps pointing at the install section, since the right package depends on the distribution.
+    // Linux keeps pointing at the download cards, since the right package depends on the distribution.
     const file = { mac: 'dmg', win: 'exe' }[sys];
     const link = file && document.querySelector('[data-file="' + file + '"]');
     const key = 'label' + sys.charAt(0).toUpperCase() + sys.slice(1);
@@ -29,7 +29,7 @@
       if (a.dataset[key]) a.textContent = a.dataset[key];
       if (link) a.href = link.href;
     }
-    const col = document.querySelector('.os[data-os="' + sys + '"]');
+    const col = document.querySelector('.os-card[data-os="' + sys + '"]');
     if (col) {
       col.classList.add('current');
       col.parentNode.prepend(col);

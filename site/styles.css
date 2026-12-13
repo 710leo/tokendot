@@ -190,7 +190,7 @@ h1:lang(zh) { line-height: 1.2; letter-spacing: 0; }
 h2 { font-size: 28px; font-weight: 600; line-height: 1.25; text-wrap: balance; }
 h3 { font-size: 20px; font-weight: 600; line-height: 1.35; text-wrap: balance; }
 .lede { max-width: 62ch; margin-top: 16px; color: var(--ink-2); }
-.lede:lang(zh), .feature-text p:lang(zh), .block p:lang(zh), .os p:lang(zh) { max-width: 34em; }
+.lede:lang(zh), .feature-text p:lang(zh), .block p:lang(zh) { max-width: 34em; }
 .note { font-size: 13px; color: var(--ink-2); }
 
 /* What it shows: text on the left, the screenshot on the right, rows split by hairlines. */
@@ -241,28 +241,23 @@ td code, th code { font-size: 13px; }
 .after { max-width: 62ch; margin-top: 28px; color: var(--ink-2); }
 .after:lang(zh) { max-width: 34em; }
 
-/* Install: three columns, the visitor's system first when the script knows it.
-   The columns share rows (requirements, download buttons, steps), so the buttons line up. */
-.os-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(3, auto); margin-top: 48px; }
-.os { display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: 0; padding: 0 32px; border-left: 1px solid var(--line); }
-.os:first-child { padding-left: 0; border-left: 0; }
-.os:last-child { padding-right: 0; }
-.os.current h3 { font-weight: 800; }
-.os .req { margin-top: 8px; color: var(--ink-2); }
-.os-body { padding-top: 24px; }
-.os ol, .os ul { padding-left: 1.3em; }
-.os li + li { margin-top: 8px; }
-.os li::marker { color: var(--ink-3); }
-.os ul + p { margin-top: 12px; }
-.dl { display: flex; flex-wrap: wrap; align-items: center; align-content: flex-start; gap: 12px 16px; padding-top: 20px; }
-.dl .btn-secondary { padding: 0 14px; }
-/* Added: the note under the Windows buttons opens that column's steps, so it does not stretch the shared download row.
-   It sits 12px under the buttons, like a second line of them, and 24px above the steps. */
-.os-body > .note { margin: -12px 0 24px; }
-.install-notes { margin-top: 56px; padding: 28px 0 0; border-top: 1px solid var(--line); list-style: none; }
-.install-notes li { max-width: 62ch; }
-.install-notes li:lang(zh) { max-width: 34em; }
-.install-notes li + li { margin-top: 10px; }
+/* Install. Added 2026-12-13, after Magpie's download area: a centered head with one button for the
+   visitor's system, then a small card per system with its files and the one thing to know. */
+.get { text-align: center; }
+.get h2 { font-size: 36px; }
+.get-sub { margin-top: 12px; font-size: 18px; color: var(--ink-2); }
+.get .actions { justify-content: center; margin-top: 28px; }
+.os-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 48px; }
+.os-card { padding: 18px 20px 20px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--raised); }
+.os-card.current { border-color: var(--ink-3); }
+.os-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.os-card h3 { font-size: 17px; }
+.os-card .req { font-size: 13px; color: var(--ink-2); text-align: right; }
+.os-files { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 10px; font-size: 15px; font-weight: 600; }
+.os-hint { margin-top: 10px; font-size: 13px; line-height: 1.6; color: var(--ink-2); }
+.install-notes { max-width: 62ch; margin: 40px auto 0; padding: 0; list-style: none; text-align: center; font-size: 14px; color: var(--ink-2); }
+.install-notes:lang(zh) { max-width: 40em; }
+.install-notes li + li { margin-top: 8px; }
 
 /* Footer. Added: a hairline on top, like the sections above it. */
 .site-foot { padding: 40px 0 56px; border-top: 1px solid var(--line); font-size: 14px; }
@@ -270,6 +265,11 @@ td code, th code { font-size: 13px; }
 .disclaimer { max-width: 86ch; margin-top: 20px; font-size: 13px; color: var(--ink-3); }
 .disclaimer:lang(zh) { max-width: 52em; }
 .foot-lang { margin-top: 16px; }
+
+/* Added: the privacy page. A plain title and lede, then the "Your data" blocks. */
+.doc-head { padding: 72px 0 64px; }
+.doc-head h1 { font-size: clamp(36px, 4.4vw, 52px); }
+.doc-head .note { margin-top: 16px; }
 
 /* Not found */
 .lost { padding: 120px 0 160px; }
@@ -284,12 +284,11 @@ td code, th code { font-size: 13px; }
   .hero-visual { justify-self: start; }
   h2 { font-size: 24px; }
   .tour { padding: 0 0 56px; }
+  .get h2 { font-size: 28px; }
+  .os-cards { grid-template-columns: minmax(0, 1fr); }
+  .doc-head { padding: 48px 0 40px; }
   .feature { grid-template-columns: minmax(0, 1fr); row-gap: 24px; padding: 40px 0; }
   .blocks { grid-template-columns: minmax(0, 1fr); gap: 48px; }
-  .os-cols { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
-  .os { display: block; grid-row: auto; padding: 32px 0 0; margin-top: 32px; border-left: 0; border-top: 1px solid var(--line); }
-  .os:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
-  .install-notes { margin-top: 40px; }
   /* The online table, one row per block. */
   .online thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .online tr { display: block; padding: 12px 0; border-bottom: 1px solid var(--line); }

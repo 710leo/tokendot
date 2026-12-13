@@ -14,6 +14,14 @@
   Cache-Control: public, max-age=0, must-revalidate, no-transform
 /404.html
   Cache-Control: public, max-age=0, must-revalidate, no-transform
+/privacy/
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+/privacy/index.html
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+/zh/privacy/
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+/zh/privacy/index.html
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
 
 # The stylesheet and script keep their names across releases, so they revalidate too.
 /styles.css

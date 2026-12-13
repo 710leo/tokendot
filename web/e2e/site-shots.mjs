@@ -150,6 +150,20 @@ try {
     await tall(WINDOW[0]);
     await crop(lang, 'findings', `[...document.querySelectorAll('.finding')].slice(0, 2).flatMap(f => [...f.children])`);
 
+    // Insights: a report in the page's language, from its three highlights down to the first area
+    // with its dots. The sample's own reports are written in Chinese, so a run is simulated here,
+    // which makes the new report the latest one.
+    const reportCount = async () => (await (await fetch(base + '/api/v1/reports')).json()).length;
+    const before = await reportCount();
+    const run = await fetch(base + '/api/v1/reports', { method: 'POST', body: JSON.stringify({ language: lang }) });
+    if (!run.ok) throw new Error(`insights run (${lang}): ${run.status}`);
+    for (let i = 0; i < 120 && (await reportCount()) <= before; i++) await sleep(250);
+    await viewport(...WINDOW, { scale: SCALE });
+    await go('#/report');
+    await until(`${idle} && !!document.querySelector('main h2') && !!document.querySelector('.dim:not(.dim-head) .dim-body')`, `insights (${lang})`, 8000);
+    await tall(WINDOW[0]);
+    await crop(lang, 'insights', `[document.querySelector('main h2'), document.querySelector('.dim:not(.dim-head)')]`);
+
     // A session: a turn's spans on one timeline, and the selected request beside them.
     await viewport(...WINDOW, { scale: SCALE });
     const turn = await ev(findTurn(lang));
