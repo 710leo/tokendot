@@ -23,3 +23,7 @@ __pycache__/
 # local design notes
 /design/
 /promo/research.local.md
+
+# rendered promo videos (rebuild with promo/src/render.py)
+/promo/*.mp4
+/promo/share/

@@ -4,10 +4,12 @@
 
 | Version | Video | Resolution | Frame rate | Size | Cover |
 | --- | --- | --- | --- | --- | --- |
-| English | [Landscape](TokenDot-en.mp4) | 1920 × 1080 | 60 fps | 38.3 MB | [JPG](covers/TokenDot-en.jpg) |
-| Chinese | [Landscape](TokenDot-zh.mp4) | 1920 × 1080 | 60 fps | 38.3 MB | [JPG](covers/TokenDot-zh.jpg) |
-| Chinese | [Portrait](TokenDot-zh-vertical.mp4) | 1080 × 1920 | 60 fps | 36.8 MB | [JPG](covers/TokenDot-zh-vertical.jpg) |
-| Web and chat | [English](share/TokenDot-en-720p.mp4) · [Chinese](share/TokenDot-zh-720p.mp4) | 1280 × 720 | 30 fps | 9.4 MB each | Use the landscape covers |
+| English | Landscape `TokenDot-en.mp4` | 1920 × 1080 | 60 fps | 38.3 MB | [JPG](covers/TokenDot-en.jpg) |
+| Chinese | Landscape `TokenDot-zh.mp4` | 1920 × 1080 | 60 fps | 38.3 MB | [JPG](covers/TokenDot-zh.jpg) |
+| Chinese | Portrait `TokenDot-zh-vertical.mp4` | 1080 × 1920 | 60 fps | 36.8 MB | [JPG](covers/TokenDot-zh-vertical.jpg) |
+| Web and chat | `share/TokenDot-en-720p.mp4` · `share/TokenDot-zh-720p.mp4` | 1280 × 720 | 30 fps | 9.4 MB each | Use the landscape covers |
+
+The MP4 files are not stored in the repository, to keep clones small. [Render the video](#render-the-video) and [rebuild the smaller videos](#rebuild-covers-and-smaller-videos) to produce them; the covers are committed.
 
 All versions use H.264 High Profile video (YUV 4:2:0, BT.709) and stereo AAC audio at 48 kHz. Playback can start while the MP4 downloads. The end card shows the product name, tagline and supported platforms. When sharing the video, you can link to the [installation instructions](../README.md#install) in your post.
 
