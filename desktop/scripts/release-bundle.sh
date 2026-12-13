@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Builds the x86_64 Windows or Linux installers for a release and copies them
-# to dist/ under the names the release page uses. On Windows, run it from Git
-# Bash. macOS releases go through release-macos.sh (make dmg) instead.
+# Builds the Windows or Linux installers for a release, for the architecture
+# of the machine it runs on (x86_64 or ARM64), and copies them to dist/ under
+# the names the release page uses. On Windows, run it from Git Bash. macOS
+# releases go through release-macos.sh (make dmg) instead.
 #
 # On Linux it bundles the AppImage twice: the second time with the notices of
 # the system libraries the first one holds (tools/licenses/appimage.py), and
@@ -29,10 +30,19 @@ rustc_version="$(cd "$desktop/src-tauri" && rustc --version)"
   fail "rust-toolchain.toml pins Rust $rust_version, but the build would use $rustc_version."
 
 triple="$(rustc -vV | sed -n 's/^host: //p')"
+# Each file name carries the architecture the way its format spells it: x64
+# and arm64 on Windows, x86_64 and aarch64 for AppImage and rpm, amd64 and
+# arm64 for deb.
 case "$triple" in
-  x86_64-pc-windows-msvc) os=windows; bundles=nsis,msi; ext=.exe ;;
-  x86_64-unknown-linux-gnu) os=linux; bundles=deb,rpm,appimage; ext= ;;
-  *) fail "release-bundle.sh builds x86_64 Windows or Linux installers; this host is $triple." ;;
+  x86_64-pc-windows-msvc) os=windows; arch=x64 ;;
+  aarch64-pc-windows-msvc) os=windows; arch=arm64 ;;
+  x86_64-unknown-linux-gnu) os=linux; arch=x86_64; deb_arch=amd64 ;;
+  aarch64-unknown-linux-gnu) os=linux; arch=aarch64; deb_arch=arm64 ;;
+  *) fail "release-bundle.sh builds Windows or Linux installers on x86_64 or ARM64; this host is $triple." ;;
+esac
+case "$os" in
+  windows) bundles=nsis,msi; ext=.exe ;;
+  linux) bundles=deb,rpm,appimage; ext= ;;
 esac
 
 # The steps of `make web`, inlined because Windows runners have no make.
@@ -98,17 +108,17 @@ take() {
 }
 case "$os" in
   windows)
-    take "$bundle/nsis" '*-setup.exe' "TokenDot-$version-windows-x64-setup.exe"
-    take "$bundle/msi" '*.msi' "TokenDot-$version-windows-x64.msi"
+    take "$bundle/nsis" '*-setup.exe' "TokenDot-$version-windows-$arch-setup.exe"
+    take "$bundle/msi" '*.msi' "TokenDot-$version-windows-$arch.msi"
     ;;
   linux)
-    take "$bundle/appimage" '*.AppImage' "TokenDot-$version-linux-x86_64.AppImage"
-    take "$bundle/deb" '*.deb' "TokenDot-$version-linux-amd64.deb"
-    take "$bundle/rpm" '*.rpm' "TokenDot-$version-linux-x86_64.rpm"
+    take "$bundle/appimage" '*.AppImage' "TokenDot-$version-linux-$arch.AppImage"
+    take "$bundle/deb" '*.deb' "TokenDot-$version-linux-$deb_arch.deb"
+    take "$bundle/rpm" '*.rpm' "TokenDot-$version-linux-$arch.rpm"
     # Open the AppImage that is released and fail unless every file in it is
     # accounted for, the notices are in, and it holds the same files as the
     # first one apart from them.
-    python3 "$root/tools/licenses/appimage.py" check "$root/dist/TokenDot-$version-linux-x86_64.AppImage" \
+    python3 "$root/tools/licenses/appimage.py" check "$root/dist/TokenDot-$version-linux-$arch.AppImage" \
       --same-files "$notices/files.tsv"
     ;;
 esac

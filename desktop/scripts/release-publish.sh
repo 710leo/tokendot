@@ -43,12 +43,20 @@ notes() {
 | System | File |
 | --- | --- |
 | macOS 12 or later, Apple silicon or Intel | \`TokenDot-$v-universal.dmg\` |
-| Windows, x64 | \`TokenDot-$v-windows-x64-setup.exe\`, or \`TokenDot-$v-windows-x64.msi\` for tools that deploy MSI packages |
-| Debian, Ubuntu and derivatives, x86_64 | \`TokenDot-$v-linux-amd64.deb\` |
-| Fedora and other RPM-based systems, x86_64 | \`TokenDot-$v-linux-x86_64.rpm\` |
-| Other Linux, x86_64 | \`TokenDot-$v-linux-x86_64.AppImage\` |
+| Windows, x64 | \`TokenDot-$v-windows-x64-setup.exe\` |
+| Windows, ARM64 | \`TokenDot-$v-windows-arm64-setup.exe\` |
+| Linux, x86_64 | \`TokenDot-$v-linux-x86_64.AppImage\` |
+| Linux, ARM64 | \`TokenDot-$v-linux-aarch64.AppImage\` |
 
-The macOS image is signed and notarized by Apple. The Windows installers are not code-signed, so Microsoft Defender SmartScreen may say "Windows protected your PC": click **More info**, then **Run anyway**. The Linux packages need glibc 2.35 or later (Ubuntu 22.04 or newer).
+The same app in other formats:
+
+| For | File |
+| --- | --- |
+| Tools that deploy MSI packages on Windows | \`TokenDot-$v-windows-x64.msi\`, \`TokenDot-$v-windows-arm64.msi\` |
+| Debian, Ubuntu and derivatives | \`TokenDot-$v-linux-amd64.deb\`, \`TokenDot-$v-linux-arm64.deb\` |
+| Fedora and other RPM-based systems | \`TokenDot-$v-linux-x86_64.rpm\`, \`TokenDot-$v-linux-aarch64.rpm\` |
+
+The macOS image is signed and notarized by Apple. The Windows installers are not code-signed, so Microsoft Defender SmartScreen may say "Windows protected your PC": click **More info**, then **Run anyway**. Make the AppImage executable (\`chmod +x\`) before running it. The Linux files need glibc 2.35 or later (Ubuntu 22.04 or newer).
 
 \`SHA256SUMS\` lists the checksum of every file: \`shasum -a 256 -c SHA256SUMS --ignore-missing\`.
 
@@ -63,12 +71,20 @@ The macOS image is signed and notarized by Apple. The Windows installers are not
 | 系统 | 文件 |
 | --- | --- |
 | macOS 12 及以上，Apple 芯片或 Intel 芯片 | \`TokenDot-$v-universal.dmg\` |
-| Windows，x64 | \`TokenDot-$v-windows-x64-setup.exe\`；用部署工具批量安装时选 \`TokenDot-$v-windows-x64.msi\` |
-| Debian、Ubuntu 及衍生版，x86_64 | \`TokenDot-$v-linux-amd64.deb\` |
-| Fedora 等用 RPM 的发行版，x86_64 | \`TokenDot-$v-linux-x86_64.rpm\` |
-| 其他 Linux，x86_64 | \`TokenDot-$v-linux-x86_64.AppImage\` |
+| Windows，x64 | \`TokenDot-$v-windows-x64-setup.exe\` |
+| Windows，ARM64 | \`TokenDot-$v-windows-arm64-setup.exe\` |
+| Linux，x86_64 | \`TokenDot-$v-linux-x86_64.AppImage\` |
+| Linux，ARM64 | \`TokenDot-$v-linux-aarch64.AppImage\` |
 
-macOS 安装包已签名并通过 Apple 公证。Windows 安装程序没有代码签名，SmartScreen 可能提示“Windows 已保护你的电脑”，点 **更多信息**，再点 **仍要运行** 即可。Linux 安装包需要 glibc 2.35 及以上（Ubuntu 22.04 或更新版本）。
+同一个应用的其他格式：
+
+| 用途 | 文件 |
+| --- | --- |
+| Windows 上用部署工具批量安装 | \`TokenDot-$v-windows-x64.msi\`、\`TokenDot-$v-windows-arm64.msi\` |
+| Debian、Ubuntu 及衍生版 | \`TokenDot-$v-linux-amd64.deb\`、\`TokenDot-$v-linux-arm64.deb\` |
+| Fedora 等用 RPM 的发行版 | \`TokenDot-$v-linux-x86_64.rpm\`、\`TokenDot-$v-linux-aarch64.rpm\` |
+
+macOS 安装包已签名并通过 Apple 公证。Windows 安装程序没有代码签名，SmartScreen 可能提示“Windows 已保护你的电脑”，点 **更多信息**，再点 **仍要运行** 即可。AppImage 下载后先用 \`chmod +x\` 加上可执行权限再运行。Linux 的文件需要 glibc 2.35 及以上（Ubuntu 22.04 或更新版本）。
 
 \`SHA256SUMS\` 列出了每个文件的校验和，可以用 \`shasum -a 256 -c SHA256SUMS --ignore-missing\` 核对。
 EOF
