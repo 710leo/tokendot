@@ -18,6 +18,7 @@
 <link rel="icon" href="../../assets/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="../../assets/apple-touch-icon.png">
 <link rel="stylesheet" href="../../styles.css?v=1ea2edce">
+<script src="../../analytics.js" async></script>
 </head>
 <body>
 <header class="site-head">
@@ -45,7 +46,7 @@
     <div class="wrap">
       <h1>隱私說明</h1>
       <p class="lede">TokenDot 在你的電腦上執行，沒有伺服器，不用註冊帳號。除非你開啟模型分析，Session 內容不會離開你的電腦。下面先說應用程式讀取什麼、存什麼、什麼時候連網，再說這個網站收集什麼。</p>
-      <p class="note">更新於 2026 年 12 月 13 日。有問題可以到 <a href="https://github.com/710leo/tokendot/discussions" rel="noopener">Discussions</a> 提出。</p>
+      <p class="note">更新於 2026 年 12 月 14 日。有問題可以到 <a href="https://github.com/710leo/tokendot/discussions" rel="noopener">Discussions</a> 提出。</p>
     </div>
   </div>
 
@@ -116,7 +117,8 @@
       <div class="blocks">
         <div class="block">
           <h3>收集什麼</h3>
-          <p>網站本身什麼都不收集：不設 Cookie，沒有流量分析，也不從別的網站載入任何內容，網站的 Content-Security-Policy 確保了這一點。頁面上唯一的腳本只在你的瀏覽器裡執行：根據你用的系統挑選對應的下載，以及讓範例系統匣面板裡的數字跳動。</p>
+          <p>網站使用 Google Analytics 4 統計造訪。每個頁面都會載入 Google 的追蹤程式碼，它在 tokendot.app 下設定兩個 Cookie（<code>_ga</code> 和 <code>_ga_Z8RD47N3V9</code>），用來區分新訪客和回訪，並把這些資訊傳送給 Google：造訪的頁面網址、從哪個頁面過來、瀏覽器、裝置和螢幕尺寸、Google 依 IP 位址推算的大略位置、頁面捲動到哪裡，以及點了哪些連到其他網站的連結（包括下載）。Google 信號和廣告功能沒有開啟。與這些 Cookie 相關的資料，Google Analytics 依類型保存 2 到 14 個月後刪除，報表只保留彙總數字，Google 依 <a href="https://policies.google.com/privacy?hl=zh-TW" rel="noopener">Google 隱私權政策</a>處理這些資料。在瀏覽器裡封鎖 Google Analytics（用廣告封鎖擴充功能或 Google 的<a href="https://tools.google.com/dlpage/gaoptout?hl=zh-TW" rel="noopener">停用外掛程式</a>），就不會傳送任何資料，網站照常可以使用。</p>
+          <p>網站自己的腳本只在你的瀏覽器裡執行：根據你用的系統挑選對應的下載，以及讓範例系統匣面板裡的數字跳動。</p>
         </div>
         <div class="block">
           <h3>託管和下載</h3>

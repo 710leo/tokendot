@@ -18,6 +18,7 @@
 <link rel="icon" href="../../assets/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="../../assets/apple-touch-icon.png">
 <link rel="stylesheet" href="../../styles.css?v=1ea2edce">
+<script src="../../analytics.js" async></script>
 </head>
 <body>
 <header class="site-head">
@@ -45,7 +46,7 @@
     <div class="wrap">
       <h1>プライバシー</h1>
       <p class="lede">TokenDot は手元のマシン上で動きます。サーバーもアカウントもなく、セッションのテキストがマシンの外に出るのは、モデル分析をオンにした場合だけです。このページでは、アプリが何を読み、何を保存し、何を送信するのか、そしてこのウェブサイトが何を収集するのかを説明します。</p>
-      <p class="note">最終更新：2026 年 12 月 13 日。質問は <a href="https://github.com/710leo/tokendot/discussions" rel="noopener">Discussions</a> へどうぞ。</p>
+      <p class="note">最終更新：2026 年 12 月 14 日。質問は <a href="https://github.com/710leo/tokendot/discussions" rel="noopener">Discussions</a> へどうぞ。</p>
     </div>
   </div>
 
@@ -116,7 +117,8 @@
       <div class="blocks">
         <div class="block">
           <h3>収集するもの</h3>
-          <p>このサイト自体は何も収集しません。Cookie を設定せず、アクセス解析も行わず、他のサイトから何も読み込みません。これはサイトの Content-Security-Policy で強制しています。唯一のスクリプトはブラウザーの中だけで動き、適切なダウンロードを選ぶためにお使いの OS を判定し、サンプルのトレイパネルの数値を動かします。</p>
+          <p>このサイトは Google アナリティクス 4 でアクセスを計測しています。各ページは Google のタグを読み込み、新しい訪問と再訪問を区別するために tokendot.app に 2 つの Cookie（<code>_ga</code> と <code>_ga_Z8RD47N3V9</code>）を設定します。Google に送られるのは、ページの URL、参照元のページ、ブラウザー、デバイスと画面サイズ、Google が IP アドレスから推定するおおよその地域、ページをどこまでスクロールしたか、ほかのサイトへのリンク（ダウンロードを含む）のクリックです。Google シグナルと広告機能はオフにしています。これらの Cookie に結びついたデータは、種類に応じて 2〜14 か月で Google アナリティクスから削除され、レポートには集計値だけが残ります。データは <a href="https://policies.google.com/privacy?hl=ja" rel="noopener">Google プライバシー ポリシー</a>に従って扱われます。ブラウザーで Google アナリティクスをブロックすれば（広告ブロッカーや Google の<a href="https://tools.google.com/dlpage/gaoptout?hl=ja" rel="noopener">オプトアウト アドオン</a>）、何も送信されず、サイトはそのまま使えます。</p>
+          <p>サイト自身のスクリプトはブラウザーの中だけで動き、適切なダウンロードを選ぶためにお使いの OS を判定し、サンプルのトレイパネルの数値を動かします。</p>
         </div>
         <div class="block">
           <h3>ホスティングとダウンロード</h3>

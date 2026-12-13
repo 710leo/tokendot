@@ -1,5 +1,7 @@
+# Google Analytics 4 (analytics.js) is the only other origin: Google's tag comes from
+# www.googletagmanager.com, and its hits go to *.google-analytics.com and *.google.com.
 /*
-  Content-Security-Policy: default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; media-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'none'; img-src 'self' https://www.googletagmanager.com https://*.google-analytics.com; style-src 'self'; script-src 'self' https://www.googletagmanager.com; connect-src https://www.googletagmanager.com https://*.google-analytics.com https://*.google.com; media-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
 
@@ -51,6 +53,8 @@
 /styles.css
   Cache-Control: public, max-age=0, must-revalidate
 /site.js
+  Cache-Control: public, max-age=0, must-revalidate
+/analytics.js
   Cache-Control: public, max-age=0, must-revalidate
 
 # Images and videos. Their names do not change when they are regenerated, so the cache is long but not immutable.

@@ -1,6 +1,6 @@
 # TokenDot website
 
-A static site with no build step: a home page and a privacy page in each language (`index.html` and `privacy/index.html` in English; the same two under `zh/` for Simplified Chinese, `zh-hant/` for Traditional Chinese, `ja/` for Japanese and `ko/` for Korean), `404.html`, one stylesheet (`styles.css`) and one script (`site.js`). The folder is uploaded to Cloudflare Pages as it is. The pages request nothing from other origins; `_headers` sets a Content-Security-Policy that enforces this, so there are no inline scripts or `style` attributes. The script is optional: without it the download buttons point at the install section, the tray panel shows fixed numbers and the language menu closes only when its button is clicked again.
+A static site with no build step: a home page and a privacy page in each language (`index.html` and `privacy/index.html` in English; the same two under `zh/` for Simplified Chinese, `zh-hant/` for Traditional Chinese, `ja/` for Japanese and `ko/` for Korean), `404.html`, one stylesheet (`styles.css`) and two scripts (`site.js`, and `analytics.js` for Google Analytics). The folder is uploaded to Cloudflare Pages as it is. Apart from Google Analytics, the pages request nothing from other origins; `_headers` sets a Content-Security-Policy that allows only Google's tag and the addresses it sends to, so there are no inline scripts or `style` attributes. `site.js` is optional: without it the download buttons point at the install section, the tray panel shows fixed numbers and the language menu closes only when its button is clicked again.
 
 ## Preview
 
@@ -62,6 +62,12 @@ The pages are written for `https://tokendot.app`. The domain appears in the cano
 ```sh
 grep -rl 'tokendot\.app' site
 ```
+
+## Analytics
+
+`analytics.js` loads Google Analytics 4 (measurement ID `G-Z8RD47N3V9`) on `tokendot.app` only, so a local server or a Pages preview URL sends nothing. Every page loads it right after the stylesheet, `404.html` included. In Google Analytics, enhanced measurement is on except for page views from browser history changes, which a site of separate pages does not need, and Google signals is off.
+
+The privacy page in each language says which cookies are set, what Google receives and how long it keeps it. Change it in all five languages when the Google Analytics settings (Google signals, data retention) or the CSP in `_headers` change.
 
 ## Deploy
 
