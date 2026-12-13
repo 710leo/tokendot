@@ -8,13 +8,19 @@
 
 [![릴리스](https://img.shields.io/github/v/release/710leo/tokendot?include_prereleases&label=release&color=141413)](https://github.com/710leo/tokendot/releases) [![테스트](https://img.shields.io/github/actions/workflow/status/710leo/tokendot/test.yml?branch=main&label=test)](https://github.com/710leo/tokendot/actions/workflows/test.yml) [![라이선스](https://img.shields.io/badge/license-Apache--2.0-141413)](LICENSE) [![플랫폼](https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-141413)](#설치)
 
+**[보여 주는 것](#보여-주는-것)** · **[지원하는 에이전트](#지원하는-에이전트)** · **[설치](#설치)** · **[비슷한 도구와의 차이](#비슷한-도구와의-차이)** · **[내 데이터](#내-데이터)**
+
 [English](README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | 한국어
 
 </div>
 
-TokenDot은 코딩 에이전트를 어떻게 쓰고 있는지 보여 줍니다. Claude Code, Codex, Antigravity, Kimi Code, OpenCode, DeepSeek Harness의 토큰, 추정 비용, 속도, 오류, 요금제 한도를 확인할 수 있습니다. 에이전트가 이미 내 컴퓨터에 기록하는 세션 파일만 읽으므로, 나와 에이전트 사이에 끼워 넣을 것이 없습니다. 프록시도, 훅도, 래퍼 명령도, API 키도 필요 없습니다. 서버도 계정도 없습니다.
+Claude Code, Codex, Antigravity, Kimi Code, OpenCode, DeepSeek Harness에서 토큰이 어디에 쓰이는지, 어느 모델이 느린지, 어디서 턴이 실패하거나 중단되는지 볼 수 있습니다. TokenDot은 토큰을 낭비하는 습관을 짚어 주고, 요금제 한도와 초기화 알림을 메뉴 막대나 시스템 트레이에 띄워 둡니다. 이 에이전트들을 매일 쓰고(특히 구독 요금제로) 토큰 합계만으로는 부족한 분께 맞습니다.
+
+TokenDot은 에이전트가 이미 내 컴퓨터에 기록하는 세션 파일만 읽으므로, 나와 에이전트 사이에 끼워 넣을 것이 없습니다. 프록시도, 훅도, 래퍼 명령도, API 키도 필요 없습니다. 서버도 계정도 없습니다.
 
 ![30초 둘러보기: 모델별 일일 토큰, 비용, 모델별 턴 시간, 중단된 턴과 오류, 한 세션의 턴과 도구 호출, 발견 사항, 트레이 패널](docs/images/demo-ko.gif)
+
+<sub>애니메이션과 스크린샷은 기본 제공 샘플 데이터를 사용합니다.</sub>
 
 TokenDot은 macOS, Windows, Linux용 데스크톱 앱입니다.
 
@@ -24,22 +30,25 @@ TokenDot은 macOS, Windows, Linux용 데스크톱 앱입니다.
 | Windows(x64) | 시스템 트레이 아이콘, 트레이 패널, 메인 창 | [설치 프로그램](#windows) |
 | Linux(x86_64) | 메인 창과 트레이 메뉴 | [AppImage, .deb, .rpm](#linux) |
 
-<sub>애니메이션과 스크린샷은 기본 제공 샘플 데이터를 사용합니다.</sub>
-
 ## 보여 주는 것
 
 - **사용량과 비용.** 토큰이 어디에 쓰이는지 에이전트, 모델, 프로젝트, 출처(직접 사용, 자동화, 서브에이전트)별로 보여 주고, API 가격 기준으로 비용을 추정합니다. TokenDot은 기록을 따로 보관하므로, 차트는 에이전트의 세션 파일보다 더 과거까지 거슬러 올라갑니다.
+
 - **속도.** 어느 모델이 언제부터 느려졌는지 보여 줍니다. 턴 시간, 모델 요청 시간, 도구 호출 시간, 첫 토큰까지 걸린 시간을 기간에 따른 P50과 P90으로 볼 수 있습니다.
+
+  ![속도 섹션: 30일간 모델별 턴 시간 P50](docs/images/speed.png)
+
 - **품질.** 어디서 문제가 생겼는지 보여 줍니다. 중단된 턴, API 오류, 도구 실패가 각각 발생한 세션으로 연결됩니다.
-- **요금제 한도.** 5시간 한도와 주간 한도까지 얼마나 남았는지 기록과 함께 보여 줍니다. Codex, Claude Code([설정 한 단계 필요](#claude-code-요금제-한도)), Antigravity를 통한 Gemini, Kimi Code(기본값은 꺼짐)를 지원합니다.
-- **한도 일괄 초기화 알림.** Codex나 Gemini 한도의 일괄 초기화가 예고되거나 적용되면 알려 주므로, 남은 한도를 아낄지 쓸지 정할 수 있습니다. 두 알림 모두 끌 수 있습니다.
+
+- **요금제 한도.** 5시간 한도와 주간 한도까지 얼마나 남았는지 기록과 함께 보여 줍니다. Codex, Claude Code, Antigravity를 통한 Gemini, Kimi Code를 지원하며, 에이전트별로 필요한 설정은 [지원하는 에이전트](#지원하는-에이전트)에 정리했습니다. Codex나 Gemini 한도의 일괄 초기화가 예고되거나 적용되면 알려 주므로, 남은 한도를 아낄지 쓸지 정할 수 있습니다.
+
 - **세션.** 세션 안에서 무슨 일이 있었는지 보여 줍니다. 턴, 요청, 도구 호출이 하나의 타임라인에 놓입니다. 프롬프트와 응답은 세션을 열 때 에이전트의 파일에서 읽으며, 저장하지 않습니다.
+
 - **발견 사항.** 파일만 읽는 턴에 가장 비싼 모델을 쓰는 것처럼, 토큰을 낭비하거나 재작업을 부르는 습관을 규칙으로 찾아냅니다. 각 발견 사항은 해당 세션을 짚어 주고 지표 하나를 몇 주 동안 추적하므로, 바꾼 것이 효과가 있었는지 볼 수 있습니다.
-- **인사이트**(선택, 기본값은 꺼짐). 무엇이 작업을 늦추는지, 대신 무엇을 해 볼지 알려 줍니다. 리포트를 생성하면 직접 고른 `claude` 또는 `codex` CLI가 최근 7일 세션의 요약을 읽고(기본값은 조건에 맞는 세션 전체이며, 샘플로 바꿀 수도 있습니다), 요약은 그 CLI의 공급사로 전송됩니다. 각 제안은 근거가 된 세션을 인용하고, 다음 리포트에서 효과가 있었는지 확인합니다. [내 데이터](#내-데이터)를 참고하세요.
 
-![발견 사항 페이지: 유휴 후 재구축된 프롬프트 캐시, 읽기 전용 턴에 쓰인 최상위 모델](docs/images/findings.png)
+  ![발견 사항 페이지: 유휴 후 재구축된 프롬프트 캐시, 읽기 전용 턴에 쓰인 최상위 모델](docs/images/findings.png)
 
-![속도 섹션: 30일간 모델별 턴 시간 P50](docs/images/speed.png)
+- **인사이트**(선택, 기본값은 꺼짐). 무엇이 작업을 늦추는지, 대신 무엇을 해 볼지 알려 줍니다. 각 제안은 근거가 된 세션을 인용하고, 다음 리포트에서 효과가 있었는지 확인합니다. 리포트를 생성하면 최근 7일 세션의 요약이 직접 고른 `claude` 또는 `codex` CLI의 공급사로 전송됩니다. [내 데이터](#내-데이터)를 참고하세요.
 
 ## 트레이 패널
 
@@ -55,23 +64,26 @@ Claude Code 한도는 [설정 한 단계가 필요](#claude-code-요금제-한�
 
 <br clear="right">
 
-## 비슷한 도구와의 차이
+## 지원하는 에이전트
 
-널리 쓰이는 오픈 소스 도구 두 가지가 이 중 일부를 다룹니다.
+TokenDot은 다음 폴더를 읽습니다. 에이전트의 데이터를 다른 곳으로 옮겼다면 해당 환경 변수를 설정하세요. 마지막 열은 요금제 한도를 어디서 가져오는지입니다.
 
-- [ccusage](https://github.com/ryoppippi/ccusage)는 CLI 도구입니다. 약 20개 코딩 에이전트의 로컬 파일을 읽어 토큰과 비용을 일, 주, 월, 세션별로 집계하며, JSON으로도 출력합니다. 터미널에서 빠르게 보는 리포트와 스크립트에 적합합니다.
-- [CodexBar](https://github.com/steipete/CodexBar)는 macOS와 Linux용 메뉴 막대 앱입니다. 이미 갖고 있는 로그인(OAuth, API 키, 브라우저 쿠키, CLI 도구)을 사용해 약 100개 AI 공급사의 요금제 한도와 초기화 시각을 보여 줍니다.
+| 에이전트 | 폴더 | 환경 변수 | 요금제 한도 |
+| --- | --- | --- | --- |
+| Claude Code | `~/.claude/projects/` | `CLAUDE_CONFIG_DIR` | [설정 한 단계 필요](#claude-code-요금제-한도) |
+| Codex | `~/.codex/sessions/` | `CODEX_HOME` | 세션 파일에서 가져옴 |
+| Antigravity | `~/.gemini/antigravity-cli/conversations/`(CLI)와 `~/.gemini/antigravity/conversations/`(앱) | `AGY_HOME` | Gemini 한도를 설치된 `agy` 명령으로 읽음 |
+| Kimi Code | `~/.kimi-code/sessions/` | `KIMI_CODE_HOME` | 기본값은 꺼짐. **설정 → Kimi Code 한도**에서 켜면 내 Kimi Code 로그인으로 Kimi에 조회 |
+| OpenCode | `~/.local/share/opencode/opencode.db` | `XDG_DATA_HOME`, `OPENCODE_DB` | — |
+| DeepSeek Harness | `~/.dsh/sessions/` | `DSH_HOME` | — |
 
-TokenDot은 현재 에이전트 여섯 개를 지원하며, 각 에이전트를 더 깊이 들여다봅니다.
+설정이 필요한 것은 요금제 한도뿐이며, 나머지 데이터는 모두 위 파일에서 가져옵니다.
 
-- SQLite에 기록을 따로 보관하므로, 차트는 에이전트가 남겨 두는 세션 파일보다 더 과거까지 거슬러 올라갑니다.
-- 속도(턴 시간, 모델 요청 시간, 도구 호출 시간, 첫 토큰까지 걸린 시간)와 품질(중단된 턴, API 오류, 도구 실패)을 모델별, 기간별로 측정합니다.
-- 각 세션의 턴, 모델 요청, 도구 호출을 타임라인에 보여 주고, 오류를 발생한 세션으로 연결합니다.
-- 발견 사항이 토큰을 낭비하는 습관을 짚어 주고, 그 뒤 몇 주 동안 지표 하나를 추적합니다.
-- Codex나 Gemini 한도의 일괄 초기화가 예고되거나 적용되면, 해당 한도 바로 옆에 알려 줍니다.
-- 에이전트에 설치할 것이 없습니다. 에이전트가 이미 기록하는 파일을 읽으며, 프록시, 훅, 래퍼 명령, API 키, 브라우저 쿠키가 필요 없습니다. 유일한 선택 단계는 Claude Code 요금제 한도를 위한 상태 표시줄 변경이며, 이 작업은 Claude Code에게 맡길 수 있습니다.
+OpenCode는 2.0 버전부터 지원합니다. OpenCode 1.x가 저장한 세션은 OpenCode 2를 한 번 실행해 새 형식으로 옮긴 뒤에 보입니다.
 
-이 비교는 2026년 12월 기준 각 프로젝트의 README를 바탕으로 합니다.
+처음 실행하면 TokenDot은 디스크에 이미 있는 세션 파일을 읽으며, 보통 몇 초 걸립니다. 그 뒤에는 에이전트가 새 세션을 기록하는 대로 따라 읽습니다.
+
+TokenDot은 이 파일들을 읽기만 합니다. 파일을 바꾸지 않으며 훅도 설치하지 않습니다. 다른 에이전트에 대한 아이디어는 [Discussions](https://github.com/710leo/tokendot/discussions)에 남겨 주세요.
 
 ## 설치
 
@@ -102,35 +114,6 @@ macOS 12 이상이 필요하며, Apple silicon과 Intel을 모두 지원합니�
 - 그 밖의 배포판: `TokenDot-<version>-linux-x86_64.AppImage` 파일을 `chmod +x`로 실행 가능하게 만든 뒤 실행합니다. AppImage에는 FUSE 2(`libfuse2`)가 필요합니다.
 
 Linux에는 트레이 패널이 없습니다. 트레이 아이콘을 누르면 **TokenDot 열기**와 **종료**가 있는 메뉴가 열립니다.
-
-### 소스에서 빌드
-
-Go 1.26 이상, Node.js 22.13 이상, pnpm 11, Rust 1.80 이상과 함께, 시스템별로 Tauri에 필요한 것([Tauri 사전 요구 사항](https://v2.tauri.app/start/prerequisites/))이 필요합니다. macOS에서는 Xcode Command Line Tools, Windows에서는 Microsoft C++ Build Tools와 WebView2, Linux에서는 WebKitGTK와 관련 패키지입니다. pnpm과 rustup은 저장소가 고정한 버전(`packageManager`, `rust-toolchain.toml`)으로 전환하며, 처음 사용할 때 내려받습니다. 빌드에는 `make`와 `bash`를 쓰므로, Windows에서는 MSYS2처럼 둘 다 있는 셸에서 실행하세요.
-
-```sh
-make desktop
-```
-
-결과물은 `desktop/src-tauri/target/release/bundle/` 폴더에 생깁니다. macOS에서는 앱과 디스크 이미지, Windows에서는 `.msi`와 설치용 `.exe`, Linux에서는 `.deb`, `.rpm`, `.AppImage` 패키지입니다.
-
-### TokenDot이 읽는 파일
-
-처음 실행하면 TokenDot은 디스크에 이미 있는 세션 파일을 읽으며, 보통 몇 초 걸립니다. 그 뒤에는 에이전트가 새 세션을 기록하는 대로 따라 읽습니다.
-
-TokenDot은 다음 폴더를 읽습니다. 에이전트의 데이터를 다른 곳으로 옮겼다면 마지막 열의 환경 변수를 설정하세요.
-
-| 에이전트 | 폴더 | 환경 변수 |
-| --- | --- | --- |
-| Claude Code | `~/.claude/projects/` | `CLAUDE_CONFIG_DIR` |
-| Codex | `~/.codex/sessions/` | `CODEX_HOME` |
-| Antigravity | `~/.gemini/antigravity-cli/conversations/`(CLI)와 `~/.gemini/antigravity/conversations/`(앱) | `AGY_HOME` |
-| Kimi Code | `~/.kimi-code/sessions/` | `KIMI_CODE_HOME` |
-| OpenCode | `~/.local/share/opencode/opencode.db` | `XDG_DATA_HOME`, `OPENCODE_DB` |
-| DeepSeek Harness | `~/.dsh/sessions/` | `DSH_HOME` |
-
-OpenCode는 2.0 버전부터 지원합니다. OpenCode 1.x가 저장한 세션은 OpenCode 2를 한 번 실행해 새 형식으로 옮긴 뒤에 보입니다.
-
-TokenDot은 이 파일들을 읽기만 합니다. 파일을 바꾸지 않으며 훅도 설치하지 않습니다.
 
 ## Claude Code 요금제 한도
 
@@ -182,9 +165,24 @@ echo "Claude Code"    # 상태 표시줄에 보여 줄 내용
 
 Claude Code가 다음에 상태 표시줄을 갱신하면 트레이 패널에 한도가 나타납니다. 파일을 다른 곳에 저장하려면 스크립트의 경로를 바꾸고 **설정 → Claude Code 한도**에 같은 경로를 입력하세요. 이곳에서 TokenDot이 파일을 찾았는지도 볼 수 있습니다. 파일이 없으면 TokenDot은 요청이 한도에 걸려 거부되었을 때만 그 한도를 알 수 있으며, 이때 한도는 초기화 시각과 함께 100% 사용으로 표시됩니다.
 
-다른 에이전트는 한 가지 예외를 빼면 설정이 필요 없습니다. Codex 한도는 세션 파일에서 가져옵니다. Gemini 한도는 트레이 패널을 열 때 설치된 `agy` 명령으로 읽습니다. Kimi Code는 한도를 로컬에 기록하지 않습니다. TokenDot은 내 Kimi Code 로그인으로 Kimi에 한도를 조회할 수 있지만, **설정 → Kimi Code 한도**에서 켜기 전까지는 꺼져 있습니다.
+## 비슷한 도구와의 차이
 
-## 데이터 저장 위치
+널리 쓰이는 오픈 소스 도구 두 가지가 이 중 일부를 다룹니다. TokenDot은 현재 에이전트 여섯 개를 지원하며, 각 에이전트를 더 깊이 들여다봅니다.
+
+| | [ccusage](https://github.com/ryoppippi/ccusage) | [CodexBar](https://github.com/steipete/CodexBar) | TokenDot |
+| --- | --- | --- | --- |
+| 형태 | CLI 도구 | macOS와 Linux용 메뉴 막대 앱 | macOS, Windows, Linux용 데스크톱 앱 |
+| 대상 | 코딩 에이전트 약 20개 | AI 공급사 약 100개 | 코딩 에이전트 6개 |
+| 보여 주는 것 | 일, 주, 월, 세션별 토큰과 비용, JSON 출력 지원 | 요금제 한도와 초기화 시각 | 토큰, 비용, 속도, 오류, 요금제 한도, 세션, 발견 사항 |
+| 데이터 출처 | 로컬 파일 | 이미 갖고 있는 로그인: OAuth, API 키, 브라우저 쿠키, CLI 도구 | 로컬 세션 파일 |
+
+이 비교는 2026년 12월 기준 각 프로젝트의 README를 바탕으로 합니다.
+
+## 내 데이터
+
+TokenDot의 데이터베이스에는 숫자가 저장됩니다. 토큰 수, 비용, 소요 시간, 오류 유형입니다. 세션을 찾을 수 있도록 에이전트가 붙인 세션 제목, 작업 디렉터리, 세션 파일 경로도 보관합니다. 프롬프트나 응답은 데이터베이스에 복사하지 않습니다. 세션을 열면 TokenDot은 에이전트 자체 파일에서 대화를 읽어 보여 주고, 비밀 정보로 보이는 문자열을 가리며, 아무것도 보관하지 않습니다. 예외는 켜 둔 모델 분석입니다. 세션 평가와 리포트에는 근거로 프롬프트의 짧은 발췌가 들어갈 수 있으며, 각각 최대 120자입니다. 평가는 14일 뒤에, 리포트는 요청 세부 기록과 함께(기본 13개월 뒤에) 삭제되며, **설정 → 모델 분석 → 분석 데이터 삭제**에서 바로 삭제할 수 있습니다. 모델 분석을 꺼도 이 데이터는 삭제되지 않습니다.
+
+### 데이터 저장 위치
 
 | 시스템 | 폴더 |
 | --- | --- |
@@ -196,39 +194,7 @@ Claude Code가 다음에 상태 표시줄을 갱신하면 트레이 패널에 �
 
 세부 기록(요청, 턴, 도구 호출)은 기본적으로 13개월간 보관하고, 시간별 합계는 계속 보관하므로 장기 추이가 끊기지 않습니다. 보관 기간은 **설정 → 일반**에서 바꿀 수 있습니다.
 
-## 제거
-
-### macOS
-
-1. TokenDot을 종료합니다. 메뉴 막대 항목을 오른쪽 클릭하고 **종료**를 선택합니다.
-2. `/Applications/TokenDot.app` 앱을 삭제합니다.
-3. 데이터와 앱 설정을 삭제합니다.
-
-   ```sh
-   rm -rf ~/Library/Application\ Support/TokenDot
-   rm -rf ~/Library/WebKit/com.tokendot.desktop ~/Library/Caches/com.tokendot.desktop
-   rm -f ~/Library/Preferences/com.tokendot.desktop.plist
-   ```
-
-### Windows
-
-1. TokenDot을 종료합니다. 트레이 아이콘을 오른쪽 클릭하고 **종료**를 선택합니다.
-2. **설정 → 앱**에서 TokenDot을 제거합니다.
-3. `%LOCALAPPDATA%\TokenDot\` 폴더와 `%LOCALAPPDATA%\com.tokendot.desktop\` 폴더를 삭제합니다.
-
-### Linux
-
-1. 트레이 메뉴에서 TokenDot을 종료합니다.
-2. 설치한 패키지를 제거하거나 AppImage 파일을 삭제합니다.
-3. `~/.local/share/tokendot/`(또는 `$XDG_DATA_HOME/tokendot/`) 폴더를 삭제하고, `~/.local/share/com.tokendot.desktop/` 폴더와 `~/.cache/com.tokendot.desktop/` 폴더가 있으면 함께 삭제합니다.
-
-Claude Code 요금제 한도를 설정했다면 그 변경도 되돌리세요. 상태 표시줄 스크립트에서 추가한 두 줄을 지우세요. 원래 상태 표시줄 명령을 감싸려고 새 스크립트를 만들었다면 `statusLine`이 다시 원래 명령을 가리키게 하고 그 스크립트를 삭제하세요. 그런 다음 스크립트가 저장한 파일을 삭제하세요. 이 작업도 Claude Code에게 맡길 수 있습니다.
-
-TokenDot은 로그인 항목, 백그라운드 서비스, 훅을 추가하지 않으며, 에이전트 자체 파일은 그대로 남습니다.
-
-## 내 데이터
-
-TokenDot의 데이터베이스에는 숫자가 저장됩니다. 토큰 수, 비용, 소요 시간, 오류 유형입니다. 세션을 찾을 수 있도록 에이전트가 붙인 세션 제목, 작업 디렉터리, 세션 파일 경로도 보관합니다. 프롬프트나 응답은 데이터베이스에 복사하지 않습니다. 세션을 열면 TokenDot은 에이전트 자체 파일에서 대화를 읽어 보여 주고, 비밀 정보로 보이는 문자열을 가리며, 아무것도 보관하지 않습니다. 예외는 켜 둔 모델 분석입니다. 세션 평가와 리포트에는 근거로 프롬프트의 짧은 발췌가 들어갈 수 있으며, 각각 최대 120자입니다. 평가는 14일 뒤에, 리포트는 요청 세부 기록과 함께(기본 13개월 뒤에) 삭제되며, **설정 → 모델 분석 → 분석 데이터 삭제**에서 바로 삭제할 수 있습니다. 모델 분석을 꺼도 이 데이터는 삭제되지 않습니다.
+### 인터넷에 연결하는 경우
 
 수집, 차트, 발견 사항은 모두 내 컴퓨터에서 처리됩니다. TokenDot은 다음 경우에만 인터넷에 연결합니다.
 
@@ -242,11 +208,65 @@ TokenDot의 데이터베이스에는 숫자가 저장됩니다. 토큰 수, 비�
 | 업데이트 확인 | 트레이 패널이나 메인 창을 열 때, 하루 최대 한 번. 기본값은 켜짐이며, **설정 → 일반**에서 끌 수 있습니다. | `api.github.com`, 이 저장소의 최신 릴리스 조회 |
 | 모델 분석 | 기본값은 꺼짐. 켜면 **리포트 생성**을 클릭할 때만 | OpenAI 또는 Anthropic, 직접 고른 `codex` 또는 `claude` 명령과 그 로그인 사용 |
 
+<details>
+<summary>모델 분석이 읽는 내용과 받는 곳</summary>
+
 모델 분석은 기본적으로 꺼져 있고, 켜더라도 **리포트 생성**을 클릭할 때만 실행됩니다. 최근 7일간 직접 시작했고 내 턴이 2개 이상인 Claude Code와 Codex 세션을 읽습니다. 기본값은 전체이며, 4~30개를 샘플링할 수도 있습니다. 이미 읽었고 그 뒤 바뀌지 않은 세션은 다시 보내지 않습니다. 세션마다 최대 8,000자의 요약을 보냅니다. 요약에는 프로젝트 이름, 시작 시각과 비용, 직접 입력한 각 프롬프트(각 최대 600자), 에이전트가 어떤 종류의 도구를 몇 번 썼는지, 검증을 실행했는지, 각 턴에서 에이전트가 마지막으로 한 말(각 최대 300자)이 들어갑니다. 비밀 정보로 보이는 문자열은 먼저 가리지만, 가리기로 모든 민감한 내용을 잡아낼 수는 없습니다. 요약은 설정에서 고른 CLI(기본값은 `codex`, Codex가 설치되어 있지 않으면 `claude`)를 거쳐 그 공급사인 OpenAI 또는 Anthropic으로 기존 로그인을 통해 전송되며, 요금제 한도를 사용합니다. 따라서 Claude Code 세션을 OpenAI가, Codex 세션을 Anthropic이 읽을 수도 있습니다. 첫 리포트를 만들기 전에 설정에서 받는 곳을 확인하도록 요청합니다. 설정은 다음 리포트가 읽을 세션을 모두 나열하고, 그중 어느 세션의 요약이든 전송될 그대로 보여 줍니다. CLI가 바뀌거나(Codex를 설치해 기본값이 `codex`로 바뀐 경우 포함) 범위가 샘플에서 전체 세션으로 넓어지면 다시 확인을 요청합니다.
+
+</details>
+
+## 제거
+
+<details>
+<summary>macOS</summary>
+
+1. TokenDot을 종료합니다. 메뉴 막대 항목을 오른쪽 클릭하고 **종료**를 선택합니다.
+2. `/Applications/TokenDot.app` 앱을 삭제합니다.
+3. 데이터와 앱 설정을 삭제합니다.
+
+   ```sh
+   rm -rf ~/Library/Application\ Support/TokenDot
+   rm -rf ~/Library/WebKit/com.tokendot.desktop ~/Library/Caches/com.tokendot.desktop
+   rm -f ~/Library/Preferences/com.tokendot.desktop.plist
+   ```
+
+</details>
+
+<details>
+<summary>Windows</summary>
+
+1. TokenDot을 종료합니다. 트레이 아이콘을 오른쪽 클릭하고 **종료**를 선택합니다.
+2. **설정 → 앱**에서 TokenDot을 제거합니다.
+3. `%LOCALAPPDATA%\TokenDot\` 폴더와 `%LOCALAPPDATA%\com.tokendot.desktop\` 폴더를 삭제합니다.
+
+</details>
+
+<details>
+<summary>Linux</summary>
+
+1. 트레이 메뉴에서 TokenDot을 종료합니다.
+2. 설치한 패키지를 제거하거나 AppImage 파일을 삭제합니다.
+3. `~/.local/share/tokendot/`(또는 `$XDG_DATA_HOME/tokendot/`) 폴더를 삭제하고, `~/.local/share/com.tokendot.desktop/` 폴더와 `~/.cache/com.tokendot.desktop/` 폴더가 있으면 함께 삭제합니다.
+
+</details>
+
+Claude Code 요금제 한도를 설정했다면 그 변경도 되돌리세요. 상태 표시줄 스크립트에서 추가한 두 줄을 지우세요. 원래 상태 표시줄 명령을 감싸려고 새 스크립트를 만들었다면 `statusLine`이 다시 원래 명령을 가리키게 하고 그 스크립트를 삭제하세요. 그런 다음 스크립트가 저장한 파일을 삭제하세요. 이 작업도 Claude Code에게 맡길 수 있습니다.
+
+TokenDot은 로그인 항목, 백그라운드 서비스, 훅을 추가하지 않으며, 에이전트 자체 파일은 그대로 남습니다.
 
 ## 개발
 
 `make test`는 Go와 웹 단위 테스트를 실행하고, `cd web && pnpm dev`는 샘플 데이터로 인터페이스를 실행합니다.
+
+### 소스에서 빌드
+
+Go 1.26 이상, Node.js 22.13 이상, pnpm 11, Rust 1.80 이상과 함께, 시스템별로 Tauri에 필요한 것([Tauri 사전 요구 사항](https://v2.tauri.app/start/prerequisites/))이 필요합니다. macOS에서는 Xcode Command Line Tools, Windows에서는 Microsoft C++ Build Tools와 WebView2, Linux에서는 WebKitGTK와 관련 패키지입니다. pnpm과 rustup은 저장소가 고정한 버전(`packageManager`, `rust-toolchain.toml`)으로 전환하며, 처음 사용할 때 내려받습니다. 빌드에는 `make`와 `bash`를 쓰므로, Windows에서는 MSYS2처럼 둘 다 있는 셸에서 실행하세요.
+
+```sh
+make desktop
+```
+
+결과물은 `desktop/src-tauri/target/release/bundle/` 폴더에 생깁니다. macOS에서는 앱과 디스크 이미지, Windows에서는 `.msi`와 설치용 `.exe`, Linux에서는 `.deb`, `.rpm`, `.AppImage` 패키지입니다.
 
 ## 피드백
 

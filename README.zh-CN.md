@@ -8,13 +8,19 @@
 
 [![版本](https://img.shields.io/github/v/release/710leo/tokendot?include_prereleases&label=release&color=141413)](https://github.com/710leo/tokendot/releases) [![测试](https://img.shields.io/github/actions/workflow/status/710leo/tokendot/test.yml?branch=main&label=test)](https://github.com/710leo/tokendot/actions/workflows/test.yml) [![许可证](https://img.shields.io/badge/license-Apache--2.0-141413)](LICENSE) [![平台](https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-141413)](#安装)
 
+**[能看到什么](#能看到什么)** · **[支持的 coding agent](#支持的-coding-agent)** · **[安装](#安装)** · **[和同类工具的区别](#和同类工具的区别)** · **[你的数据](#你的数据)**
+
 [English](README.md) | 简体中文 | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [한국어](README.ko.md)
 
 </div>
 
-TokenDot 统计你使用 coding agent 的情况：Claude Code、Codex、Antigravity、Kimi Code、OpenCode 和 DeepSeek Harness 的 Token 用量、估算费用、速度、错误和套餐额度。它对 coding agent 无侵入：只读取 coding agent 已经写在你电脑上的会话文件，不加代理、不装 hook、不包装命令，也不需要 API Key。它没有服务器，不用注册账号。
+Claude Code、Codex、Antigravity、Kimi Code、OpenCode 和 DeepSeek Harness 把 Token 花在了哪里、哪个模型变慢了、哪里中断和报错，TokenDot 都记了下来。它会指出哪些用法在多花 Token，套餐额度和重置提醒就在菜单栏或系统托盘里。如果你每天都在用这些 coding agent（尤其是订阅套餐），只看 Token 总数已经不够，TokenDot 就是给你用的。
+
+TokenDot 对 coding agent 无侵入：只读取 coding agent 已经写在你电脑上的会话文件，不加代理、不装 hook、不包装命令，也不需要 API Key。它没有服务器，不用注册账号。
 
 ![30 秒演示：按模型的每日 Token、费用、各模型回合耗时、中断和错误、一个会话的回合与工具调用、发现，以及托盘面板](docs/images/demo-zh.gif)
+
+<sub>动图和截图使用的是内置样例数据。</sub>
 
 TokenDot 是桌面应用，支持 macOS、Windows 和 Linux：
 
@@ -24,22 +30,25 @@ TokenDot 是桌面应用，支持 macOS、Windows 和 Linux：
 | Windows（x64） | 系统托盘图标、托盘面板和主窗口 | [安装程序](#windows) |
 | Linux（x86_64） | 主窗口和托盘菜单 | [AppImage、deb 或 rpm 包](#linux) |
 
-<sub>动图和截图使用的是内置样例数据。</sub>
-
 ## 能看到什么
 
 - **用量和费用**：Token 都花在了哪里。按 coding agent、模型、项目和来源（人工对话、自动化、子代理）拆开看，并按 API 价格估算费用。TokenDot 自己保存历史，图表能看到比 coding agent 本地会话文件更早的数据。
+
 - **速度**：哪个模型变慢了，从哪天开始。回合耗时、模型请求耗时、工具调用耗时和首 Token 时间，都能按时间看 P50 和 P90。
+
+  ![速度分区：30 天内各模型的回合耗时 P50](docs/images/speed.png)
+
 - **质量**：哪里出了问题。中断的回合、API 错误和工具失败，每一项都能跳到发生的那个会话。
-- **套餐额度**：5 小时额度和周额度用了多少，带历史曲线。支持 Codex、Claude Code（[需要设置一步](#claude-code-额度)）、Antigravity 里的 Gemini 和 Kimi Code（默认关闭）。
-- **全局重置提醒**：Codex 或 Gemini 的全员额度重置一旦预告或生效，托盘面板就会提示，方便决定剩下的额度是省着用还是放开用。两项提醒都可以关闭。
+
+- **套餐额度**：5 小时额度和周额度用了多少，带历史曲线。支持 Codex、Claude Code、Antigravity 里的 Gemini 和 Kimi Code，各自需要什么见[支持的 coding agent](#支持的-coding-agent)。Codex 或 Gemini 的全员额度重置一旦预告或生效，托盘面板就会提示，方便决定剩下的额度是省着用还是放开用。
+
 - **会话**：一个会话里发生了什么。回合、请求和工具调用排在一条时间线上。打开会话时才从 coding agent 自己的文件里读取提示和回复，不保存。
+
 - **发现**：用规则指出费 Token 或导致返工的习惯，比如只读文件的回合也用了最贵的模型。每条发现列出相关的会话，并在之后几周跟踪一个指标，方便看改了以后有没有效果。
-- **洞察**（可选，默认关闭）：哪些做法在拖慢进度，可以怎么改。生成报告时，你选的 `claude` 或 `codex` 命令行会阅读最近 7 天会话的摘要（默认全部符合条件的会话，也可改为抽样），摘要会发给该命令行的服务商。每条建议都附会话里的依据，下一期报告会复查有没有改善。见[你的数据](#你的数据)。
 
-![发现页：空闲后重建提示缓存，以及最高档模型用于只读回合](docs/images/findings.png)
+  ![发现页：空闲后重建提示缓存，以及最高档模型用于只读回合](docs/images/findings.png)
 
-![速度分区：30 天内各模型的回合耗时 P50](docs/images/speed.png)
+- **洞察**（可选，默认关闭）：哪些做法在拖慢进度，可以怎么改。每条建议都附会话里的依据，下一期报告会复查有没有改善。生成报告时，最近 7 天会话的摘要会发给你选的 `claude` 或 `codex` 命令行的服务商，详见[你的数据](#你的数据)。
 
 ## 托盘面板
 
@@ -55,23 +64,26 @@ Claude Code 额度[需要设置一步](#claude-code-额度)，Kimi Code 额度�
 
 <br clear="right">
 
-## 和同类工具的区别
+## 支持的 coding agent
 
-有两个常用的开源工具覆盖了其中一部分：
+TokenDot 读取下面这些目录。如果你改过某个 coding agent 的数据位置，设置对应的环境变量。最后一列是套餐额度从哪里来：
 
-- [ccusage](https://github.com/ryoppippi/ccusage) 是命令行工具，读取约 20 种 coding agent 的本地文件，按天、周、月或会话输出 Token 和费用报告，支持 JSON 输出，适合在终端里快速查看或写进脚本。
-- [CodexBar](https://github.com/steipete/CodexBar) 是 macOS 和 Linux 上的菜单栏应用，借助你已有的登录（OAuth、API Key、浏览器 Cookie、命令行工具）显示约 100 个 AI 服务的套餐额度和重置时间。
+| Coding agent | 目录 | 环境变量 | 套餐额度 |
+| --- | --- | --- | --- |
+| Claude Code | `~/.claude/projects/` | `CLAUDE_CONFIG_DIR` | [需要设置一步](#claude-code-额度) |
+| Codex | `~/.codex/sessions/` | `CODEX_HOME` | 来自它的会话文件 |
+| Antigravity | `~/.gemini/antigravity-cli/conversations/`（命令行）和 `~/.gemini/antigravity/conversations/`（应用） | `AGY_HOME` | Gemini 的额度，通过本机安装的 `agy` 命令读取 |
+| Kimi Code | `~/.kimi-code/sessions/` | `KIMI_CODE_HOME` | 默认关闭。在 **设置 → Kimi Code 额度** 里打开后，TokenDot 用你的 Kimi Code 登录向 Kimi 查询 |
+| OpenCode | `~/.local/share/opencode/opencode.db` | `XDG_DATA_HOME`, `OPENCODE_DB` | — |
+| DeepSeek Harness | `~/.dsh/sessions/` | `DSH_HOME` | — |
 
-TokenDot 目前支持六个 coding agent，每个都看得更细：
+只有套餐额度需要设置，其他数据都来自上面这些文件。
 
-- 用 SQLite 保存自己的历史，图表能看到比 coding agent 会话文件更早的数据。
-- 统计速度（回合耗时、模型请求耗时、工具调用耗时、首 Token 时间）和质量（中断的回合、API 错误、工具失败），可以按模型、按时间看。
-- 把每个会话的回合、模型请求和工具调用排在时间线上，错误能跳回发生的会话。
-- “发现”指出费 Token 的习惯，并在之后几周跟踪一个指标。
-- Codex 或 Gemini 的全员额度重置一旦预告或生效，托盘里对应额度的旁边就会提示。
-- 无侵入：只读取 coding agent 已经写下的文件，不加代理、不装 hook、不包装命令，也不需要 API Key 或浏览器 Cookie。唯一可选的设置是 Claude Code 额度，需要改一下状态栏，这一步可以交给 Claude Code 做。
+OpenCode 从 2.0 版起支持。OpenCode 1.x 保存的会话，要等 OpenCode 2 启动一次、把它们迁到新格式后才能看到。
 
-以上对比依据的是 2026 年 12 月各项目的 README。
+第一次启动时，TokenDot 会读取磁盘上已有的会话文件，一般只要几秒。之后 coding agent 每写入新的会话，它都会跟着读取。
+
+TokenDot 只读取这些文件，不会修改，也不安装 hook。想要别的 coding agent，可以到 [Discussions](https://github.com/710leo/tokendot/discussions) 提。
 
 ## 安装
 
@@ -102,35 +114,6 @@ TokenDot 目前支持六个 coding agent，每个都看得更细：
 - 其他发行版：下载 `TokenDot-<version>-linux-x86_64.AppImage`，用 `chmod +x` 加上可执行权限后直接运行。AppImage 需要系统装有 FUSE 2（`libfuse2`）。
 
 Linux 没有托盘面板，点击托盘图标会弹出菜单，里面有 **打开 TokenDot** 和 **退出**。
-
-### 从源码构建
-
-需要 Go 1.26 及以上、Node.js 22.13 及以上、pnpm 11、Rust 1.80 及以上，以及 Tauri 在各系统上的依赖（见 [Tauri 环境准备](https://v2.tauri.app/start/prerequisites/)）：macOS 上是 Xcode Command Line Tools，Windows 上是 Microsoft C++ Build Tools 和 WebView2，Linux 上是 WebKitGTK 等包。pnpm 和 rustup 会自动换用仓库里定死的版本（`packageManager`、`rust-toolchain.toml`），首次使用时下载。构建要用到 `make` 和 `bash`，Windows 上请在同时带有这两个命令的终端里运行，比如 MSYS2。
-
-```sh
-make desktop
-```
-
-产物在 `desktop/src-tauri/target/release/bundle/`：macOS 上是应用和磁盘镜像，Windows 上是 `.msi` 和安装用的 `.exe`，Linux 上是 `.deb`、`.rpm` 和 `.AppImage`。
-
-### TokenDot 读取哪些文件
-
-第一次启动时，TokenDot 会读取磁盘上已有的会话文件，一般只要几秒。之后 coding agent 每写入新的会话，它都会跟着读取。
-
-TokenDot 读取下面这些目录。如果你改过某个 coding agent 的数据位置，设置最后一列的环境变量：
-
-| Coding agent | 目录 | 环境变量 |
-| --- | --- | --- |
-| Claude Code | `~/.claude/projects/` | `CLAUDE_CONFIG_DIR` |
-| Codex | `~/.codex/sessions/` | `CODEX_HOME` |
-| Antigravity | `~/.gemini/antigravity-cli/conversations/`（命令行）和 `~/.gemini/antigravity/conversations/`（应用） | `AGY_HOME` |
-| Kimi Code | `~/.kimi-code/sessions/` | `KIMI_CODE_HOME` |
-| OpenCode | `~/.local/share/opencode/opencode.db` | `XDG_DATA_HOME`, `OPENCODE_DB` |
-| DeepSeek Harness | `~/.dsh/sessions/` | `DSH_HOME` |
-
-OpenCode 从 2.0 版起支持。OpenCode 1.x 保存的会话，要等 OpenCode 2 启动一次、把它们迁到新格式后才能看到。
-
-TokenDot 只读取这些文件，不会修改，也不安装 hook。
 
 ## Claude Code 额度
 
@@ -182,9 +165,24 @@ echo "Claude Code"    # 状态栏上想显示什么就写什么
 
 Claude Code 下次刷新状态栏后，托盘面板里就会出现额度。如果想把文件存到别的位置，改脚本里的路径，再在 **设置 → Claude Code 额度** 里填同一个路径，那里也会显示 TokenDot 有没有找到这个文件。没有这个文件时，TokenDot 只能在请求因额度被拒绝时知道这个额度，并显示为已用 100% 和它的重置时间。
 
-其他 coding agent 不需要设置，只有一个例外。Codex 的额度来自它的会话文件。Gemini 的额度在打开托盘面板时通过本机安装的 `agy` 命令读取。Kimi Code 不在本地记录额度：TokenDot 可以用你的 Kimi Code 登录去向 Kimi 查询，但默认关闭，需要在 **设置 → Kimi Code 额度** 里打开。
+## 和同类工具的区别
 
-## 数据存在哪里
+有两个常用的开源工具覆盖了其中一部分。TokenDot 目前支持六个 coding agent，每个都看得更细。
+
+| | [ccusage](https://github.com/ryoppippi/ccusage) | [CodexBar](https://github.com/steipete/CodexBar) | TokenDot |
+| --- | --- | --- | --- |
+| 形态 | 命令行工具 | macOS 和 Linux 的菜单栏应用 | macOS、Windows 和 Linux 的桌面应用 |
+| 覆盖 | 约 20 种 coding agent | 约 100 个 AI 服务 | 6 个 coding agent |
+| 能看什么 | 按天、周、月或会话的 Token 和费用，支持 JSON 输出 | 套餐额度和重置时间 | Token、费用、速度、错误、套餐额度、会话和发现 |
+| 数据来源 | 本地文件 | 你已有的登录：OAuth、API Key、浏览器 Cookie、命令行工具 | 本地会话文件 |
+
+以上对比依据的是 2026 年 12 月各项目的 README。
+
+## 你的数据
+
+TokenDot 的数据库存的是数字：Token 数、费用、耗时和错误类型。为了方便查找会话，它还会保存每个会话由 coding agent 生成的标题、工作目录和会话文件的路径。它不会把提示和回复复制进数据库。打开会话时，TokenDot 从 coding agent 自己的文件里读取对话来显示，并遮住看起来像密钥的字符串，读完不保留。唯一的例外是开启后的模型分析：会话评审和报告可能引用你提示里的短片段作为依据，每条最多 120 字符。评审 14 天后删除，报告随请求明细一起删除（默认 13 个月后）；在 **设置 → 模型分析 → 删除分析数据** 可以立即删除。关闭模型分析不会删除它们。
+
+### 数据存在哪里
 
 | 系统 | 目录 |
 | --- | --- |
@@ -196,39 +194,7 @@ Claude Code 下次刷新状态栏后，托盘面板里就会出现额度。如�
 
 明细数据（请求、回合、工具调用）默认保留 13 个月，按小时的汇总一直保留，所以长期趋势不会断。保留时长可以在 **设置 → 通用** 里修改。
 
-## 卸载
-
-### macOS
-
-1. 退出 TokenDot：右键点击菜单栏图标，选择 **退出**。
-2. 删除 `/Applications/TokenDot.app`。
-3. 删除数据和应用设置：
-
-   ```sh
-   rm -rf ~/Library/Application\ Support/TokenDot
-   rm -rf ~/Library/WebKit/com.tokendot.desktop ~/Library/Caches/com.tokendot.desktop
-   rm -f ~/Library/Preferences/com.tokendot.desktop.plist
-   ```
-
-### Windows
-
-1. 退出 TokenDot：右键点击托盘图标，选择 **退出**。
-2. 在 **设置 → 应用** 里卸载 TokenDot。
-3. 删除 `%LOCALAPPDATA%\TokenDot\` 和 `%LOCALAPPDATA%\com.tokendot.desktop\`。
-
-### Linux
-
-1. 从托盘菜单退出 TokenDot。
-2. 卸载你安装的包，或者删除 AppImage。
-3. 删除 `~/.local/share/tokendot/`（或 `$XDG_DATA_HOME/tokendot/`），如果存在，也删除 `~/.local/share/com.tokendot.desktop/` 和 `~/.cache/com.tokendot.desktop/`。
-
-如果设置过 Claude Code 额度，也要撤销那次修改：从状态栏脚本里删掉那两行；如果当时新建了脚本来包装原来的状态栏命令，就把 `statusLine` 改回原来的命令，再删掉这个脚本。然后删除它保存的文件。这一步也可以交给 Claude Code 做。
-
-TokenDot 不添加登录项、后台服务或 hook，coding agent 自己的文件保持原样。
-
-## 你的数据
-
-TokenDot 的数据库存的是数字：Token 数、费用、耗时和错误类型。为了方便查找会话，它还会保存每个会话由 coding agent 生成的标题、工作目录和会话文件的路径。它不会把提示和回复复制进数据库。打开会话时，TokenDot 从 coding agent 自己的文件里读取对话来显示，并遮住看起来像密钥的字符串，读完不保留。唯一的例外是开启后的模型分析：会话评审和报告可能引用你提示里的短片段作为依据，每条最多 120 字符。评审 14 天后删除，报告随请求明细一起删除（默认 13 个月后）；在 **设置 → 模型分析 → 删除分析数据** 可以立即删除。关闭模型分析不会删除它们。
+### 什么时候联网
 
 采集、图表和发现都在你的电脑上完成。TokenDot 只在下面这些情况下联网：
 
@@ -242,11 +208,65 @@ TokenDot 的数据库存的是数字：Token 数、费用、耗时和错误类�
 | 检查更新 | 打开托盘面板或主窗口时，每天最多一次。默认开启，可以在 **设置 → 通用** 里关闭。 | `api.github.com`，查询本仓库最新发布的版本 |
 | 模型分析 | 默认关闭。开启后，只在你点 **生成报告** 时 | OpenAI 或 Anthropic，通过你选的 `codex` 或 `claude` 命令，使用它的登录 |
 
+<details>
+<summary>模型分析读什么、发给谁</summary>
+
 模型分析默认关闭，开启后也只在你点 **生成报告** 时运行。它读最近 7 天里由你发起、至少有 2 个人工回合的 Claude Code 和 Codex 会话：默认全部，也可以抽样 4 到 30 个。读过且没有变化的会话不会再发送。每个会话发送一份摘要，整份最多 8000 字符：项目名、开始时间和费用、你输入的每条提示（每条最多 600 字符）、agent 用了哪类工具、各几次、有没有运行验证，以及 agent 每段最后说的话（每段最多 300 字符）。像密钥的字符串会先被遮蔽，但遮蔽不能保证认出所有敏感内容。摘要通过你在设置里选的命令行（默认 `codex`，没装 Codex 时用 `claude`）发给它的服务商 OpenAI 或 Anthropic，用你现有的登录，占用你的套餐额度。所以 Claude Code 的会话可能由 OpenAI 读，Codex 的会话也可能由 Anthropic 读。生成第一份报告前，设置页会请你确认接收方：它列出下一份报告要读的全部会话，其中任何一个会话的摘要都可以原样查看。命令行变了（包括装上 Codex 后默认改用 `codex`），或范围从抽样扩大到全部会话，会再请你确认一次。
+
+</details>
+
+## 卸载
+
+<details>
+<summary>macOS</summary>
+
+1. 退出 TokenDot：右键点击菜单栏图标，选择 **退出**。
+2. 删除 `/Applications/TokenDot.app`。
+3. 删除数据和应用设置：
+
+   ```sh
+   rm -rf ~/Library/Application\ Support/TokenDot
+   rm -rf ~/Library/WebKit/com.tokendot.desktop ~/Library/Caches/com.tokendot.desktop
+   rm -f ~/Library/Preferences/com.tokendot.desktop.plist
+   ```
+
+</details>
+
+<details>
+<summary>Windows</summary>
+
+1. 退出 TokenDot：右键点击托盘图标，选择 **退出**。
+2. 在 **设置 → 应用** 里卸载 TokenDot。
+3. 删除 `%LOCALAPPDATA%\TokenDot\` 和 `%LOCALAPPDATA%\com.tokendot.desktop\`。
+
+</details>
+
+<details>
+<summary>Linux</summary>
+
+1. 从托盘菜单退出 TokenDot。
+2. 卸载你安装的包，或者删除 AppImage。
+3. 删除 `~/.local/share/tokendot/`（或 `$XDG_DATA_HOME/tokendot/`），如果存在，也删除 `~/.local/share/com.tokendot.desktop/` 和 `~/.cache/com.tokendot.desktop/`。
+
+</details>
+
+如果设置过 Claude Code 额度，也要撤销那次修改：从状态栏脚本里删掉那两行；如果当时新建了脚本来包装原来的状态栏命令，就把 `statusLine` 改回原来的命令，再删掉这个脚本。然后删除它保存的文件。这一步也可以交给 Claude Code 做。
+
+TokenDot 不添加登录项、后台服务或 hook，coding agent 自己的文件保持原样。
 
 ## 开发
 
 `make test` 运行 Go 和前端的单元测试，`cd web && pnpm dev` 用样例数据运行界面。
+
+### 从源码构建
+
+需要 Go 1.26 及以上、Node.js 22.13 及以上、pnpm 11、Rust 1.80 及以上，以及 Tauri 在各系统上的依赖（见 [Tauri 环境准备](https://v2.tauri.app/start/prerequisites/)）：macOS 上是 Xcode Command Line Tools，Windows 上是 Microsoft C++ Build Tools 和 WebView2，Linux 上是 WebKitGTK 等包。pnpm 和 rustup 会自动换用仓库里定死的版本（`packageManager`、`rust-toolchain.toml`），首次使用时下载。构建要用到 `make` 和 `bash`，Windows 上请在同时带有这两个命令的终端里运行，比如 MSYS2。
+
+```sh
+make desktop
+```
+
+产物在 `desktop/src-tauri/target/release/bundle/`：macOS 上是应用和磁盘镜像，Windows 上是 `.msi` 和安装用的 `.exe`，Linux 上是 `.deb`、`.rpm` 和 `.AppImage`。
 
 ## 反馈
 
