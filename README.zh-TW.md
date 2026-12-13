@@ -12,7 +12,7 @@
 
 </div>
 
-TokenDot 統計你使用 coding agent 的情況：Claude Code、Codex、Antigravity、Kimi Code、OpenCode 和 DeepSeek Harness 的 Token 用量、估算費用、速度、錯誤和方案額度。它不介入 coding agent 的運作：只讀取 coding agent 已經寫在你電腦上的 Session 檔案，不加代理、不裝 hook、不包裝指令，也不需要 API 金鑰。它沒有伺服器，不用註冊帳號。統計在本機完成；只有開啟選用的「洞察」後，Session 內容才會傳送出去，見[你的資料](#你的資料)。
+TokenDot 統計你使用 coding agent 的情況：Claude Code、Codex、Antigravity、Kimi Code、OpenCode 和 DeepSeek Harness 的 Token 用量、估算費用、速度、錯誤和方案額度。它不介入 coding agent 的運作：只讀取 coding agent 已經寫在你電腦上的 Session 檔案，不加代理、不裝 hook、不包裝指令，也不需要 API 金鑰。它沒有伺服器，不用註冊帳號。
 
 ![30 秒示範：依模型的每日 Token、費用、各模型回合耗時、中斷和錯誤、一個 Session 的回合與工具呼叫、發現，以及系統匣面板](docs/images/demo-zh-hant.gif)
 

@@ -12,7 +12,7 @@
 
 </div>
 
-TokenDot 统计你使用 coding agent 的情况：Claude Code、Codex、Antigravity、Kimi Code、OpenCode 和 DeepSeek Harness 的 Token 用量、估算费用、速度、错误和套餐额度。它对 coding agent 无侵入：只读取 coding agent 已经写在你电脑上的会话文件，不加代理、不装 hook、不包装命令，也不需要 API Key。它没有服务器，不用注册账号。统计在本机完成；只有开启可选的“洞察”后，会话内容才会发出去，见[你的数据](#你的数据)。
+TokenDot 统计你使用 coding agent 的情况：Claude Code、Codex、Antigravity、Kimi Code、OpenCode 和 DeepSeek Harness 的 Token 用量、估算费用、速度、错误和套餐额度。它对 coding agent 无侵入：只读取 coding agent 已经写在你电脑上的会话文件，不加代理、不装 hook、不包装命令，也不需要 API Key。它没有服务器，不用注册账号。
 
 ![30 秒演示：按模型的每日 Token、费用、各模型回合耗时、中断和错误、一个会话的回合与工具调用、发现，以及托盘面板](docs/images/demo-zh.gif)
 
