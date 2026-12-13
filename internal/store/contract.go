@@ -128,6 +128,14 @@ type API interface {
 	Report(ctx context.Context, id string) (ReportRow, bool, error)
 	// SaveReport stores or replaces a report.
 	SaveReport(ctx context.Context, r ReportRow) error
+	// InsightCounts returns how many session reviews and reports are stored.
+	InsightCounts(ctx context.Context) (reviews, reports int, err error)
+	// DeleteInsightData deletes every session review and report.
+	DeleteInsightData(ctx context.Context) error
+	// PruneInsight deletes the reviews of sessions that no longer exist or
+	// that were made before reviewsBefore, and the reports whose period ended
+	// before reportsBefore.
+	PruneInsight(ctx context.Context, reviewsBefore, reportsBefore int64) error
 	// RecordRequests stores usage that did not come from a session file:
 	// TokenDot's own model calls. It upserts the session and the requests and
 	// recomputes the rollups they affect, like Apply, but involves no source

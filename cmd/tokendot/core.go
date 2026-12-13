@@ -20,6 +20,7 @@ import (
 	"github.com/710leo/tokendot/internal/adapter/claudecode"
 	"github.com/710leo/tokendot/internal/adapter/codex"
 	"github.com/710leo/tokendot/internal/adapter/kimicode"
+	"github.com/710leo/tokendot/internal/api"
 	"github.com/710leo/tokendot/internal/codexreset"
 	"github.com/710leo/tokendot/internal/detect"
 	"github.com/710leo/tokendot/internal/geminireset"
@@ -36,6 +37,9 @@ import (
 const (
 	priceListURL           = "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
 	defaultRetentionMonths = 13
+	// reviewRetention is how long a model reading of a session is kept. The
+	// analysis reads the last 7 days; twice that leaves a week of margin.
+	reviewRetention = 14 * 24 * time.Hour
 )
 
 // core is everything both `serve` and `doctor` need: the database, the price
@@ -62,8 +66,8 @@ func (c *core) refreshAgyLimits(ctx context.Context) error {
 	return c.ingest.RecordLimits(ctx, limits)
 }
 
-func (c *core) refreshKimiLimits(ctx context.Context) error {
-	limits, err := kimicode.ReadLimits(ctx)
+func (c *core) refreshKimiLimits(ctx context.Context, url string) error {
+	limits, err := kimicode.ReadLimits(ctx, url)
 	if err != nil {
 		return err
 	}
@@ -111,10 +115,15 @@ func openCore(ctx context.Context, dataDir string, log *slog.Logger) (*core, err
 		return nil, fmt.Errorf("built-in prices: %w", err)
 	}
 	c.prices = prices
-	// A refreshed price list, if the user downloaded one, replaces the built-in snapshot.
+	// A price list the user downloaded is laid over the built-in one. The
+	// file's modification time is when it was downloaded.
 	if f, err := os.Open(c.refreshedPricesPath()); err == nil {
 		if list, err := pricing.ParseLiteLLM(f); err == nil && len(list) > 0 {
-			prices.ReplaceBuiltin(list)
+			var at time.Time
+			if info, err := f.Stat(); err == nil {
+				at = info.ModTime()
+			}
+			prices.SetRefreshed(list, at)
 		} else if err != nil {
 			log.Warn("ignoring the saved price list", "err", err)
 		}
@@ -135,6 +144,11 @@ func openCore(ctx context.Context, dataDir string, log *slog.Logger) (*core, err
 	// once; on failure they stay as they were and the next start tries again.
 	if err := st.Rederive(ctx); err != nil {
 		log.Warn("re-derive unrecorded usage", "err", err)
+	}
+	// Stored costs follow the prices: an upgrade with a new built-in list
+	// reprices once. On failure the next start tries again.
+	if err := c.repriceIfChanged(ctx); err != nil {
+		log.Warn("reprice after a price list change", "err", err)
 	}
 
 	c.ingest = ingest.New(ingest.Options{
@@ -273,8 +287,21 @@ func (c *core) refreshPrices(ctx context.Context) error {
 	if err := os.Rename(tmp, c.refreshedPricesPath()); err != nil {
 		return err
 	}
-	c.prices.ReplaceBuiltin(list)
+	c.prices.SetRefreshed(list, time.Now())
 	return nil
+}
+
+// repriceIfChanged reprices every request when the price table differs from
+// the one the stored costs were computed with.
+func (c *core) repriceIfChanged(ctx context.Context) error {
+	fp := c.prices.Fingerprint()
+	if v, ok, err := c.store.Setting(ctx, api.PriceFingerprintSetting); err != nil || (ok && v == fp) {
+		return err
+	}
+	if err := c.store.Reprice(ctx); err != nil {
+		return err
+	}
+	return c.store.SetSetting(ctx, api.PriceFingerprintSetting, fp)
 }
 
 // retentionCutoff is the time before which request detail is deleted.
@@ -293,8 +320,15 @@ func (c *core) pruneLoop(ctx context.Context) {
 	t := time.NewTicker(24 * time.Hour)
 	defer t.Stop()
 	for {
-		if err := c.store.Prune(ctx, c.retentionCutoff(ctx, time.Now()).UnixMilli()); err != nil && ctx.Err() == nil {
+		now := time.Now()
+		cutoff := c.retentionCutoff(ctx, now).UnixMilli()
+		if err := c.store.Prune(ctx, cutoff); err != nil && ctx.Err() == nil {
 			c.log.Warn("pruning old detail failed", "err", err)
+		}
+		// Reviews and reports may quote the user's prompts: they go with
+		// the detail, and reviews, a cache for the current week, sooner.
+		if err := c.store.PruneInsight(ctx, now.Add(-reviewRetention).UnixMilli(), cutoff); err != nil && ctx.Err() == nil {
+			c.log.Warn("pruning old model analysis failed", "err", err)
 		}
 		select {
 		case <-ctx.Done():

@@ -23,7 +23,7 @@ func TestRedactedDigestIsWhatIsSent(t *testing.T) {
 	}
 	r := newFakeRunner()
 	e := newEngine(t, f, r, nil)
-	p, err := e.Preview(context.Background(), "UTC")
+	p, err := e.Preview(context.Background(), "UTC", "")
 	if err != nil {
 		t.Fatal(err)
 	}

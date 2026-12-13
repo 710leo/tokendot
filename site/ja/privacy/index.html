@@ -71,6 +71,7 @@
         <div class="block block-wide">
           <h3>保存するもの</h3>
           <p>データベースに保存するのは、トークン数、コスト、所要時間、エラーの種類といった数値です。セッションを探せるように、各セッションのタイトル、作業ディレクトリ、セッションファイルのパスも保存します。プロンプトや返答はコピーしません。セッションを開くと、会話はエージェント自身のファイルから読み込まれ、秘密情報らしき文字列はマスクされ、何も保存されません。</p>
+          <p>例外は、オンにした場合のモデル分析です。セッションの評価とレポートには、根拠としてプロンプトの短い抜粋（各 120 文字まで）が含まれることがあります。評価は 14 日後に、レポートはリクエストの詳細と一緒に削除され、<strong>設定 → モデル分析 → 分析データを削除</strong> ですぐに削除することもできます。モデル分析をオフにしても、これらは削除されません。</p>
           <p>データベースは、マシン上の次のフォルダーにあります。</p>
           <div class="table-scroll">
             <table class="reads">
@@ -95,10 +96,10 @@
                 <tr><td>Codex 一斉リセットのお知らせ</td><td data-label="タイミング">トレイパネルを開いたときに、Codex の使用制限がある場合。既定でオンで、<strong>設定 → Codex 一斉リセット</strong> でオフにできます。</td><td data-label="接続先"><code>codex-reset.com</code>（UI の言語とタイムゾーンを送信）</td></tr>
                 <tr><td>Gemini 一斉リセットのお知らせ</td><td data-label="タイミング">トレイパネルを開いたときに、Gemini の使用制限がある場合。既定でオンで、<strong>設定 → Gemini 一斉リセット</strong> でオフにできます。</td><td data-label="接続先"><code>nextreset.org</code></td></tr>
                 <tr><td>Gemini の使用制限</td><td data-label="タイミング">トレイパネルを開いたとき、または使用制限を再取得したとき</td><td data-label="接続先">インストール済みの <code>agy</code> コマンド（Antigravity のログインを使用）</td></tr>
-                <tr><td>Kimi Code の使用制限</td><td data-label="タイミング">既定でオフ。オンにすると、トレイパネルを開いたとき、または使用制限を再取得したとき。</td><td data-label="接続先"><code>api.kimi.com</code>（Kimi Code のログインを使用）</td></tr>
+                <tr><td>Kimi Code の使用制限</td><td data-label="タイミング">既定でオフ。オンにすると、トレイパネルを開いたとき、または使用制限を再取得したとき。</td><td data-label="接続先"><code>api.kimi.com</code>、または確認済みの場合は Kimi Code の設定にある HTTPS の <code>base_url</code>（Kimi Code のログインを使用）</td></tr>
                 <tr><td>価格表</td><td data-label="タイミング"><strong>設定 → 価格</strong> で <strong>組み込み価格を更新</strong> をクリックしたときだけ</td><td data-label="接続先">GitHub 上の LiteLLM の価格ファイル</td></tr>
                 <tr><td>アップデートの確認</td><td data-label="タイミング">トレイパネルかメインウィンドウを開いたとき（1 日 1 回まで）。既定でオンで、<strong>設定 → 一般</strong> でオフにできます。</td><td data-label="接続先"><code>api.github.com</code>（このリポジトリの最新リリースを確認）</td></tr>
-                <tr><td>モデル分析</td><td data-label="タイミング">既定でオフ。オンにすると、少数のサンプルセッションの要約に対して実行します。オンにする前に、送信される内容を表示します。セッションのテキストを送信する機能はこれだけです。</td><td data-label="接続先">手元の <code>claude</code> か <code>codex</code> のコマンド（すでに使っているログインを通じて送信）</td></tr>
+                <tr><td>モデル分析</td><td data-label="タイミング">既定でオフ。オンにすると、<strong>レポートを作成</strong> をクリックしたときだけ。セッションのテキストを送信する機能はこれだけで、直近 7 日間の Claude Code と Codex のセッションの要約を送ります。既定ではすべてで、4～30 件のサンプルにすることもできます。設定にはこれらのセッションが一覧され、どの要約も送信されるとおりに表示できます。最初のレポートの前に送信先の確認を求め、コマンドラインが変わったときや範囲が広がったときにも、もう一度確認を求めます。</td><td data-label="接続先">OpenAI か Anthropic（選んだ <code>codex</code> か <code>claude</code> のコマンドを通じて、そのログインを使用）。Claude Code のセッションが OpenAI に、Codex のセッションが Anthropic に送られることもあります。</td></tr>
               </tbody>
             </table>
           </div>

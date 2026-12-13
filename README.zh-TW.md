@@ -10,7 +10,7 @@
 
 </div>
 
-TokenDot 統計你使用 coding agent 的情況：Claude Code、Codex、Antigravity 和 Kimi Code 的 Token 用量、估算費用、速度、錯誤和方案額度。它不介入 coding agent 的運作：只讀取 coding agent 已經寫在你電腦上的 Session 檔案，不加代理、不裝 hook、不包裝指令，也不需要 API 金鑰。它沒有伺服器，不用註冊帳號，資料庫裡只存數字，不存你的對話。
+TokenDot 統計你使用 coding agent 的情況：Claude Code、Codex、Antigravity 和 Kimi Code 的 Token 用量、估算費用、速度、錯誤和方案額度。它不介入 coding agent 的運作：只讀取 coding agent 已經寫在你電腦上的 Session 檔案，不加代理、不裝 hook、不包裝指令，也不需要 API 金鑰。它沒有伺服器，不用註冊帳號。統計在本機完成；只有開啟選用的「洞察」後，Session 內容才會傳送出去，見[你的資料](#你的資料)。
 
 ![30 秒示範：依模型的每日 Token、費用、各模型回合耗時、中斷和錯誤、一個 Session 的回合與工具呼叫、發現，以及系統匣面板](docs/images/demo-zh-hant.gif)
 
@@ -33,7 +33,7 @@ TokenDot 是桌面應用程式，支援 macOS、Windows 和 Linux：
 - **全域重置提醒**：Codex 或 Gemini 的全域重置一旦預告或生效，系統匣面板就會提示，方便你決定剩下的額度要省著用還是放開用。兩項提醒都可以關閉。
 - **Session**：一個 Session 裡發生了什麼。回合、請求和工具呼叫排在同一條時間軸上。開啟 Session 時才從 coding agent 自己的檔案裡讀取提示和回覆，不會儲存。
 - **發現**：用規則指出浪費 Token 或導致重工的習慣，例如只讀檔案的回合也用了最貴的模型。每條發現都列出相關的 Session，並在之後幾週追蹤一個指標，方便看改了之後有沒有效果。
-- **洞察**（選用）：哪些做法在拖慢進度、可以怎麼改，由你自己的 `claude` 或 `codex` 命令列工具抽樣閱讀最近 7 天的 Session 後給出。每條建議都附上 Session 裡的依據，下一期報告會複查有沒有改善。見[你的資料](#你的資料)。
+- **洞察**（選用，預設關閉）：哪些做法在拖慢進度、可以怎麼改。產生報告時，你選的 `claude` 或 `codex` 命令列工具會閱讀最近 7 天 Session 的摘要（預設是全部符合條件的 Session，也可以改為抽樣），摘要會傳送給該命令列工具的服務供應商。每條建議都附上 Session 裡的依據，下一期報告會複查有沒有改善。見[你的資料](#你的資料)。
 
 <p>
   <img src="docs/images/tray.png" width="300" alt="系統匣面板：今天的 Token 和費用、依模型的 Token，以及 Codex 和 Claude Code 的額度">
@@ -212,7 +212,7 @@ TokenDot 不新增登入項目、背景服務或 hook，coding agent 自己的�
 
 ## 你的資料
 
-TokenDot 的資料庫存的是數字：Token 數、費用、耗時和錯誤類型。為了方便尋找 Session，它還會儲存每個 Session 由 coding agent 產生的標題、工作目錄和 Session 檔案的路徑。它不會把提示和回覆複製進資料庫。開啟 Session 時，TokenDot 從 coding agent 自己的檔案裡讀取對話來顯示，並遮蔽看起來像金鑰的字串，讀完不保留。
+TokenDot 的資料庫存的是數字：Token 數、費用、耗時和錯誤類型。為了方便尋找 Session，它還會儲存每個 Session 由 coding agent 產生的標題、工作目錄和 Session 檔案的路徑。它不會把提示和回覆複製進資料庫。開啟 Session 時，TokenDot 從 coding agent 自己的檔案裡讀取對話來顯示，並遮蔽看起來像金鑰的字串，讀完不保留。唯一的例外是開啟後的模型分析：Session 評審和報告可能引用你提示裡的短片段作為依據，每則最多 120 字元。評審 14 天後刪除，報告隨請求明細一起刪除（預設 13 個月後）；在 **設定 → 模型分析 → 刪除分析資料** 可以立即刪除。關閉模型分析不會刪除它們。
 
 資料收集、圖表和發現都在你的電腦上完成。TokenDot 只在下面這些情況下連網：
 
@@ -221,12 +221,12 @@ TokenDot 的資料庫存的是數字：Token 數、費用、耗時和錯誤類�
 | Codex 全域重置提醒 | 開啟系統匣面板且有 Codex 額度時。預設開啟，可以在 **設定 → Codex 全域重置** 裡關閉。 | `codex-reset.com`，附上介面語言和時區 |
 | Gemini 全域重置提醒 | 開啟系統匣面板且有 Gemini 額度時。預設開啟，可以在 **設定 → Gemini 全域重置** 裡關閉。 | `nextreset.org` |
 | Gemini 額度 | 開啟系統匣面板或手動重新整理時 | 本機安裝的 `agy` 指令，使用你的 Antigravity 登入身分 |
-| Kimi Code 額度 | 預設關閉。開啟後，在開啟系統匣面板或手動重新整理時 | `api.kimi.com`，使用你的 Kimi Code 登入身分 |
+| Kimi Code 額度 | 預設關閉。開啟後，在開啟系統匣面板或手動重新整理時 | `api.kimi.com`，或 Kimi Code 設定檔裡的 HTTPS `base_url`（需要你先確認），使用你的 Kimi Code 登入身分 |
 | 價格表 | 只在你點 **設定 → 價格表** 裡的 **更新內建價格** 時 | GitHub 上 LiteLLM 的價格檔案 |
 | 檢查更新 | 開啟系統匣面板或主視窗時，每天最多一次。預設開啟，可以在 **設定 → 一般** 裡關閉。 | `api.github.com`，查詢本儲存庫最新發布的版本 |
-| 模型分析 | 預設關閉 | 你自己的 `claude` 或 `codex` 指令 |
+| 模型分析 | 預設關閉。開啟後，只在你點 **產生報告** 時 | OpenAI 或 Anthropic，透過你選的 `codex` 或 `claude` 指令，使用它的登入身分 |
 
-模型分析會用你安裝的 `claude` 或 `codex` 命令列工具，閱讀一小部分 Session 的摘要，判斷規則判斷不了的事，例如某個任務為什麼需要重工。摘要裡包含你輸入的提示。這些內容會透過你現有的登入身分，傳送給這個 coding agent 本來就在用的服務供應商，並佔用你的方案額度。結果儲存在你的電腦上，可能引用你提示裡的片段作為依據。開啟之前，TokenDot 會先顯示將要傳送的內容。
+模型分析預設關閉，開啟後也只在你點 **產生報告** 時執行。它讀取最近 7 天裡由你發起、至少有 2 個人工回合的 Claude Code 和 Codex Session：預設全部，也可以抽樣 4 到 30 個。讀過且沒有變化的 Session 不會再傳送。每個 Session 傳送一份摘要，整份最多 8000 字元：專案名稱、開始時間和費用、你輸入的每則提示（每則最多 600 字元）、agent 用了哪類工具、各幾次、有沒有執行驗證，以及 agent 每段最後說的話（每段最多 300 字元）。看起來像金鑰的字串會先被遮蔽，但遮蔽無法保證認出所有敏感內容。摘要透過你在設定裡選的命令列工具（預設 `codex`，沒安裝 Codex 時用 `claude`）傳送給它的服務供應商 OpenAI 或 Anthropic，使用你現有的登入身分，並佔用你的方案額度。所以 Claude Code 的 Session 可能由 OpenAI 讀取，Codex 的 Session 也可能由 Anthropic 讀取。產生第一份報告前，設定頁會請你確認接收方：它列出下一份報告要讀取的全部 Session，其中任何一個 Session 的摘要都可以原封不動地查看。命令列工具變了（包括安裝 Codex 後預設改用 `codex`），或範圍從抽樣擴大到全部 Session，會再請你確認一次。
 
 ## 開發
 

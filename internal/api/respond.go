@@ -20,6 +20,17 @@ const (
 	codeInternal         = "internal"
 	codeNotEnabled       = "not_enabled"
 	codeBusy             = "busy"
+	// codeConsentRequired: the user has not confirmed where model analysis
+	// sends the summaries, or the recipient or scope changed since.
+	codeConsentRequired = "consent_required"
+	// codeStale: a confirmation or choice refers to something that changed.
+	codeStale = "stale"
+	// codeInsecureURL: an address that would receive a login token is not
+	// HTTPS, so nothing is sent.
+	codeInsecureURL = "insecure_url"
+	// codeUnconfirmedURL: an address that would receive a login token is not
+	// the service's own, and the user has not confirmed it.
+	codeUnconfirmedURL = "unconfirmed_url"
 )
 
 type errorBody struct {

@@ -35,7 +35,7 @@ describe('English sample text', () => {
     const findings = findingsResult(store, now, tz, false);
     expect(CJK.test(JSON.stringify(findings))).toBe(true);
     expect(chinese(inEnglish(findings))).toEqual([]);
-    expect(chinese(inEnglish(insightPreview(store, now, tz)))).toEqual([]);
+    expect(chinese(inEnglish(insightPreview(store, 'two', now, tz, '')))).toEqual([]);
     const marks = reportById(store, 'two', now, tz, 'latest')!.dimensions.flatMap(d => d.behaviors.flatMap(b => b.marks));
     expect(marks.some(m => CJK.test(m.quote))).toBe(true);
     expect(chinese(inEnglish(marks))).toEqual([]);

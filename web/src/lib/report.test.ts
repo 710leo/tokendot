@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { InsightStatus } from './api-types';
 import { makeT } from './i18n';
-import { canToggleInsight, estimateSentence, fmtRuleMetric, generateBlock, markClass, outcomeCounts, verdictDot } from './report';
+import { canToggleInsight, estimateSentence, fmtRuleMetric, generateBlock, markClass, outcomeCounts, vendorOf, verdictDot } from './report';
 import { KNOWN_METRICS, metricLabel } from '../pages/report/labels';
 
 const zh = makeT('zh');
@@ -62,6 +62,8 @@ const status = (over: Partial<InsightStatus> = {}): InsightStatus => ({
   clis: [{ agent: 'claude-code', found: true, path: '/bin/claude', version: '2.1.311', models: [], default_model: '', efforts: [], default_effort: '' }, { agent: 'codex', found: false, path: '', version: '', models: [], default_model: '', efforts: [], default_effort: '' }],
   run: null,
   estimate: { eligible: 32, sampled: 12, cached: 5, calls: 8, input_tokens: 71_600 },
+  consent: { ok: true, recipient: 'claude', scope: 'all' },
+  stored: { reviews: 0, reports: 0 },
   ...over,
 });
 
@@ -77,11 +79,18 @@ describe('generate control', () => {
     expect(generateBlock(status({ enabled: false }))).toBe('off');
     expect(generateBlock(status({ clis: [{ agent: 'claude-code', found: false, path: '', version: '', models: [], default_model: '', efforts: [], default_effort: '' }] }))).toBe('no_cli');
     expect(generateBlock(status({ estimate: { ...status().estimate, sampled: 0 } }))).toBe('nothing');
+    expect(generateBlock(status({ consent: { ok: false, recipient: 'codex', scope: 'all' } }))).toBe('consent');
+    // Nothing to read: no need to ask for consent first.
+    expect(generateBlock(status({ consent: { ok: false, recipient: 'codex', scope: 'all' }, estimate: { ...status().estimate, sampled: 0 } }))).toBe('nothing');
+  });
+  it('names the company behind each command line', () => {
+    expect(vendorOf('codex')).toBe('OpenAI');
+    expect(vendorOf('claude')).toBe('Anthropic');
   });
 });
 
 describe('analysis switch', () => {
-  it('unlocks only after the preview was seen, and can always be turned off', () => {
+  it('unlocks only after the recipient was confirmed, and can always be turned off', () => {
     expect(canToggleInsight(false, false)).toBe(false);
     expect(canToggleInsight(false, true)).toBe(true);
     expect(canToggleInsight(true, false)).toBe(true);

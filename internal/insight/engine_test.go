@@ -32,7 +32,7 @@ func TestNotEnabled(t *testing.T) {
 		if err != nil || st.Enabled || st.Run != nil || st.Estimate.Sampled != 1 || len(st.CLIs) != 2 {
 			t.Fatalf("Status = %+v, %v", st, err)
 		}
-		p, err := e.Preview(context.Background(), "UTC")
+		p, err := e.Preview(context.Background(), "UTC", "")
 		if err != nil || p.SessionID != "claude-code:a" || p.Recipient != "codex" || !strings.Contains(p.Digest, "first prompt of claude-code:a") {
 			t.Fatalf("Preview = %+v, %v", p, err)
 		}
@@ -51,7 +51,7 @@ func TestStartBadRequest(t *testing.T) {
 	if _, err := e.Start(context.Background(), "UTC", "fr"); !errors.Is(err, ErrBadRequest) {
 		t.Fatalf("bad language: %v", err)
 	}
-	if _, err := e.Preview(context.Background(), "UTC"); !errors.Is(err, ErrNotFound) {
+	if _, err := e.Preview(context.Background(), "UTC", ""); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("empty preview: %v", err)
 	}
 	if _, err := e.Report(context.Background(), "latest"); !errors.Is(err, ErrNotFound) {
@@ -176,7 +176,7 @@ func TestRouting(t *testing.T) {
 			t.Fatalf("run = %+v", run)
 		}
 		// The preview still shows what would be sent.
-		if p, err := e.Preview(context.Background(), "UTC"); err != nil || p.Digest == "" {
+		if p, err := e.Preview(context.Background(), "UTC", ""); err != nil || p.Digest == "" {
 			t.Fatalf("preview: %+v %v", p, err)
 		}
 	})
@@ -447,6 +447,7 @@ func TestCancel(t *testing.T) {
 	}
 	e := newEngine(t, f, r, nil)
 	e.workers = 2
+	consent(t, e)
 	if _, err := e.Start(context.Background(), "UTC", "en"); err != nil {
 		t.Fatal(err)
 	}
@@ -594,4 +595,155 @@ func TestEstimateOverhead(t *testing.T) {
 	if st.Estimate.Calls != 3 || st.Estimate.InputTokens != want {
 		t.Fatalf("claude only: %+v, want %d", st.Estimate, want)
 	}
+}
+
+func TestConsent(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	f.eligible("claude-code:a", model.AgentClaudeCode, 0, day(18, 10, 0))
+	r := newFakeRunner()
+	r.found = map[string]bool{model.AgentClaudeCode: true} // codex not installed yet
+	e := newEngine(t, f, r, nil)
+	consentOf := func() Consent {
+		t.Helper()
+		st, err := e.Status(ctx, "UTC")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return st.Consent
+	}
+
+	if c := consentOf(); c.OK || c.Recipient != "claude" || c.Scope != ScopeAll {
+		t.Fatalf("before confirming: %+v", c)
+	}
+	if _, err := e.Start(ctx, "UTC", "en"); !errors.Is(err, ErrConsent) {
+		t.Fatalf("Start without consent: %v", err)
+	}
+	for _, bad := range [][2]string{{"codex", ScopeAll}, {"claude", ScopeSample}} {
+		if err := e.Confirm(ctx, bad[0], bad[1]); !errors.Is(err, ErrStale) {
+			t.Errorf("Confirm(%v) = %v, want ErrStale", bad, err)
+		}
+	}
+	if err := e.Confirm(ctx, "claude", ScopeAll); err != nil {
+		t.Fatal(err)
+	}
+	if c := consentOf(); !c.OK {
+		t.Fatalf("after confirming: %+v", c)
+	}
+
+	// Narrowing to a sample keeps the consent; widening back needs a new one.
+	f.store.set(settingSample, "8")
+	if c := consentOf(); !c.OK || c.Scope != ScopeSample {
+		t.Fatalf("narrowed to a sample: %+v", c)
+	}
+	if err := e.Confirm(ctx, "claude", ScopeSample); err != nil {
+		t.Fatal(err)
+	}
+	f.store.set(settingSample, "all")
+	if c := consentOf(); c.OK {
+		t.Fatalf("widened after consenting to a sample: %+v", c)
+	}
+	if err := e.Confirm(ctx, "claude", ScopeAll); err != nil {
+		t.Fatal(err)
+	}
+
+	// Installing codex moves "default" to it: another company would receive
+	// the sessions, so the consent no longer holds.
+	r.mu.Lock()
+	r.found[model.AgentCodex] = true
+	r.mu.Unlock()
+	if c := consentOf(); c.OK || c.Recipient != "codex" {
+		t.Fatalf("after codex appeared: %+v", c)
+	}
+	if _, err := e.Start(ctx, "UTC", "en"); !errors.Is(err, ErrConsent) {
+		t.Fatalf("Start after the recipient changed: %v", err)
+	}
+	if n := len(r.callsCopy()); n != 0 {
+		t.Fatalf("runner called %d times without consent", n)
+	}
+}
+
+func TestPreviewListsEverySession(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	f.eligible("claude-code:a", model.AgentClaudeCode, 0, day(18, 10, 0))
+	f.eligible("codex:b", model.AgentCodex, 0, day(18, 11, 0))
+	e := newEngine(t, f, newFakeRunner(), nil)
+
+	p, err := e.Preview(ctx, "UTC", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Sessions) != 2 || p.Scope != ScopeAll || p.Recipient != "codex" {
+		t.Fatalf("preview = %+v", p)
+	}
+	first := p.Sessions[0]
+	if p.SessionID != first.SessionID || first.Chars != len([]rune(p.Digest)) || first.Cached {
+		t.Fatalf("shown %s, first %+v, digest %d chars", p.SessionID, first, len([]rune(p.Digest)))
+	}
+	other := p.Sessions[1]
+	q, err := e.Preview(ctx, "UTC", other.SessionID)
+	if err != nil || q.SessionID != other.SessionID || !strings.Contains(q.Digest, "first prompt of "+other.SessionID) {
+		t.Fatalf("Preview(%s) = %+v, %v", other.SessionID, q, err)
+	}
+	if _, err := e.Preview(ctx, "UTC", "claude-code:elsewhere"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("Preview of a session outside the run: %v", err)
+	}
+
+	// After a run both have current reviews: they are listed as not sent
+	// again, and the first one is shown.
+	runToEnd(t, e, "en")
+	p, err = e.Preview(ctx, "UTC", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range p.Sessions {
+		if !s.Cached {
+			t.Errorf("%s not marked cached after a run", s.SessionID)
+		}
+	}
+	if p.SessionID != p.Sessions[0].SessionID {
+		t.Errorf("shown %s, want the first session", p.SessionID)
+	}
+}
+
+func TestDeleteData(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	f.eligible("claude-code:a", model.AgentClaudeCode, 0, day(18, 10, 0))
+	e := newEngine(t, f, newFakeRunner(), nil)
+	if run := runToEnd(t, e, "en"); run.State != RunDone {
+		t.Fatalf("run = %+v", run)
+	}
+	st, _ := e.Status(ctx, "UTC")
+	if st.Stored.Reviews != 1 || st.Stored.Reports != 1 || st.Run == nil {
+		t.Fatalf("stored after a run = %+v, run %v", st.Stored, st.Run)
+	}
+	if err := e.DeleteData(ctx); err != nil {
+		t.Fatal(err)
+	}
+	st, _ = e.Status(ctx, "UTC")
+	if st.Stored != (Stored{}) || st.Run != nil {
+		t.Fatalf("after delete: stored %+v, run %v", st.Stored, st.Run)
+	}
+
+	// A run in progress would write new results: deleting waits for it.
+	r := newFakeRunner()
+	started := make(chan struct{}, 4)
+	r.respond = func(ctx context.Context, c fakeCall) (json.RawMessage, CallUsage, error) {
+		started <- struct{}{}
+		<-ctx.Done()
+		return nil, CallUsage{}, ctx.Err()
+	}
+	e = newEngine(t, f, r, nil)
+	consent(t, e)
+	if _, err := e.Start(ctx, "UTC", "en"); err != nil {
+		t.Fatal(err)
+	}
+	<-started
+	if err := e.DeleteData(ctx); !errors.Is(err, ErrBusy) {
+		t.Fatalf("DeleteData during a run: %v", err)
+	}
+	e.Cancel()
+	e.Wait()
 }

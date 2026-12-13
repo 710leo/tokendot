@@ -1059,7 +1059,7 @@ func TestPricingRefresh(t *testing.T) {
 	calls := 0
 	d.RefreshPrices = func(ctx context.Context) error {
 		calls++
-		prices.ReplaceBuiltin(map[string]pricing.Price{"fresh": {Input: 3}})
+		prices.SetRefreshed(map[string]pricing.Price{"fresh": {Input: 3}}, time.Now())
 		return nil
 	}
 	h := New(d)
@@ -1070,8 +1070,11 @@ func TestPricingRefresh(t *testing.T) {
 	if calls != 1 || st.reprices != 1 {
 		t.Errorf("refresh calls %d, reprices %d", calls, st.reprices)
 	}
-	if e := decode[[]pricing.Entry](t, w); len(e) != 1 || e[0].Model != "fresh" || e[0].Source != "builtin" {
+	if e := decode[[]pricing.Entry](t, w); len(e) != 1 || e[0].Model != "fresh" || e[0].Source != pricing.SourceRefreshed {
 		t.Errorf("response = %+v", e)
+	}
+	if v, _, _ := st.Setting(context.Background(), PriceFingerprintSetting); v != prices.Fingerprint() {
+		t.Errorf("fingerprint setting = %q, want the table's %q", v, prices.Fingerprint())
 	}
 
 	d.RefreshPrices = func(context.Context) error { return errors.New("dial tcp: no route") }

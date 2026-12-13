@@ -9,6 +9,7 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -20,11 +21,26 @@ import (
 
 const (
 	defaultBaseURL = "https://api.kimi.com/coding/v1"
-	maxUsageBytes  = 1 << 20
+	// defaultHost is Kimi's own API host, the default base_url's.
+	defaultHost   = "api.kimi.com"
+	maxUsageBytes = 1 << 20
 )
 
+// ErrNotHTTPS is returned instead of sending the login token to an address
+// that is not HTTPS.
+var ErrNotHTTPS = errors.New("kimi usages: the address is not HTTPS; the login token is not sent")
+
 // defaultHTTPClient is overridden in tests to avoid opening loopback sockets.
-var defaultHTTPClient = http.DefaultClient
+var defaultHTTPClient = &http.Client{CheckRedirect: sameHTTPSHost}
+
+// sameHTTPSHost stops a redirect that leaves HTTPS or the host the token was
+// meant for. The redirect response is then the answer, and it is not OK.
+func sameHTTPSHost(req *http.Request, via []*http.Request) error {
+	if len(via) >= 10 || req.URL.Scheme != "https" || req.URL.Host != via[0].URL.Host {
+		return http.ErrUseLastResponse
+	}
+	return nil
+}
 
 // StatuslineQuotaPath returns the optional local quota cache file if Kimi Code
 // home exists. TokenDot never writes or requires this file; when present,
@@ -69,6 +85,20 @@ type QuotaSource struct {
 	URL string `json:"url"`
 	// Snapshot is the optional status line snapshot, read without a query.
 	Snapshot string `json:"snapshot"`
+	// HTTPS is false when URL is not an https:// address. No query is sent
+	// to such an address.
+	HTTPS bool `json:"https"`
+	// Default is true when URL is on Kimi's own host, api.kimi.com. Another
+	// host is one the user set in Kimi Code's config, or someone else did.
+	Default bool `json:"default"`
+}
+
+// classify fills in HTTPS and Default from URL.
+func (q QuotaSource) classify() QuotaSource {
+	u, err := url.Parse(q.URL)
+	q.HTTPS = err == nil && u.Scheme == "https" && u.Host != ""
+	q.Default = q.HTTPS && u.Host == defaultHost
+	return q
 }
 
 // Source resolves QuotaSource for this machine, following KIMI_CODE_HOME and
@@ -76,7 +106,7 @@ type QuotaSource struct {
 func Source() QuotaSource {
 	home := HomeDir()
 	if home == "" {
-		return QuotaSource{URL: defaultBaseURL + "/usages"}
+		return QuotaSource{URL: defaultBaseURL + "/usages"}.classify()
 	}
 	config := filepath.Join(home, "config.toml")
 	return QuotaSource{
@@ -84,15 +114,20 @@ func Source() QuotaSource {
 		Config:      config,
 		URL:         strings.TrimRight(readBaseURL(config), "/") + "/usages",
 		Snapshot:    filepath.Join(home, "statusline-quota.json"),
-	}
+	}.classify()
 }
 
-// ReadLimits queries Kimi Code's usage endpoint using the signed-in access
-// token stored under ~/.kimi-code/credentials/kimi-code.json (read-only).
-// The tray open and the Usage page's refresh button call this on demand, and
-// only once the user has turned the query on in Settings; the api package
-// checks that setting.
-func ReadLimits(ctx context.Context) ([]model.RateLimit, error) {
+// ReadLimits sends the signed-in access token stored under
+// ~/.kimi-code/credentials/kimi-code.json (read-only) to endpoint, the URL of
+// a Source the caller has checked, and parses the answer. It refuses an
+// endpoint that is not HTTPS. The tray open and the Usage page's refresh
+// button call this on demand, and only once the user has turned the query on
+// in Settings and, for an address other than Kimi's own, confirmed it; the
+// api package checks both.
+func ReadLimits(ctx context.Context, endpoint string) ([]model.RateLimit, error) {
+	if !(QuotaSource{URL: endpoint}).classify().HTTPS {
+		return nil, ErrNotHTTPS
+	}
 	src := Source()
 	if src.Credentials == "" {
 		return nil, errors.New("locate Kimi Code home directory")
@@ -101,7 +136,7 @@ func ReadLimits(ctx context.Context) ([]model.RateLimit, error) {
 	if err != nil {
 		return nil, err
 	}
-	return fetchLimits(ctx, src.URL, token, defaultHTTPClient)
+	return fetchLimits(ctx, endpoint, token, defaultHTTPClient)
 }
 
 // fetchLimits sends GET endpoint (QuotaSource.URL) with the access token.

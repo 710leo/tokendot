@@ -30,7 +30,7 @@ TokenDot has three parts: a Go core (`cmd/tokendot`, `internal/`) that reads Cla
 - Schema change: add the next `migrate_NNN.sql` and append it to `migrations` in `internal/store/store.go`. Never edit an existing migration.
 - Parsing change: bump the adapter's `Version()` (`internal/adapter/*/`), so stored files are re-read.
 - Dependencies point one way. `adapter/*`, `pricing` and `project` depend only on `model` within the repo. Adapters never touch TokenDot's database, and `store` knows no agent's file format.
-- The database stores numbers, titles and paths, never prompt or response text. Session content is read from the agent's file on request, masked and not kept.
+- The database stores numbers, titles and paths, never prompt or response text, except that model analysis reviews and reports may quote prompt excerpts of up to 120 characters. Session content is read from the agent's file on request, masked and not kept.
 - `tokendot serve` reserves the first stdout line for the listening notice, which the desktop shell parses. Logs go to stderr.
 
 ## Store performance (modernc SQLite, pure Go)

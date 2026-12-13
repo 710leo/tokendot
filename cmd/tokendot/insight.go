@@ -69,3 +69,15 @@ func (a insightAPI) Reports(ctx context.Context) ([]store.ReportMeta, error) {
 	}
 	return out, nil
 }
+
+func (a insightStore) SetSetting(ctx context.Context, key, value string) error {
+	return a.s.SetSetting(ctx, key, value)
+}
+
+func (a insightStore) InsightCounts(ctx context.Context) (int, int, error) {
+	return a.s.InsightCounts(ctx)
+}
+
+func (a insightStore) DeleteInsightData(ctx context.Context) error {
+	return a.s.DeleteInsightData(ctx)
+}

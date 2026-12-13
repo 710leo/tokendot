@@ -17,6 +17,15 @@ const (
 	settingProvider = "insight_provider"
 	settingModel    = "insight_review_model"
 	settingEffort   = "insight_review_effort"
+	// settingConsent records what the user confirmed sending, as
+	// "<command line>|<scope>", e.g. "codex|all". Only Confirm writes it.
+	settingConsent = "insight_consent"
+)
+
+// Scopes: what a run reads.
+const (
+	ScopeAll    = "all"
+	ScopeSample = "sample"
 )
 
 const (
@@ -37,6 +46,24 @@ type config struct {
 	provider     string
 	reviewModel  string // "" is the provider's default
 	reviewEffort string // "" is the provider's own setting
+	consent      string // the settingConsent value, "" when never confirmed
+}
+
+// scope names what a run with this configuration reads.
+func (c config) scope() string {
+	if c.sample == 0 {
+		return ScopeAll
+	}
+	return ScopeSample
+}
+
+// consented reports whether the user confirmed sending to provider's
+// command line with a scope at least as wide as the configured one. A
+// different command line sends to a different company; a sample widened to
+// every session sends more than was agreed. Narrowing needs no new consent.
+func (c config) consented(provider string) bool {
+	cli, scope, ok := strings.Cut(c.consent, "|")
+	return ok && cli == commandName(provider) && (scope == ScopeAll || c.scope() == ScopeSample)
 }
 
 // providerFor resolves the command line to use, given which ones were found.
@@ -107,6 +134,9 @@ func (e *Engine) config(ctx context.Context) (config, error) {
 		return c, err
 	}
 	if c.reviewEffort, err = get(settingEffort); err != nil {
+		return c, err
+	}
+	if c.consent, err = get(settingConsent); err != nil {
 		return c, err
 	}
 	return c, nil

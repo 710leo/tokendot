@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -52,10 +53,20 @@ func (f *fakeInsight) Status(_ context.Context, tz string) (insight.Status, erro
 	return f.status, f.err
 }
 
-func (f *fakeInsight) Preview(_ context.Context, tz string) (insight.Preview, error) {
+func (f *fakeInsight) Preview(_ context.Context, tz, session string) (insight.Preview, error) {
 	defer f.record("Preview")()
-	f.gotTZ = tz
+	f.gotTZ, f.gotID = tz, session
 	return f.preview, f.err
+}
+
+func (f *fakeInsight) Confirm(_ context.Context, recipient, scope string) error {
+	defer f.record("Confirm " + recipient + " " + scope)()
+	return f.err
+}
+
+func (f *fakeInsight) DeleteData(context.Context) error {
+	defer f.record("DeleteData")()
+	return f.err
 }
 
 func (f *fakeInsight) Start(_ context.Context, tz, language string) (insight.Run, error) {
@@ -130,17 +141,62 @@ func TestInsightStatus(t *testing.T) {
 
 func TestInsightPreview(t *testing.T) {
 	fi := newFakeInsight()
-	fi.preview = insight.Preview{SessionID: "cc:a", Title: "t", Agent: "claude-code", Recipient: "claude", Digest: "USER: hi", Redacted: 2}
+	fi.preview = insight.Preview{SessionID: "cc:a", Title: "t", Agent: "claude-code", Recipient: "claude", Digest: "USER: hi", Redacted: 2,
+		Scope: insight.ScopeAll, Sessions: []insight.PreviewSession{{SessionID: "cc:a", Title: "t", Agent: "claude-code", Project: "p", Chars: 8}}}
 	h := newInsightHandler(fi)
-	w := get(h, "/api/v1/insight/preview?tz=Europe/Berlin")
+	w := get(h, "/api/v1/insight/preview?tz=Europe/Berlin&session=cc:a")
 	if w.Code != http.StatusOK {
 		t.Fatalf("status %d %s", w.Code, w.Body)
 	}
-	if fi.gotTZ != "Europe/Berlin" {
-		t.Errorf("tz = %q", fi.gotTZ)
+	if fi.gotTZ != "Europe/Berlin" || fi.gotID != "cc:a" {
+		t.Errorf("tz = %q, session = %q", fi.gotTZ, fi.gotID)
 	}
-	if got := decode[insight.Preview](t, w); got != fi.preview {
+	if got := decode[insight.Preview](t, w); !reflect.DeepEqual(got, fi.preview) {
 		t.Errorf("body = %+v", got)
+	}
+
+	fi.preview = insight.Preview{}
+	w = get(h, "/api/v1/insight/preview")
+	if fi.gotID != "" || !strings.Contains(w.Body.String(), `"sessions":[]`) {
+		t.Errorf("session %q, body %s", fi.gotID, w.Body)
+	}
+}
+
+func TestInsightConsent(t *testing.T) {
+	fi := newFakeInsight()
+	fi.status = insight.Status{Consent: insight.Consent{OK: true, Recipient: "codex", Scope: insight.ScopeAll}}
+	h := newInsightHandler(fi)
+	w := post(h, "/api/v1/insight/consent", `{"tz":"UTC","recipient":"codex","scope":"all"}`)
+	if w.Code != http.StatusOK || !reflect.DeepEqual(decode[insight.Status](t, w).Consent, fi.status.Consent) {
+		t.Fatalf("status %d %s", w.Code, w.Body)
+	}
+	if calls := fi.callList(); len(calls) != 2 || calls[0] != "Confirm codex all" || calls[1] != "Status" {
+		t.Errorf("calls = %v", calls)
+	}
+	for _, body := range []string{`{"recipient":"gemini","scope":"all"}`, `{"recipient":"codex","scope":"most"}`, `{"recipient":"codex"}`, `{"scope":"all"}`, `{"recipient":"codex","scope":"all","tz":"Mars/Base"}`} {
+		wantError(t, post(h, "/api/v1/insight/consent", body), http.StatusBadRequest, codeBadRequest)
+	}
+
+	fi.err = fmt.Errorf("%w: moved on", insight.ErrStale)
+	wantError(t, post(h, "/api/v1/insight/consent", `{"recipient":"codex","scope":"all"}`), http.StatusConflict, codeStale)
+}
+
+func TestStartReportNeedsConsent(t *testing.T) {
+	fi := newFakeInsight()
+	fi.err = insight.ErrConsent
+	wantError(t, post(newInsightHandler(fi), "/api/v1/reports", `{"tz":"UTC","language":"en"}`), http.StatusConflict, codeConsentRequired)
+}
+
+func TestDeleteInsightData(t *testing.T) {
+	fi := newFakeInsight()
+	fi.status = insight.Status{Stored: insight.Stored{}}
+	h := newInsightHandler(fi)
+	w := serve(h, request(http.MethodDelete, "/api/v1/insight/data?tz=UTC", nil))
+	if w.Code != http.StatusOK {
+		t.Fatalf("status %d %s", w.Code, w.Body)
+	}
+	if calls := fi.callList(); len(calls) != 2 || calls[0] != "DeleteData" || calls[1] != "Status" {
+		t.Errorf("calls = %v", calls)
 	}
 }
 

@@ -1375,7 +1375,7 @@ def insights(t):
     rise(title, x, y, 115 if not EN else 99, t, -0.15, 0.67, 2, INK, 1, al, 892 if V else 668)
     lines = [
         L("用自己的 Claude Code 或 Codex", "Your Claude Code or Codex CLI"),
-        L("抽样分析近 7 天的会话摘要", "reviews a week of session summaries."),
+        L("分析近 7 天的会话摘要", "reviews a week of session summaries."),
     ]
     for i, s in enumerate(lines):
         rise(
@@ -1627,13 +1627,13 @@ def outro(t):
         902 if V else 1616,
     )
     if V:
-        rise("对话正文不写入数据库", x, y + 135, 49, t, 0.64, 0.65, 1, SOFT, b, "center")
-        rise("统计无需 API Key", x, y + 211, 49, t, 0.77, 0.65, 1, SOFT, b, "center")
+        rise("统计在本机完成", x, y + 135, 49, t, 0.64, 0.65, 1, SOFT, b, "center")
+        rise("无需 API Key", x, y + 211, 49, t, 0.77, 0.65, 1, SOFT, b, "center")
     else:
         rise(
             L(
-                "对话正文不写入数据库，统计无需 API Key",
-                "No API key for stats. Prompts and replies stay out of the database.",
+                "统计在本机完成，无需 API Key",
+                "Stats run on your machine. No API key needed.",
             ),
             x,
             y + 130,

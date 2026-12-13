@@ -872,6 +872,9 @@ table.prices tr.editing td { background: var(--hover); }
   font: 12px/1.55 ui-monospace, "SF Mono", Menlo, Consolas, monospace; white-space: pre-wrap; word-break: break-word;
 }
 .clis { list-style: none; margin: 0; padding: 4px 0 0; display: grid; gap: 4px; }
+/* Added: the sessions the next model analysis reads; long lists scroll inside the section. */
+.preview-sessions { margin-top: 6px; max-height: 240px; overflow-y: auto; }
+.form-grid .notice { margin-top: 6px; }
 
 /* Added: status page. */
 .status-facts { grid-template-columns: 120px minmax(0, 1fr); margin-top: 16px; max-width: 760px; }

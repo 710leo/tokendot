@@ -202,9 +202,29 @@ type Status struct {
 	CLIs     []AgentCLI `json:"clis"`
 	Run      *Run       `json:"run"` // the current or most recent run; nil when there was none
 	Estimate Estimate   `json:"estimate"`
+	Consent  Consent    `json:"consent"`
+	Stored   Stored     `json:"stored"`
 }
 
-// Preview shows exactly what would be sent for one session.
+// Consent tells whether the user confirmed where the next run sends the
+// summaries. A run starts only when OK is true.
+type Consent struct {
+	OK bool `json:"ok"`
+	// Recipient is the command line the next run sends through: "codex" or
+	// "claude". Its vendor receives the summaries.
+	Recipient string `json:"recipient"`
+	// Scope is what the next run reads: ScopeAll or ScopeSample.
+	Scope string `json:"scope"`
+}
+
+// Stored counts the model analysis results kept on this machine.
+type Stored struct {
+	Reviews int `json:"reviews"`
+	Reports int `json:"reports"`
+}
+
+// Preview lists every session the next run would read and shows exactly
+// what would be sent for one of them.
 type Preview struct {
 	SessionID string `json:"session_id"`
 	Title     string `json:"title"`
@@ -213,4 +233,21 @@ type Preview struct {
 	Recipient string `json:"recipient"`
 	Digest    string `json:"digest"`   // the redacted text, verbatim
 	Redacted  int    `json:"redacted"` // how many secret-looking strings were masked
+	// Scope is what the run reads: ScopeAll or ScopeSample.
+	Scope string `json:"scope"`
+	// Sessions are all the sessions the run would read, in reading order.
+	Sessions []PreviewSession `json:"sessions"`
+}
+
+// PreviewSession is one session the next run would read.
+type PreviewSession struct {
+	SessionID string `json:"session_id"`
+	Title     string `json:"title"`
+	Agent     string `json:"agent"`
+	Project   string `json:"project"`
+	// Chars is the length of its summary in characters.
+	Chars int `json:"chars"`
+	// Cached is true when a current review exists: the run reuses it and
+	// does not send this summary again.
+	Cached bool `json:"cached"`
 }

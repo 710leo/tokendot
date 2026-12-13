@@ -1235,7 +1235,6 @@ try {
   // ---- settings ----
   await control('reset=1');
   await navigate(base + '/?insight=off#/settings');
-  await ev(`localStorage.removeItem('tokendot.insightPreviewSeen')`);
   await c.send('Page.reload');
   await waitFor(`!!document.querySelector('[data-testid="retention"]')`);
   // Sets a field the way React sees typing (native setter, then an input event), independent of focus.
@@ -1261,9 +1260,17 @@ try {
 
   const locked = await ev(`({dis:document.querySelector('[data-testid="insight-switch"]').disabled, why:document.querySelector('[data-testid="insight-locked"]')?.textContent||''})`);
   await ev(`document.querySelector('[data-testid="show-preview"]').click()`);
-  const pv = await waitFor(`(document.querySelector('[data-testid="preview"] .digest')?.textContent || '').includes('[redacted]') && document.querySelector('[data-testid="preview"] .sub').textContent.includes('OpenAI（通过 codex 命令行）') && document.querySelector('[data-testid="preview"] .sub').textContent.includes('2 处')`);
-  const unlocked = await waitFor(`document.querySelector('[data-testid="insight-switch"]').disabled === false`);
-  check('看过发送内容之前开关锁着，看过之后才能打开', locked.dis && locked.why.includes('查看会发送什么') && pv && unlocked, JSON.stringify(locked));
+  const previewSubs = `[...document.querySelectorAll('[data-testid="preview"] .sub')].map(e => e.textContent).join(' ')`;
+  const pv = await waitFor(`(document.querySelector('[data-testid="preview"] .digest')?.textContent || '').includes('[redacted]') && (${previewSubs}).includes('OpenAI（通过 codex 命令行）') && (${previewSubs}).includes('2 处')`);
+  const rows = await ev(`document.querySelectorAll('[data-testid="preview-sessions"] tbody tr').length`);
+  const stillLocked = await ev(`document.querySelector('[data-testid="insight-switch"]').disabled`);
+  check('预览列出下次报告会读的全部会话，只看不确认开关仍锁着', pv && rows > 1 && stillLocked, `rows=${rows} locked=${stillLocked}`);
+  const other = await ev(`document.querySelector('[data-testid="preview-sessions"] tbody tr:not(.selected-row)')?.dataset.session`);
+  await ev(`document.querySelector('[data-testid="preview-sessions"] tbody tr:not(.selected-row)').click()`);
+  check('点列表里的会话显示它的摘要', await waitFor(`document.querySelector('[data-testid="preview-sessions"] tr.selected-row')?.dataset.session === ${JSON.stringify(other)}`));
+  await ev(`document.querySelector('[data-testid="confirm-send"]').click()`);
+  const unlocked = await waitFor(`document.querySelector('[data-testid="insight-switch"]').disabled === false && !!document.querySelector('[data-testid="consent-ok"]')`);
+  check('允许发给所选命令行的厂商之前开关锁着，允许之后才能打开', locked.dis && locked.why.includes('查看会发送什么') && unlocked, JSON.stringify(locked));
   await ev(`document.querySelector('[data-testid="insight-switch"]').click()`);
   await ev(`document.querySelector('[data-testid="save-insight"]').click()`);
   const insightSaved = await waitFor(`!!document.querySelector('[data-section="insight"] .save-ok')`);

@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"slices"
 
@@ -12,7 +13,15 @@ import (
 // Insight is what the API needs from the model analysis engine.
 type Insight interface {
 	Status(ctx context.Context, tz string) (insight.Status, error)
-	Preview(ctx context.Context, tz string) (insight.Preview, error)
+	// Preview lists the sessions the next run reads and the digest of one;
+	// session "" picks the first one the run would send.
+	Preview(ctx context.Context, tz, session string) (insight.Preview, error)
+	// Confirm records that the user agreed to send through recipient with
+	// scope; insight.ErrStale when those are no longer what a run would use.
+	Confirm(ctx context.Context, recipient, scope string) error
+	// DeleteData deletes every stored review and report.
+	DeleteData(ctx context.Context) error
+	// Start begins a run; insight.ErrConsent until Confirm matches.
 	Start(ctx context.Context, tz, language string) (insight.Run, error)
 	Cancel()
 	Reports(ctx context.Context) ([]store.ReportMeta, error)
@@ -66,12 +75,71 @@ func (s *server) insightPreview(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	p, err := s.Insight.Preview(r.Context(), tz)
+	p, err := s.Insight.Preview(r.Context(), tz, r.URL.Query().Get("session"))
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
+	p.Sessions = nonNil(p.Sessions)
 	writeJSON(w, http.StatusOK, p)
+}
+
+type consentBody struct {
+	TZ        string `json:"tz"`
+	Recipient string `json:"recipient"`
+	Scope     string `json:"scope"`
+}
+
+// insightConsent records that the user agreed to what the preview showed:
+// the recipient command line and the scope. It responds with the status.
+func (s *server) insightConsent(w http.ResponseWriter, r *http.Request) {
+	if s.insightOff(w) {
+		return
+	}
+	var b consentBody
+	if err := decodeBody(r, &b); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if err := checkTZ(b.TZ); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if _, err := enumValue("recipient", b.Recipient, []string{"codex", "claude"}, true); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if _, err := enumValue("scope", b.Scope, []string{insight.ScopeAll, insight.ScopeSample}, true); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if err := s.Insight.Confirm(r.Context(), b.Recipient, b.Scope); err != nil {
+		if errors.Is(err, insight.ErrStale) {
+			writeError(w, http.StatusConflict, codeStale, err.Error())
+			return
+		}
+		s.fail(w, r, err)
+		return
+	}
+	s.writeInsightStatus(w, r, b.TZ)
+}
+
+// deleteInsightData deletes every stored review and report and responds
+// with the status. tz is a query parameter because it shapes the estimate.
+func (s *server) deleteInsightData(w http.ResponseWriter, r *http.Request) {
+	if s.insightOff(w) {
+		return
+	}
+	tz, err := tzParam(r.URL.Query())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if err := s.Insight.DeleteData(r.Context()); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.writeInsightStatus(w, r, tz)
 }
 
 // insightCancel cancels the current run, if any, and responds with the status
@@ -112,6 +180,10 @@ func (s *server) startReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	run, err := s.Insight.Start(r.Context(), b.TZ, b.Language)
+	if errors.Is(err, insight.ErrConsent) {
+		writeError(w, http.StatusConflict, codeConsentRequired, err.Error())
+		return
+	}
 	if err != nil {
 		s.fail(w, r, err)
 		return

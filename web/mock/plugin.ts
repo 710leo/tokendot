@@ -14,6 +14,7 @@
 //                       Gemini global reset, announced by default once quota has loaded; applied is a
 //                       rollout that the refreshed weekly quota shows has reached the account
 //   ?update_state=available|unknown   the update check; up to date by default, so no notice shows
+//   ?kimi_url=custom|http   Kimi Code's base_url points at another HTTPS host, or at plain HTTP
 // Test control, GET /__mock/control:
 //   ?fail=/usage/series&count=1   the next `count` matching requests fail with 500;
 //                                 "PUT /settings" limits it to one method
@@ -27,10 +28,10 @@ import { BUCKETS, MockStore, MEASURES, GROUP_FNS, GROUP_MEASURES, PROJECTS, stat
 import { cacheStats, contextStats, errorStats, habitStats, headSummary, limitStats, modelStats, toolRows, turnStats, uploadStats } from './stats';
 import { addDays, startOfDay, validZone } from './tz';
 import { findingsResult, resetFindings, setFindingState } from './findings';
-import { cancelRun, insightPreview, insightStatus, reportById, reportList, resetInsight, startRun, type InsightMode } from './insight';
-import { getSettings, priceList, putPrice, putSettings, overrides, resetSettings, settings } from './settings';
+import { cancelRun, confirmConsent, deleteInsightData, insightPreview, insightStatus, reportById, reportList, resetInsight, startRun, type InsightMode } from './insight';
+import { getSettings, priceList, putPrice, putSettings, overrides, refreshPrices, resetSettings, settings } from './settings';
 import { sampleReplacer } from './english';
-import type { CodexResetForecast, GeminiResetEvent, GeminiResetStatus, InsightRun, RateLimitRow, UpdateStatus } from '../src/lib/api-types';
+import type { CodexResetForecast, GeminiResetEvent, GeminiResetStatus, InsightRun, KimiQuotaSource, RateLimitRow, UpdateStatus } from '../src/lib/api-types';
 import { isLang, LANGS } from '../src/lib/format';
 
 type Mode = 'normal' | 'backfill' | 'empty' | 'unauthorized' | 'recent' | 'no-claude-limits';
@@ -41,6 +42,18 @@ const delays = new Map<string, { ms: number; count: number }>();
 const clients = new Set<{ res: ServerResponse; mode: Mode }>();
 let agyLimits: RateLimitRow[] = [];
 let kimiLimits: RateLimitRow[] = [];
+// The address other than api.kimi.com that the user agreed to send the token to.
+let kimiConfirmed = '';
+
+/** GET /limits/kimi-code/source; `?kimi_url=` moves the address off Kimi's own HTTPS host. */
+function kimiSource(req: IncomingMessage, url: URL): KimiQuotaSource {
+  const home = '/home/dev/.kimi-code';
+  const mode = resetState(req, url, 'kimi_url');
+  const u = mode === 'http' ? 'http://127.0.0.1:8080/coding/v1/usages' : mode === 'custom' ? 'https://kimi-proxy.example.com/coding/v1/usages' : 'https://api.kimi.com/coding/v1/usages';
+  const https = u.startsWith('https://');
+  const dflt = new URL(u).host === 'api.kimi.com' && https;
+  return { credentials: home + '/credentials/kimi-code.json', config: home + '/config.toml', url: u, snapshot: home + '/statusline-quota.json', https, default: dflt, confirmed: kimiConfirmed === u };
+}
 const startedAt = Date.now();
 const BACKFILL_TOTAL = 412;
 
@@ -283,6 +296,7 @@ function handle(req: IncomingMessage, res: ServerResponse, next: Connect.NextFun
       resetSettings();
       agyLimits = [];
       kimiLimits = [];
+      kimiConfirmed = '';
     }
     const emit = url.searchParams.get('emit');
     if (emit) for (const c of clients) sse(c.res, emit, { kind: emit, progress: progress(c.mode) });
@@ -464,7 +478,7 @@ function handle(req: IncomingMessage, res: ServerResponse, next: Connect.NextFun
     });
   if (path === '/settings') return send(res, 200, getSettings());
   if (path === '/pricing' && method === 'GET') return send(res, 200, priceList());
-  if (path === '/pricing/refresh' && method === 'POST') return send(res, 200, priceList());
+  if (path === '/pricing/refresh' && method === 'POST') return send(res, 200, refreshPrices());
   if (path === '/limits/agy/refresh' && method === 'POST') {
     // The weekly window began four days ago, before any mock notice, unless the
     // Gemini reset has reached the account: then it began half an hour ago.
@@ -478,8 +492,11 @@ function handle(req: IncomingMessage, res: ServerResponse, next: Connect.NextFun
     for (const c of clients) sse(c.res, 'changed', { kind: 'changed', progress: progress(c.mode) });
     return send(res, 200, { ok: true });
   }
+  const kimi = kimiSource(req, url);
   if (path === '/limits/kimi-code/refresh' && method === 'POST') {
     if (getSettings().kimi_quota_query !== 'true') return fail(res, 409, 'not_enabled', 'Kimi Code quota queries are off; turn them on in Settings');
+    if (!kimi.https) return fail(res, 409, 'insecure_url', 'the Kimi Code quota address is not HTTPS: ' + kimi.url);
+    if (!kimi.default && !kimi.confirmed) return fail(res, 409, 'unconfirmed_url', 'the Kimi Code quota address is not api.kimi.com and has not been confirmed: ' + kimi.url);
     kimiLimits = [
       { agent: 'kimi-code', name: 'limit_5h', ts: now, used_percent: 9, window_minutes: 300, resets_at: now + 300 * 60_000, plan_type: '' },
       { agent: 'kimi-code', name: 'limit_7d', ts: now, used_percent: 24, window_minutes: 10080, resets_at: now + 10080 * 60_000, plan_type: '' },
@@ -487,10 +504,15 @@ function handle(req: IncomingMessage, res: ServerResponse, next: Connect.NextFun
     for (const c of clients) sse(c.res, 'changed', { kind: 'changed', progress: progress(c.mode) });
     return send(res, 200, { ok: true });
   }
-  if (path === '/limits/kimi-code/source') {
-    const home = '/home/dev/.kimi-code';
-    return send(res, 200, { credentials: home + '/credentials/kimi-code.json', config: home + '/config.toml', url: 'https://api.kimi.com/coding/v1/usages', snapshot: home + '/statusline-quota.json' });
-  }
+  if (path === '/limits/kimi-code/source') return send(res, 200, kimi);
+  if (path === '/limits/kimi-code/confirm' && method === 'POST')
+    return withBody(b => {
+      const u = (b as { url?: unknown }).url;
+      if (u !== kimi.url) return fail(res, 409, 'stale', 'the Kimi Code quota address changed: ' + kimi.url);
+      if (!kimi.https) return fail(res, 409, 'insecure_url', 'the Kimi Code quota address is not HTTPS: ' + kimi.url);
+      kimiConfirmed = kimi.url;
+      return send(res, 200, kimiSource(req, url));
+    });
   const priceMatch = /^\/pricing\/(.+)$/.exec(path);
   if (priceMatch && path !== '/pricing/refresh') {
     const model = decodeURIComponent(priceMatch[1]!);
@@ -505,7 +527,19 @@ function handle(req: IncomingMessage, res: ServerResponse, next: Connect.NextFun
       });
   }
   if (path === '/insight/status') return send(res, 200, insightStatus(store, im, now, tz));
-  if (path === '/insight/preview') return send(res, 200, insightPreview(store, now, tz));
+  if (path === '/insight/preview') {
+    const pv = insightPreview(store, im, now, tz, url.searchParams.get('session') ?? '');
+    return pv ? send(res, 200, pv) : fail(res, 404, 'not_found', 'that session is not in the next run');
+  }
+  if (path === '/insight/consent' && method === 'POST')
+    return withBody(b => {
+      const r = confirmConsent(b as { recipient?: string; scope?: string });
+      return r === true ? send(res, 200, insightStatus(store, im, now, tz)) : fail(res, r[0], r[1], r[2]);
+    });
+  if (path === '/insight/data' && method === 'DELETE') {
+    const r = deleteInsightData();
+    return r === true ? send(res, 200, insightStatus(store, im, now, tz)) : fail(res, r[0], r[1], r[2]);
+  }
   if (path === '/insight/cancel' && method === 'POST') {
     cancelRun(pushInsight);
     return send(res, 200, insightStatus(store, im, now, tz));

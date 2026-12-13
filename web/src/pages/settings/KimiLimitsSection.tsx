@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useI18n } from '../../app/i18n';
 import { useResource } from '../../app/useResource';
-import { apiGet } from '../../lib/api';
+import { apiGet, apiSend } from '../../lib/api';
 import type { KimiQuotaSource } from '../../lib/api-types';
 import { SaveStatus, useSave } from './Saving';
 import type { Settings } from './SettingsPage';
@@ -11,14 +11,21 @@ import type { Settings } from './SettingsPage';
  * one place TokenDot reads an agent's credentials. Off
  * unless kimi_quota_query is "true". The section names the file it reads and
  * the address it sends the token to, as resolved on this machine, before the
- * person turns it on.
+ * person turns it on. The token goes only to HTTPS, and to an address other
+ * than Kimi's own (a base_url in Kimi Code's config) only once the person
+ * confirmed that exact address; the server enforces both.
  */
 export function KimiLimitsSection({ s, save }: { s: Settings; save: (p: Settings) => Promise<Settings> }) {
   const { t } = useI18n();
   const source = useResource<KimiQuotaSource>('kimi-quota-source', sig => apiGet('/limits/kimi-code/source', undefined, sig), { live: false });
   const [enabled, setEnabled] = useState(s.kimi_quota_query === 'true');
   const saver = useSave();
+  const confirmer = useSave();
   const src = source.data;
+  const confirmURL = async () => {
+    if (!src) return;
+    await confirmer.run(async () => source.set(await apiSend<KimiQuotaSource>('POST', '/limits/kimi-code/confirm', { url: src.url })));
+  };
 
   const submit = async () => {
     await saver.run(() => save({ kimi_quota_query: String(enabled) }));
@@ -44,6 +51,31 @@ export function KimiLimitsSection({ s, save }: { s: Settings; save: (p: Settings
             <div>
               <span className="mono" data-testid="kimi-quota-url">GET {src.url}</span>
               {src.config && <p className="help">{t('settings.kimiLimits.sendsHelp', { path: src.config })}</p>}
+              {!src.https ? (
+                <p className="notice" role="alert" data-testid="kimi-url-insecure">
+                  <i className="dot" aria-hidden="true" />
+                  {t('settings.kimiLimits.insecure')}
+                </p>
+              ) : !src.default && !src.confirmed ? (
+                <>
+                  <p className="notice" role="alert" data-testid="kimi-url-unconfirmed">
+                    <i className="dot" aria-hidden="true" />
+                    {t('settings.kimiLimits.notDefault')}
+                  </p>
+                  <div className="section-actions">
+                    <button type="button" className="btn" onClick={confirmURL} disabled={confirmer.state.kind === 'saving'} data-testid="kimi-url-confirm">
+                      {t('settings.kimiLimits.useAddress')}
+                    </button>
+                    {confirmer.state.kind === 'failed' && <SaveStatus state={confirmer.state} />}
+                  </div>
+                </>
+              ) : (
+                !src.default && (
+                  <p className="help" data-testid="kimi-url-confirmed">
+                    {t('settings.kimiLimits.confirmed')}
+                  </p>
+                )
+              )}
             </div>
           </>
         )}

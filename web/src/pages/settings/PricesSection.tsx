@@ -153,7 +153,7 @@ export function PricesSection() {
                           {FIELDS.map(f => (
                             <td key={f}>{fmtPrice(p[f])}</td>
                           ))}
-                          <td className="text">{p.source === 'user' ? t('settings.prices.user') : <span className="muted">{t('settings.prices.builtin')}</span>}</td>
+                          <td className="text">{p.source === 'user' ? t('settings.prices.user') : <span className="muted">{t(p.source === 'refreshed' ? 'settings.prices.refreshed' : 'settings.prices.builtin')}</span>}</td>
                           <td>
                             <span className="row-actions">
                               <button type="button" className="btn plain" onClick={() => startEdit(model, p)} disabled={!!editing}>

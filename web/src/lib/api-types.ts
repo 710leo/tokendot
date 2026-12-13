@@ -933,6 +933,12 @@ export interface KimiQuotaSource {
   url: string;
   /** Optional status line snapshot, read without a query. */
   snapshot: string;
+  /** false when url is not HTTPS: no query is sent then. */
+  https: boolean;
+  /** true when url is on Kimi's own host, api.kimi.com. */
+  default: boolean;
+  /** The user confirmed sending the token to url; needed only when it is not Kimi's own. */
+  confirmed: boolean;
 }
 
 export interface ReconcileRow {
@@ -951,8 +957,8 @@ export interface Price {
   cache_read: number;
   cache_write_5m: number;
   cache_write_1h: number;
-  /** "builtin" or "user". */
-  source: 'builtin' | 'user';
+  /** "builtin", "refreshed" (from a downloaded list laid over the built-in one) or "user". */
+  source: 'builtin' | 'refreshed' | 'user';
 }
 
 // ---- findings (mirror of internal/detect/contract.go) ----
@@ -1139,22 +1145,50 @@ export interface InsightEstimate {
   input_tokens: number;
 }
 
+export type InsightScope = 'all' | 'sample';
+
+/** Whether the user confirmed where the next run sends the summaries. A run starts only when ok. */
+export interface InsightConsent {
+  ok: boolean;
+  /** The command line the next run sends through, "codex" or "claude"; its company receives the summaries. */
+  recipient: string;
+  scope: InsightScope;
+}
+
 export interface InsightStatus {
   enabled: boolean;
   clis: AgentCLI[];
   run: InsightRun | null;
   estimate: InsightEstimate;
+  consent: InsightConsent;
+  /** Model analysis results kept on this machine. */
+  stored: { reviews: number; reports: number };
+}
+
+/** One session the next run would read. */
+export interface InsightPreviewSession {
+  session_id: string;
+  title: string;
+  agent: Agent;
+  project: string;
+  /** Length of its summary in characters. */
+  chars: number;
+  /** A current review exists: the run reuses it and does not send this summary again. */
+  cached: boolean;
 }
 
 export interface InsightPreview {
   session_id: string;
   title: string;
   agent: Agent;
-  /** The command line the digest goes through, "codex" or "claude", whichever agent ran the session. */
+  /** The command line the digest goes through, "codex" or "claude", whichever is set to read every session. */
   recipient: string;
   /** The redacted digest, verbatim: exactly what would be sent. */
   digest: string;
   redacted: number;
+  scope: InsightScope;
+  /** Every session the next run would read, in reading order. */
+  sessions: InsightPreviewSession[];
 }
 
 export interface ApiError {

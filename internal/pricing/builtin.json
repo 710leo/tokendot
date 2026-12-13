@@ -759,7 +759,9 @@
    "output": 15.0,
    "cache_read": 0.3,
    "cache_write_5m": 3.0,
-   "cache_write_1h": 6.0
+   "cache_write_1h": 6.0,
+   "note": "Added by hand: LiteLLM has no Moonshot price under this name.",
+   "as_of": "2026-12-01"
   },
   "k3.1-pro": {
    "input": 2.0,
@@ -774,27 +776,37 @@
   "kimi-for-coding": {
    "input": 0.95,
    "output": 4.0,
-   "cache_read": 0.15
+   "cache_read": 0.15,
+   "note": "Added by hand: LiteLLM has no Moonshot price under this name.",
+   "as_of": "2026-12-01"
   },
   "kimi-for-coding-highspeed": {
    "input": 1.9,
    "output": 8.0,
-   "cache_read": 0.15
+   "cache_read": 0.15,
+   "note": "Added by hand: LiteLLM has no Moonshot price under this name.",
+   "as_of": "2026-12-01"
   },
   "kimi-k2-0905-preview": {
    "input": 0.6,
    "output": 2.5,
-   "cache_read": 0.15
+   "cache_read": 0.15,
+   "note": "Added by hand: LiteLLM has no Moonshot price under this name.",
+   "as_of": "2026-12-01"
   },
   "kimi-k2-thinking": {
    "input": 0.6,
    "output": 2.5,
-   "cache_read": 0.15
+   "cache_read": 0.15,
+   "note": "Added by hand: LiteLLM has no Moonshot price under this name.",
+   "as_of": "2026-12-01"
   },
   "kimi-k2-turbo-preview": {
    "input": 1.15,
    "output": 8.0,
-   "cache_read": 0.15
+   "cache_read": 0.15,
+   "note": "Added by hand: LiteLLM has no Moonshot price under this name.",
+   "as_of": "2026-12-01"
   },
   "kimi-k2.5": {
    "input": 0.6,

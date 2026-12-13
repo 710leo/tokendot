@@ -93,3 +93,38 @@ func (s *Store) SaveReport(ctx context.Context, r ReportRow) error {
 		return err
 	})
 }
+
+// InsightCounts returns how many session reviews and reports are stored.
+func (s *Store) InsightCounts(ctx context.Context) (reviews, reports int, err error) {
+	err = s.r.QueryRowContext(ctx, `SELECT (SELECT COUNT(*) FROM session_reviews), (SELECT COUNT(*) FROM reports)`).
+		Scan(&reviews, &reports)
+	return reviews, reports, err
+}
+
+// DeleteInsightData deletes every session review and report. The usage of
+// TokenDot's own model calls stays: it is usage like any other.
+func (s *Store) DeleteInsightData(ctx context.Context) error {
+	return s.write(ctx, func(tx *sql.Tx) error {
+		for _, q := range []string{"DELETE FROM session_reviews", "DELETE FROM reports"} {
+			if _, err := tx.ExecContext(ctx, q); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// PruneInsight deletes the reviews of sessions that no longer exist or that
+// were made before reviewsBefore, and the reports whose period ended before
+// reportsBefore. Reviews are a cache for sessions of the current window, and
+// a report carries its own copy of what it shows from them.
+func (s *Store) PruneInsight(ctx context.Context, reviewsBefore, reportsBefore int64) error {
+	return s.write(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM session_reviews
+			WHERE created_at < ? OR session_id NOT IN (SELECT id FROM sessions)`, reviewsBefore); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, "DELETE FROM reports WHERE period_to < ?", reportsBefore)
+		return err
+	})
+}

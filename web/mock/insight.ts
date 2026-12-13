@@ -1,6 +1,6 @@
 // Model analysis in the mock: status, preview, reports and a simulated run
 // that advances on a timer and pushes `insight` events.
-import type { BehaviorId, BehaviorStat, DimensionId, InsightRun, InsightStatus, Report, ReportDimension, ReportMeta, RuleMetric, SessionRow, Verdict } from '../src/lib/api-types';
+import type { BehaviorId, BehaviorStat, DimensionId, InsightConsent, InsightPreview, InsightRun, InsightScope, InsightStatus, Report, ReportDimension, ReportMeta, RuleMetric, SessionRow, Verdict } from '../src/lib/api-types';
 import { isLang, type Lang } from '../src/lib/format';
 import type { MockStore } from './data';
 import { settings } from './settings';
@@ -16,6 +16,13 @@ const CACHED = 5;
 let run: InsightRun | null = null;
 let timer: ReturnType<typeof setInterval> | null = null;
 let created: Report[] = [];
+// The confirmed "<cli>|<scope>". Unset, the modes that start with model
+// analysis on count as confirmed for the current command line and every session.
+let consent: string | undefined;
+// After DELETE /insight/data: the sample reports and reviews are gone.
+let wiped = false;
+let reviewed = 0;
+const SAMPLE_REVIEWS = 18;
 
 function rng(seed: number): () => number {
   let a = seed >>> 0;
@@ -32,6 +39,46 @@ export function resetInsight(): void {
   timer = null;
   run = null;
   created = [];
+  consent = undefined;
+  wiped = false;
+  reviewed = 0;
+}
+
+function recipient(): 'claude' | 'codex' {
+  return settings.get('insight_provider') === 'claude' ? 'claude' : 'codex';
+}
+
+function scope(): InsightScope {
+  return sampleSize() === Infinity ? 'all' : 'sample';
+}
+
+/** Narrowing to a sample keeps a confirmation; another command line or a wider scope needs a new one. */
+function consentOf(mode: InsightMode): InsightConsent {
+  const r = recipient();
+  const s = scope();
+  const [cli, was] = (consent ?? (mode === 'off' ? '' : r + '|all')).split('|');
+  return { ok: cli === r && (was === 'all' || s === 'sample'), recipient: r, scope: s };
+}
+
+/** POST /insight/consent: true, or [status, code, message] for a refusal. */
+export function confirmConsent(body: { recipient?: string; scope?: string }): true | [number, string, string] {
+  if (body.recipient !== 'claude' && body.recipient !== 'codex') return [400, 'bad_request', 'recipient must be "claude" or "codex"'];
+  if (body.scope !== 'all' && body.scope !== 'sample') return [400, 'bad_request', 'scope must be "all" or "sample"'];
+  if (body.recipient !== recipient() || body.scope !== scope()) return [409, 'stale', 'the settings changed since the preview'];
+  consent = body.recipient + '|' + body.scope;
+  return true;
+}
+
+/** DELETE /insight/data: true, or a refusal while a run is writing. */
+export function deleteInsightData(): true | [number, string, string] {
+  if (run?.state === 'running') return [409, 'busy', 'a run is in progress'];
+  if (timer) clearInterval(timer);
+  timer = null;
+  run = null;
+  created = [];
+  wiped = true;
+  reviewed = 0;
+  return true;
 }
 
 function enabled(mode: InsightMode): boolean {
@@ -55,7 +102,7 @@ export function insightStatus(store: MockStore, mode: InsightMode, now: number, 
   const { from, to } = windowOf(now, tz, 0);
   const eligible = store.sessionsBetween(from, to, tz).filter(s => s.origin === 'human').length;
   const sampled = Math.min(sampleSize(), eligible);
-  const cached = Math.min(sampled, created.length ? sampled : CACHED);
+  const cached = Math.min(sampled, created.length ? sampled : wiped ? 0 : CACHED);
   return {
     enabled: enabled(mode),
     clis: [
@@ -72,16 +119,31 @@ export function insightStatus(store: MockStore, mode: InsightMode, now: number, 
     ],
     run,
     estimate: { eligible, sampled, cached, calls: sampled - cached + 1, input_tokens: (sampled - cached) * 6800 + 24_000 },
+    consent: consentOf(mode),
+    stored: { reports: created.length + baseReports(store, mode, now, tz).length, reviews: (wiped ? 0 : mode === 'off' ? 0 : SAMPLE_REVIEWS) + reviewed },
   };
 }
 
-export function insightPreview(store: MockStore, now: number, tz: string) {
+/** The sessions the next run reads, in reading order; the first `cached` already have a review. */
+function nextSessions(store: MockStore, now: number, tz: string): SessionRow[] {
   const { from, to } = windowOf(now, tz, 0);
-  const s = store.sessionsBetween(from, to, tz).filter(x => x.origin === 'human' && x.agent === 'claude-code')[0];
+  const human = store.sessionsBetween(from, to, tz).filter(x => x.origin === 'human');
+  // Lead with a Claude Code session, as the digest below is one.
+  const first = human.findIndex(x => x.agent === 'claude-code');
+  const ordered = first > 0 ? [human[first]!, ...human.slice(0, first), ...human.slice(first + 1)] : human;
+  return ordered.slice(0, sampleSize());
+}
+
+/** GET /insight/preview; null when `session` is not among the sessions the next run reads. */
+export function insightPreview(store: MockStore, mode: InsightMode, now: number, tz: string, session: string): InsightPreview | null {
+  const list = nextSessions(store, now, tz);
+  const cached = insightStatus(store, mode, now, tz).estimate.cached;
+  const s = session ? list.find(x => x.id === session) : (list[cached] ?? list[0]);
+  if (session && !s) return null;
   const title = s?.title ?? '';
   const t = (m: number) => new Date((s?.started_at ?? now) + m * 60_000).toTimeString().slice(0, 5);
   const digest = [
-    `Session: agent=claude-code project=${s?.project || 'api-server'} started=${t(0)} turns=${s?.turn_count ?? 9} cost=$${(s?.cost_usd ?? 4.2).toFixed(2)}`,
+    `Session: agent=${s?.agent ?? 'claude-code'} project=${s?.project || 'api-server'} started=${t(0)} turns=${s?.turn_count ?? 9} cost=$${(s?.cost_usd ?? 4.2).toFixed(2)}`,
     `[1] user (${t(0)}): 分页接口在最后一页返回越界，复现：GET /api/v1/alerts?page=12&limit=50 返回 500。日志里是 index out of range [50] with length 37。修一下并补测试。`,
     '    agent: 14 tool calls (read 6, search 3, edit 4, exec 1; verify 1; failed 0), 3m12s, completed',
     '    agent said last: 已修复 pagination.go 第 88 行的边界判断，新增 TestPaginateLastPage，go test ./... 通过。',
@@ -94,7 +156,16 @@ export function insightPreview(store: MockStore, now: number, tz: string) {
     '    agent said last: 已推送到 fix/pagination-bound。',
     'events: none',
   ].join('\n');
-  return { session_id: s?.id ?? '', title, agent: 'claude-code' as const, recipient: settings.get('insight_provider') === 'claude' ? 'claude' : 'codex', digest, redacted: 2 };
+  return {
+    session_id: s?.id ?? '',
+    title,
+    agent: s?.agent ?? 'claude-code',
+    recipient: recipient(),
+    digest,
+    redacted: 2,
+    scope: scope(),
+    sessions: list.map((x, i) => ({ session_id: x.id, title: x.title, agent: x.agent, project: x.project, chars: x === s ? digest.length : 900 + x.turn_count * 310, cached: i < cached })),
+  };
 }
 
 const BEHAVIORS: Record<DimensionId, BehaviorId[]> = {
@@ -212,7 +283,7 @@ function buildReport(store: MockStore, now: number, tz: string, weeksBack: numbe
 }
 
 function baseReports(store: MockStore, mode: InsightMode, now: number, tz: string): Report[] {
-  if (mode === 'off' || mode === 'none') return [];
+  if (mode === 'off' || mode === 'none' || wiped) return [];
   const older = buildReport(store, now, tz, 1, 'zh', 'r-prev', null);
   return [buildReport(store, now, tz, 0, 'zh', 'r-latest', older), older];
 }
@@ -230,6 +301,7 @@ export function reportById(store: MockStore, mode: InsightMode, now: number, tz:
 export function startRun(store: MockStore, mode: InsightMode, tz: string, language: string, push: (r: InsightRun) => void): InsightRun | [number, string, string] {
   if (!enabled(mode)) return [409, 'not_enabled', 'model analysis is off'];
   if (mode === 'nocli') return [409, 'no_cli', 'neither claude nor codex was found on PATH'];
+  if (!consentOf(mode).ok) return [409, 'consent_required', 'sending to ' + recipient() + ' has not been confirmed'];
   if (run?.state === 'running') return [409, 'busy', 'a run is already in progress'];
   const st = insightStatus(store, mode, Date.now(), tz);
   const total = Math.max(1, st.estimate.sampled - st.estimate.cached);
@@ -253,6 +325,7 @@ export function startRun(store: MockStore, mode: InsightMode, tz: string, langua
       const prev = [...created, ...baseReports(store, mode, now, tz)].find(x => x.from < from) ?? null;
       const rep = buildReport(store, now, tz, 0, lang, 'r-' + now, prev);
       created = [rep, ...created];
+      reviewed += next.total;
       next = { ...next, state: 'done', step: '', report_id: rep.id };
     }
     run = next;

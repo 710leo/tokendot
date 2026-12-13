@@ -6,6 +6,7 @@ package pricing
 
 import (
 	"io"
+	"time"
 
 	"github.com/710leo/tokendot/internal/model"
 )
@@ -23,11 +24,11 @@ type Price struct {
 type Entry struct {
 	Model string `json:"model"`
 	Price
-	Source string `json:"source"` // "builtin" or "user"
+	Source string `json:"source"` // SourceBuiltin, SourceRefreshed or SourceUser
 }
 
-// Table is a price list: built-in prices plus user overrides. It is safe for
-// concurrent use.
+// Table is a price list: the built-in prices, a downloaded list if the user
+// refreshed it, and user overrides. It is safe for concurrent use.
 type Table struct {
 	impl tableImpl
 }
@@ -35,8 +36,9 @@ type Table struct {
 // Builtin returns a table loaded from the embedded builtin.json.
 func Builtin() (*Table, error) { return newBuiltin() }
 
-// Lookup finds the price of a model: a user override first, then the built-in
-// list. It tries the exact name, then the name without a trailing "[...]"
+// Lookup finds the price of a model: a user override first, then the more
+// recently fetched of the downloaded and built-in lists, then the other one.
+// In each it tries the exact name, then the name without a trailing "[...]"
 // suffix, then without a trailing "-YYYYMMDD" date.
 func (t *Table) Lookup(modelName string) (Price, bool) { return t.lookup(modelName) }
 
@@ -47,12 +49,19 @@ func (t *Table) Cost(r model.Request) *float64 { return t.cost(r) }
 // SetOverrides replaces all user overrides.
 func (t *Table) SetOverrides(o map[string]Price) { t.setOverrides(o) }
 
-// ReplaceBuiltin swaps the built-in list, e.g. after a refresh.
-func (t *Table) ReplaceBuiltin(b map[string]Price) { t.replaceBuiltin(b) }
+// SetRefreshed installs a downloaded price list fetched at the given time.
+// It is laid over the built-in list rather than replacing it: models the
+// download lacks keep their built-in price.
+func (t *Table) SetRefreshed(b map[string]Price, fetchedAt time.Time) { t.setRefreshed(b, fetchedAt) }
 
-// Entries returns the merged list sorted by model name. An override hides the
-// built-in entry of the same model.
+// Entries returns the merged list sorted by model name, each name with the
+// price a request of that name gets and where it comes from. An override
+// hides the list entry of the same model.
 func (t *Table) Entries() []Entry { return t.entries() }
+
+// Fingerprint identifies the prices in the table, overrides included. Costs
+// computed with a table of the same fingerprint need no repricing.
+func (t *Table) Fingerprint() string { return t.fingerprint() }
 
 // ParseLiteLLM reads LiteLLM's model_prices_and_context_window.json and keeps
 // the Anthropic, OpenAI, Google Gemini and Moonshot chat models, converted to

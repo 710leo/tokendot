@@ -9,6 +9,20 @@ import (
 	"github.com/710leo/tokendot/internal/store"
 )
 
+// PriceFingerprintSetting holds pricing.Table.Fingerprint of the table the
+// stored costs were last computed with, so a start can tell whether to
+// reprice.
+const PriceFingerprintSetting = "price_fingerprint"
+
+// reprice recomputes every stored cost and records the table it used. The
+// caller holds priceMu.
+func (s *server) reprice(ctx context.Context) error {
+	if err := s.Store.Reprice(ctx); err != nil {
+		return err
+	}
+	return s.Store.SetSetting(ctx, PriceFingerprintSetting, s.Prices.Fingerprint())
+}
+
 func (s *server) listPrices(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, s.priceEntries())
 }
@@ -138,7 +152,7 @@ func (s *server) changeOverrides(ctx context.Context, change func(context.Contex
 		}
 	}
 	s.Prices.SetOverrides(m)
-	return s.Store.Reprice(ctx)
+	return s.reprice(ctx)
 }
 
 func (s *server) refreshPricing(w http.ResponseWriter, r *http.Request) {
@@ -155,7 +169,7 @@ func (s *server) refreshPricing(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Once the new list is installed, the costs must follow it.
-	if err := s.Store.Reprice(context.WithoutCancel(r.Context())); err != nil {
+	if err := s.reprice(context.WithoutCancel(r.Context())); err != nil {
 		s.fail(w, r, err)
 		return
 	}

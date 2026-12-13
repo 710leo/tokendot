@@ -2,7 +2,9 @@ package pricing
 
 import (
 	"bytes"
+	"crypto/sha256"
 	_ "embed"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -10,6 +12,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/710leo/tokendot/internal/model"
 )
@@ -17,15 +20,31 @@ import (
 //go:embed builtin.json
 var builtinJSON []byte
 
+// Sources of a price, as Entry.Source reports them.
+const (
+	SourceBuiltin   = "builtin"
+	SourceRefreshed = "refreshed"
+	SourceUser      = "user"
+)
+
+// layer is one list of prices and when it was fetched from upstream.
+type layer struct {
+	source string
+	prices map[string]Price
+	at     time.Time
+}
+
 type tableImpl struct {
 	mu        sync.RWMutex
-	builtin   map[string]Price
+	builtin   layer
+	refreshed layer
 	overrides map[string]Price
 }
 
 // rawPrice is a price as stored in builtin.json. The optional fields are
 // pointers so that an absent field, which falls back to another price, can be
-// told apart from a price that is really zero.
+// told apart from a price that is really zero. Other keys, such as the note
+// on a price added by hand, are ignored.
 type rawPrice struct {
 	Input        *float64 `json:"input"`
 	Output       *float64 `json:"output"`
@@ -36,10 +55,15 @@ type rawPrice struct {
 
 func newBuiltin() (*Table, error) {
 	var file struct {
-		Models map[string]rawPrice `json:"models"`
+		Fetched string              `json:"fetched"`
+		Models  map[string]rawPrice `json:"models"`
 	}
 	if err := json.Unmarshal(builtinJSON, &file); err != nil {
 		return nil, fmt.Errorf("pricing: parse builtin.json: %w", err)
+	}
+	fetched, err := time.Parse(time.DateOnly, file.Fetched)
+	if err != nil {
+		return nil, fmt.Errorf("pricing: builtin.json: fetched: %w", err)
 	}
 	prices := make(map[string]Price, len(file.Models))
 	for name, r := range file.Models {
@@ -49,7 +73,7 @@ func newBuiltin() (*Table, error) {
 		prices[name] = withFallbacks(*r.Input, *r.Output, r.CacheRead, r.CacheWrite5m, r.CacheWrite1h)
 	}
 	t := &Table{}
-	t.impl.builtin = prices
+	t.impl.builtin = layer{source: SourceBuiltin, prices: prices, at: fetched}
 	return t, nil
 }
 
@@ -74,19 +98,44 @@ func withFallbacks(input, output float64, cacheRead, write5m, write1h *float64) 
 func (t *Table) lookup(name string) (Price, bool) {
 	t.impl.mu.RLock()
 	defer t.impl.mu.RUnlock()
-	// Overrides are searched with every name fallback before the built-in
-	// list. The built-in list has both "claude-opus-4-5" and its dated id, and
-	// agents record the dated one; a user who overrides the short name expects
-	// that to apply to the dated requests too.
+	// Overrides are searched with every name fallback before the lists. The
+	// built-in list has both "claude-opus-4-5" and its dated id, and agents
+	// record the dated one; a user who overrides the short name expects that
+	// to apply to the dated requests too.
 	names := candidates(name)
-	for _, src := range []map[string]Price{t.impl.overrides, t.impl.builtin} {
+	for _, n := range names {
+		if p, ok := t.impl.overrides[n]; ok {
+			return p, true
+		}
+	}
+	p, _, ok := t.impl.fromLists(names)
+	return p, ok
+}
+
+// lists returns the price lists to search, the most recently fetched first.
+// A downloaded list therefore wins over the built-in one it was meant to
+// update, but not over a newer built-in list that came with an upgrade. A
+// model missing from the first list is still priced by the other, so a
+// download that lacks a name the built-in list carries cannot unprice it.
+// The caller holds mu.
+func (ti *tableImpl) lists() [2]*layer {
+	if ti.refreshed.at.Before(ti.builtin.at) {
+		return [2]*layer{&ti.builtin, &ti.refreshed}
+	}
+	return [2]*layer{&ti.refreshed, &ti.builtin}
+}
+
+// fromLists searches the lists in order, each with every candidate name, and
+// reports which list the price came from. The caller holds mu.
+func (ti *tableImpl) fromLists(names []string) (Price, string, bool) {
+	for _, l := range ti.lists() {
 		for _, n := range names {
-			if p, ok := src[n]; ok {
-				return p, true
+			if p, ok := l.prices[n]; ok {
+				return p, l.source, true
 			}
 		}
 	}
-	return Price{}, false
+	return Price{}, "", false
 }
 
 // candidates lists the names to try for a model, most specific first: the
@@ -166,10 +215,10 @@ func (t *Table) setOverrides(o map[string]Price) {
 	t.impl.mu.Unlock()
 }
 
-func (t *Table) replaceBuiltin(b map[string]Price) {
+func (t *Table) setRefreshed(b map[string]Price, at time.Time) {
 	m := copyPrices(b)
 	t.impl.mu.Lock()
-	t.impl.builtin = m
+	t.impl.refreshed = layer{source: SourceRefreshed, prices: m, at: at}
 	t.impl.mu.Unlock()
 }
 
@@ -185,18 +234,48 @@ func copyPrices(src map[string]Price) map[string]Price {
 
 func (t *Table) entries() []Entry {
 	t.impl.mu.RLock()
-	out := make([]Entry, 0, len(t.impl.builtin)+len(t.impl.overrides))
-	for name, p := range t.impl.overrides {
-		out = append(out, Entry{Model: name, Price: p, Source: "user"})
+	ti := &t.impl
+	out := make([]Entry, 0, len(ti.builtin.prices)+len(ti.refreshed.prices)+len(ti.overrides))
+	for name, p := range ti.overrides {
+		out = append(out, Entry{Model: name, Price: p, Source: SourceUser})
 	}
-	for name, p := range t.impl.builtin {
-		if _, hidden := t.impl.overrides[name]; !hidden {
-			out = append(out, Entry{Model: name, Price: p, Source: "builtin"})
+	seen := make(map[string]bool, len(ti.builtin.prices)+len(ti.refreshed.prices))
+	for _, l := range ti.lists() {
+		for name := range l.prices {
+			if _, hidden := ti.overrides[name]; hidden || seen[name] {
+				continue
+			}
+			seen[name] = true
+			// The price a request of this name gets: a built-in name such as
+			// "k3" may be priced by the downloaded "kimi-k3".
+			p, src, _ := ti.fromLists(candidates(name))
+			out = append(out, Entry{Model: name, Price: p, Source: src})
 		}
 	}
 	t.impl.mu.RUnlock()
 	sort.Slice(out, func(i, j int) bool { return out[i].Model < out[j].Model })
 	return out
+}
+
+func (t *Table) fingerprint() string {
+	t.impl.mu.RLock()
+	lists := t.impl.lists()
+	// json.Marshal sorts map keys, so equal tables encode equally.
+	enc := func(m map[string]Price) map[string]Price {
+		if m == nil {
+			return map[string]Price{}
+		}
+		return m
+	}
+	b, err := json.Marshal([]map[string]Price{enc(t.impl.overrides), enc(lists[0].prices), enc(lists[1].prices)})
+	t.impl.mu.RUnlock()
+	if err != nil {
+		// Prices are plain numbers; only NaN or Inf could fail, and an
+		// override cannot be either. A fresh value makes the caller reprice.
+		return "unencodable-" + err.Error()
+	}
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
 }
 
 // liteLLMEntry is one model in LiteLLM's price file. Costs are kept as

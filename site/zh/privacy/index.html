@@ -71,6 +71,7 @@
         <div class="block block-wide">
           <h3>存什么</h3>
           <p>数据库里存的是数字：Token 数、费用、耗时和错误类型。为了能找到会话，还会保存每个会话的标题、工作目录和会话文件的路径。提示和回复不会复制进数据库。打开会话时，TokenDot 从 agent 自己的文件里读取对话来显示，遮蔽看起来像密钥的字符串，看完不保留。</p>
+          <p>唯一的例外是开启后的模型分析：会话评审和报告可能引用你提示里的短片段作为依据，每条最多 120 字符。评审 14 天后删除，报告随请求明细一起删除；在 <strong>设置 → 模型分析 → 删除分析数据</strong> 可以立即删除。关闭模型分析不会删除它们。</p>
           <p>数据库存在本机的这个目录：</p>
           <div class="table-scroll">
             <table class="reads">
@@ -95,10 +96,10 @@
                 <tr><td>Codex 全局重置提醒</td><td data-label="什么时候">打开托盘面板且有 Codex 额度时。默认开启，可以在 <strong>设置 → Codex 全局重置</strong> 里关闭。</td><td data-label="连到哪里"><code>codex-reset.com</code>，带上界面语言和时区</td></tr>
                 <tr><td>Gemini 全局重置提醒</td><td data-label="什么时候">打开托盘面板且有 Gemini 额度时。默认开启，可以在 <strong>设置 → Gemini 全局重置</strong> 里关闭。</td><td data-label="连到哪里"><code>nextreset.org</code></td></tr>
                 <tr><td>Gemini 额度</td><td data-label="什么时候">打开托盘面板或手动刷新时</td><td data-label="连到哪里">本机安装的 <code>agy</code> 命令，使用你的 Antigravity 登录</td></tr>
-                <tr><td>Kimi Code 额度</td><td data-label="什么时候">默认关闭。打开后，在打开托盘面板或手动刷新时</td><td data-label="连到哪里"><code>api.kimi.com</code>，使用你的 Kimi Code 登录</td></tr>
+                <tr><td>Kimi Code 额度</td><td data-label="什么时候">默认关闭。打开后，在打开托盘面板或手动刷新时</td><td data-label="连到哪里"><code>api.kimi.com</code>，或 Kimi Code 配置里的 HTTPS <code>base_url</code>（需要你先确认），使用你的 Kimi Code 登录</td></tr>
                 <tr><td>价格表</td><td data-label="什么时候">只在你点击 <strong>设置 → 价格表</strong> 里的 <strong>更新内置价格</strong> 时</td><td data-label="连到哪里">GitHub 上 LiteLLM 的价格文件</td></tr>
                 <tr><td>检查更新</td><td data-label="什么时候">打开托盘面板或主窗口时，每天最多一次。默认开启，可以在 <strong>设置 → 通用</strong> 里关闭。</td><td data-label="连到哪里"><code>api.github.com</code>，查询本仓库最新发布的版本</td></tr>
-                <tr><td>模型分析</td><td data-label="什么时候">默认关闭。开启后用你自己的命令行处理少量会话的摘要，开启前会先给你看要发送的内容。这是唯一会发送会话内容的功能。</td><td data-label="连到哪里">你自己的 <code>claude</code> 或 <code>codex</code> 命令，走你已有的登录</td></tr>
+                <tr><td>模型分析</td><td data-label="什么时候">默认关闭。开启后，只在你点 <strong>生成报告</strong> 时。这是唯一会发送会话内容的功能：发送最近 7 天 Claude Code 和 Codex 会话的摘要，默认全部，也可以抽样 4 到 30 个。设置页会列出这些会话，任何一个的摘要都可以原样查看。生成第一份报告前会请你确认接收方，命令行变了或范围扩大时会再问一次。</td><td data-label="连到哪里">OpenAI 或 Anthropic，通过你选的 <code>codex</code> 或 <code>claude</code> 命令，使用它的登录。Claude Code 的会话可能发给 OpenAI，Codex 的会话也可能发给 Anthropic。</td></tr>
               </tbody>
             </table>
           </div>

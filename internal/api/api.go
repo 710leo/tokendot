@@ -48,9 +48,11 @@ type Deps struct {
 	RefreshPrices func(ctx context.Context) error
 	// RefreshAgyLimits fetches quota through the local Antigravity CLI.
 	RefreshAgyLimits func(ctx context.Context) error
-	// RefreshKimiLimits fetches quota from Kimi Code's usage endpoint using local
-	// credentials. It runs only while the kimi_quota_query setting is "true".
-	RefreshKimiLimits func(ctx context.Context) error
+	// RefreshKimiLimits fetches quota from Kimi Code's usage endpoint, url,
+	// using local credentials. It runs only while the kimi_quota_query
+	// setting is "true", and for an address other than Kimi's own only once
+	// the user confirmed that address.
+	RefreshKimiLimits func(ctx context.Context, url string) error
 	// KimiQuotaSource reports what a Kimi Code quota query reads and where it
 	// sends the token. Nil makes GET /limits/kimi-code/source return 501.
 	KimiQuotaSource func() kimicode.QuotaSource
@@ -166,6 +168,7 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("POST /api/v1/limits/agy/refresh", s.refreshAgyLimits)
 	mux.HandleFunc("POST /api/v1/limits/kimi-code/refresh", s.refreshKimiLimits)
 	mux.HandleFunc("GET /api/v1/limits/kimi-code/source", s.kimiQuotaSource)
+	mux.HandleFunc("POST /api/v1/limits/kimi-code/confirm", s.confirmKimiURL)
 	mux.HandleFunc("GET /api/v1/codex/reset-forecast", s.codexResetForecast)
 	mux.HandleFunc("GET /api/v1/gemini/reset-status", s.geminiResetStatus)
 	mux.HandleFunc("GET /api/v1/update", s.updateStatus)
@@ -194,6 +197,8 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("GET /api/v1/insight/status", s.insightStatus)
 	mux.HandleFunc("GET /api/v1/insight/preview", s.insightPreview)
 	mux.HandleFunc("POST /api/v1/insight/cancel", s.insightCancel)
+	mux.HandleFunc("POST /api/v1/insight/consent", s.insightConsent)
+	mux.HandleFunc("DELETE /api/v1/insight/data", s.deleteInsightData)
 	mux.HandleFunc("POST /api/v1/reports", s.startReport)
 	mux.HandleFunc("GET /api/v1/reports", s.listReports)
 	mux.HandleFunc("GET /api/v1/reports/{id}", s.getReport)

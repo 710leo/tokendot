@@ -108,6 +108,9 @@ func (f *fakeStore) Review(context.Context, string) (store.ReviewRow, bool, erro
 func (f *fakeStore) SaveReview(context.Context, store.ReviewRow) error   { return nil }
 func (f *fakeStore) Reports(context.Context) ([]store.ReportMeta, error) { return nil, nil }
 func (f *fakeStore) SaveReport(context.Context, store.ReportRow) error   { return nil }
+func (f *fakeStore) InsightCounts(context.Context) (int, int, error)     { return 0, 0, nil }
+func (f *fakeStore) DeleteInsightData(context.Context) error             { return nil }
+func (f *fakeStore) PruneInsight(context.Context, int64, int64) error    { return nil }
 func (f *fakeStore) Report(context.Context, string) (store.ReportRow, bool, error) {
 	return store.ReportRow{}, false, nil
 }

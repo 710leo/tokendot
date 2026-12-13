@@ -5,7 +5,7 @@ import { Chart } from '../../charts/Chart';
 import { Block } from '../../components/Block';
 import { Segmented } from '../../components/controls';
 import { ChartSkeleton } from '../../components/Skeleton';
-import { apiGet, apiSend, type Params } from '../../lib/api';
+import { ApiFailure, apiGet, apiSend, type Params } from '../../lib/api';
 import type { Bucket, LimitStats } from '../../lib/api-types';
 import { fmtDayTime } from '../../lib/format';
 import { LIMIT_VIEWS, type LimitView } from '../../lib/hash';
@@ -96,15 +96,19 @@ export function LimitsBlock({ from, to, agent, bucket, ignored, view, onView }: 
   const cfg = off ? null : known;
   const [refreshing, setRefreshing] = useState(false);
   const [failedAgent, setFailedAgent] = useState<string | null>(null);
+  // An address the token may not go to, rather than a failed read.
+  const [blockedURL, setBlockedURL] = useState(false);
   const refresh = async () => {
     if (!cfg) return;
     setRefreshing(true);
     setFailedAgent(null);
+    setBlockedURL(false);
     try {
       await apiSend('POST', cfg.endpoint);
       res.retry();
-    } catch {
+    } catch (e) {
       setFailedAgent(agent);
+      setBlockedURL(e instanceof ApiFailure && (e.code === 'insecure_url' || e.code === 'unconfirmed_url'));
     } finally {
       setRefreshing(false);
     }
@@ -128,7 +132,7 @@ export function LimitsBlock({ from, to, agent, bucket, ignored, view, onView }: 
         </>
       }
     >
-      {cfg && failedAgent === agent && <p className="bad-text" role="status">{t(cfg.failed)}</p>}
+      {cfg && failedAgent === agent && <p className="bad-text" role="status">{t(blockedURL ? 'stats.limits.kimiAddress' : cfg.failed)}</p>}
       <Block res={res} what={t('block.limits')} skeleton={<ChartSkeleton height={200} />} minHeight={280}>
         {data => {
           if (!data.series.length) return <EmptyState>{t((off ? known?.off : cfg?.empty) ?? 'stats.limits.none')}</EmptyState>;

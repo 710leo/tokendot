@@ -48,38 +48,29 @@ export function estimateSentence(e: InsightEstimate, t: Translate): string {
   return t(e.sampled === e.eligible ? 'report.estimateAll' : 'report.estimate', { sampled: fmtInt(e.sampled), eligible: fmtInt(e.eligible), cached: fmtInt(e.cached), calls: fmtInt(e.calls), tokens: fmtTok(e.input_tokens), n: e.sampled });
 }
 
-export type GenerateBlock = 'off' | 'no_cli' | 'nothing' | null;
+export type GenerateBlock = 'off' | 'no_cli' | 'nothing' | 'consent' | null;
 
 /** Why a run cannot start right now, or null when it can. */
 export function generateBlock(s: InsightStatus): GenerateBlock {
   if (!s.enabled) return 'off';
   if (!s.clis.some(c => c.found)) return 'no_cli';
   if (s.estimate.sampled === 0) return 'nothing';
+  // The recipient or the scope is not what the user confirmed.
+  if (!s.consent.ok) return 'consent';
   return null;
 }
 
-const PREVIEW_SEEN = 'tokendot.insightPreviewSeen';
+/** The company each command line sends to, for saying where content goes. */
+const VENDOR: Record<string, string> = { codex: 'OpenAI', claude: 'Anthropic' };
+
+export function vendorOf(cli: string): string {
+  return VENDOR[cli] ?? cli;
+}
 
 /**
- * The analysis switch can only be turned on after the user has seen what
- * would be sent. Turning it off is always allowed.
+ * The analysis switch can only be turned on once the user has confirmed what
+ * would be sent and to whom. Turning it off is always allowed.
  */
-export function canToggleInsight(enabled: boolean, previewSeen: boolean): boolean {
-  return enabled || previewSeen;
-}
-
-export function previewSeen(): boolean {
-  try {
-    return localStorage.getItem(PREVIEW_SEEN) === '1';
-  } catch {
-    return false;
-  }
-}
-
-export function markPreviewSeen(): void {
-  try {
-    localStorage.setItem(PREVIEW_SEEN, '1');
-  } catch {
-    // Without storage the gate simply asks again next time.
-  }
+export function canToggleInsight(enabled: boolean, consented: boolean): boolean {
+  return enabled || consented;
 }

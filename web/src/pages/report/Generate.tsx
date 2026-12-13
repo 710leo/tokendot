@@ -1,6 +1,6 @@
 import { useI18n } from '../../app/i18n';
 import type { InsightRun, InsightStatus } from '../../lib/api-types';
-import { estimateSentence, generateBlock } from '../../lib/report';
+import { estimateSentence, generateBlock, vendorOf } from '../../lib/report';
 
 /**
  * The "generate report" control: why it is unavailable, what a run would
@@ -45,31 +45,42 @@ export function Generate({ status, statusError, onRetryStatus, run, starting, er
     );
   }
   const block = generateBlock(status);
+  const recipient = t('settings.insight.recipient', { vendor: vendorOf(status.consent.recipient), cli: status.consent.recipient });
+  const toSettings = (
+    <a
+      href="#/settings"
+      onClick={e => {
+        e.preventDefault();
+        onSettings();
+      }}
+    >
+      {t('report.toSettings')}
+    </a>
+  );
   return (
     <div className="gen">
       <span className="gen-note" data-testid="gen-note">
         {/* Why the button is unavailable comes first; an old run's outcome only when nothing blocks. */}
         {block === 'off' ? (
           <>
-            {t('report.block.off')}{' '}
-            <a
-              href="#/settings"
-              onClick={e => {
-                e.preventDefault();
-                onSettings();
-              }}
-            >
-              {t('report.toSettings')}
-            </a>
+            {t('report.block.off')} {toSettings}
           </>
         ) : block === 'no_cli' ? (
           t('report.block.no_cli')
+        ) : block === 'consent' ? (
+          <>
+            {t('report.block.consent', { recipient })} {toSettings}
+          </>
         ) : error ? (
           <span className="save-error" role="alert">
             {error}
           </span>
-        ) : (
+        ) : block === 'nothing' ? (
           estimateSentence(status.estimate, t)
+        ) : (
+          <>
+            {estimateSentence(status.estimate, t)} {t('report.sendsTo', { recipient })}
+          </>
         )}
       </span>
       <button type="button" className="btn primary" disabled={!!block || starting} onClick={onStart} data-testid="generate">

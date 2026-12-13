@@ -35,12 +35,7 @@ type plan struct {
 }
 
 func (e *Engine) plan(ctx context.Context, loc *time.Location, cfg config, clis map[string]AgentCLI) (*plan, error) {
-	p := &plan{now: e.now(), found: map[string]bool{}}
-	for a, c := range clis {
-		if c.Found {
-			p.found[a] = true
-		}
-	}
+	p := &plan{now: e.now(), found: found(clis)}
 	p.provider = cfg.providerFor(p.found)
 	p.model = cfg.modelFor(p.provider)
 	p.effort = cfg.effortFor(p.provider)
@@ -216,6 +211,11 @@ func (e *Engine) execute(ctx context.Context, runID string, started time.Time, l
 	}
 	if !p.found[p.provider] {
 		return "", fmt.Errorf("the %s command line was not found", commandName(p.provider))
+	}
+	// Start checked this too, but a command line may have been installed
+	// since, changing whom "default" sends to.
+	if !cfg.consented(p.provider) {
+		return "", ErrConsent
 	}
 	if len(p.items) == 0 {
 		return "", errors.New("no session in this period qualifies for reading")

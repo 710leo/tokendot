@@ -71,6 +71,7 @@
         <div class="block block-wide">
           <h3>存什麼</h3>
           <p>資料庫裡存的是數字：Token 數、費用、耗時和錯誤類型。為了能找到 Session，還會儲存每個 Session 的標題、工作目錄和 Session 檔案的路徑。提示和回覆不會複製進資料庫。開啟 Session 時，TokenDot 從 agent 自己的檔案裡讀取對話來顯示，遮蔽看起來像金鑰的字串，看完不保留。</p>
+          <p>唯一的例外是開啟後的模型分析：Session 評審和報告可能引用你提示裡的短片段作為依據，每則最多 120 字元。評審 14 天後刪除，報告隨請求明細一起刪除；在 <strong>設定 → 模型分析 → 刪除分析資料</strong> 可以立即刪除。關閉模型分析不會刪除它們。</p>
           <p>資料庫存在本機的這個資料夾：</p>
           <div class="table-scroll">
             <table class="reads">
@@ -95,10 +96,10 @@
                 <tr><td>Codex 全域重置提醒</td><td data-label="什麼時候">開啟系統匣面板且有 Codex 額度時。預設開啟，可以在 <strong>設定 → Codex 全域重置</strong> 裡關閉。</td><td data-label="連到哪裡"><code>codex-reset.com</code>，附上介面語言和時區</td></tr>
                 <tr><td>Gemini 全域重置提醒</td><td data-label="什麼時候">開啟系統匣面板且有 Gemini 額度時。預設開啟，可以在 <strong>設定 → Gemini 全域重置</strong> 裡關閉。</td><td data-label="連到哪裡"><code>nextreset.org</code></td></tr>
                 <tr><td>Gemini 額度</td><td data-label="什麼時候">開啟系統匣面板或手動重新整理時</td><td data-label="連到哪裡">本機安裝的 <code>agy</code> 指令，使用你的 Antigravity 登入身分</td></tr>
-                <tr><td>Kimi Code 額度</td><td data-label="什麼時候">預設關閉。開啟後，在開啟系統匣面板或手動重新整理時</td><td data-label="連到哪裡"><code>api.kimi.com</code>，使用你的 Kimi Code 登入身分</td></tr>
+                <tr><td>Kimi Code 額度</td><td data-label="什麼時候">預設關閉。開啟後，在開啟系統匣面板或手動重新整理時</td><td data-label="連到哪裡"><code>api.kimi.com</code>，或 Kimi Code 設定檔裡的 HTTPS <code>base_url</code>（需要你先確認），使用你的 Kimi Code 登入身分</td></tr>
                 <tr><td>價格表</td><td data-label="什麼時候">只在你點 <strong>設定 → 價格表</strong> 裡的 <strong>更新內建價格</strong> 時</td><td data-label="連到哪裡">GitHub 上 LiteLLM 的價格檔案</td></tr>
                 <tr><td>檢查更新</td><td data-label="什麼時候">開啟系統匣面板或主視窗時，每天最多一次。預設開啟，可以在 <strong>設定 → 一般</strong> 裡關閉。</td><td data-label="連到哪裡"><code>api.github.com</code>，查詢本儲存庫最新發布的版本</td></tr>
-                <tr><td>模型分析</td><td data-label="什麼時候">預設關閉。開啟後用你自己的命令列工具處理少量 Session 的摘要，開啟前會先讓你看要傳送的內容。這是唯一會傳送 Session 內容的功能。</td><td data-label="連到哪裡">你自己的 <code>claude</code> 或 <code>codex</code> 指令，透過你已有的登入身分</td></tr>
+                <tr><td>模型分析</td><td data-label="什麼時候">預設關閉。開啟後，只在你點 <strong>產生報告</strong> 時。這是唯一會傳送 Session 內容的功能：傳送最近 7 天 Claude Code 和 Codex Session 的摘要，預設全部，也可以抽樣 4 到 30 個。設定頁會列出這些 Session，任何一個的摘要都可以原封不動地查看。產生第一份報告前會請你確認接收方，命令列工具變了或範圍擴大時會再問一次。</td><td data-label="連到哪裡">OpenAI 或 Anthropic，透過你選的 <code>codex</code> 或 <code>claude</code> 指令，使用它的登入身分。Claude Code 的 Session 可能傳給 OpenAI，Codex 的 Session 也可能傳給 Anthropic。</td></tr>
               </tbody>
             </table>
           </div>

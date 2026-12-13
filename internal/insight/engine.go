@@ -10,6 +10,7 @@ import (
 	"slices"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/710leo/tokendot/internal/detect"
 	"github.com/710leo/tokendot/internal/model"
@@ -22,6 +23,12 @@ var (
 	ErrBusy       = errors.New("insight: a run is already in progress")
 	ErrNotFound   = errors.New("insight: not found")
 	ErrBadRequest = errors.New("insight: bad request")
+	// ErrConsent: the recipient or the scope of the next run is not the one
+	// the user confirmed.
+	ErrConsent = errors.New("insight: confirm in Settings what is sent and to whom first")
+	// ErrStale: a confirmation names a recipient or scope that is no longer
+	// what the next run would use.
+	ErrStale = errors.New("insight: the settings changed; look at what is sent again")
 )
 
 // Store is what this package needs from the database layer. *store.Store
@@ -36,6 +43,9 @@ type Store interface {
 	Report(ctx context.Context, id string) (ReportRow, bool, error)
 	SaveReport(ctx context.Context, r ReportRow) error
 	RecordRequests(ctx context.Context, session model.Session, requests []model.Request) error
+	SetSetting(ctx context.Context, key, value string) error
+	InsightCounts(ctx context.Context) (reviews, reports int, err error)
+	DeleteInsightData(ctx context.Context) error
 }
 
 // ReviewRow is one stored model reading of a session. Body is opaque JSON.
@@ -211,6 +221,17 @@ func (e *Engine) clis(ctx context.Context) map[string]AgentCLI {
 	return out
 }
 
+// found returns which agents' command lines are installed.
+func found(clis map[string]AgentCLI) map[string]bool {
+	out := map[string]bool{}
+	for a, c := range clis {
+		if c.Found {
+			out[a] = true
+		}
+	}
+	return out
+}
+
 // Status returns whether the analysis is on, the command lines, the current or
 // last run and what the next run would send.
 func (e *Engine) Status(ctx context.Context, tz string) (Status, error) {
@@ -243,12 +264,48 @@ func (e *Engine) Status(ctx context.Context, tz string) (Status, error) {
 		return Status{}, err
 	}
 	st.Estimate = p.estimate()
+	st.Consent = Consent{OK: cfg.consented(p.provider), Recipient: commandName(p.provider), Scope: cfg.scope()}
+	if st.Stored.Reviews, st.Stored.Reports, err = e.store.InsightCounts(ctx); err != nil {
+		return Status{}, err
+	}
 	return st, nil
 }
 
-// Preview returns the digest of the first session the next run would read,
-// exactly as it would be sent. It never calls a model.
-func (e *Engine) Preview(ctx context.Context, tz string) (Preview, error) {
+// Confirm records that the user agreed to send the summaries through the
+// recipient command line with the given scope. Both must be what the next
+// run would use, so a confirmation given on an outdated preview is refused.
+func (e *Engine) Confirm(ctx context.Context, recipient, scope string) error {
+	cfg, err := e.config(ctx)
+	if err != nil {
+		return err
+	}
+	cur := commandName(cfg.providerFor(found(e.clis(ctx))))
+	if recipient != cur || scope != cfg.scope() {
+		return fmt.Errorf("%w: the next run sends through %s and reads %s sessions", ErrStale, cur, cfg.scope())
+	}
+	return e.store.SetSetting(ctx, settingConsent, cur+"|"+scope)
+}
+
+// DeleteData deletes every stored review and report. It refuses while a
+// run is in progress, which would write new ones.
+func (e *Engine) DeleteData(ctx context.Context) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.cancel != nil {
+		return ErrBusy
+	}
+	if err := e.store.DeleteInsightData(ctx); err != nil {
+		return err
+	}
+	// The last run points at a report that is gone.
+	e.run = nil
+	return nil
+}
+
+// Preview lists the sessions the next run would read and returns the digest
+// of one of them exactly as it would be sent: sessionID, or when that is
+// empty the first one the run would send. It never calls a model.
+func (e *Engine) Preview(ctx context.Context, tz, sessionID string) (Preview, error) {
 	loc, err := location(tz)
 	if err != nil {
 		return Preview{}, err
@@ -264,15 +321,27 @@ func (e *Engine) Preview(ctx context.Context, tz string) (Preview, error) {
 	if len(p.items) == 0 {
 		return Preview{}, ErrNotFound
 	}
-	it := p.items[0]
-	return Preview{
-		SessionID: it.s.id,
-		Title:     it.s.title,
-		Agent:     it.s.agent,
-		Recipient: commandName(p.provider),
-		Digest:    it.d.text,
-		Redacted:  it.d.redacted,
-	}, nil
+	pv := Preview{Recipient: commandName(p.provider), Scope: cfg.scope(), Sessions: make([]PreviewSession, len(p.items))}
+	shown := -1
+	for i, it := range p.items {
+		pv.Sessions[i] = PreviewSession{
+			SessionID: it.s.id, Title: it.s.title, Agent: it.s.agent, Project: it.s.project,
+			Chars: utf8.RuneCountInString(it.d.text), Cached: it.cached != nil,
+		}
+		if shown < 0 && (it.s.id == sessionID || sessionID == "" && it.cached == nil) {
+			shown = i
+		}
+	}
+	if shown < 0 {
+		if sessionID != "" {
+			return Preview{}, fmt.Errorf("%w: session %s is not in the next run", ErrNotFound, sessionID)
+		}
+		shown = 0 // every session has a current review
+	}
+	it := p.items[shown]
+	pv.SessionID, pv.Title, pv.Agent = it.s.id, it.s.title, it.s.agent
+	pv.Digest, pv.Redacted = it.d.text, it.d.redacted
+	return pv, nil
 }
 
 // Start begins a run and returns at once. The work continues in a goroutine
@@ -293,6 +362,9 @@ func (e *Engine) Start(ctx context.Context, tz, language string) (Run, error) {
 	}
 	if !cfg.enabled {
 		return Run{}, ErrNotEnabled
+	}
+	if !cfg.consented(cfg.providerFor(found(e.clis(ctx)))) {
+		return Run{}, ErrConsent
 	}
 
 	e.mu.Lock()

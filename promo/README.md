@@ -31,7 +31,7 @@ The dot in the TokenDot logo becomes a rotating sphere of particles. As a scan p
 | 30–34 s | Select **Generate report** in **Insights**. The sample report links two cases of rework to skipped checks. Of the sessions that changed code, 57% ran no checks. |
 | 34–38 s | The report suggests adding a rule to `CLAUDE.md` to run tests and report the results after edits. The next report will check the same percentage again. |
 | 38–43 s | The menu bar panel shows 59% of the Codex weekly limit used and an alert about an upcoming global reset. |
-| 43–50 s | TokenDot reads local session files without changing them. It keeps prompts and replies out of its database and needs no API key for usage statistics. The end card lists macOS, Windows and Linux. |
+| 43–50 s | TokenDot reads local session files without changing them. Usage statistics are computed on the machine and need no API key. The end card lists macOS, Windows and Linux. |
 
 ## Assets and sample data
 
@@ -46,7 +46,7 @@ The English and Chinese versions show different sample turns at 12–16 seconds.
 - The menu bar panel was redrawn from the [website example](../site/index.html). The two-line summaries are fictional examples of how to resume work manually in a new session. All usage figures come from sample data.
 - The [sample finding](../web/mock/findings.ts) counts 2,140,000 input tokens that missed the cache, rounded to 2.1M on screen. Potential savings depend on the task. Cost estimates use API list prices.
 - The [English](src/media/en/insights.webp) and [Chinese](src/media/zh/insights.webp) report screenshots show the first three highlights and suggestions. The animation enlarges the first example from the [sample report](../web/mock/insight.ts). Each dot in the enlarged chart represents one percentage point.
-- **Model analysis is off by default.** When enabled, Insights uses your installed `claude` or `codex` command to send summaries of sampled sessions from the last seven days to your provider. [Your data](../README.md#your-data) explains what the summaries include and how the analysis uses your plan.
+- **Model analysis is off by default.** Once on, it runs only when you click **Generate report**. The `claude` or `codex` command you pick in Settings reads summaries of your Claude Code and Codex sessions from the last seven days (all of them by default, or a sample of 4 to 30) and sends them to its provider: OpenAI for `codex`, Anthropic for `claude`. [Your data](../README.md#your-data) explains what the summaries include and how the analysis uses your plan.
 
 ## Render the video
 

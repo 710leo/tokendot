@@ -2,6 +2,7 @@ package kimicode
 
 import (
 	"context"
+	"errors"
 	"io"
 	"math"
 	"net/http"
@@ -91,7 +92,7 @@ func TestReadLimitsFromHomeAndConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, err := ReadLimits(context.Background())
+	got, err := ReadLimits(context.Background(), Source().URL)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,16 +109,67 @@ func TestSourceFollowsHomeAndConfig(t *testing.T) {
 		Config:      filepath.Join(home, "config.toml"),
 		URL:         "https://api.kimi.com/coding/v1/usages",
 		Snapshot:    filepath.Join(home, "statusline-quota.json"),
+		HTTPS:       true,
+		Default:     true,
 	}
 	if got := Source(); got != want {
 		t.Fatalf("Source without config = %+v, want %+v", got, want)
 	}
-	cfg := "[providers.\"managed:kimi-code\"]\nbase_url = \"https://kimi.example/coding/v1/\"\n"
-	if err := os.WriteFile(want.Config, []byte(cfg), 0o600); err != nil {
+	for _, c := range []struct {
+		base, url   string
+		https, dflt bool
+	}{
+		{"https://kimi.example/coding/v1/", "https://kimi.example/coding/v1/usages", true, false},
+		{"https://api.kimi.com/v2", "https://api.kimi.com/v2/usages", true, true},
+		{"http://api.kimi.com/coding/v1", "http://api.kimi.com/coding/v1/usages", false, false},
+		{"api.kimi.com/coding/v1", "api.kimi.com/coding/v1/usages", false, false},
+	} {
+		cfg := "[providers.\"managed:kimi-code\"]\nbase_url = \"" + c.base + "\"\n"
+		if err := os.WriteFile(want.Config, []byte(cfg), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got := Source(); got.URL != c.url || got.HTTPS != c.https || got.Default != c.dflt {
+			t.Errorf("base_url %q: Source = %+v", c.base, got)
+		}
+	}
+}
+
+func TestReadLimitsSendsTheTokenOnlyOverHTTPS(t *testing.T) {
+	prev := defaultHTTPClient
+	t.Cleanup(func() { defaultHTTPClient = prev })
+	var sent []string
+	defaultHTTPClient = &http.Client{
+		CheckRedirect: sameHTTPSHost,
+		Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			sent = append(sent, r.URL.String()+" "+r.Header.Get("Authorization"))
+			if r.URL.Host == "kimi.example" {
+				h := http.Header{"Location": []string{"https://elsewhere.example/usages"}}
+				return &http.Response{StatusCode: http.StatusFound, Header: h, Body: io.NopCloser(strings.NewReader(""))}, nil
+			}
+			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{}`))}, nil
+		}),
+	}
+	home := t.TempDir()
+	t.Setenv("KIMI_CODE_HOME", home)
+	if err := os.MkdirAll(filepath.Join(home, "credentials"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if got := Source().URL; got != "https://kimi.example/coding/v1/usages" {
-		t.Fatalf("Source URL with base_url = %q", got)
+	if err := os.WriteFile(filepath.Join(home, "credentials", "kimi-code.json"), []byte(`{"access_token":"test-token"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := ReadLimits(context.Background(), "http://api.kimi.com/coding/v1/usages"); !errors.Is(err, ErrNotHTTPS) {
+		t.Errorf("plain HTTP: err = %v, want ErrNotHTTPS", err)
+	}
+	if len(sent) != 0 {
+		t.Fatalf("sent %v to a plain HTTP address", sent)
+	}
+	// A redirect to another host is not followed with the token.
+	if _, err := ReadLimits(context.Background(), "https://kimi.example/coding/v1/usages"); err == nil {
+		t.Error("redirect to another host: no error")
+	}
+	if len(sent) != 1 || !strings.HasPrefix(sent[0], "https://kimi.example/") {
+		t.Errorf("requests = %v, want only the first one", sent)
 	}
 }
 

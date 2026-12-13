@@ -71,8 +71,19 @@ const SEED_OVERRIDES: [string, Five][] = [['claude-haiku-4-6', { input: 0.5, out
 
 export const overrides = new Map<string, Five>(SEED_OVERRIDES);
 
+/** Built-in models the downloaded list lacks, as LiteLLM lacks the Kimi Code names: they keep the built-in price. */
+const NOT_UPSTREAM = new Set(['gpt-5.5']);
+let refreshed = false;
+
+/** POST /pricing/refresh: the download is laid over the built-in list. */
+export function refreshPrices(): Price[] {
+  refreshed = true;
+  return priceList();
+}
+
 export function priceList(): Price[] {
-  const out: Price[] = BUILTIN.map(([model, p]) => (overrides.has(model) ? { model, ...overrides.get(model)!, source: 'user' as const } : { model, ...p, source: 'builtin' as const }));
+  const listSource = (model: string) => (refreshed && !NOT_UPSTREAM.has(model) ? ('refreshed' as const) : ('builtin' as const));
+  const out: Price[] = BUILTIN.map(([model, p]) => (overrides.has(model) ? { model, ...overrides.get(model)!, source: 'user' as const } : { model, ...p, source: listSource(model) }));
   for (const [model, p] of overrides) if (!BUILTIN.some(([m]) => m === model)) out.push({ model, ...p, source: 'user' });
   return out.sort((a, b) => a.model.localeCompare(b.model));
 }
@@ -95,4 +106,5 @@ export function resetSettings(): void {
   settings.clear();
   overrides.clear();
   for (const [m, p] of SEED_OVERRIDES) overrides.set(m, p);
+  refreshed = false;
 }

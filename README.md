@@ -10,7 +10,7 @@ English | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [�
 
 </div>
 
-TokenDot shows how you use coding agents: tokens, estimated cost, speed, errors and plan limits for Claude Code, Codex, Antigravity and Kimi Code. It only reads the session files those agents already write on your machine, so there is nothing to put between you and them: no proxy, no hooks, no wrapper commands, no API keys. It has no server and no account, and its database keeps numbers, not your conversations.
+TokenDot shows how you use coding agents: tokens, estimated cost, speed, errors and plan limits for Claude Code, Codex, Antigravity and Kimi Code. It only reads the session files those agents already write on your machine, so there is nothing to put between you and them: no proxy, no hooks, no wrapper commands, no API keys. It has no server and no account. Usage stats are computed on your machine, and session text leaves it only if you turn on the optional Insights ([Your data](#your-data)).
 
 ![A 30-second tour: tokens per day by model, cost, turn time by model, interrupted turns and errors, a session's turns and tool calls, findings, and the tray panel](docs/images/demo.gif)
 
@@ -33,7 +33,7 @@ TokenDot is a desktop app for macOS, Windows and Linux:
 - **Global reset reminders.** A note when a global reset of Codex or Gemini limits is announced or has landed, so you know whether to save what is left or use it. Either reminder can be turned off.
 - **Sessions.** What happened inside a session: its turns, requests and tool calls on one timeline. Prompts and replies are read from the agent's own file when you open it, and are not stored.
 - **Findings.** Rules flag habits that cost tokens or cause rework, such as using the most expensive model for turns that only read files. Each finding names its sessions and tracks a number for weeks, so you can see whether a change helped.
-- **Insights** (optional). What slows you down, and what to try instead: your own `claude` or `codex` command line reads a sample of the last 7 days of sessions. Each suggestion cites its sessions, and the next report checks whether it helped. See [Your data](#your-data).
+- **Insights** (optional, off by default). What slows you down, and what to try instead. When you generate a report, the `claude` or `codex` command line you pick reads summaries of your last 7 days of sessions (all eligible ones by default, or a sample) and sends them to its provider. Each suggestion cites its sessions, and the next report checks whether it helped. See [Your data](#your-data).
 
 <p>
   <img src="docs/images/tray.png" width="300" alt="The tray panel: today's tokens and cost, tokens by model, and the Codex and Claude Code plan limits">
@@ -212,7 +212,7 @@ TokenDot adds no login items, background services or hooks, and the agents' own 
 
 ## Your data
 
-TokenDot's database stores numbers: token counts, costs, durations and error types. To make sessions findable it also keeps each session's title as the agent wrote it, its working directory and the path of its session file. It does not copy prompts or replies into the database. When you open a session, TokenDot reads the conversation from the agent's own file to show it, masks strings that look like secrets, and keeps none of it.
+TokenDot's database stores numbers: token counts, costs, durations and error types. To make sessions findable it also keeps each session's title as the agent wrote it, its working directory and the path of its session file. It does not copy prompts or replies into the database. When you open a session, TokenDot reads the conversation from the agent's own file to show it, masks strings that look like secrets, and keeps none of it. The one exception is model analysis, once you turn it on: its session reviews and reports may quote short excerpts of your prompts as evidence, up to 120 characters each. Reviews are deleted after 14 days and reports together with your request details (after 13 months by default), and **Settings → Model analysis → Delete analysis data** removes them at once. Turning model analysis off does not delete them.
 
 Collection, charts and findings run on your machine. TokenDot connects to the internet only for the following:
 
@@ -221,12 +221,12 @@ Collection, charts and findings run on your machine. TokenDot connects to the in
 | Codex global reset reminder | When you open the tray panel and Codex limits exist. On by default; turn it off under **Settings → Codex global reset**. | `codex-reset.com`, with your interface language and time zone |
 | Gemini global reset reminder | When you open the tray panel and Gemini limits exist. On by default; turn it off under **Settings → Gemini global reset**. | `nextreset.org` |
 | Gemini limits | When you open the tray panel or refresh them | The installed `agy` command, with your Antigravity login |
-| Kimi Code limits | Off by default. Once on, when you open the tray panel or refresh them. | `api.kimi.com`, with your Kimi Code login |
+| Kimi Code limits | Off by default. Once on, when you open the tray panel or refresh them. | `api.kimi.com`, or the HTTPS `base_url` in Kimi Code's config once you confirm it, with your Kimi Code login |
 | Price list | Only when you click **Update built-in prices** under **Settings → Prices** | LiteLLM's price file on GitHub |
 | Update check | When you open the tray panel or the main window, at most once a day. On by default; turn it off under **Settings → General**. | `api.github.com`, for the latest release of this repository |
-| Model analysis | Off by default | Your own `claude` or `codex` command |
+| Model analysis | Off by default. Once on, only when you click **Generate report**. | OpenAI or Anthropic, through the `codex` or `claude` command you pick, with its login |
 
-Model analysis runs your installed `claude` or `codex` command line on summaries of a small sample of your sessions, to judge things rules cannot, such as why a task needed rework. The summaries include the prompts you typed. They go to the provider you already use for that agent, through your existing login, and count against your plan. The results are stored on your machine and may quote short excerpts of your prompts as evidence. TokenDot shows what would be sent before you turn it on.
+Model analysis is off by default, and once on it runs only when you click **Generate report**. It reads the Claude Code and Codex sessions from the last 7 days that you started and that have at least two of your turns: all of them by default, or a sample of 4 to 30. Sessions read before and unchanged since are not sent again. For each session it sends a summary of up to 8,000 characters: the project name, start time and cost, every prompt you typed (up to 600 characters each), which kinds of tools the agent used and how often, whether it ran checks, and the agent's last words in each turn (up to 300 characters). Strings that look like secrets are masked first, but masking cannot catch everything. The summaries go through the command line you pick in Settings (`codex` by default, `claude` if Codex is not installed) to its provider, OpenAI or Anthropic, with your existing login, and count against your plan. So Claude Code sessions may be read by OpenAI, and Codex sessions by Anthropic. Before the first report, Settings asks you to confirm the recipient: it lists every session the next report would read and shows any of their summaries exactly as it would be sent. It asks again if the command line changes, including when the default switches to `codex` because you installed Codex, or if the scope widens from a sample to all sessions.
 
 ## Development
 

@@ -89,6 +89,25 @@ func (s *fakeStore) set(key, value string) {
 	s.settings[key] = value
 }
 
+func (s *fakeStore) SetSetting(_ context.Context, key, value string) error {
+	s.set(key, value)
+	return nil
+}
+
+func (s *fakeStore) InsightCounts(context.Context) (int, int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.reviews), len(s.reports), nil
+}
+
+func (s *fakeStore) DeleteInsightData(context.Context) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	clear(s.reviews)
+	clear(s.reports)
+	return nil
+}
+
 func (s *fakeStore) Reader() *sql.DB { return s.db }
 
 func (s *fakeStore) Review(_ context.Context, id string) (ReviewRow, bool, error) {
@@ -445,9 +464,22 @@ func newEngine(t *testing.T, f *fixture, r *fakeRunner, ff *fakeFindings) *Engin
 	return e
 }
 
-// runToEnd starts a run and waits for it.
+// consent confirms what the next run sends, as the settings page does.
+func consent(t *testing.T, e *Engine) {
+	t.Helper()
+	st, err := e.Status(context.Background(), "UTC")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Confirm(context.Background(), st.Consent.Recipient, st.Consent.Scope); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// runToEnd confirms what is sent, starts a run and waits for it.
 func runToEnd(t *testing.T, e *Engine, lang string) Run {
 	t.Helper()
+	consent(t, e)
 	if _, err := e.Start(context.Background(), "UTC", lang); err != nil {
 		t.Fatal(err)
 	}

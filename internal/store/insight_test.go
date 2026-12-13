@@ -177,3 +177,54 @@ func TestRecordRequests(t *testing.T) {
 	}
 	checkRollups(t, s, "record ownership")
 }
+
+func TestPruneAndDeleteInsightData(t *testing.T) {
+	ctx := context.Background()
+	s := openTest(t)
+	applyOK(t, s, sampleBatch())
+	const day = 24 * hourMS
+	now := base + 30*day
+	for _, r := range []ReviewRow{
+		{SessionID: pID, Body: "{}", CreatedAt: now - day},          // recent: kept
+		{SessionID: cID, Body: "{}", CreatedAt: now - 20*day},       // too old
+		{SessionID: "claude-code:gone", Body: "{}", CreatedAt: now}, // its session no longer exists
+	} {
+		if err := s.SaveReview(ctx, r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, r := range []ReportRow{
+		{ReportMeta: ReportMeta{ID: "old", From: base, To: base + 7*day, CreatedAt: base + 7*day}, Body: "{}"},
+		{ReportMeta: ReportMeta{ID: "new", From: now - 7*day, To: now, CreatedAt: now}, Body: "{}"},
+	} {
+		if err := s.SaveReport(ctx, r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if reviews, reports, err := s.InsightCounts(ctx); err != nil || reviews != 3 || reports != 2 {
+		t.Fatalf("counts = %d, %d, %v; want 3, 2", reviews, reports, err)
+	}
+
+	if err := s.PruneInsight(ctx, now-14*day, base+10*day); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]bool{pID: true, cID: false, "claude-code:gone": false} {
+		if _, ok, _ := s.Review(ctx, id); ok != want {
+			t.Errorf("review %s kept = %v, want %v", id, ok, want)
+		}
+	}
+	if ms, _ := s.Reports(ctx); len(ms) != 1 || ms[0].ID != "new" {
+		t.Errorf("reports after prune = %+v, want only new", ms)
+	}
+
+	sessions := countRows(t, s, "SELECT COUNT(*) FROM sessions")
+	if err := s.DeleteInsightData(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if reviews, reports, err := s.InsightCounts(ctx); err != nil || reviews != 0 || reports != 0 {
+		t.Errorf("counts after delete = %d, %d, %v; want 0, 0", reviews, reports, err)
+	}
+	if countRows(t, s, "SELECT COUNT(*) FROM sessions") != sessions {
+		t.Error("deleting analysis data touched sessions")
+	}
+}
