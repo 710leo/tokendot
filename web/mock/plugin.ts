@@ -29,8 +29,9 @@ import { addDays, startOfDay, validZone } from './tz';
 import { findingsResult, resetFindings, setFindingState } from './findings';
 import { cancelRun, insightPreview, insightStatus, reportById, reportList, resetInsight, startRun, type InsightMode } from './insight';
 import { getSettings, priceList, putPrice, putSettings, overrides, resetSettings, settings } from './settings';
-import { englishReplacer } from './english';
+import { sampleReplacer } from './english';
 import type { CodexResetForecast, GeminiResetEvent, GeminiResetStatus, InsightRun, RateLimitRow, UpdateStatus } from '../src/lib/api-types';
+import { isLang, LANGS } from '../src/lib/format';
 
 type Mode = 'normal' | 'backfill' | 'empty' | 'unauthorized' | 'recent' | 'no-claude-limits';
 
@@ -94,8 +95,8 @@ function send(res: ServerResponse, code: number, body: unknown): void {
   res.statusCode = code;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store');
-  // With the language set to English, the sample's Chinese text is given in English too.
-  res.end(JSON.stringify(body, settings.get('language') === 'en' ? englishReplacer : undefined));
+  // With the language set to another one, the sample's Chinese text is given in that language too.
+  res.end(JSON.stringify(body, sampleReplacer(settings.get('language') ?? '')));
 }
 
 function fail(res: ServerResponse, code: number, errCode: string, message: string): void {
@@ -169,7 +170,8 @@ function mockCodexReset(req: IncomingMessage, url: URL, now: number, tz: string)
       age_days: null,
     };
   }
-  const lang = url.searchParams.get('lang') === 'en' ? 'en' : 'zh';
+  // The feed has Simplified Chinese text besides English; the other languages get the English.
+  const lang = url.searchParams.get('lang') === 'zh' ? 'zh' : 'en';
   const state = resetState(req, url, 'reset_state');
   const kind = state === 'quiet' || state === 'rolling_out' || state === 'confirmed_recent' || state === 'unavailable' ? state : 'announced';
   if (kind === 'unavailable') {
@@ -511,7 +513,7 @@ function handle(req: IncomingMessage, res: ServerResponse, next: Connect.NextFun
   if (path === '/reports' && method === 'POST')
     return withBody(b => {
       const body = b as { tz?: string; language?: string };
-      if (body.language !== 'zh' && body.language !== 'en') return fail(res, 400, 'bad_request', 'language must be one of "zh", "en"');
+      if (!isLang(body.language)) return fail(res, 400, 'bad_request', 'language must be one of ' + LANGS.map(l => JSON.stringify(l)).join(', '));
       const r = startRun(store, im, body.tz && validZone(body.tz) ? body.tz : tz, body.language, pushInsight);
       return Array.isArray(r) ? fail(res, r[0], r[1], r[2]) : send(res, 200, r);
     });

@@ -1,6 +1,7 @@
 // In-memory /settings and /pricing, validated like internal/api/settings.go
 // and pricing.go so the interface sees the same errors.
 import type { Price } from '../src/lib/api-types';
+import { LANGS } from '../src/lib/format';
 
 type Rule = ((v: string) => string | null) | null;
 
@@ -12,7 +13,7 @@ const intRange = (lo: number, hi: number): Rule => v => (/^-?\d+$/.test(v) && +v
 const filePath: Rule = v => (v === '' || /^(~[\\/]|\/|\\\\|[A-Za-z]:[\\/])/.test(v) ? null : 'must be empty, an absolute path or a path starting with "~/"');
 
 const RULES: Record<string, Rule> = {
-  language: oneOf('', 'zh', 'en'),
+  language: oneOf('', ...LANGS),
   theme: oneOf('', 'light', 'dark'),
   retention_months: intRange(1, 120),
   codex_human_originators: null,

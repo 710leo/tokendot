@@ -2,8 +2,18 @@
    did not have are marked Added. */
 * { box-sizing: border-box; }
 html, body { margin: 0; }
+/* Added: the Han and kana fallback follows the language, so the same character takes its
+   Simplified Chinese, Traditional Chinese or Japanese shape. */
+:root { --sans: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
+:lang(zh-Hant) { --sans: system-ui, -apple-system, "Segoe UI", "PingFang TC", "Microsoft JhengHei", sans-serif; }
+:lang(ja) { --sans: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", Meiryo, sans-serif; }
+:lang(ko) { --sans: system-ui, -apple-system, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; }
+/* Added: report text keeps the language it was written in, inside an interface in another one. */
+main [lang] { font-family: var(--sans); }
+/* Added: Korean breaks lines between words, as it is written with spaces. */
+:root:lang(ko) body { word-break: keep-all; overflow-wrap: break-word; }
 body {
-  font: 13px/1.5 system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  font: 13px/1.5 var(--sans);
   background: var(--surface);
   color: var(--ink);
   -webkit-font-smoothing: antialiased;
@@ -680,7 +690,7 @@ table.sessions td { height: 48px; padding-top: 4px; padding-bottom: 4px; }
 .tabs button[aria-selected="true"] { border-bottom-color: var(--clay); color: var(--ink); font-weight: 600; }
 .span-io h3 { margin: 14px 0 6px; font-size: 12px; font-weight: 600; color: var(--ink-2); }
 .io-text { margin: 0; max-height: 420px; overflow: auto; padding: 10px 12px; border-radius: 6px; background: var(--well); font: 12px/1.55 ui-monospace, "SF Mono", Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
-.io-text.prose { font: 13px/1.6 system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
+.io-text.prose { font: 13px/1.6 var(--sans); }
 .io-calls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; font-size: 12px; color: var(--ink-2); }
 .span-facts { margin-top: 14px; grid-template-columns: 96px minmax(0, 1fr); }
 .span-none { padding: 14px 0; }

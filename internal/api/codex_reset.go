@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/710leo/tokendot/internal/codexreset"
+	"github.com/710leo/tokendot/internal/insight"
 )
 
 const codexResetForecastSetting = "codex_reset_forecast"
@@ -15,7 +16,7 @@ func (s *server) codexResetForecast(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	lang, err := enumParam(q, "lang", []string{"zh", "en"}, false)
+	lang, err := enumParam(q, "lang", insight.Languages, false)
 	if err != nil {
 		s.fail(w, r, err)
 		return

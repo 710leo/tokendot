@@ -1,10 +1,14 @@
 // The sample sessions mix Chinese and English, as a Chinese-speaking user's
-// would. When the language setting is English, every response swaps that
-// Chinese for the English below, so the English interface, and the README demo
-// recorded from it, shows no Chinese. Insight reports are written in their run's
-// language and are not touched; their Chinese text is not listed here.
+// would. When the language setting is another one, every response swaps that
+// Chinese for its version below (English) or in translations.ts (Traditional
+// Chinese, Japanese, Korean), so the interface, and the README demo and website
+// shots recorded from it, show the sample in the interface's language. Insight
+// reports are written in their run's language and are not touched; their Chinese
+// text is not listed here.
+import { SAMPLES } from './translations';
 
 const LONG_ITEMS = 9;
+const LONG_ZH = '第 {n} 条：这里是一段很长的需求说明，用来展示长消息默认折叠、点开后看到全文的效果。';
 
 const PAIRS: [string, string][] = [
   // Session titles (data.ts TASKS).
@@ -23,10 +27,7 @@ const PAIRS: [string, string][] = [
   ['把改动的地方再精简一下', 'Trim the change down a bit more'],
   ['这个方案可以，开始改吧', 'The plan looks good, go ahead'],
   ['提交前再检查一遍边界条件', 'Check the edge cases again before committing'],
-  ...Array.from({ length: LONG_ITEMS }, (_, i): [string, string] => [
-    `第 ${i + 1} 条：这里是一段很长的需求说明，用来展示长消息默认折叠、点开后看到全文的效果。`,
-    `Item ${i + 1}: a long requirement, here to show that a long message starts collapsed and opens to its full text.`,
-  ]),
+  [LONG_ZH, 'Item {n}: a long requirement, here to show that a long message starts collapsed and opens to its full text.'],
   ['请求被限流，这一轮没有完成。', 'The request was rate limited, so this turn did not finish.'],
   ['改好了。测试全部通过，改动在 internal/store/query.go 和对应的测试里。', 'Done. All tests pass; the change is in internal/store/query.go and its tests.'],
   ['已经按方案拆成三个函数，行为不变，原有测试都通过。', 'Split it into three functions as planned. Behavior is unchanged and the existing tests pass.'],
@@ -47,21 +48,57 @@ const PAIRS: [string, string][] = [
   ['这个结论有依据吗？贴一下日志', 'What is that based on? Paste the log'],
 ];
 
-// Longest first, so a sentence is replaced before a shorter phrase inside it.
-PAIRS.sort((a, b) => b[0].length - a[0].length);
-
 const range = (from: number, to: number) => String.fromCharCode(from) + '-' + String.fromCharCode(to);
 /** CJK ideographs and the full-width punctuation that goes with them. */
 export const CJK = new RegExp(`[${range(0x3000, 0x303f)}${range(0x4e00, 0x9fff)}${range(0xff00, 0xffef)}]`);
 
+/** The Chinese phrases the sample uses; the long prompt is a template with "{n}" for its item number. */
+export const SAMPLE_PHRASES: string[] = PAIRS.map(([zh]) => zh);
+
+interface Table {
+  re: RegExp;
+  to: Map<string, string>;
+}
+
+const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+function table(version: (zh: string) => string | undefined): Table {
+  const to = new Map<string, string>();
+  for (const zh of SAMPLE_PHRASES) {
+    const v = version(zh);
+    if (v == null) continue;
+    if (zh === LONG_ZH) for (let i = 1; i <= LONG_ITEMS; i++) to.set(zh.replace('{n}', String(i)), v.replace('{n}', String(i)));
+    else to.set(zh, v);
+  }
+  // Longest first, so a sentence is replaced before a shorter phrase inside it; one pass, so a
+  // replacement is never matched again.
+  const keys = [...to.keys()].sort((a, b) => b.length - a.length);
+  return { re: new RegExp(keys.map(escape).join('|'), 'g'), to };
+}
+
+const english = new Map(PAIRS);
+const TABLES: Record<string, Table> = {
+  en: table(zh => english.get(zh)),
+  ...Object.fromEntries(Object.entries(SAMPLES).map(([lang, t]) => [lang, table(zh => t.pairs[zh])])),
+};
+
+/** The string with every listed Chinese phrase in it replaced by its version in `lang`; Simplified Chinese stays as it is. */
+export function translateSample(s: string, lang: string): string {
+  const t = TABLES[lang];
+  if (!t || !CJK.test(s)) return s;
+  return s.replace(t.re, m => t.to.get(m) ?? m);
+}
+
+/** A JSON.stringify replacer that applies translateSample to every string value, or undefined when nothing changes. */
+export function sampleReplacer(lang: string): ((key: string, value: unknown) => unknown) | undefined {
+  if (!TABLES[lang]) return undefined;
+  return (_key, value) => (typeof value === 'string' ? translateSample(value, lang) : value);
+}
+
 /** The string with every listed Chinese phrase in it replaced by its English version. */
 export function toEnglish(s: string): string {
-  if (!CJK.test(s)) return s;
-  for (const [zh, en] of PAIRS) if (s.includes(zh)) s = s.split(zh).join(en);
-  return s;
+  return translateSample(s, 'en');
 }
 
 /** A JSON.stringify replacer that applies toEnglish to every string value. */
-export function englishReplacer(_key: string, value: unknown): unknown {
-  return typeof value === 'string' ? toEnglish(value) : value;
-}
+export const englishReplacer = sampleReplacer('en')!;

@@ -104,7 +104,8 @@ func New(o Options) *Client {
 	return &Client{feed: feed, now: o.Now}
 }
 
-// Get returns the current forecast for lang ("zh" or "en") and an IANA time zone.
+// Get returns the current forecast for an interface language and an IANA time zone.
+// The feed's text is in English and Simplified Chinese; other languages get the English.
 func (c *Client) Get(ctx context.Context, tz, lang string) Forecast {
 	lang = normalizeLang(lang)
 	loc, tzName := loadLocation(tz)
@@ -326,7 +327,8 @@ func normalizeTargetKind(s string) string {
 }
 
 func normalizeLang(lang string) string {
-	if strings.HasPrefix(strings.ToLower(strings.TrimSpace(lang)), "zh") {
+	switch strings.ToLower(strings.TrimSpace(lang)) {
+	case "zh", "zh-cn", "zh-hans":
 		return "zh"
 	}
 	return "en"

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sync"
 	"time"
 
@@ -281,11 +282,9 @@ func (e *Engine) Start(ctx context.Context, tz, language string) (Run, error) {
 	if err != nil {
 		return Run{}, err
 	}
-	switch language {
-	case "":
+	if language == "" {
 		language = "en"
-	case "en", "zh":
-	default:
+	} else if !slices.Contains(Languages, language) {
 		return Run{}, fmt.Errorf("%w: language %q", ErrBadRequest, language)
 	}
 	cfg, err := e.config(ctx)

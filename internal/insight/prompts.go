@@ -132,11 +132,23 @@ Input:
 INPUT>>>
 `
 
+// Languages are the languages a report can be written in: the interface's.
+var Languages = []string{"en", "zh", "zh-Hant", "ja", "ko"}
+
+// languageNames name each language for the model.
+var languageNames = map[string]string{
+	"en":      "English",
+	"zh":      "Simplified Chinese",
+	"zh-Hant": "Traditional Chinese as written in Taiwan",
+	"ja":      "Japanese",
+	"ko":      "Korean",
+}
+
 // synthesisPrompt is the prompt for writing the report.
 func synthesisPrompt(language string, input []byte) string {
-	lang := "English"
-	if language == "zh" {
-		lang = "Simplified Chinese"
+	lang, ok := languageNames[language]
+	if !ok {
+		lang = languageNames["en"]
 	}
 	return strings.NewReplacer("{{LANGUAGE}}", lang, "{{INPUT}}", string(input)).Replace(synthesisPromptText)
 }

@@ -1,10 +1,14 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import en from './en.json';
-import zh from './zh.json';
 import { MISS_CAUSES, TIME_PARTS } from '../lib/api-types';
+import { LANGS } from '../lib/format';
 import { AGENTS, GROUPS, ORIGINS, SECTIONS } from '../lib/hash';
+import { DICTS } from '../lib/i18n';
+
+const en = DICTS.en;
+const zh = DICTS.zh;
+const others = LANGS.filter(l => l !== 'en').map(l => [l, DICTS[l]] as const);
 
 const placeholders = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map(m => m[1]).sort();
 
@@ -18,16 +22,21 @@ function sources(dir: string): string[] {
 
 describe('locale files', () => {
   it('have identical key sets', () => {
-    expect(Object.keys(en).sort()).toEqual(Object.keys(zh).sort());
+    for (const [lang, d] of others) expect([lang, Object.keys(d).sort()]).toEqual([lang, Object.keys(en).sort()]);
   });
 
   it('use the same placeholders for each key', () => {
-    const z = zh as Record<string, string>;
-    for (const [k, v] of Object.entries(en as Record<string, string>)) {
-      // A singular form may spell the number out ("once"), so it can drop placeholders, never add them.
-      if (k.endsWith('_one')) expect([k, placeholders(v).filter(x => !placeholders(z[k]!).includes(x))]).toEqual([k, []]);
-      else expect([k, placeholders(z[k]!)]).toEqual([k, placeholders(v)]);
+    for (const [lang, d] of others) {
+      for (const [k, v] of Object.entries(en)) {
+        // A singular form may spell the number out ("once"), so it can drop placeholders, never add them.
+        if (k.endsWith('_one')) expect([lang, k, placeholders(v).filter(x => !placeholders(d[k]!).includes(x))]).toEqual([lang, k, []]);
+        else expect([lang, k, placeholders(d[k]!)]).toEqual([lang, k, placeholders(v)]);
+      }
     }
+  });
+
+  it('name each language in that language, the same in every file', () => {
+    for (const [lang, d] of others) for (const l of LANGS) expect([lang, d['lang.' + l]]).toEqual([lang, en['lang.' + l]]);
   });
 
   it('cover every literal key used in the code', () => {
@@ -67,7 +76,7 @@ describe('locale files', () => {
       ...['first_try', 'minor_fixes', 'rework', 'abandoned_or_unclear'].map(x => 'outcome.' + x),
       ...['sampling', 'reviewing', 'writing'].map(x => 'report.step.' + x),
       ...['today', 'yesterday', 'thisWeek', 'lastWeek', 'thisMonth', 'lastMonth'].map(x => 'usage.shortcut.' + x),
-      ...['zh', 'en'].map(x => 'lang.' + x),
+      ...LANGS.flatMap(x => ['lang.' + x, 'report.language.' + x]),
     ];
     expect(need.filter(k => !(k in z))).toEqual([]);
   });

@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { Lang, Translate } from '../lib/format';
+import { HTML_LANG, type Lang, type Translate } from '../lib/format';
 import { makeT, systemLang } from '../lib/i18n';
 import { applyTheme, loadPrefs, mergeServerPrefs, parsePrefs, PREFS_KEY, savePrefs, type Prefs } from '../lib/prefs';
 import { shell } from './shellBridge';
@@ -46,7 +46,7 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
 
   const lang: Lang = prefs.lang === 'auto' ? sys : prefs.lang;
   useEffect(() => {
-    document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+    document.documentElement.lang = HTML_LANG[lang];
     const sync = shell()?.syncPrefs;
     if (sync) void Promise.resolve(sync(lang, false)).catch(() => {});
   }, [lang]);

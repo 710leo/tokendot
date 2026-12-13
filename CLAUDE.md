@@ -12,7 +12,7 @@ TokenDot has three parts: a Go core (`cmd/tokendot`, `internal/`) that reads Cla
 - `cd web && pnpm e2e` builds with `--mode e2e` and runs `e2e/check.mjs` against the mock API in headless Chrome. It is slow and prints PASS/FAIL per check (check names are in Chinese). Run it only when the user asks.
 - Run the unit tests after every change: `make test`, or `cd web && pnpm typecheck && pnpm test` when only `web/` changed.
 - After finishing a change and passing the unit tests, reinstall the desktop app on this Mac without being asked, so the user can try it: `make desktop`, then `osascript -e 'tell application id "com.tokendot.desktop" to quit'`, `/bin/rm -rf /Applications/TokenDot.app`, `ditto desktop/src-tauri/target/release/bundle/macos/TokenDot.app /Applications/TokenDot.app` and `open /Applications/TokenDot.app`. Build before quitting, so the app is down only while it is replaced, and check that `tokendot-desktop` and its `tokendot serve` are running afterwards.
-- `cd web && pnpm build:e2e && node e2e/readme-images.mjs` re-records the README images in `docs/images/` from the sample data: the English and Chinese demo GIFs (needs ffmpeg) and the tray, findings and speed screenshots. Run it when the interface those images show changes.
+- `cd web && pnpm build:e2e && node e2e/readme-images.mjs` re-records the README images in `docs/images/` from the sample data: a demo GIF per interface language (needs ffmpeg) and the tray, findings and speed screenshots. Run it when the interface those images show changes.
 - `cd web && pnpm dev` runs the interface against the mock API (`web/mock/`). Set `TOKENDOT_API=http://127.0.0.1:<port>` to proxy a real `tokendot serve`.
 - `tokendot serve` and `tokendot doctor` default to the user's real database. Pass `--data-dir <temp dir>` when experimenting.
 - Use pnpm (v11), not npm or yarn. The Makefile installs with `--frozen-lockfile`.
@@ -26,7 +26,7 @@ TokenDot has three parts: a Go core (`cmd/tokendot`, `internal/`) that reads Cla
 
 - `design/` (gitignored, local only; in Chinese) holds the design specs: `implementation-plan.md` covers the data model, parsing rules and APIs, `ui-design.md` covers the interface and `design-spec.md` its colors, sizes and components, and `usage-redesign.md` covers the statistics page. Code comments do not cite them: the repository is public and `design/` is not in it. When a change alters a documented rule or interface, update the doc when present locally.
 - Contract files: `internal/model`, `internal/store/schema.sql` plus `migrate_NNN.sql`, `internal/store/contract.go` and `internal/ingest/contract.go`. `web/src/lib/api-types.ts` mirrors the Go contract types field for field.
-- A new API endpoint or field also needs the mock in `web/mock/`, which serves both `pnpm dev` and e2e. Chinese text in the mock's sample data needs an English version in `web/mock/english.ts`, used when the language is English; `english.test.ts` checks that none is missed.
+- A new API endpoint or field also needs the mock in `web/mock/`, which serves both `pnpm dev` and e2e. Chinese text in the mock's sample data needs an English version in `web/mock/english.ts` and a version in each `web/mock/samples/<lang>.json` (Traditional Chinese, Japanese, Korean), used when the interface is in that language; `english.test.ts` checks that none is missed.
 - Schema change: add the next `migrate_NNN.sql` and append it to `migrations` in `internal/store/store.go`. Never edit an existing migration.
 - Parsing change: bump the adapter's `Version()` (`internal/adapter/*/`), so stored files are re-read.
 - Dependencies point one way. `adapter/*`, `pricing` and `project` depend only on `model` within the repo. Adapters never touch TokenDot's database, and `store` knows no agent's file format.
@@ -41,7 +41,7 @@ TokenDot has three parts: a Go core (`cmd/tokendot`, `internal/`) that reads Cla
 ## Frontend
 
 - No component, chart, router or i18n libraries. Styles are plain CSS (`styles/tokens.css`, `styles/app.css`) whose values follow `design/design-spec.md`. Class names come from the first mockup (`design/mockups/tokendot-ui.html`), and rules it did not have are marked `Added:`. Clay (`--clay`) is a shape mark only, never text, a number, a button fill or a chart mark. Charts are hand-written SVG.
-- Every user-visible string goes in both `src/locales/zh.json` and `en.json`, with the same keys and placeholders (`locales.test.ts` checks this).
+- The interface languages are English, Simplified Chinese (`zh`), Traditional Chinese (`zh-Hant`), Japanese (`ja`) and Korean (`ko`): `LANGS` in `src/lib/format.ts`, `Languages` in `internal/insight`, `LANGS` in the desktop shell. Every user-visible string goes in every file in `src/locales/`, with the same keys and placeholders (`locales.test.ts` checks this). The website has a folder per language and the README a file per language; keep their facts in step.
 - Page state lives in the URL hash. Default values are left out of it.
 - No formatter is configured. Match the surrounding code: 2-space indent, single quotes, long lines.
 - `window.scrollTo` returns a Promise in recent Chrome. In a `useEffect`, write `() => { window.scrollTo(0, 0); }` with braces, or React calls the result as a cleanup and the page unmounts.

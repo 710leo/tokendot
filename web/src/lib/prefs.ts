@@ -1,5 +1,5 @@
 // Appearance and language choices. Both follow the system unless overridden.
-import type { Lang } from './format';
+import { isLang, type Lang } from './format';
 
 export type ThemePref = 'auto' | 'light' | 'dark';
 export type LangPref = 'auto' | Lang;
@@ -16,7 +16,7 @@ export function parsePrefs(raw: string | null): Prefs {
     const v = JSON.parse(raw ?? '{}') as Partial<Prefs>;
     return {
       theme: v.theme === 'light' || v.theme === 'dark' ? v.theme : 'auto',
-      lang: v.lang === 'zh' || v.lang === 'en' ? v.lang : 'auto',
+      lang: isLang(v.lang) ? v.lang : 'auto',
     };
   } catch {
     return { ...DEFAULT };
@@ -45,7 +45,7 @@ export function savePrefs(p: Prefs): void {
  * when nothing differs so callers can skip redundant updates.
  */
 export function mergeServerPrefs(cur: Prefs, s: Record<string, string>): Prefs {
-  const lang: LangPref = 'language' in s ? (s.language === 'zh' || s.language === 'en' ? s.language : 'auto') : cur.lang;
+  const lang: LangPref = 'language' in s ? (isLang(s.language) ? s.language : 'auto') : cur.lang;
   const theme: ThemePref = 'theme' in s ? (s.theme === 'light' || s.theme === 'dark' ? s.theme : 'auto') : cur.theme;
   return lang === cur.lang && theme === cur.theme ? cur : { lang, theme };
 }

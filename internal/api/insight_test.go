@@ -164,6 +164,12 @@ func TestStartReport(t *testing.T) {
 	if w := post(h, "/api/v1/reports", `{"language":"en"}`); w.Code != http.StatusOK || fi.gotTZ != "" || fi.gotLanguage != "en" {
 		t.Errorf("status %d tz %q language %q", w.Code, fi.gotTZ, fi.gotLanguage)
 	}
+	// Every interface language can be asked for.
+	for _, lang := range []string{"zh-Hant", "ja", "ko"} {
+		if w := post(h, "/api/v1/reports", `{"language":"`+lang+`"}`); w.Code != http.StatusOK || fi.gotLanguage != lang {
+			t.Errorf("%s: status %d language %q", lang, w.Code, fi.gotLanguage)
+		}
+	}
 }
 
 func TestInsightCancel(t *testing.T) {
@@ -269,6 +275,7 @@ func TestInsightValidation(t *testing.T) {
 		`{"language":""}`:                  "language",
 		`{"language":"fr"}`:                "language",
 		`{"language":"ZH"}`:                "language",
+		`{"language":"zh-TW"}`:             "language",
 		`{"language":"zh","tz":"Nowhere"}`: "tz",
 		`{"language":1}`:                   "JSON",
 		``:                                 "empty",

@@ -1,6 +1,6 @@
 import { useI18n } from '../../app/i18n';
 import type { Report, ReportDimension, RuleMetric } from '../../lib/api-types';
-import { fmtDay, fmtDayTime, fmtInt, fmtTok, fmtUSD } from '../../lib/format';
+import { fmtDay, fmtDayTime, fmtInt, fmtTok, fmtUSD, HTML_LANG } from '../../lib/format';
 import { fmtRuleMetric, markClass, outcomeCounts, verdictDot } from '../../lib/report';
 import { DotStrip } from './DotStrip';
 import { metricLabel } from './labels';
@@ -27,7 +27,7 @@ export function ReportView({ r, onOpenSession }: { r: Report; onOpenSession: (id
         {r.language !== lang && ' ' + t('report.writtenIn', { language: t('report.language.' + r.language) })}
       </p>
 
-      <div className="lead" lang={r.language === 'zh' ? 'zh-CN' : 'en'}>
+      <div className="lead" lang={HTML_LANG[r.language]}>
         {r.highlights.length > 0 && (
           <>
             <h2>{t('report.highlights')}</h2>
@@ -45,7 +45,7 @@ export function ReportView({ r, onOpenSession }: { r: Report; onOpenSession: (id
               {r.suggestions.map((s, i) => (
                 <li key={i}>
                   {s.text}
-                  <span className="muted" lang={lang === 'zh' ? 'zh-CN' : 'en'}>
+                  <span className="muted" lang={HTML_LANG[lang]}>
                     {' '}
                     {t('report.recheckBy', { metric: metricLabel(s.metric, t) })}
                   </span>
@@ -124,7 +124,7 @@ function DimensionRow({ d, r, onOpenSession }: { d: ReportDimension; r: Report; 
             <span>{t('verdict.' + d.verdict)}</span>
           </div>
           {d.reason && (
-            <p className="reason" lang={r.language === 'zh' ? 'zh-CN' : 'en'}>
+            <p className="reason" lang={HTML_LANG[r.language]}>
               {d.reason}
             </p>
           )}

@@ -1082,7 +1082,8 @@ export interface Report {
   from: number;
   to: number;
   created_at: number;
-  language: 'zh' | 'en';
+  /** The language the model wrote the text in. */
+  language: 'zh' | 'zh-Hant' | 'en' | 'ja' | 'ko';
   eligible: number;
   sampled: number;
   /** Sampled sessions the model could not read. */

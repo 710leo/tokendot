@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DASH, fmtDay, fmtDayWeek, fmtDuration, fmtDurationTick, fmtInt, fmtLatency, fmtPct, fmtSlot, fmtSpan, fmtTok, fmtTokIn, fmtTokTick, fmtUSD, fmtUSDTick, fmtTime, roundShares, windowShort, countdown, countdownShort } from './format';
+import { DASH, fmtDay, fmtDayWeek, fmtFullDayWeek, fmtDuration, fmtDurationTick, fmtInt, fmtLatency, fmtPct, fmtSlot, fmtSpan, fmtTok, fmtTokIn, fmtTokTick, fmtUSD, fmtUSDTick, fmtTime, roundShares, windowShort, countdown, countdownShort } from './format';
 import { makeT } from './i18n';
 
 const zh = makeT('zh');
@@ -126,6 +126,11 @@ describe('dates', () => {
     expect(fmtDay(ts, 'en')).toBe('Nov 18');
     expect(fmtDayWeek(ts, 'zh')).toBe('11月18日 周三');
     expect(fmtDayWeek(ts, 'en')).toBe('Wed, Nov 18');
+    expect(fmtDayWeek(ts, 'zh-Hant')).toBe('11月18日 週三');
+    expect(fmtDayWeek(ts, 'ja')).toBe('11月18日(水)');
+    expect(fmtDayWeek(ts, 'ko')).toBe('11월 18일 (수)');
+    expect(fmtFullDayWeek(ts, 'ja')).toBe('2026年11月18日(水)');
+    expect(fmtFullDayWeek(ts, 'ko')).toBe('2026년 11월 18일 (수)');
     expect(fmtTime(ts)).toBe('09:05');
   });
 });

@@ -9,13 +9,14 @@ import (
 	"strings"
 
 	"github.com/710leo/tokendot/internal/adapter/claudecode"
+	"github.com/710leo/tokendot/internal/insight"
 )
 
 // settingRules are the settings the interface may read and write, each with
 // the check its value must pass on PUT (nil accepts any string). Other keys in
 // the settings table, such as the retention cutoff, belong to the core.
 var settingRules = map[string]func(string) error{
-	"language":                oneOfValue("", "zh", "en"),
+	"language":                oneOfValue(append([]string{""}, insight.Languages...)...),
 	"theme":                   oneOfValue("", "light", "dark"),
 	"retention_months":        intRange(1, 120),
 	"codex_human_originators": nil,

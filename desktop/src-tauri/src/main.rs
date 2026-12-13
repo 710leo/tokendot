@@ -36,11 +36,29 @@ const PANEL_WIDTH: f64 = 340.0;
 const PANEL_MIN_HEIGHT: f64 = 80.0;
 const PANEL_MAX_HEIGHT: f64 = 440.0;
 
-static ZH: LazyLock<bool> = LazyLock::new(|| sys_locale::get_locale().is_some_and(|l| l.starts_with("zh")));
+/// The interface languages, named as the web interface names them.
+const LANGS: [&str; 5] = ["en", "zh", "zh-Hant", "ja", "ko"];
 
-fn t(zh: &'static str, en: &'static str) -> &'static str {
-    if *ZH { zh } else { en }
+/// The interface language for a BCP 47 tag such as "zh-Hant-TW", "ja-JP" or "fr-FR", or None for one TokenDot does not have.
+fn lang_of(tag: &str) -> Option<&'static str> {
+    let tag = tag.to_ascii_lowercase().replace('_', "-");
+    let mut parts = tag.split('-');
+    match parts.next()? {
+        "zh" => {
+            let rest: Vec<&str> = parts.collect();
+            // Traditional by script, or by the regions that write it when no script is given.
+            let hant = rest.contains(&"hant") || (!rest.contains(&"hans") && rest.iter().any(|r| matches!(*r, "tw" | "hk" | "mo")));
+            Some(if hant { "zh-Hant" } else { "zh" })
+        }
+        "en" => Some("en"),
+        "ja" => Some("ja"),
+        "ko" => Some("ko"),
+        _ => None,
+    }
 }
+
+/// The first of the system's preferred languages that TokenDot has, else English, as the web interface picks it.
+static SYS_LANG: LazyLock<&'static str> = LazyLock::new(|| sys_locale::get_locales().find_map(|l| lang_of(&l)).unwrap_or("en"));
 
 /// Where Tauri serves the bundled pages (ui/). Windows' WebView2 cannot use
 /// a custom scheme, so Tauri maps it to a reserved http host there.
@@ -104,7 +122,7 @@ fn main() {
 }
 
 fn local_page() -> WebviewUrl {
-    WebviewUrl::App(format!("index.html?lang={}", t("zh", "en")).into())
+    WebviewUrl::App(format!("index.html?lang={}", *SYS_LANG).into())
 }
 
 fn create_main(app: &AppHandle) -> tauri::Result<()> {
@@ -165,32 +183,44 @@ fn hide_on_close(win: &WebviewWindow) {
     });
 }
 
-static TRAY_ZH: Mutex<Option<bool>> = Mutex::new(None);
+static TRAY_LANG: Mutex<Option<&'static str>> = Mutex::new(None);
 
-fn build_tray_menu(app: &AppHandle, zh: bool) -> tauri::Result<Menu<tauri::Wry>> {
-    let open = MenuItem::with_id(app, "open", if zh { "打开 TokenDot" } else { "Open TokenDot" }, true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", if zh { "退出" } else { "Quit" }, true, None::<&str>)?;
+/// The tray menu's two items, "Open TokenDot" and "Quit", in a language.
+fn tray_text(lang: &str) -> (&'static str, &'static str) {
+    match lang {
+        "zh" => ("打开 TokenDot", "退出"),
+        "zh-Hant" => ("開啟 TokenDot", "結束"),
+        "ja" => ("TokenDot を開く", "終了"),
+        "ko" => ("TokenDot 열기", "종료"),
+        _ => ("Open TokenDot", "Quit"),
+    }
+}
+
+fn build_tray_menu(app: &AppHandle, lang: &str) -> tauri::Result<Menu<tauri::Wry>> {
+    let (open_text, quit_text) = tray_text(lang);
+    let open = MenuItem::with_id(app, "open", open_text, true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", quit_text, true, None::<&str>)?;
     Menu::with_items(app, &[&open, &PredefinedMenuItem::separator(app)?, &quit])
 }
 
-fn update_tray_menu(app: &AppHandle, zh: bool) {
-    let mut cur = TRAY_ZH.lock().unwrap();
-    if *cur == Some(zh) {
+fn update_tray_menu(app: &AppHandle, lang: &'static str) {
+    let mut cur = TRAY_LANG.lock().unwrap();
+    if *cur == Some(lang) {
         return;
     }
     if let Some(tray) = app.tray_by_id(TRAY) {
-        if let Ok(menu) = build_tray_menu(app, zh) {
+        if let Ok(menu) = build_tray_menu(app, lang) {
             if tray.set_menu(Some(menu)).is_ok() {
-                *cur = Some(zh);
+                *cur = Some(lang);
             }
         }
     }
 }
 
 fn create_tray(app: &AppHandle) -> tauri::Result<()> {
-    let zh = *ZH;
-    let menu = build_tray_menu(app, zh)?;
-    *TRAY_ZH.lock().unwrap() = Some(zh);
+    let lang = *SYS_LANG;
+    let menu = build_tray_menu(app, lang)?;
+    *TRAY_LANG.lock().unwrap() = Some(lang);
 
     // Linux tray hosts only show the menu, whatever is set here.
     let tray = TrayIconBuilder::with_id(TRAY)
@@ -369,7 +399,7 @@ fn load(app: &AppHandle, label: &str, url: Url, local: bool) {
 /// Puts the bundled status page in the main window: "starting", or the error and a retry button.
 fn show_status(app: &AppHandle, error: Option<&str>) {
     let mut url = Url::parse(&format!("{LOCAL_ORIGIN}/index.html")).expect("valid local URL");
-    url.query_pairs_mut().append_pair("lang", t("zh", "en"));
+    url.query_pairs_mut().append_pair("lang", *SYS_LANG);
     if let Some(error) = error {
         url.query_pairs_mut().append_pair("error", error);
     }
@@ -549,20 +579,16 @@ fn resize_panel(webview: Webview, height: f64) -> Result<(), String> {
     Ok(())
 }
 
-fn parse_lang(lang: &str) -> Result<bool, String> {
-    match lang {
-        "zh" => Ok(true),
-        "en" => Ok(false),
-        _ => Err("unsupported language".into()),
-    }
+fn parse_lang(lang: &str) -> Result<&'static str, String> {
+    LANGS.into_iter().find(|l| *l == lang).ok_or_else(|| "unsupported language".into())
 }
 
 #[tauri::command]
 fn sync_prefs(webview: Webview, lang: String, broadcast: Option<bool>) -> Result<(), String> {
     from_core(&webview)?;
-    let zh = parse_lang(&lang)?;
+    let lang = parse_lang(&lang)?;
     let app = webview.app_handle();
-    update_tray_menu(app, zh);
+    update_tray_menu(app, lang);
     if broadcast.unwrap_or(false) {
         let port = app.state::<Arc<Core>>().port();
         for label in [MAIN, PANEL] {
@@ -689,10 +715,35 @@ mod tests {
 
     #[test]
     fn lang_validation() {
-        assert_eq!(parse_lang("zh"), Ok(true));
-        assert_eq!(parse_lang("en"), Ok(false));
+        for lang in LANGS {
+            assert_eq!(parse_lang(lang), Ok(lang));
+        }
         assert!(parse_lang("").is_err());
         assert!(parse_lang("auto").is_err());
         assert!(parse_lang("fr").is_err());
+        assert!(parse_lang("zh-TW").is_err());
+    }
+
+    #[test]
+    fn system_language() {
+        for (tag, want) in [
+            ("zh-Hans-CN", Some("zh")),
+            ("zh-CN", Some("zh")),
+            ("zh", Some("zh")),
+            ("zh-Hant-TW", Some("zh-Hant")),
+            ("zh-TW", Some("zh-Hant")),
+            ("zh_HK", Some("zh-Hant")),
+            ("zh-Hans-HK", Some("zh")),
+            ("ja-JP", Some("ja")),
+            ("ko-KR", Some("ko")),
+            ("en-GB", Some("en")),
+            ("fr-FR", None),
+            ("", None),
+        ] {
+            assert_eq!(lang_of(tag), want, "{tag}");
+        }
+        for lang in LANGS {
+            assert_eq!(lang_of(lang), Some(lang));
+        }
     }
 }

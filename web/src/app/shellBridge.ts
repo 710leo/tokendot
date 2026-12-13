@@ -1,3 +1,5 @@
+import type { Lang } from '../lib/format';
+
 // Hooks the desktop shell injects into both of its windows while they show the
 // core's pages. The tray panel may call all of them; the main window may only
 // open external links, and the shell refuses its calls to open and quit.
@@ -12,7 +14,7 @@ export interface ShellBridge {
   /** Fits the tray panel window to its content height (logical px, clamped by the shell). */
   resizePanel?(height: number): void | Promise<void>;
   /** Syncs the resolved UI language to the tray menu, and optionally notifies the other window to reload settings. */
-  syncPrefs?(lang: 'zh' | 'en', broadcast?: boolean): void | Promise<void>;
+  syncPrefs?(lang: Lang, broadcast?: boolean): void | Promise<void>;
   quit(): void;
 }
 

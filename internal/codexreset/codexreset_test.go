@@ -353,3 +353,12 @@ func TestRejectsOversizedOrBadResponse(t *testing.T) {
 		t.Fatalf("oversized response: state = %q, want %q", got.State, StateUnavailable)
 	}
 }
+
+func TestNormalizeLang(t *testing.T) {
+	// The feed has Simplified Chinese besides English; every other language reads the English.
+	for in, want := range map[string]string{"zh": "zh", "zh-CN": "zh", "zh-Hans": "zh", "zh-Hant": "en", "en": "en", "ja": "en", "ko": "en", "": "en"} {
+		if got := normalizeLang(in); got != want {
+			t.Errorf("normalizeLang(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

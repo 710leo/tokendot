@@ -1,8 +1,10 @@
 // Model analysis in the mock: status, preview, reports and a simulated run
 // that advances on a timer and pushes `insight` events.
 import type { BehaviorId, BehaviorStat, DimensionId, InsightRun, InsightStatus, Report, ReportDimension, ReportMeta, RuleMetric, SessionRow, Verdict } from '../src/lib/api-types';
+import { isLang, type Lang } from '../src/lib/format';
 import type { MockStore } from './data';
 import { settings } from './settings';
+import { SAMPLES, type SampleLang } from './translations';
 import { addDays, startOfDay } from './tz';
 
 /** `?insight=` on the page URL: off | none | two (default) | fail | nocli. */
@@ -124,7 +126,7 @@ const METRICS: Record<DimensionId, [string, RuleMetric['unit'], number, number][
 };
 const VERDICTS: Record<DimensionId, Verdict> = { prompting: 'one_habit', context: 'ok', tooling: 'one_habit', iteration: 'weak', workflow: 'ok', quality: 'costly', knowledge: 'one_habit', autonomy: 'ok' };
 
-const TEXT = {
+const ZH_EN = {
   zh: {
     highlights: ['一半以上改了代码的会话没有运行验证，本周因此返工 2 次。这是唯一造成返工的短板。', '开场提示带定位信息的比例从 54% 升到 69%，上期采纳的建议在起作用。', 'opus 的费用占比连续三周下降，子代理分担了更多查找和阅读的工作。'],
     reasons: {
@@ -144,8 +146,18 @@ const TEXT = {
     suggestions: [['State in CLAUDE.md that work ends with running the tests and reporting the result.', 'quality', 'unverified_edits'], ['Add one line on what counts as done when opening a task.', 'prompting', 'gives_done_criteria'], ['Hand searching to a subagent on a cheaper model.', 'tooling', 'top_model_cost_share']],
   },
 };
+// The other languages' report text is in translations.ts; each suggestion points at the same dimension and metric.
+const TEXT: Record<Lang, (typeof ZH_EN)['zh']> = {
+  ...ZH_EN,
+  ...(Object.fromEntries(
+    Object.entries(SAMPLES).map(([lang, { insight: t }]) => [
+      lang,
+      { highlights: t.highlights, reasons: t.reasons, suggestions: t.suggestions.map((x, i) => [x, ZH_EN.zh.suggestions[i]![1]!, ZH_EN.zh.suggestions[i]![2]!]) },
+    ]),
+  ) as Record<SampleLang, (typeof ZH_EN)['zh']>),
+};
 
-function buildReport(store: MockStore, now: number, tz: string, weeksBack: number, language: 'zh' | 'en', id: string, prev: Report | null): Report {
+function buildReport(store: MockStore, now: number, tz: string, weeksBack: number, language: Lang, id: string, prev: Report | null): Report {
   const { from, to } = windowOf(now, tz, weeksBack);
   const human = store.sessionsBetween(from, to, tz).filter(s => s.origin === 'human');
   const sampled: SessionRow[] = human.filter((_, i) => i % Math.max(1, Math.floor(human.length / sampleSize())) === 0).slice(0, sampleSize());
@@ -224,7 +236,7 @@ export function startRun(store: MockStore, mode: InsightMode, tz: string, langua
   const r: InsightRun = { id: 'run-' + Date.now(), state: 'running', step: 'sampling', done: 0, total, error: '', report_id: '' };
   run = r;
   let ticks = 0;
-  const lang: 'zh' | 'en' = language === 'en' ? 'en' : 'zh';
+  const lang: Lang = isLang(language) ? language : 'zh';
   timer = setInterval(() => {
     if (!run || run.id !== r.id || run.state !== 'running') return;
     ticks++;

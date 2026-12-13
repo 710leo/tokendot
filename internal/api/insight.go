@@ -25,9 +25,6 @@ type Insight interface {
 // eventInsight is the SSE event name for insight.Run progress.
 const eventInsight = "insight"
 
-// reportLanguages are the languages the model can write a report in.
-var reportLanguages = []string{"zh", "en"}
-
 // insightOff answers when no engine is configured. It reports true when it
 // wrote the response.
 func (s *server) insightOff(w http.ResponseWriter) bool {
@@ -106,7 +103,7 @@ func (s *server) startReport(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	if _, err := enumValue("language", b.Language, reportLanguages, true); err != nil {
+	if _, err := enumValue("language", b.Language, insight.Languages, true); err != nil {
 		s.fail(w, r, err)
 		return
 	}

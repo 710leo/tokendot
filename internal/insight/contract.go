@@ -75,7 +75,7 @@ type Report struct {
 	From      int64  `json:"from"`
 	To        int64  `json:"to"`
 	CreatedAt int64  `json:"created_at"`
-	Language  string `json:"language"` // "zh" or "en": the language of the model-written text
+	Language  string `json:"language"` // one of Languages: the language of the model-written text
 	// Eligible is how many sessions qualified for sampling, Sampled how many were read.
 	Eligible int `json:"eligible"`
 	Sampled  int `json:"sampled"`

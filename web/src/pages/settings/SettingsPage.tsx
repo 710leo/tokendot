@@ -10,7 +10,7 @@ import { Select } from '../../components/controls';
 import { LinesSkeleton } from '../../components/Skeleton';
 import { apiGet, apiSend } from '../../lib/api';
 import type { UpdateStatus } from '../../lib/api-types';
-import { fmtDayTime } from '../../lib/format';
+import { fmtDayTime, isLang, LANGS } from '../../lib/format';
 import type { LangPref, ThemePref } from '../../lib/prefs';
 import { InsightSection } from './InsightSection';
 import { KimiLimitsSection } from './KimiLimitsSection';
@@ -74,7 +74,7 @@ export function SettingsPage({ update }: { update: Update }) {
 function GeneralSection({ s, save }: { s: Settings; save: (p: Settings) => Promise<Settings> }) {
   const { t, prefs, setPrefs } = useI18n();
   // The server's values win: local storage may still hold an older choice on a direct load of this page.
-  const [lang, setLang] = useState<LangPref>(() => ('language' in s ? (s.language === 'zh' || s.language === 'en' ? s.language : 'auto') : prefs.lang));
+  const [lang, setLang] = useState<LangPref>(() => ('language' in s ? (isLang(s.language) ? s.language : 'auto') : prefs.lang));
   const [theme, setTheme] = useState<ThemePref>(() => ('theme' in s ? (s.theme === 'light' || s.theme === 'dark' ? s.theme : 'auto') : prefs.theme));
   const [months, setMonths] = useState(s.retention_months ?? String(RETENTION_DEFAULT));
   const [checkUpdates, setCheckUpdates] = useState(s.update_check !== 'false');
@@ -107,8 +107,7 @@ function GeneralSection({ s, save }: { s: Settings; save: (p: Settings) => Promi
           onChange={setLang}
           options={[
             { value: 'auto' as LangPref, label: t('side.followSystem') },
-            { value: 'zh' as LangPref, label: t('lang.zh') },
-            { value: 'en' as LangPref, label: t('lang.en') },
+            ...LANGS.map(l => ({ value: l as LangPref, label: t('lang.' + l) })),
           ]}
         />
         <label htmlFor="set-theme">{t('side.theme')}</label>

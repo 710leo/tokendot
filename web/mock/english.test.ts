@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { MockStore } from './data';
-import { CJK, englishReplacer, toEnglish } from './english';
+import { CJK, englishReplacer, SAMPLE_PHRASES, sampleReplacer, toEnglish } from './english';
 import { findingsResult } from './findings';
 import { insightPreview, reportById } from './insight';
+import { SAMPLES } from './translations';
 
 vi.hoisted(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -43,5 +44,33 @@ describe('English sample text', () => {
   it('leaves text without Chinese alone', () => {
     expect(toEnglish('Run the tests again')).toBe('Run the tests again');
     expect(toEnglish('用这个连接串跑一下迁移：postgres://[redacted]@db:5432/app')).toBe('Run the migration with this connection string: postgres://[redacted]@db:5432/app');
+  });
+});
+
+describe('sample text in the other languages', () => {
+  it('has a version of every listed phrase and of the report text', () => {
+    for (const [lang, t] of Object.entries(SAMPLES)) {
+      expect([lang, SAMPLE_PHRASES.filter(zh => !t.pairs[zh]?.trim())]).toEqual([lang, []]);
+      expect([lang, Object.keys(t.pairs).filter(k => !SAMPLE_PHRASES.includes(k))]).toEqual([lang, []]);
+      expect([lang, SAMPLE_PHRASES.filter(zh => zh.includes('{n}') && !t.pairs[zh]!.includes('{n}'))]).toEqual([lang, []]);
+      expect([lang, t.insight.highlights.length, t.insight.suggestions.length, Object.keys(t.insight.reasons).sort()]).toEqual([
+        lang, 3, 3, ['autonomy', 'context', 'iteration', 'knowledge', 'prompting', 'quality', 'tooling', 'workflow'],
+      ]);
+    }
+  });
+
+  it('leaves none of the listed Chinese in the sessions', () => {
+    const page = store.sessionList({ from: now - 40 * day, to: now + day }, 1000, '', tz);
+    const texts = page.items.slice(0, 40).map(s => store.turnTexts(s.id, tz));
+    const phrases = SAMPLE_PHRASES.flatMap(zh => (zh.includes('{n}') ? [1, 2, 9].map(n => zh.replace('{n}', String(n))) : [zh]));
+    for (const lang of Object.keys(SAMPLES)) {
+      const json = JSON.stringify([page, texts], sampleReplacer(lang));
+      expect([lang, phrases.filter(zh => json.includes(zh))]).toEqual([lang, []]);
+    }
+  });
+
+  it('leaves Simplified Chinese as it is', () => {
+    expect(sampleReplacer('zh')).toBeUndefined();
+    expect(sampleReplacer('')).toBeUndefined();
   });
 });

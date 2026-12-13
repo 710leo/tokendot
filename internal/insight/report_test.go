@@ -344,3 +344,16 @@ func TestRecorderPricesUnreportedCost(t *testing.T) {
 		t.Fatalf("usage %+v", u)
 	}
 }
+
+func TestSynthesisPromptLanguage(t *testing.T) {
+	for _, lang := range Languages {
+		if languageNames[lang] == "" {
+			t.Errorf("%s has no name for the model", lang)
+		}
+	}
+	for lang, want := range map[string]string{"en": "in English.", "zh": "in Simplified Chinese.", "zh-Hant": "in Traditional Chinese as written in Taiwan.", "ja": "in Japanese.", "ko": "in Korean."} {
+		if p := synthesisPrompt(lang, []byte("{}")); !strings.Contains(p, "suggestion text "+want) {
+			t.Errorf("%s: prompt does not ask for %q", lang, want)
+		}
+	}
+}

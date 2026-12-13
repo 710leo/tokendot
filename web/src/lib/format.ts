@@ -2,7 +2,18 @@
 // Formatters that produce words take the translate function, so units such
 // as "秒" / "s" live in the locale files rather than in code.
 
-export type Lang = 'zh' | 'en';
+/** The interface languages, in the order the settings list them. */
+export const LANGS = ['en', 'zh', 'zh-Hant', 'ja', 'ko'] as const;
+export type Lang = (typeof LANGS)[number];
+
+export function isLang(v: unknown): v is Lang {
+  return (LANGS as readonly unknown[]).includes(v);
+}
+
+/** The locale Intl formats each language's dates and plurals with. */
+export const LOCALE: Record<Lang, string> = { zh: 'zh-CN', 'zh-Hant': 'zh-TW', en: 'en-US', ja: 'ja-JP', ko: 'ko-KR' };
+/** The lang attribute of text in each language; the stylesheets pick fonts by it. */
+export const HTML_LANG: Record<Lang, string> = { zh: 'zh-CN', 'zh-Hant': 'zh-Hant', en: 'en', ja: 'ja', ko: 'ko' };
 export type Translate = (key: string, params?: Record<string, string | number>) => string;
 
 /** Shown wherever a value does not exist. Never 0. */
@@ -189,7 +200,6 @@ export function roundShares(values: readonly number[], decimals = 1): number[] {
   return floors.map(v => v / unit);
 }
 
-const LOCALE: Record<Lang, string> = { zh: 'zh-CN', en: 'en-US' };
 const cache = new Map<string, Intl.DateTimeFormat>();
 function dtf(lang: Lang, opts: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
   const k = lang + JSON.stringify(opts);
@@ -201,15 +211,27 @@ function dtf(lang: Lang, opts: Intl.DateTimeFormatOptions): Intl.DateTimeFormat 
   return f;
 }
 
+// Chinese, Japanese and Korean write "long" months as "11月" / "11월"; "numeric" would give "11/18".
+const monthStyle = (lang: Lang) => (lang === 'en' ? 'short' : 'long');
+
+/** A date and its weekday, in each language's order: "11月18日 周二", "11月18日(火)", "11월 18일 (화)", "Tue, Nov 18". */
+function withWeekday(day: string, wd: string, lang: Lang): string {
+  switch (lang) {
+    case 'en': return wd + ', ' + day;
+    case 'ja': return day + '(' + wd + ')';
+    case 'ko': return day + ' (' + wd + ')';
+    default: return day + ' ' + wd;
+  }
+}
+
 /** "11月18日" / "Nov 18". */
 export function fmtDay(ts: number, lang: Lang): string {
-  // zh-CN writes "long" months as "11月"; "numeric" would give "11/18".
-  return dtf(lang, { month: lang === 'zh' ? 'long' : 'short', day: 'numeric' }).format(ts);
+  return dtf(lang, { month: monthStyle(lang), day: 'numeric' }).format(ts);
 }
 
 /** With the year: "2025年11月18日" / "Nov 18, 2025". */
 export function fmtFullDay(ts: number, lang: Lang): string {
-  return dtf(lang, { year: 'numeric', month: lang === 'zh' ? 'long' : 'short', day: 'numeric' }).format(ts);
+  return dtf(lang, { year: 'numeric', month: monthStyle(lang), day: 'numeric' }).format(ts);
 }
 
 /** Calendar month heading: "2026年12月" / "December 2026". */
@@ -224,14 +246,12 @@ export function fmtMonth(ts: number, lang: Lang): string {
 
 /** "11月18日 周二" / "Tue, Nov 18". */
 export function fmtDayWeek(ts: number, lang: Lang): string {
-  const wd = dtf(lang, { weekday: 'short' }).format(ts);
-  return lang === 'zh' ? fmtDay(ts, lang) + ' ' + wd : wd + ', ' + fmtDay(ts, lang);
+  return withWeekday(fmtDay(ts, lang), dtf(lang, { weekday: 'short' }).format(ts), lang);
 }
 
 /** With the year: "2025年11月18日 周二" / "Tue, Nov 18, 2025". */
 export function fmtFullDayWeek(ts: number, lang: Lang): string {
-  const wd = dtf(lang, { weekday: 'short' }).format(ts);
-  return lang === 'zh' ? fmtFullDay(ts, lang) + ' ' + wd : wd + ', ' + fmtFullDay(ts, lang);
+  return withWeekday(fmtFullDay(ts, lang), dtf(lang, { weekday: 'short' }).format(ts), lang);
 }
 
 /** "14:32". */
@@ -252,5 +272,5 @@ export function fmtDayTime(ts: number, lang: Lang): string {
 
 /** With the year, for timestamps that may be far back: "2025年11月18日 14:32". */
 export function fmtFullDateTime(ts: number, lang: Lang): string {
-  return dtf(lang, { year: 'numeric', month: lang === 'zh' ? 'long' : 'short', day: 'numeric' }).format(ts) + ' ' + fmtTime(ts);
+  return fmtFullDay(ts, lang) + ' ' + fmtTime(ts);
 }
