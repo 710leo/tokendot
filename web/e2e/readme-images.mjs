@@ -1,17 +1,18 @@
 // Records the images the READMEs show, from the e2e build with the built-in
-// sample data in the light theme: the 30-second tour, in English
-// (docs/images/demo.gif) and in Chinese (demo-zh.gif), and three English
-// screenshots at 2x pixels: tray.png, findings.png and speed.png.
+// sample data in the light theme: the 30-second tour in each interface language
+// (docs/images/demo.gif in English, demo-zh.gif, demo-zh-hant.gif, demo-ja.gif and
+// demo-ko.gif), and three English screenshots at 2x pixels: tray.png, findings.png
+// and speed.png.
 //
 //   pnpm build:e2e
-//   node e2e/readme-images.mjs [demo-en] [demo-zh] [shots]    all three by default
+//   node e2e/readme-images.mjs [demo-en] [demo-zh] [demo-zh-Hant] [demo-ja] [demo-ko] [shots]    all by default
 //
 // Each tour is a series of screenshots with a drawn cursor, written with their
 // durations to e2e/out/readme/<name>/, then turned into a GIF by ffmpeg. The
 // sample data is anchored to the current time, so dates and clock times follow
 // the moment the script runs.
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sleep, startChrome, startPreview } from './cdp.mjs';
@@ -27,6 +28,18 @@ const TRAY_WIDTH = 340;
 const TRAY_MAX = 440;
 const GIF_FILTER = 'split[a][b];[a]palettegen=stats_mode=full:max_colors=256[p];[b][p]paletteuse=dither=none:diff_mode=rectangle';
 const CURSOR = `<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 22 22"><path d="M3 2 L3 18 L7.2 14.2 L10 20.5 L12.6 19.4 L9.9 13.2 L15.5 13.2 Z" fill="#111" stroke="#fff" stroke-width="1.4" stroke-linejoin="round"/></svg>`;
+
+const LANGS = ['en', 'zh', 'zh-Hant', 'ja', 'ko'];
+const LOCALES = { en: 'en-US', zh: 'zh-CN', 'zh-Hant': 'zh-TW', ja: 'ja-JP', ko: 'ko-KR' };
+const readJSON = path => JSON.parse(readFileSync(resolve(HERE, path), 'utf8'));
+// The session the tour opens has a title in the interface's language: an English one, or a
+// Chinese one from the sample, shown translated in the other languages (mock/samples).
+const SESSION_ZH = '排查偶发的 502';
+const tourText = lang => ({
+  cost: readJSON(`../src/locales/${lang}.json`)['measure.cost'],
+  session: lang === 'en' ? 'Upgrade dependencies and rerun regression tests' : lang === 'zh' ? SESSION_ZH : readJSON(`../mock/samples/${lang}.json`).pairs[SESSION_ZH],
+  time: LOCALES[lang],
+});
 
 const what = process.argv.slice(2);
 const want = name => !what.length || what.includes(name);
@@ -69,9 +82,7 @@ async function tour(lang, gif) {
   const dir = join(OUT, 'demo-' + lang);
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
-  const L = lang === 'zh'
-    ? { cost: '费用', session: '排查偶发的 502', time: 'zh-CN' }
-    : { cost: 'Cost', session: 'Upgrade dependencies and rerun regression tests', time: 'en-US' };
+  const L = tourText(lang);
   const frames = [];
   let cursor = null;
   const drawCursor = () => cursor
@@ -255,8 +266,7 @@ async function shots() {
 }
 
 try {
-  if (want('demo-en')) await tour('en', join(IMAGES, 'demo.gif'));
-  if (want('demo-zh')) await tour('zh', join(IMAGES, 'demo-zh.gif'));
+  for (const lang of LANGS) if (want('demo-' + lang)) await tour(lang, join(IMAGES, lang === 'en' ? 'demo.gif' : `demo-${lang.toLowerCase()}.gif`));
   if (want('shots')) await shots();
   if (c.errors.length) console.log('page errors', c.errors.slice(0, 5));
 } finally {

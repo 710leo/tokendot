@@ -1,0 +1,249 @@
+<div align="center">
+
+<img src="desktop/src-tauri/icons/128x128@2x.png" width="96" alt="">
+
+# TokenDot
+
+[![リリース](https://img.shields.io/github/v/release/710leo/tokendot?include_prereleases&label=release&color=141413)](https://github.com/710leo/tokendot/releases) [![テスト](https://img.shields.io/github/actions/workflow/status/710leo/tokendot/test.yml?branch=main&label=test)](https://github.com/710leo/tokendot/actions/workflows/test.yml) [![ライセンス](https://img.shields.io/badge/license-Apache--2.0-141413)](LICENSE) [![プラットフォーム](https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-141413)](#インストール)
+
+[English](README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | 日本語 | [한국어](README.ko.md)
+
+</div>
+
+TokenDot は、コーディングエージェントをどう使っているかを表示します。対象は Claude Code、Codex、Antigravity、Kimi Code で、トークン、推定コスト、速度、エラー、プランの使用制限がわかります。これらのエージェントがすでにマシンに書き出しているセッションファイルを読むだけなので、あなたとエージェントの間に何かを挟む必要はありません。プロキシもフックもラッパーコマンドも API キーも不要です。サーバーもアカウントもなく、データベースに保存するのは数値だけで、会話は保存しません。
+
+![30 秒のツアー：モデル別の日ごとのトークン、コスト、モデル別のターン時間、中断されたターンとエラー、1 つのセッションのターンとツール呼び出し、指摘、トレイパネル](docs/images/demo-ja.gif)
+
+TokenDot は macOS、Windows、Linux 向けのデスクトップアプリです。
+
+| OS | 内容 | インストール |
+| --- | --- | --- |
+| macOS 12 以降 | 今日のトークンを表示するメニューバー項目、トレイパネル、メインウィンドウ | [ディスクイメージ](#macos) |
+| Windows（x64） | システムトレイのアイコン、トレイパネル、メインウィンドウ | [インストーラー](#windows) |
+| Linux（x86_64） | メインウィンドウとトレイメニュー | [AppImage、.deb、.rpm](#linux) |
+
+<sub>アニメーションとスクリーンショットには、組み込みのサンプルデータを使っています。</sub>
+
+## 表示できること
+
+- **使用量とコスト。** トークンがどこに使われているかを、エージェント、モデル、プロジェクト、起動元（対話での利用、自動化、サブエージェント）別に表示し、API 価格での推定コストも出します。TokenDot は独自に履歴を保持するため、グラフは、エージェントのセッションファイルに残っている期間より前までさかのぼれます。
+- **速度。** どのモデルが、いつから遅くなったか。ターン時間、モデルリクエストの時間、ツール呼び出しの時間、初回トークンまでの時間を、P50 と P90 の推移で表示します。
+- **品質。** どこで問題が起きたか。中断されたターン、API エラー、ツールの失敗を、それぞれ発生したセッションへのリンク付きで表示します。
+- **プランの使用制限。** 5 時間制限と週間制限にどれだけ近づいているかを、履歴付きで表示します。対象は Codex、Claude Code（[設定が 1 つ必要](#claude-code-のプランの使用制限)）、Antigravity 経由の Gemini、Kimi Code（既定ではオフ）です。
+- **一斉リセットのお知らせ。** Codex や Gemini の使用制限の一斉リセットが告知されたときや実施されたときに知らせるので、残りを温存するか使い切るかを判断できます。どちらのお知らせもオフにできます。
+- **セッション。** セッションの中で何が起きたか。ターン、リクエスト、ツール呼び出しを 1 本のタイムラインに並べます。プロンプトと返答は、開いたときにエージェント自身のファイルから読み込み、保存しません。
+- **指摘。** トークンを無駄にしたり手戻りを生んだりする習慣を、ルールで指摘します。たとえば、ファイルを読むだけのターンに最も高価なモデルを使っている場合です。各指摘は該当するセッションを示し、数週間にわたって 1 つの数値を追跡するので、変えたことが効いたかどうかがわかります。
+- **インサイト**（任意）。何が作業を遅くしていて、代わりに何を試せばよいか。手元の `claude` か `codex` のコマンドラインが、直近 7 日間のセッションからサンプルを読みます。各提案は根拠となるセッションを示し、次のレポートで効果があったかを確認します。[データの扱い](#データの扱い)を参照してください。
+
+<p>
+  <img src="docs/images/tray.png" width="300" alt="トレイパネル：今日のトークンとコスト、モデル別のトークン、Codex と Claude Code のプランの使用制限">
+  &nbsp;
+  <img src="docs/images/findings.png" width="520" alt="指摘ページ：間が空いた後に再構築されたプロンプトキャッシュと、読み取り専用のターンに使われた最上位モデル">
+</p>
+
+![速度セクション：30 日間のモデル別ターン時間 P50](docs/images/speed.png)
+
+## 他のツールとの違い
+
+よく使われているオープンソースのツール 2 つが、この一部をカバーしています。
+
+- [ccusage](https://github.com/ryoppippi/ccusage) はコマンドラインツールです。約 20 種類のコーディングエージェントのローカルファイルを読み、トークンとコストを日、週、月、セッションごとにレポートし、JSON でも出力できます。ターミナルでのちょっとしたレポートやスクリプトに向いています。
+- [CodexBar](https://github.com/steipete/CodexBar) は macOS と Linux 向けのメニューバーアプリです。すでにあるログイン（OAuth、API キー、ブラウザーの Cookie、コマンドラインツール）を使い、約 100 の AI プロバイダーのプランの使用制限とリセット時刻を表示します。
+
+TokenDot が現在対応しているのは 4 つのエージェントですが、それぞれをより深く見られます。
+
+- SQLite に独自の履歴を保持するため、グラフは、エージェントのセッションファイルに残っている期間より前までさかのぼれます。
+- 速度（ターン時間、モデルリクエストの時間、ツール呼び出しの時間、初回トークンまでの時間）と品質（中断されたターン、API エラー、ツールの失敗）を、モデル別・時系列で計測します。
+- 各セッションのターン、モデルリクエスト、ツール呼び出しをタイムラインに並べ、エラーから発生したセッションへたどれます。
+- 指摘は、トークンを無駄にする習慣を示し、その後も数週間にわたって 1 つの数値を追跡します。
+- Codex や Gemini の使用制限の一斉リセットが告知されたときや実施されたときに、リセットされる使用制限のすぐ横で知らせます。
+- エージェントには何もインストールしません。エージェントがすでに書き出しているファイルを読むだけで、プロキシ、フック、ラッパーコマンド、API キー、ブラウザーの Cookie は使いません。任意の手順が 1 つだけあります。Claude Code のプランの使用制限を表示するためのステータスラインの変更で、これは Claude Code に任せられます。
+
+この比較は、2026 年 12 月時点の各プロジェクトの README に基づいています。
+
+## インストール
+
+[Releases](https://github.com/710leo/tokendot/releases) ページの各リリースには、macOS、Windows、Linux 向けのインストーラーと、それらを検証するための `SHA256SUMS` ファイルがあります。
+
+### macOS
+
+macOS 12 以降が必要です。Apple シリコンと Intel のどちらにも対応しています。
+
+1. [Releases](https://github.com/710leo/tokendot/releases) から `TokenDot-<version>-universal.dmg` をダウンロードします。アプリは署名済みで、Apple の公証も受けています。
+2. ディスクイメージを開き、TokenDot を「アプリケーション」にドラッグします。
+3. TokenDot を開きます。メニューバーに今日のトークン数が表示されます。クリックするとトレイパネルが開き、右クリックすると **TokenDot を開く** と **終了** が表示されます。
+
+### Windows
+
+インストーラーは 64 ビット（x64）の Windows 用です。
+
+1. [Releases](https://github.com/710leo/tokendot/releases) から `TokenDot-<version>-windows-x64-setup.exe` をダウンロードします。`TokenDot-<version>-windows-x64.msi` も同じアプリをインストールするもので、MSI パッケージを配布するツール向けです。
+2. インストーラーを実行します。インストーラーはコード署名されていないため、Microsoft Defender SmartScreen が「Windows によって PC が保護されました」と表示することがあります。その場合は **詳細情報** をクリックし、続けて **実行** をクリックしてください。
+3. スタートメニューから TokenDot を開きます。トレイアイコンをクリックするとトレイパネルが開き、右クリックすると **TokenDot を開く** と **終了** が表示されます。
+
+### Linux
+
+パッケージは x86_64 用です。Ubuntu 22.04 でビルドしているため、それと同じかより新しいディストリビューション（glibc 2.35 以降）が必要です。[Releases](https://github.com/710leo/tokendot/releases) からいずれかをダウンロードしてください。
+
+- Debian、Ubuntu とその派生ディストリビューション：`TokenDot-<version>-linux-amd64.deb`。`sudo apt install ./TokenDot-<version>-linux-amd64.deb` でインストールします。
+- Fedora など RPM ベースのシステム：`TokenDot-<version>-linux-x86_64.rpm`。Fedora では `sudo dnf install ./TokenDot-<version>-linux-x86_64.rpm` でインストールします。
+- その他のディストリビューション：`TokenDot-<version>-linux-x86_64.AppImage`。`chmod +x` で実行権限を付けて実行します。AppImage には FUSE 2（`libfuse2`）が必要です。
+
+Linux にはトレイパネルがありません。トレイアイコンをクリックすると、**TokenDot を開く** と **終了** のメニューが開きます。
+
+### ソースからビルド
+
+Go 1.26 以降、Node.js 22.13 以降、pnpm 11、Rust 1.80 以降に加えて、お使いの OS で Tauri が必要とするもの（[Tauri の前提条件](https://v2.tauri.app/start/prerequisites/)）が必要です。macOS では Xcode Command Line Tools、Windows では Microsoft C++ Build Tools と WebView2、Linux では WebKitGTK と関連パッケージです。pnpm と rustup は、リポジトリで固定されたバージョン（`packageManager`、`rust-toolchain.toml`）に切り替わり、初回使用時にそれをダウンロードします。ビルドには `make` と `bash` を使います。Windows では、MSYS2 など両方が使えるシェルから実行してください。
+
+```sh
+make desktop
+```
+
+成果物は `desktop/src-tauri/target/release/bundle/` に出力されます。macOS ではアプリとディスクイメージ、Windows では `.msi` とセットアップ用の `.exe`、Linux では `.deb`、`.rpm`、`.AppImage` パッケージです。
+
+### TokenDot が読むファイル
+
+初回起動時、TokenDot はディスク上にすでにあるセッションファイルを読み込みます。通常は数秒で終わります。その後は、エージェントが書き込む新しいセッションを追いかけて読み込みます。
+
+TokenDot は次のフォルダーを読みます。エージェントのデータを移動した場合は、最後の列の環境変数を設定してください。
+
+| エージェント | フォルダー | 環境変数 |
+| --- | --- | --- |
+| Claude Code | `~/.claude/projects/` | `CLAUDE_CONFIG_DIR` |
+| Codex | `~/.codex/sessions/` | `CODEX_HOME` |
+| Antigravity | `~/.gemini/antigravity-cli/conversations/`（CLI）と `~/.gemini/antigravity/conversations/`（アプリ） | `AGY_HOME` |
+| Kimi Code | `~/.kimi-code/sessions/` | `KIMI_CODE_HOME` |
+
+TokenDot はこれらのファイルを読むだけです。変更はせず、フックもインストールしません。
+
+## Claude Code のプランの使用制限
+
+Claude Code は、プランの使用制限をセッションファイルに書き込みません。代わりに、ステータスラインのコマンドに渡します。ステータスラインが更新されるたびに、コマンドは標準入力で JSON を受け取ります。そこには、5 時間制限と週間制限をどれだけ使ったかと、いつリセットされるかが含まれています。これはサブスクリプションでログインしている場合だけで、API キーの場合はありません。
+
+TokenDot がこれを読めるように、ステータスラインでこの JSON をファイルに保存する必要があります。いちばん簡単なのは Claude Code に任せる方法です。次の内容を Claude Code に貼り付けてください。
+
+```text
+Claude Code のステータスラインを設定して、入力を TokenDot 用にも保存するようにしてください。
+1. ~/.claude/settings.json（CLAUDE_CONFIG_DIR 環境変数が設定されている場合は $CLAUDE_CONFIG_DIR/settings.json）で statusLine の設定を探してください。
+2. ステータスラインがまだない場合は、標準入力を /tmp/claude-statusline-last.json に保存して "Claude Code" と出力する ~/.claude/statusline.sh を作成し、実行権限を付けて、"statusLine": {"type": "command", "command": "~/.claude/statusline.sh"} を設定してください。
+3. ステータスラインがシェルスクリプトを実行している場合は、そのスクリプトの先頭に次の 2 行を追加してください。スクリプトがすでに input=$(cat) で標準入力を読んでいる場合は、1 行目は省きます。標準入力は 1 回しか読めないため、スクリプト内でその後に標準入力を読んでいる箇所は、代わりに $input を使うように変えてください。
+   input=$(cat)
+   printf '%s' "$input" > /tmp/claude-statusline-last.json
+4. それ以外のもの（インラインのコマンド、npx パッケージ、別の言語のスクリプト）を実行している場合は、新しいシェルスクリプト（そのファイルがまだなければ ~/.claude/statusline.sh）を作成し、同じ方法で標準入力を保存してから、$input を元のコマンドにパイプで渡してください。statusLine はその新しいスクリプトを指すようにします。
+ステータスラインの表示内容はそのままにし、他の設定は変えないでください。最後に、小さな JSON をステータスラインのコマンドにパイプで渡して、問題なく動くことと /tmp/claude-statusline-last.json が書き出されたことを確認し、何を変えたかを教えてください。
+```
+
+<details>
+<summary>手動で設定する</summary>
+
+ステータスラインのスクリプトの先頭に、次の 2 行を追加します。
+
+```sh
+input=$(cat)
+printf '%s' "$input" > /tmp/claude-statusline-last.json
+```
+
+スクリプトがすでに `input=$(cat)` で標準入力を読んでいる場合は、2 行目だけを追加します。標準入力は 1 回しか読めないため、スクリプト内でその後に標準入力を読んでいた箇所は、代わりに `$input` を使うようにしてください。
+
+ステータスラインのスクリプトがまだない場合は、`~/.claude/statusline.sh` を作成します。
+
+```sh
+#!/bin/sh
+input=$(cat)
+printf '%s' "$input" > /tmp/claude-statusline-last.json
+echo "Claude Code"    # ステータスラインに表示したい内容
+```
+
+`chmod +x ~/.claude/statusline.sh` で実行権限を付け、`~/.claude/settings.json` に次の内容を追加します。
+
+```json
+{
+  "statusLine": { "type": "command", "command": "~/.claude/statusline.sh" }
+}
+```
+
+</details>
+
+次に Claude Code がステータスラインを更新すると、トレイパネルに使用制限が表示されます。ファイルを別の場所に保存したい場合は、スクリプト内のパスを変更し、同じパスを **設定 → Claude Code の使用制限** に入力してください。そこでは、TokenDot がファイルを見つけられたかどうかも確認できます。ファイルがない場合、TokenDot が使用制限を知るのは、リクエストがその使用制限で拒否されたときだけです。その使用制限は使用率 100% として、リセット時刻とともに表示されます。
+
+他のエージェントは、1 つの例外を除いて設定は不要です。Codex の使用制限はセッションファイルから取得します。Gemini の使用制限は、トレイパネルを開いたときに、インストール済みの `agy` コマンドを通じて読み取ります。Kimi Code はローカルに使用制限を記録しません。TokenDot はお使いの Kimi Code のログインを使って Kimi に問い合わせることもできますが、**設定 → Kimi Code の使用制限** でオンにするまではオフです。
+
+## データの保存場所
+
+| OS | フォルダー |
+| --- | --- |
+| macOS | `~/Library/Application Support/TokenDot/` |
+| Windows | `%LOCALAPPDATA%\TokenDot\` |
+| Linux | `$XDG_DATA_HOME/tokendot/`、または `~/.local/share/tokendot/` |
+
+このフォルダーには、SQLite データベースの `tokendot.db`（とその `-wal` ファイル、`-shm` ファイル）と、小さなキャッシュファイルがあります。キャッシュファイルは、価格表を更新した場合の `prices.json`、リセットのお知らせのキャッシュ、最後のアップデート確認の結果です。**設定 → データ** からリンクしているステータスページでは、データベースの場所と、各エージェントから読み取った内容を確認できます。
+
+詳細（リクエスト、ターン、ツール呼び出し）は既定で 13 か月保持し、1 時間ごとの合計は無期限に保持するため、推移は途切れません。保持期間は **設定 → 一般** で変更できます。
+
+## アンインストール
+
+### macOS
+
+1. TokenDot を終了します。メニューバーの項目を右クリックし、**終了** を選びます。
+2. `/Applications/TokenDot.app` を削除します。
+3. データとアプリの設定を削除します。
+
+   ```sh
+   rm -rf ~/Library/Application\ Support/TokenDot
+   rm -rf ~/Library/WebKit/com.tokendot.desktop ~/Library/Caches/com.tokendot.desktop
+   rm -f ~/Library/Preferences/com.tokendot.desktop.plist
+   ```
+
+### Windows
+
+1. TokenDot を終了します。トレイアイコンを右クリックし、**終了** を選びます。
+2. **設定 → アプリ** で TokenDot をアンインストールします。
+3. `%LOCALAPPDATA%\TokenDot\` と `%LOCALAPPDATA%\com.tokendot.desktop\` を削除します。
+
+### Linux
+
+1. トレイメニューから TokenDot を終了します。
+2. インストールしたパッケージを削除するか、AppImage を削除します。
+3. `~/.local/share/tokendot/`（または `$XDG_DATA_HOME/tokendot/`）を削除し、`~/.local/share/com.tokendot.desktop/` と `~/.cache/com.tokendot.desktop/` があればそれも削除します。
+
+Claude Code のプランの使用制限を設定していた場合は、その変更も元に戻してください。ステータスラインのスクリプトから 2 行を削除します。元のステータスラインのコマンドを包む新しいスクリプトを作成していた場合は、`statusLine` を元のコマンドに戻し、そのスクリプトを削除します。そのあと、保存されたファイルを削除します。これも Claude Code に頼めます。
+
+TokenDot はログイン項目、バックグラウンドサービス、フックを追加しません。エージェント自身のファイルも元のままです。
+
+## データの扱い
+
+TokenDot のデータベースに保存するのは、トークン数、コスト、所要時間、エラーの種類といった数値です。セッションを探せるように、エージェントが付けた各セッションのタイトル、作業ディレクトリ、セッションファイルのパスも保存します。プロンプトや返答をデータベースにコピーすることはありません。セッションを開くと、TokenDot はエージェント自身のファイルから会話を読み込んで表示し、秘密情報らしき文字列をマスクして、何も保存しません。
+
+収集、グラフ、指摘は、すべて手元のマシン上で処理します。TokenDot がインターネットに接続するのは次の場合だけです。
+
+| 内容 | タイミング | 接続先 |
+| --- | --- | --- |
+| Codex 一斉リセットのお知らせ | トレイパネルを開いたときに、Codex の使用制限がある場合。既定でオンで、**設定 → Codex 一斉リセット** でオフにできます。 | `codex-reset.com`（UI の言語とタイムゾーンを送信） |
+| Gemini 一斉リセットのお知らせ | トレイパネルを開いたときに、Gemini の使用制限がある場合。既定でオンで、**設定 → Gemini 一斉リセット** でオフにできます。 | `nextreset.org` |
+| Gemini の使用制限 | トレイパネルを開いたとき、または使用制限を再取得したとき | インストール済みの `agy` コマンド（Antigravity のログインを使用） |
+| Kimi Code の使用制限 | 既定でオフ。オンにすると、トレイパネルを開いたとき、または使用制限を再取得したとき。 | `api.kimi.com`（Kimi Code のログインを使用） |
+| 価格表 | **設定 → 価格** で **組み込み価格を更新** をクリックしたときだけ | GitHub 上の LiteLLM の価格ファイル |
+| アップデートの確認 | トレイパネルかメインウィンドウを開いたとき（1 日 1 回まで）。既定でオンで、**設定 → 一般** でオフにできます。 | `api.github.com`（このリポジトリの最新リリースを確認） |
+| モデル分析 | 既定でオフ | 手元の `claude` か `codex` のコマンド |
+
+モデル分析では、インストール済みの `claude` か `codex` のコマンドラインを、少数のサンプルセッションの要約に対して実行し、ルールでは判断できないこと（たとえば、あるタスクでなぜ手戻りが必要になったか）を判断させます。要約には、入力したプロンプトが含まれます。要約は、そのエージェントですでに使っているプロバイダーに既存のログインを通じて送られ、プランの使用量に加算されます。結果は手元のマシンに保存され、根拠としてプロンプトの短い抜粋を引用することがあります。オンにする前に、TokenDot は送信される内容を表示します。
+
+## 開発
+
+`make test` で Go と Web のユニットテストを実行し、`cd web && pnpm dev` でサンプルデータを使ってインターフェースを起動できます。
+
+## フィードバック
+
+質問やアイデアは [Discussions](https://github.com/710leo/tokendot/discussions) へ、バグは [Issues](https://github.com/710leo/tokendot/issues) へお寄せください。数値がおかしいと思ったら、**設定 → データ** のステータスページで各エージェントから読み取った内容を確認できるので、報告の際に役立ちます。セキュリティの問題は、[SECURITY.md](SECURITY.md) に書かれた方法で非公開で報告してください。
+
+TokenDot は現在、プルリクエストを受け付けていません。バグ報告やアイデアは、Issues や Discussions で歓迎します。
+
+## 免責事項
+
+TokenDot は独立したプロジェクトです。Anthropic、OpenAI、Google、Moonshot AI とは提携しておらず、これらの企業による承認や支援も受けていません。Claude Code、Codex、Antigravity、Gemini、Kimi Code は各所有者の名称または商標であり、ここでは TokenDot がどのツールのデータを読むかを示すためだけに使っています。
+
+コストは API の公開価格に基づく推定値であり、プランや請求書で実際に請求される金額ではありません。一斉リセットのお知らせは、独立したコミュニティサイトである [codex-reset.com](https://codex-reset.com/) と [NextReset](https://nextreset.org/) のデータに基づいており、公式のスケジュールではありません。
+
+## ライセンス
+
+TokenDot は [Apache License 2.0](LICENSE) でライセンスされています。組み込みの価格表（`internal/pricing/builtin.json`）は、MIT ライセンスの [LiteLLM](https://github.com/BerriAI/litellm) のモデル価格ファイルに基づいています。[NOTICE](NOTICE) を参照してください。インストーラーには、サードパーティの Go モジュール、Rust クレート、npm パッケージも含まれており、それぞれのライセンスとともに [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES) に記載しています。Linux の AppImage には、Ubuntu のシステムライブラリ（GTK、WebKitGTK など）もそれぞれのライセンス（主に LGPL）で含まれており、イメージ内の `usr/lib/TokenDot/SYSTEM_LIBRARIES` に一覧があります。
