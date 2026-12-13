@@ -121,17 +121,14 @@ h1:lang(zh) { line-height: 1.2; letter-spacing: 0; }
   background: var(--raised); box-shadow: var(--overlay-shadow);
 }
 .pop-sec { padding: 10px 14px; border-bottom: 1px solid var(--line); }
-.pop-sec:last-child { border-bottom: 0; }
-.pop-head { padding-bottom: 12px; }
+/* Today: the total with its cost at the right end of the same baseline, then the strip and the rows that split it by model. */
+.pop-day { padding-bottom: 8px; }
 .pop-when { display: block; font-size: 12px; color: var(--ink-3); }
-.pop-head-main { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-top: 4px; }
+.pop-head-main { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-top: 2px; }
 .pop-today { font-size: 28px; font-weight: 600; line-height: 1.2; letter-spacing: -0.01em; white-space: nowrap; }
 .pop-unit { margin-left: 6px; font-size: 13px; font-weight: 400; letter-spacing: 0; color: var(--ink-2); }
-.pop-cost { text-align: right; }
-.pop-cost .pop-when { line-height: 1.25; }
-.pop-cost-v { display: block; font-size: 15px; font-weight: 600; line-height: 1.25; white-space: nowrap; }
-.pop-h { margin-bottom: 6px; font-size: 12px; color: var(--ink-3); }
-.pop-strip { display: flex; gap: 2px; height: 8px; margin-bottom: 6px; }
+.pop-cost-v { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pop-strip { display: flex; gap: 2px; height: 8px; margin: 10px 0 6px; }
 .pop-strip i { flex-basis: 0; min-width: 3px; }
 .pop-strip i:first-child { border-radius: 4px 0 0 4px; }
 .pop-strip i:last-child { border-radius: 0 4px 4px 0; }
@@ -141,11 +138,10 @@ h1:lang(zh) { line-height: 1.2; letter-spacing: 0; }
 .pop-strip i:nth-child(4) { flex-grow: 6.5; }
 .pop-strip i:nth-child(5) { flex-grow: 1.1; }
 .pop-strip i:nth-child(6) { flex-grow: 1.2; }
-.pop-model { display: grid; grid-template-columns: minmax(0, 1fr) 64px 52px; align-items: center; gap: 8px; min-height: 24px; }
+.pop-model { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 24px; }
 .pop-model .ident { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
 .pop-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pop-model .cost { text-align: right; color: var(--ink-3); white-space: nowrap; }
-.pop-model .r { text-align: right; white-space: nowrap; }
+.pop-model .r { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .dot { flex: none; display: inline-block; width: 8px; height: 8px; border-radius: 50%; }
 .c1 { background: var(--s1); }
 .c2 { background: var(--s2); }
@@ -153,23 +149,35 @@ h1:lang(zh) { line-height: 1.2; letter-spacing: 0; }
 .c4 { background: var(--s4); }
 .c7 { background: var(--s7); }
 .c-other { background: var(--s-other); }
-.limit + .limit { margin-top: 8px; }
-.pop-row { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; min-height: 22px; }
-.limit-head { display: inline-flex; align-items: baseline; gap: 6px; min-width: 0; }
-.limit-name { flex: none; white-space: nowrap; }
+/* The limits as one small table: a header names the used share and the reset time once, each agent has a line
+   with its global reset reminder at the right end, and each window a row. One grid, so the columns line up across agents. */
+.pop-limits { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; column-gap: 8px; align-items: center; padding-top: 6px; border-bottom: 0; }
+.lim-head, .lim-group, .limit { display: contents; }
+.lim-head > span { display: flex; align-items: center; min-height: 22px; font-size: 12px; color: var(--ink-3); white-space: nowrap; }
+.lim-head .t { grid-column: 1 / 3; }
+.lim-head .c { justify-content: flex-end; }
+.lim-agent { grid-column: 1 / -1; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; min-height: 22px; }
+.lim-group + .lim-group .lim-agent { margin-top: 6px; }
+.lim-agent-name { flex: none; font-weight: 600; white-space: nowrap; }
 .pop-reset {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis;
   font-size: 12px; font-weight: 600; white-space: nowrap;
   text-decoration: underline dotted var(--ink-3); text-underline-offset: 3px;
 }
-.limit-reset { flex: none; font-size: 12px; color: var(--ink-3); white-space: nowrap; }
-.limit-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; }
-.meter { height: 4px; border-radius: 2px; background: var(--selected); }
-.meter i { display: block; height: 4px; border-radius: 2px; background: var(--ink-2); }
+.limit-win { display: flex; align-items: center; min-height: 24px; color: var(--ink-2); white-space: nowrap; }
+.meter { height: 6px; border-radius: 3px; background: var(--selected); }
+.meter i { display: block; height: 6px; border-radius: 3px; background: var(--ink-2); }
 .meter .w18 { width: 18%; }
 .meter .w23 { width: 23%; }
 .meter .w41 { width: 41%; }
 .meter .w59 { width: 59%; }
-.limit-used { min-width: 52px; text-align: right; white-space: nowrap; }
+.limit-used { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.limit-left { margin-left: 4px; text-align: right; font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* The last row: the reset reminders' data credit, quieter than --ink-3, and Quit. */
+.pop-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 14px 4px; }
+.pop-credit { min-width: 0; font-size: 11px; line-height: 1.35; color: var(--ink-3); color: color-mix(in srgb, var(--ink-3) 62%, var(--raised)); }
+.pop-credit-link { text-decoration: underline; text-underline-offset: 2px; text-decoration-color: var(--line); color: var(--ink-3); color: color-mix(in srgb, var(--ink-3) 74%, var(--raised)); }
+.pop-quit { flex: none; display: inline-flex; align-items: center; height: 24px; margin-right: -6px; padding: 0 6px; font-size: 12px; white-space: nowrap; color: var(--ink-3); color: color-mix(in srgb, var(--ink-3) 74%, var(--raised)); }
 
 /* Tour video in a hairline frame, like the screenshots. The hero's bottom padding is the gap above it. */
 .tour { padding: 0 0 88px; }

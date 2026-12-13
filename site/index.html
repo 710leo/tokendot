@@ -26,7 +26,7 @@
 <meta property="og:image" content="https://tokendot.app/assets/og-en.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="TokenDot: X-ray your coding agents. The tray panel with today's tokens and cost by model, and plan limits.">
+<meta property="og:image:alt" content="TokenDot: X-ray your coding agents. The tray panel with today's tokens and cost, tokens by model, and plan limits.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="TokenDot: X-ray your coding agents">
 <meta name="twitter:description" content="A free, open source menu bar app that shows tokens, cost, speed, errors and plan limits for Claude Code, Codex, Antigravity and Kimi Code. It only reads local session files.">
@@ -93,41 +93,34 @@
               <span>13:15</span>
             </div>
             <div class="pop">
-              <div class="pop-sec pop-head">
+              <div class="pop-sec pop-day">
                 <span class="pop-when">Today, as of 13:15</span>
                 <div class="pop-head-main">
                   <div class="pop-today"><span data-total-tokens>66.5M</span><span class="pop-unit">Tokens</span></div>
-                  <div class="pop-cost"><span class="pop-when">Cost</span><span class="pop-cost-v" data-total-cost>$73.33</span></div>
+                  <div class="pop-cost-v" data-total-cost>$73.33</div>
                 </div>
-              </div>
-              <div class="pop-sec">
-                <div class="pop-h">Today’s tokens and cost by model</div>
                 <div class="pop-strip"><i class="c1"></i><i class="c2"></i><i class="c3"></i><i class="c4"></i><i class="c7"></i><i class="c-other"></i></div>
-                <div class="pop-model" data-tokens="27000000" data-cost="33.96"><span class="ident"><i class="dot c1"></i><span class="pop-name">claude-opus-5-5</span></span><span class="cost">$33.96</span><span class="r">27.0M</span></div>
-                <div class="pop-model" data-tokens="16300000" data-cost="32.57"><span class="ident"><i class="dot c2"></i><span class="pop-name">claude-fable-5-2</span></span><span class="cost">$32.57</span><span class="r">16.3M</span></div>
-                <div class="pop-model" data-tokens="14400000" data-cost="4.89"><span class="ident"><i class="dot c3"></i><span class="pop-name">gpt-6.1-sol</span></span><span class="cost">$4.89</span><span class="r">14.4M</span></div>
-                <div class="pop-model" data-tokens="6500000" data-cost="1.53"><span class="ident"><i class="dot c4"></i><span class="pop-name">claude-haiku-5-5</span></span><span class="cost">$1.53</span><span class="r">6.5M</span></div>
-                <div class="pop-model" data-tokens="1100000"><span class="ident"><i class="dot c7"></i><span class="pop-name">gpt-6.2-preview</span></span><span class="cost">No price</span><span class="r">1.1M</span></div>
-                <div class="pop-model" data-tokens="1200000" data-cost="0.38"><span class="ident"><i class="dot c-other"></i><span class="pop-name">Other</span></span><span class="cost">$0.38</span><span class="r">1.2M</span></div>
+                <div class="pop-model" data-tokens="27000000" data-cost="33.96"><span class="ident"><i class="dot c1"></i><span class="pop-name">claude-opus-5-5</span></span><span class="r">27.0M</span></div>
+                <div class="pop-model" data-tokens="16300000" data-cost="32.57"><span class="ident"><i class="dot c2"></i><span class="pop-name">claude-fable-5-2</span></span><span class="r">16.3M</span></div>
+                <div class="pop-model" data-tokens="14400000" data-cost="4.89"><span class="ident"><i class="dot c3"></i><span class="pop-name">gpt-6.1-sol</span></span><span class="r">14.4M</span></div>
+                <div class="pop-model" data-tokens="6500000" data-cost="1.53"><span class="ident"><i class="dot c4"></i><span class="pop-name">claude-haiku-5-5</span></span><span class="r">6.5M</span></div>
+                <div class="pop-model" data-tokens="1100000"><span class="ident"><i class="dot c7"></i><span class="pop-name">gpt-6.2-preview</span></span><span class="r">1.1M</span></div>
+                <div class="pop-model" data-tokens="1200000" data-cost="0.38"><span class="ident"><i class="dot c-other"></i><span class="pop-name">Other</span></span><span class="r">1.2M</span></div>
               </div>
-              <div class="pop-sec">
-                <div class="limit">
-                  <div class="pop-row"><span class="limit-head"><span class="limit-name">Codex 5-hour limit</span></span><span class="limit-reset">Resets in 2h 13m</span></div>
-                  <div class="limit-bar"><div class="meter"><i class="w23"></i></div><span class="limit-used">23% used</span></div>
+              <div class="pop-sec pop-limits">
+                <div class="lim-head"><span class="t">Limits</span><span class="c">Used</span><span class="c">Resets in</span></div>
+                <div class="lim-group">
+                  <div class="lim-agent"><span class="lim-agent-name">Codex</span><span class="pop-reset">Global reset: By 16:15</span></div>
+                  <div class="limit"><span class="limit-win">5h</span><div class="meter"><i class="w23"></i></div><span class="limit-used">23%</span><span class="limit-left">2h 13m</span></div>
+                  <div class="limit"><span class="limit-win">7d</span><div class="meter"><i class="w59"></i></div><span class="limit-used">59%</span><span class="limit-left">3d 20h</span></div>
                 </div>
-                <div class="limit">
-                  <div class="pop-row"><span class="limit-head"><span class="limit-name">Codex weekly limit</span><span class="pop-reset">By 16:15</span></span><span class="limit-reset">Resets in 3d 20h</span></div>
-                  <div class="limit-bar"><div class="meter"><i class="w59"></i></div><span class="limit-used">59% used</span></div>
-                </div>
-                <div class="limit">
-                  <div class="pop-row"><span class="limit-head"><span class="limit-name">Claude Code 5-hour limit</span></span><span class="limit-reset">Resets in 3h 5m</span></div>
-                  <div class="limit-bar"><div class="meter"><i class="w41"></i></div><span class="limit-used">41% used</span></div>
-                </div>
-                <div class="limit">
-                  <div class="pop-row"><span class="limit-head"><span class="limit-name">Claude Code weekly limit</span></span><span class="limit-reset">Resets in 5d 2h</span></div>
-                  <div class="limit-bar"><div class="meter"><i class="w18"></i></div><span class="limit-used">18% used</span></div>
+                <div class="lim-group">
+                  <div class="lim-agent"><span class="lim-agent-name">Claude Code</span></div>
+                  <div class="limit"><span class="limit-win">5h</span><div class="meter"><i class="w41"></i></div><span class="limit-used">41%</span><span class="limit-left">3h 5m</span></div>
+                  <div class="limit"><span class="limit-win">7d</span><div class="meter"><i class="w18"></i></div><span class="limit-used">18%</span><span class="limit-left">5d 2h</span></div>
                 </div>
               </div>
+              <div class="pop-foot"><span class="pop-credit">Global reset · Data: <span class="pop-credit-link">codex-reset.com</span></span><span class="pop-quit">Quit</span></div>
             </div>
           </div>
         </div>
@@ -213,7 +206,7 @@
             <p class="note">Claude Code limits need one setup step, and Kimi Code limits are off by default. Reset data comes from codex-reset.com and NextReset, community sites that track the announcements.</p>
           </div>
           <div class="shot-pair">
-            <figure class="shot shot-tray"><img src="assets/shots/en/limits.webp" width="680" height="420" loading="lazy" decoding="async" alt="Plan limits in the tray panel: the Codex and Claude Code 5-hour and weekly limits, each with its reset time and the share used, and an announced Codex reset beside the weekly limit"></figure>
+            <figure class="shot shot-tray"><img src="assets/shots/en/limits.webp" width="680" height="368" loading="lazy" decoding="async" alt="Plan limits in the tray panel: the Codex and Claude Code 5-hour and weekly limits, each with its reset time and the share used, and an announced Codex reset at the end of the Codex line"></figure>
             <figure class="shot shot-history"><img src="assets/shots/en/limits-history.webp" width="708" height="732" loading="lazy" decoding="async" alt="Weekly quota usage on the Stats page: the share of the weekly limit Claude Code and Codex used each day over 30 days"></figure>
           </div>
         </div>

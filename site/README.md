@@ -35,7 +35,14 @@ for l in en zh; do
 done
 ```
 
-The share images (`assets/og-en.png`, `assets/og-zh.png`, 1200×630) are screenshots of the hero's slogan and tray panel, built with this stylesheet. `favicon.svg` is drawn after the app icon; `favicon-32.png` and `apple-touch-icon.png` come from `desktop/src-tauri/icons/`.
+The share images (`assets/og-en.png`, `assets/og-zh.png`, 1200×630) are screenshots of the hero's slogan and tray panel, built from the tray markup in the two pages and this stylesheet. Rerun this after changing the hero's tray panel:
+
+```sh
+cd web
+node e2e/site-og.mjs
+```
+
+The script fails if the tray panel no longer fits the image. `favicon.svg` is drawn after the app icon; `favicon-32.png` and `apple-touch-icon.png` come from `desktop/src-tauri/icons/`.
 
 Assets are cached for 30 days (`_headers`). A regenerated file keeps its name, so returning visitors may see the old one until their cache expires.
 

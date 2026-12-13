@@ -50,8 +50,9 @@
   }
 
   // Every 1.5 to 3 seconds one model gets 20K to 80K more tokens, picked by its share of
-  // today's tokens, and its cost grows at its own sample price. Stops while the tab is hidden,
-  // the panel is off screen or the visitor asks for less motion.
+  // today's tokens, and the total cost grows at that model's sample price (the rows show
+  // tokens only, as in the app). Stops while the tab is hidden, the panel is off screen or
+  // the visitor asks for less motion.
   function tickTray() {
     const tray = document.querySelector('.tray');
     if (!tray || !('IntersectionObserver' in window)) return;
@@ -59,7 +60,7 @@
     const rows = [...tray.querySelectorAll('.pop-model[data-tokens]')].map((el, i) => {
       const tokens = Number(el.dataset.tokens);
       const cost = el.dataset.cost == null ? null : Number(el.dataset.cost);
-      return { tokens, cost, price: cost == null ? 0 : cost / tokens, tokEl: el.querySelector('.r'), costEl: el.querySelector('.cost'), seg: segs[i] };
+      return { tokens, cost, price: cost == null ? 0 : cost / tokens, tokEl: el.querySelector('.r'), seg: segs[i] };
     });
     const totalTok = tray.querySelector('[data-total-tokens]');
     const totalCost = tray.querySelector('[data-total-cost]');
@@ -90,10 +91,7 @@
       for (const r of rows) {
         tokens += r.tokens;
         r.tokEl.textContent = fmtTok(r.tokens);
-        if (r.cost != null) {
-          cost += r.cost;
-          r.costEl.textContent = fmtUSD(r.cost);
-        }
+        if (r.cost != null) cost += r.cost;
         if (r.seg) r.seg.style.flexGrow = String(r.tokens / 1e6);
       }
       totalTok.textContent = fmtTok(tokens);

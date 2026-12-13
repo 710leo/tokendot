@@ -1,0 +1,56 @@
+// The website's 1200x630 share images (site/assets/og-en.png and og-zh.png): the slogan
+// beside the hero's tray panel, taken from each page's own markup and the site's stylesheet.
+//
+//   node e2e/site-og.mjs
+//
+// Run it after changing the slogan or the hero's tray panel.
+import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { sleep, startChrome } from './cdp.mjs';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const SITE = resolve(HERE, '../../site');
+const OUT = join(HERE, 'out/site-og');
+const W = 1200, H = 630;
+const MAX_BYTES = 300 * 1024;
+const pages = {
+  en: { file: 'index.html', lang: 'en', slogan: 'X-ray your coding agents.' },
+  zh: { file: 'zh/index.html', lang: 'zh-Hans', slogan: '<span class="nobr">给 coding agents</span> <span class="nobr">拍张 X 光</span>' },
+};
+
+const css = `
+body { margin: 0; }
+.og { box-sizing: border-box; width: ${W}px; height: ${H}px; display: flex; align-items: center; justify-content: space-between; padding: 0 88px 0 96px; background: var(--surface); }
+.og-brand { display: flex; align-items: center; gap: 14px; font-size: 30px; font-weight: 600; }
+.og-brand .brand-dot { width: 18px; height: 18px; }
+.og h1 { margin-top: 40px; max-width: 8.5em; font-size: 76px; }
+.og .hero-visual { justify-self: auto; }
+`;
+
+mkdirSync(OUT, { recursive: true });
+const c = await startChrome();
+try {
+  for (const [key, p] of Object.entries(pages)) {
+    const html = readFileSync(join(SITE, p.file), 'utf8');
+    const tray = html.slice(html.indexOf('<div class="tray"'), html.indexOf('<p class="tray-caption">')).trim();
+    const doc = `<!DOCTYPE html><html lang="${p.lang}"><head><meta charset="utf-8">
+<link rel="stylesheet" href="${pathToFileURL(join(SITE, 'styles.css')).href}"><style>${css}</style></head>
+<body><div class="og"><div><div class="og-brand"><span class="brand-dot"></span>TokenDot</div><h1>${p.slogan}</h1></div>
+<div class="hero-visual">${tray}</div></div></body></html>`;
+    const src = join(OUT, `og-${key}.html`);
+    writeFileSync(src, doc);
+    await c.viewport(W, H, { scale: 1 });
+    await c.navigate(pathToFileURL(src).href, `document.readyState === 'complete'`);
+    await sleep(500);
+    // The panel must fit inside the image with some room to spare.
+    const [top, bottom] = await c.ev(`(()=>{const r=document.querySelector('.tray').getBoundingClientRect();return [r.top, r.bottom]})()`);
+    if (top < 24 || bottom > H - 24) throw new Error(`${key}: the tray panel spans ${top}-${bottom} px of ${H}`);
+    const out = join(SITE, `assets/og-${key}.png`);
+    await c.shot(out, { clip: { x: 0, y: 0, width: W, height: H } });
+    const size = statSync(out).size;
+    console.log(out, Math.round(size / 1024), 'KB', size > MAX_BYTES ? 'over 300 KB' : '');
+  }
+} finally {
+  await c.stop();
+}

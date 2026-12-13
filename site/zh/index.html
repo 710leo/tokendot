@@ -26,7 +26,7 @@
 <meta property="og:image" content="https://tokendot.app/assets/og-zh.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="TokenDot：给 coding agents 拍张 X 光。托盘面板显示今天按模型的 Token 和费用，以及套餐额度。">
+<meta property="og:image:alt" content="TokenDot：给 coding agents 拍张 X 光。托盘面板显示今天的 Token 和费用、按模型的 Token，以及套餐额度。">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="TokenDot：给 coding agents 拍张 X 光">
 <meta name="twitter:description" content="TokenDot 是免费开源的桌面应用，统计 Claude Code、Codex、Antigravity 和 Kimi Code 的 Token、费用、速度、错误和套餐额度。只读本地会话文件，不加代理，不需要 API Key 和账号。">
@@ -93,41 +93,34 @@
               <span>13:15</span>
             </div>
             <div class="pop">
-              <div class="pop-sec pop-head">
+              <div class="pop-sec pop-day">
                 <span class="pop-when">今天，截至 13:15</span>
                 <div class="pop-head-main">
                   <div class="pop-today"><span data-total-tokens>66.5M</span><span class="pop-unit">Token</span></div>
-                  <div class="pop-cost"><span class="pop-when">费用</span><span class="pop-cost-v" data-total-cost>$73.33</span></div>
+                  <div class="pop-cost-v" data-total-cost>$73.33</div>
                 </div>
-              </div>
-              <div class="pop-sec">
-                <div class="pop-h">今天的 Token 和费用，按模型</div>
                 <div class="pop-strip"><i class="c1"></i><i class="c2"></i><i class="c3"></i><i class="c4"></i><i class="c7"></i><i class="c-other"></i></div>
-                <div class="pop-model" data-tokens="27000000" data-cost="33.96"><span class="ident"><i class="dot c1"></i><span class="pop-name">claude-opus-5-5</span></span><span class="cost">$33.96</span><span class="r">27.0M</span></div>
-                <div class="pop-model" data-tokens="16300000" data-cost="32.57"><span class="ident"><i class="dot c2"></i><span class="pop-name">claude-fable-5-2</span></span><span class="cost">$32.57</span><span class="r">16.3M</span></div>
-                <div class="pop-model" data-tokens="14400000" data-cost="4.89"><span class="ident"><i class="dot c3"></i><span class="pop-name">gpt-6.1-sol</span></span><span class="cost">$4.89</span><span class="r">14.4M</span></div>
-                <div class="pop-model" data-tokens="6500000" data-cost="1.53"><span class="ident"><i class="dot c4"></i><span class="pop-name">claude-haiku-5-5</span></span><span class="cost">$1.53</span><span class="r">6.5M</span></div>
-                <div class="pop-model" data-tokens="1100000"><span class="ident"><i class="dot c7"></i><span class="pop-name">gpt-6.2-preview</span></span><span class="cost">无价格</span><span class="r">1.1M</span></div>
-                <div class="pop-model" data-tokens="1200000" data-cost="0.38"><span class="ident"><i class="dot c-other"></i><span class="pop-name">其他</span></span><span class="cost">$0.38</span><span class="r">1.2M</span></div>
+                <div class="pop-model" data-tokens="27000000" data-cost="33.96"><span class="ident"><i class="dot c1"></i><span class="pop-name">claude-opus-5-5</span></span><span class="r">27.0M</span></div>
+                <div class="pop-model" data-tokens="16300000" data-cost="32.57"><span class="ident"><i class="dot c2"></i><span class="pop-name">claude-fable-5-2</span></span><span class="r">16.3M</span></div>
+                <div class="pop-model" data-tokens="14400000" data-cost="4.89"><span class="ident"><i class="dot c3"></i><span class="pop-name">gpt-6.1-sol</span></span><span class="r">14.4M</span></div>
+                <div class="pop-model" data-tokens="6500000" data-cost="1.53"><span class="ident"><i class="dot c4"></i><span class="pop-name">claude-haiku-5-5</span></span><span class="r">6.5M</span></div>
+                <div class="pop-model" data-tokens="1100000"><span class="ident"><i class="dot c7"></i><span class="pop-name">gpt-6.2-preview</span></span><span class="r">1.1M</span></div>
+                <div class="pop-model" data-tokens="1200000" data-cost="0.38"><span class="ident"><i class="dot c-other"></i><span class="pop-name">其他</span></span><span class="r">1.2M</span></div>
               </div>
-              <div class="pop-sec">
-                <div class="limit">
-                  <div class="pop-row"><span class="limit-head"><span class="limit-name">Codex 5 小时额度</span></span><span class="limit-reset">2 小时 13 分钟后重置</span></div>
-                  <div class="limit-bar"><div class="meter"><i class="w23"></i></div><span class="limit-used">已用 23%</span></div>
+              <div class="pop-sec pop-limits">
+                <div class="lim-head"><span class="t">额度</span><span class="c">已用</span><span class="c">距重置</span></div>
+                <div class="lim-group">
+                  <div class="lim-agent"><span class="lim-agent-name">Codex</span><span class="pop-reset">全局重置：预告 16:15 前</span></div>
+                  <div class="limit"><span class="limit-win">5h</span><div class="meter"><i class="w23"></i></div><span class="limit-used">23%</span><span class="limit-left">2h 13m</span></div>
+                  <div class="limit"><span class="limit-win">7d</span><div class="meter"><i class="w59"></i></div><span class="limit-used">59%</span><span class="limit-left">3d 20h</span></div>
                 </div>
-                <div class="limit">
-                  <div class="pop-row"><span class="limit-head"><span class="limit-name">Codex 周额度</span><span class="pop-reset">预告 16:15 前</span></span><span class="limit-reset">3 天 20 小时后重置</span></div>
-                  <div class="limit-bar"><div class="meter"><i class="w59"></i></div><span class="limit-used">已用 59%</span></div>
-                </div>
-                <div class="limit">
-                  <div class="pop-row"><span class="limit-head"><span class="limit-name">Claude Code 5 小时额度</span></span><span class="limit-reset">3 小时 5 分钟后重置</span></div>
-                  <div class="limit-bar"><div class="meter"><i class="w41"></i></div><span class="limit-used">已用 41%</span></div>
-                </div>
-                <div class="limit">
-                  <div class="pop-row"><span class="limit-head"><span class="limit-name">Claude Code 周额度</span></span><span class="limit-reset">5 天 2 小时后重置</span></div>
-                  <div class="limit-bar"><div class="meter"><i class="w18"></i></div><span class="limit-used">已用 18%</span></div>
+                <div class="lim-group">
+                  <div class="lim-agent"><span class="lim-agent-name">Claude Code</span></div>
+                  <div class="limit"><span class="limit-win">5h</span><div class="meter"><i class="w41"></i></div><span class="limit-used">41%</span><span class="limit-left">3h 5m</span></div>
+                  <div class="limit"><span class="limit-win">7d</span><div class="meter"><i class="w18"></i></div><span class="limit-used">18%</span><span class="limit-left">5d 2h</span></div>
                 </div>
               </div>
+              <div class="pop-foot"><span class="pop-credit">Global reset · Data: <span class="pop-credit-link">codex-reset.com</span></span><span class="pop-quit">退出</span></div>
             </div>
           </div>
         </div>
@@ -213,7 +206,7 @@
             <p class="note">Claude Code 额度需要设置一步，Kimi Code 额度默认关闭。重置数据来自追踪这些公告的社区网站 codex-reset.com 和 NextReset。</p>
           </div>
           <div class="shot-pair">
-            <figure class="shot shot-tray"><img src="../assets/shots/zh/limits.webp" width="680" height="420" loading="lazy" decoding="async" alt="托盘面板里的套餐额度：Codex 和 Claude Code 的 5 小时额度和周额度，各带重置时间和已用比例，Codex 周额度旁边是重置预告"></figure>
+            <figure class="shot shot-tray"><img src="../assets/shots/zh/limits.webp" width="680" height="368" loading="lazy" decoding="async" alt="托盘面板里的套餐额度：Codex 和 Claude Code 的 5 小时额度和周额度，各带重置时间和已用比例，Codex 那一行右侧是重置预告"></figure>
             <figure class="shot shot-history"><img src="../assets/shots/zh/limits-history.webp" width="708" height="638" loading="lazy" decoding="async" alt="统计页的周额度消耗：30 天内 Claude Code 和 Codex 每天用掉的周额度比例"></figure>
           </div>
         </div>
