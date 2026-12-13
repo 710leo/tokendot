@@ -259,12 +259,22 @@ td code, th code { font-size: 13px; }
 .install-notes:lang(zh) { max-width: 40em; }
 .install-notes li + li { margin-top: 8px; }
 
-/* Footer. Added: a hairline on top, like the sections above it. */
-.site-foot { padding: 40px 0 56px; border-top: 1px solid var(--line); font-size: 14px; }
-.foot-links { display: flex; flex-wrap: wrap; gap: 8px 24px; list-style: none; padding: 0; }
-.disclaimer { max-width: 86ch; margin-top: 20px; font-size: 13px; color: var(--ink-3); }
-.disclaimer:lang(zh) { max-width: 52em; }
-.foot-lang { margin-top: 16px; }
+/* Footer. Added: a hairline on top, like the sections above it. Changed 2026-12-13: the brand on the left and
+   two short link columns on the right, like the header's nav (ink-2, no underline); below a hairline, the
+   disclaimer as fine print and one row with the license and the language switch. */
+.site-foot { padding: 48px 0 40px; border-top: 1px solid var(--line); font-size: 14px; }
+.foot-main { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 40px 64px; }
+.foot-brand p { margin-top: 8px; color: var(--ink-2); }
+.foot-nav { display: flex; gap: 40px 96px; }
+.foot-h { font-size: 14px; font-weight: 600; line-height: inherit; }
+.foot-nav ul { margin-top: 12px; padding: 0; list-style: none; }
+.foot-nav li + li { margin-top: 8px; }
+.foot-nav a, .foot-bar a { color: var(--ink-2); text-decoration: none; }
+.foot-nav a:hover, .foot-bar a:hover { color: var(--ink); }
+.foot-legal { margin-top: 40px; padding-top: 24px; border-top: 1px solid var(--line); font-size: 13px; color: var(--ink-3); }
+.foot-bar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 24px; margin-top: 16px; }
+.foot-lang { display: flex; gap: 16px; }
+.foot-lang [aria-current] { color: var(--ink); }
 
 /* Added: the privacy page. A plain title and lede, then the "Your data" blocks. */
 .doc-head { padding: 72px 0 64px; }
