@@ -14,9 +14,11 @@ import tempfile
 import time
 from pathlib import Path
 
-import film
 import numpy as np
 import skia as sk
+
+import film
+from timing import DURATION
 
 
 def main():
@@ -29,10 +31,10 @@ def main():
     p.add_argument("--out", type=Path, default=film.ROOT.parent)
     p.add_argument("--proof", action="store_true")
     p.add_argument("--start", type=float, default=0)
-    p.add_argument("--stop", type=float, default=film.DURATION)
+    p.add_argument("--stop", type=float, default=DURATION)
     p.add_argument("--audio", type=Path)
     o = p.parse_args()
-    if not 0 <= o.start < o.stop <= film.DURATION or min(o.fps, o.short) <= 0:
+    if not 0 <= o.start < o.stop <= DURATION or min(o.fps, o.short) <= 0:
         p.error("Invalid time range, frame rate or resolution")
     if o.portrait and o.lang == "en":
         p.error("The portrait composition uses Chinese text only")

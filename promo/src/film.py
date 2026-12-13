@@ -7,6 +7,8 @@ from pathlib import Path
 import numpy as np
 import skia as sk
 
+from timing import HANDOVER, INSIGHTS, OUTRO, TRAY
+
 ROOT = Path(__file__).resolve().parent
 cn = sk.Canvas()  # The renderer binds its raster canvas for each composition.
 PAPER, WHITE, INK, SOFT, MUTE, LINE, WELL = (
@@ -32,7 +34,6 @@ CUBIC = sk.SamplingOptions(sk.CubicResampler.Mitchell())
 XY, RR = sk.Rect.MakeXYWH, sk.RRect.MakeRectXY
 CACHE = lru_cache(maxsize=None)
 W, H, V, EN = 1920, 1080, False, False
-DURATION = 40
 
 
 def setup(vertical=False, english=False):
@@ -700,16 +701,18 @@ def draw(t):
         session(t)
     if 15.76 < t < 20.35:
         cache_stack(t)
-    if 19.76 < t < 24.5:
+    if 19.76 < t < HANDOVER:
         finding(t)
-    if 23.75 < t < 28.3:
-        note(t)
-    if 27.84 < t < 33.42:
-        tray(t)
-    if 4.2 < t < 33.45:
-        sample(gate(t, 4.2, 33.14, 0.46))
-    if t > 32.82:
-        outro(t)
+    if HANDOVER - 0.25 < t < INSIGHTS + 0.28:
+        handover(t - HANDOVER)
+    if INSIGHTS - 0.32 < t < TRAY + 0.12:
+        insights(t - INSIGHTS)
+    if TRAY <= t < OUTRO + 0.42:
+        tray(t - TRAY)
+    if 4.2 < t < OUTRO + 0.14:
+        sample(gate(t, 4.2, OUTRO + 0.14, 0.46))
+    if t > OUTRO - 0.18:
+        outro(t - OUTRO)
 
 
 def session(t):
@@ -973,7 +976,7 @@ def finding(t):
     grid(0, H * 0.28, W, H * 0.52, 0.85 * a, 37)
     layer(k)
     push(x, H / 2 - exit1 * 199, 1 - 0.045 * exit1, 0, x, H / 2)
-    title = L("从触发点找到对应的会话", "Trace a cache miss to its session")
+    title = L("缓存失效后，模型要重读旧消息", "A cache miss can mean rereading old messages")
     heading(title, t, 20.05, 352 if V else 145, 1)
     if V:
         brand(x, 201, 41, 1, "center")
@@ -1041,7 +1044,7 @@ def finding(t):
 
 
 def dotwave(t, a, cy):
-    # Softly flexing rows of dots behind the handover.
+    # Softly flexing rows of dots behind the foreground artwork.
     if a < 0.002:
         return
     nx = 100 if not V else 60
@@ -1055,106 +1058,362 @@ def dotwave(t, a, cy):
         cn.drawPoints(sk.Canvas.kPoints_PointMode, pts, fill(CLAY, a * 0.47 * (1.0 - abs(d)), 0, 4.4))
 
 
-def note(t):
-    a = e(t, 23.79, 24.11) * (1 - e(t, 27.71, 28.09))
-    f = out(t, 23.79, 24.67)
-    carry = e(t, 25.45, 26.37)
-    cy = H * (0.522 if V else 0.55)
-    cx = W / 2
-    a1 = 1 - e(t, 25.49, 25.92)
-    h = 395 if V else 195
-    dotwave(t, a, cy + 58)
-    if V:
-        brand(cx, 210, 42, a, "center")
-    heading(
-        L("离开前，让 agent 写份交接说明", "Before a break, ask for a handover note"),
-        t,
-        24.06,
-        h - 40 * (1 - a1),
-        a * a1,
-    )
-    heading(L("回来后，把说明贴进新会话", "Paste it into a new session when you return"), t, 25.89, h, a)
-    w = 886 if V else 1180
-    msg1 = L("已写好迁移脚本初稿。", "The pagination fix is in place.")
-    msg2 = L("下一步，先在测试库验证。", "Next, check the last page with the new test.")
-    y = cy - 202 + (1 - f) * 250 + 60 * e(t, 27.74, 28.35)
+def history(t):
+    """A stack of previous turns. Only its summary travels to the new session."""
+    w, h = (734, 324) if V else (560, 392)
+    for i in (2, 1):
+        push(w / 2 - 6 * i, h / 2 + 9 * i, 1, -3.4 * i, w / 2, h / 2)
+        shadow(0, 0, w, h, 23, size=0.42)
+        pop()
+    shadow(0, 0, w, h, 23, c=WHITE, size=0.69)
+    text(L("旧会话", "Old session"), 37, 53, 36, 2)
+    text(L("写数据迁移脚本", "Pagination fix"), w - 34, 53, 29, 1, SOFT, align="right")
+    line(0, 101, w, 101, LINE)
+    for i, (length, short) in enumerate([(0.86, 0.52), (0.72, 0.94), (0.63, 0.41), (0.93, 0.77)]):
+        if V and i == 3:
+            break
+        y = 143 + 67 * i
+        human = i % 2 == 0
+        ball(52, y + 7, 11, INK if human else CLAY, 1, 2.8 if human else 0)
+        for j, width in enumerate([length, short]):
+            rect(85, y - 8 + j * 20, (w - 115) * width, 11, 6, INK, 0.21 if not j else 0.11)
+    # A moving scan follows the message rows as their summary forms.
+    scan = out(t, 0.25, 1.78)
+    y = mix(111, h - 15, scan)
+    line(23, y, w - 23, y, CLAY, 0.8 * gate(t, 0.25, 1.78, 0.3), 3)
+
+
+def condense(t, start, end):
+    # The horizontal composition funnels the messages into two lines.
+    # Rotate the flow for portrait so the viewer reads from top to bottom.
+    for i in range(14):
+        src = (i - 6.5) * (35 if V else 19)
+        dst = (1 if i > 6 else -1) * (52 if V else 46)
+        for j in range(23):
+            u = ((j + i * 0.177) / 23 + t * 0.63) % 1
+            k = e(u, 0.06, 0.89)
+            pos = mix(start, end, u)
+            side = mix(src, dst, k) + sin(pi * u) * 11 * sin(3 * u + i * 0.36 + t * 2)
+            pt = (540 + side, pos) if V else (pos, 639 + side)
+            a = gate(u, 0, 1, 0.12) * (0.68 - k * 0.51)
+            ball(*pt, 3.3 + 1.1 * sin(pi * u), CLAY, a)
+
+
+def summary_sheet(t, paste):
+    # Morph the paper into a prompt around the selected text. The reader
+    # never has to find the two lines again after a cut.
+    w = 872 if V else mix(832, 1088, paste)
+    h = mix(394, 456, paste)
+    shadow(0, 0, w, h, 29, c=WHITE)
+    line(0, 108, w, 108, LINE)
+    a = 1 - e(t, 2.59, 2.88)
+    if a:
+        rect(50, 34, 32, 40, 4, INK, a, 3)
+        for y in (48, 58):
+            line(58, y, 74, y, INK, a, 2.5)
+        text(L("进度摘要", "Session summary"), 109, 53, 37, 2, a=a)
+    b = e(t, 2.88, 3.19)
+    if b:
+        ball(66, 54, 19, INK, b, 3)
+        line(57, 54, 75, 54, INK, b, 2.7)
+        line(66, 45, 66, 63, INK, b, 2.7)
+        text(L("新会话", "New session"), 109, 53, 37, 2, a=b)
+        x, y = w - 74, h - 66
+        ball(x, y, 35, INK, b)
+        line(x, y - 14, x, y + 15, WHITE, b, 4)
+        path([(x - 13, y - 1), (x, y - 14), (x + 13, y - 1)], WHITE, b, 4)
+
+    rows = [
+        (L("进度", "Done"), L("迁移脚本已写好", "Fixed the pagination bug.")),
+        (L("下一步", "Next"), L("请在测试库验证", "Test the last page.")),
+    ]
+    push(0, 10 * paste - 26 * sin(pi * paste))
+    for i, (label, msg) in enumerate(rows):
+        y = 198 + i * 95
+        x = 187 if EN else 215
+        size = (46 if EN else 53) + 4 * paste
+        wmsg = min(tw(msg, size, 2), w - x - 64)
+        start = 0.65 + i * 0.28
+        select = e(t, 2.12 + i * 0.06, 2.46 + i * 0.06) * (1 - e(t, 3.25, 3.55))
+        rect(39, y - 38, (x + wmsg - 24) * select, 79, 9, BLUE, 0.13)
+        rise(label, 53, y + 2, 36, t, start, 0.52, 1, SOFT)
+        rise(msg, x, y, size, t, start + 0.06, 0.56, 2, maxw=w - x - 64)
+    x += wmsg + 10
+    line(x, y - 29, x, y + 29, INK, e(t, 3.27, 3.47) * (0.52 + 0.48 * cos(8 * t)), 3)
+    pop()
+
+
+def handover(t):
+    a = e(t, -0.23, 0.16)
+    appear = out(t, -0.14, 0.68)
+    paste = e(t, 2.51, 3.31)
+    leave = e(t, 2.36, 3.18)
+    x = W / 2
     layer(a)
-    # Source page and empty prompt move independently. The selected two
-    # lines physically travel from one to the other on the copy/paste beat.
-    if carry < 1:
-        push(cx - w / 2 - carry * W * 1.15, y, 1, -3.5 * (1 - f) + carry * 6)
-        for i in (2, 1):
-            push(w / 2, 226, 1, -i * 2.8, w / 2, 202)
-            shadow(0, 0, w, 419, 23, size=0.4, c=PAPER)
+    parallax = -145 * e(t, 5.68, 6.35)
+    push(0 if V else parallax, parallax if V else 0)
+    dotwave(t, 0.35 + 0.45 * paste, 971 if V else 612)
+    label = L("TokenDot 的建议", "TokenDot’s suggestion")
+    y = 212 if V else 110
+    width = tw(label, 36)
+    ball(x - width / 2 - 22, y, 9, CLAY)
+    text(label, x + 11, y, 36, 1, SOFT, align="center")
+    y = 356 if V else 216
+    first = 1 - e(t, 2.52, 2.87)
+    heading(
+        L("下班前，让 agent 总结进度", "Ask your agent for a summary before you sign off"),
+        t,
+        -0.04,
+        y - 48 * (1 - first),
+        first,
+    )
+    heading(
+        L("第二天，把摘要贴进新会话", "The next day, paste the summary into a new session"), t, 2.84, y
+    )
+
+    if leave < 1:
+        layer(1 - leave)
+        dx, dy = (540, 686) if V else (431, 592)
+        push(
+            dx - (0 if V else 240 * leave),
+            dy + 99 * (1 - appear) - (235 if V else 22) * leave,
+            0.85 + 0.15 * appear - 0.19 * leave,
+            -3 * (1 - appear),
+            367 if V else 280,
+            162 if V else 196,
+        )
+        history(t)
+        pop()
+        if t > 0.21:
+            layer(gate(t, 0.21, 2.78, 0.41))
+            condense(t, 885 if V else 716, 1084 if V else 947)
             pop()
-        shadow(0, 0, w, 419, 23, c=WHITE)
-        for i in range(5):
-            line(49, 159 + i * 50, w - 48, 159 + i * 50, LINE, 0.48, 1.5)
-        rect(56, 47, 34, 42, 5, SOFT, 1, 2.7)
-        line(65, 60, 81, 60, SOFT, 1, 2.3)
-        line(65, 70, 81, 70, SOFT, 1, 2.3)
-        text(L("交接说明.md", "handover.md"), 115, 67, 36, 1, SOFT)
         pop()
-    if carry:
-        push(cx + (1 - carry) * W * 1.06, y + 31, 1, (1 - carry) * 4, w / 2, 0)
-        shadow(0, 0, w, 438, 31, c=WHITE)
-        line(0, 108, w, 108, LINE, 1, 2)
-        ball(68, 55, 19, INK, 1, 2.7)
-        line(59, 55, 77, 55, INK, 1, 2.7)
-        line(68, 46, 68, 64, INK, 1, 2.7)
-        text(L("新会话", "New session"), 112, 55, 37, 2)
-        ball(w - 79, 368, 36, INK)
-        line(w - 79, 353, w - 79, 383, WHITE, 1, 4)
-        path([(w - 92, 366), (w - 79, 353), (w - 66, 366)], WHITE, 1, 4)
+
+    enter = out(t, 0.15, 0.96)
+    if enter:
+        layer(min(1, enter * 1.8))
+        dx = 540 if V else mix(1364, 960, paste)
+        dy = mix(1281, 950, paste) if V else mix(592, 547, paste)
+        push(
+            dx,
+            dy + 91 * (1 - enter) - 42 * sin(pi * paste),
+            0.9 + 0.1 * enter + 0.045 * sin(pi * paste),
+            -2 * sin(pi * paste),
+            436 if V else mix(416, 544, paste),
+            mix(197, 228, paste),
+        )
+        summary_sheet(t, paste)
         pop()
-    push(
-        cx,
-        y + 204 + 57 * carry - 108 * sin(pi * carry),
-        1 + 0.063 * sin(pi * carry),
-        -3 * sin(pi * carry),
-        w / 2,
-        0,
-    )
-    highlight = gate(t, 25.19, 26.72, 0.23)
-    ty = [-12, 79]
-    for i, s in enumerate([msg1, msg2]):
-        size = 49 if V else 47
-        maxw = w - 137
-        width = min(tw(s, size, 1), maxw)
-        clip(45, ty[i] - 43, (w - 56) * max(0.0001, out(t, 24.24 + i * 0.33, 24.93 + i * 0.33)), 92)
-        rect(54, ty[i] - 39, width + 24, 80, 8, BLUE, 0.16 * highlight)
-        text(s, 66, ty[i], size, 1, maxw=maxw)
         pop()
-    line(
-        72 + width,
-        ty[1] - 25,
-        72 + width,
-        ty[1] + 25,
-        INK,
-        0.9 * gate(t, 26.43, 27.91, 0.17) * (0.5 + 0.5 * cos(9 * t)),
-        3,
+    rise(
+        L("只发这两行，不用重发整段对话", "Just two lines instead of the entire conversation."),
+        x,
+        1375 if V else 893,
+        55 if V else 47,
+        t,
+        3.45,
+        0.54,
+        1,
+        SOFT,
+        align="center",
     )
     pop()
     pop()
-    # Shortcut labels distinguish the illustrative prompt from product UI.
-    for i, (s, start, end) in enumerate(
-        [(L("复制", "Copy"), 25.17, 25.95), (L("粘贴", "Paste"), 26.04, 27.83)]
-    ):
-        b = gate(t, start, end, 0.2)
-        if b:
-            q = cy + (394 if V else 331) + 25 * (1 - b)
-            text(s, cx - 118, q, 34, 1, SOFT, b, "right")
-            for j, label in enumerate(["⌘", "C" if not i else "V"]):
-                x = cx - 75 + j * 91
-                rect(x, q - 36, 73, 73, 15, WELL, b)
-                rect(x, q - 36, 73, 73, 15, MUTE, 0.61 * b, 2)
-                if j == 0:
-                    # Draw the shortcut symbol without a platform emoji font.
-                    rect(x + 24, q - 12, 25, 25, 0, INK, b, 3.1)
-                    for xx, yy in [(16, -20), (57, -20), (16, 21), (57, 21)]:
-                        ball(x + xx, q + yy, 8, INK, b, 3.1)
-                else:
-                    text(label, x + 36, q, 39, 1, INK, b, "center")
+
+
+def report_mark(x, y, phase):
+    # The top binding stays fixed while the calendar ticks over to the follow-up.
+    rect(x, y, 44, 41, 7, INK, 1, 2.9)
+    line(x, y + 12, x + 44, y + 12, INK, 1, 2.6)
+    for dx in (12, 32):
+        line(x + dx, y - 5, x + dx, y + 5, INK, 1, 3.4)
+    for i in range(7):
+        ball(x + 9 + 8.6 * (i % 4), y + 21 + 9 * (i // 4), 2.4, INK, 1 - phase)
+    path([(x + 13, y + 25), (x + 20, y + 32), (x + 31, y + 20)], CLAY, phase, 4)
+
+
+def report_metric(t, w):
+    # This is a percentage scale, not a count of sampled sessions. One dot
+    # represents one percentage point of the 57% in the sample report.
+    x, y = 66, 487
+    show = e(t, 2.05, 2.38)
+    recheck = out(t, 5.81, 6.52)
+    rule = L("改了代码却没验证的会话占比", "Sessions with unchecked edits")
+    action = L("下期复查", "Recheck next week")
+    span = tw(action, 31, 2)
+    text(rule, x, y, 36, 1, SOFT, show, maxw=w - 132 - span - 48)
+    for i in range(100):
+        col, row = divmod(i, 4)
+        k = out(t, 2.06 + col * 0.009, 2.39 + col * 0.009)
+        r = e(t, 2.17 + i * 0.009, 2.36 + i * 0.009) if i < 57 else 0
+        px, py = x + 8 + col * (18 if V else 20), y + 64 + row * 20
+        pulse = gate(t, 5.77 + col * 0.024, 6.38 + col * 0.024, 0.3)
+        ball(px, py, (6.4 + pulse * 1.7) * k, LINE)
+        if r:
+            ball(px, py, 6.5 * r, CLAY)
+    rise("57%", w - 65, y + 93, 117, t, 2.22, 0.45, 2, INK, align="right")
+    if recheck:
+        p = w - 64 - span
+        rect(p - 12, y - 26, span + 24, 55, 9, CLAY, 0.12 * recheck)
+        text(action, p, y, 31, 2, INK, recheck)
+
+
+def report_overview(t, w, crop, focus):
+    # Show the three highlights and suggestions, ending at the divider
+    # above the autonomy metrics. The English highlight wraps to two lines.
+    margin, y = 26, 148
+    z = (w - 2 * margin) / crop[2]
+    picture(shot("insights"), margin, y, w - 2 * margin, src=crop)
+    u = out(t, 1.02, 1.48)
+    if u:
+        left = mix(margin + 18 * z, 0, focus)
+        top = mix(y + 71 * z, 128, focus)
+        width = mix(L(1080, 1540) * z, w, focus)
+        height = mix(L(55, 94) * z, 568, focus)
+        rect(left, top, width * u, height, 9, CLAY, 0.09 * u)
+        rect(left, top, width * u, height, 9, CLAY, 0.88 * (1 - focus), 3)
+        rect(left, top, width, height, 9, WHITE, e(t, 1.68, 1.92))
+
+
+def report_detail(t, w, change):
+    # The conclusion gives way to a suggestion. The same metric stays
+    # visible because the next report will check it again.
+    line(65, 423, w - 65, 423, LINE, e(t, 2.04, 2.32))
+    clip(43, 132, w - 86, 285)
+    if change < 1:
+        push(0, -315 * change)
+        rise(L("改完代码没做验证", "Skipping checks led to"), 63, 212, 57, t, 1.92, 0.45, maxw=w - 126)
+        prefix = L("导致 ", "rework in ")
+        main = prefix + L("2 次返工", "2 sessions.")
+        rise(main, 62, 324, 89, t, 2.03, 0.5, maxw=w - 124)
+        mark = out(t, 2.32, 2.96)
+        scale = min(1, (w - 124) / tw(main, 89, 2))
+        start = tw(prefix, 89, 2) * scale
+        span = tw(main.rstrip("."), 89, 2) * scale - start
+        rect(62 + start, 388, span * mark, 7, 3, CLAY)
+        pop()
+    if change:
+        push(0, 315 * (1 - change))
+        text(L("建议在 CLAUDE.md 里写明", "Add this rule to CLAUDE.md"), 65, 208, 45, 1, SOFT)
+        instruction = L("改完代码，跑测试并报告结果", "Run tests and report the results.")
+        text(instruction, 62, 319, 68, 2, maxw=w - 124)
+        mark = out(t, 4.91, 5.57)
+        rect(65, 386, min(tw(instruction, 68, 2), w - 126) * mark, 7, 3, CLAY)
+        pop()
+    pop()
+    report_metric(t, w)
+
+
+def report_sheet(t, w):
+    opened = e(t, 0.74, 1.18)
+    focus = e(t, 1.66, 2.14)
+    change = e(t, 4.29, 4.82)
+    crop = (0, 0, 1576, 528) if EN else (0, 0, 1158, 450)
+    overview_h = 173 + (w - 52) * crop[3] / crop[2]
+    h = mix(mix(134, overview_h, opened), 695, focus)
+    push(0, (695 - h) * 0.5)
+    for i in (2, 1):
+        r = (1.85 + 0.57 * cos(1.24 * t + i)) * opened
+        push(w / 2 + i * 6 * opened, h / 2 + i * 7 * opened, 1, i * r, w / 2, h / 2)
+        shadow(0, 0, w, h, 28, size=0.5, c="#f8f6ef")
+        pop()
+    shadow(0, 0, w, h, 27, c=WHITE, size=0.87)
+    report_mark(66, 46, change)
+    text(L("洞察", "Insights"), 134, 66, 41, 2, a=1 - e(t, 1.67, 1.91))
+    rise(L("质量意识", "Quality"), 134, 66, 39, t, 1.91, 0.43)
+    rise(L("近 7 天", "Last 7 days"), w - 66, 67, 33, t, 1.02, 0.45, 1, SOFT, align="right")
+    if t < 1.15:
+        a = 1 - e(t, 0.78, 1.02)
+        button = L("生成报告", "Generate report")
+        span = tw(button, 36, 2) + 72
+        x = w - 37 - span / 2
+        press = gate(t, 0.58, 0.9, 0.15)
+        push(x, 67, 1 - 0.06 * press)
+        rect(-span / 2, -40, span, 80, 15, INK, a)
+        text(button, 0, -1, 36, 2, WHITE, a, "center")
+        pop()
+        k = out(t, 0.11, 0.72)
+        pointer(x + 42 - 227 * (1 - k), 92 + (1 - k) * 123, t, 0.73, gate(t, 0.07, 1.13, 0.32), 1.13)
+    clip(0, 0, w, h, 27)
+    if focus < 1 and h > 152:
+        report_overview(t, w, crop, focus)
+    if focus:
+        report_detail(t, w, change)
+    line(65, 128, w - 65, 128, LINE, opened)
+    pop()
+    pop()
+
+
+def turn_page(t):
+    # An opaque sheet separates the illustrative chat from the report.
+    # Text on the two pages must never cross-fade into the same space.
+    edge = mix(2020, -100, e(t, -0.32, 0.28))
+    x, y = (0, edge) if V else (edge, 0)
+    rect(x, y, W, H, 0, "#4e4439", 0.19, blur=25)
+    clip(max(0, x), max(0, y), W, H)
+    cn.drawImage(paper(W, H), 0, 0, SAMPLE)
+    if V:
+        line(0, y, W, y, LINE, 1, 2)
+    else:
+        line(x, 0, x, H, LINE, 1, 2)
+
+
+def insights(t):
+    if t < 0.28:
+        turn_page(t)
+    a = 1 - e(t, 7.78, 8.11)
+    enter = out(t, -0.27, 0.71)
+    leave = e(t, 7.54, 8.18)
+    cx, cy = (540, 1125) if V else (1322, 530)
+    layer(a)
+    grid(cx - 563, cy - 452, 1128, 928, 0.87 * enter, 36)
+    push(0, -112 * leave)
+    x, y = (540, 316) if V else (126, 351)
+    al = "center" if V else "left"
+    title = L("洞察周报", "Weekly Insights")
+    rise(title, x, y, 115 if not EN else 99, t, -0.15, 0.67, 2, INK, 1, al, 892 if V else 668)
+    lines = [
+        L("用自己的 Claude Code 或 Codex", "Your Claude Code or Codex CLI"),
+        L("抽样分析近 7 天的会话摘要", "reviews a week of session summaries."),
+    ]
+    for i, s in enumerate(lines):
+        rise(
+            s,
+            x,
+            y + 148 + i * 72,
+            51 if V else 47,
+            t,
+            0.13 + 0.09 * i,
+            0.65,
+            1,
+            INK,
+            1,
+            al,
+            895 if V else 684,
+        )
+    rise(
+        L("模型分析默认关闭", "Model analysis is off by default."),
+        x,
+        y + 329,
+        36,
+        t,
+        0.41,
+        0.57,
+        1,
+        SOFT,
+        1,
+        al,
+    )
+    w = 864 if V else 910
+    z = 1 + 0.022 * e(t, 1.64, 2.33) - 0.075 * leave
+    push(cx, cy + (1 - enter) * 167, z, 3 * (1 - enter), w / 2, 348)
+    report_sheet(t, w)
+    pop()
+    pop()
+    pop()
+    if t < 0.28:
+        pop()
 
 
 # Menu bar re-typeset from site/{zh/,}index.html at 2x. Keep the same model
@@ -1187,10 +1446,10 @@ def meter(i, progress, focus=0):
 
 
 def tray(t):
-    k = e(t, 28.4, 29.56)
-    b = e(t, 30.28, 31.13)
-    close = e(t, 32.64, 33.46)
-    a = e(t, 28.01, 28.35) * (1 - e(t, 32.73, 33.15))
+    k = e(t, 0.4, 1.56)
+    b = e(t, 2.28, 3.13)
+    close = e(t, 4.64, 33.46)
+    a = e(t, 0.01, 0.35) * (1 - e(t, 4.73, 33.15))
     if not a:
         return
     x = mix(W / 2, 540 if V else 515, k)
@@ -1205,11 +1464,11 @@ def tray(t):
     rect(336, 17, 43, 22, 5, SOFT, 1, 2)
     rect(382, 24, 3, 9, 1, SOFT)
     rect(340, 21, 25, 14, 2, SOFT)
-    rect(404, 5, 142, 46, 8, "#e0ded7", e(t, 28.23, 28.56))
+    rect(404, 5, 142, 46, 8, "#e0ded7", e(t, 0.23, 0.56))
     ball(424, 28, 8, INK)
     text("66.5M", 446, 28, 28, 2)
     text("13:15", 658, 28, 27, 1, INK, 1, "right", track=0.012)
-    f = out(t, 28.72, 29.93)
+    f = out(t, 0.72, 1.93)
     if f:
         layer(min(1, 1.8 * f))
         push(465, 69, 0.904 + 0.096 * f, 0, 465, 0)
@@ -1226,7 +1485,7 @@ def tray(t):
         cols = [BLUE, ORANGE, GREEN, YELLOW, VIOLET, "#b3b1a8"]
         labels = MODELS[:4] + [MODELS[6], L("其他", "Other")]
         for i, (s, c) in enumerate(zip(labels, cols)):
-            p = out(t, 28.97 + i * 0.046, 29.63 + i * 0.046)
+            p = out(t, 0.97 + i * 0.046, 1.63 + i * 0.046)
             rect(28 + ends[i], 230, (ends[i + 1] - ends[i] - 3) * p, 16, 3, c)
             yy = 281 + i * 48
             ball(36, yy, 8, c)
@@ -1245,21 +1504,21 @@ def tray(t):
         line(0, 568, 680, 568, LINE)
         for i in range(4):
             push(28, 584 + i * 100)
-            meter(i, out(t, 29.19 + i * 0.059, 30.37 + i * 0.059))
+            meter(i, out(t, 1.19 + i * 0.059, 2.37 + i * 0.059))
             pop()
         pop()
         pop()
         pop()
     pointer(
-        mix(631, 484, out(t, 28.0, 28.51)),
-        mix(180, 32, out(t, 28.0, 28.51)),
+        mix(631, 484, out(t, 0, 0.51)),
+        mix(180, 32, out(t, 0, 0.51)),
         t,
-        28.53,
-        gate(t, 27.99, 29.44, 0.36),
+        0.53,
+        gate(t, -0.01, 1.44, 0.36),
     )
     pop()
     if V:
-        heading("菜单栏里的额度和重置提醒", t, 28.77, 294)
+        heading("菜单栏里的额度和重置提醒", t, 0.77, 294)
         brand(W / 2, 163, 41, k, "center")
     else:
         tx = 980
@@ -1269,7 +1528,7 @@ def tray(t):
             345,
             91,
             t,
-            29.25,
+            1.25,
             0.71,
             2,
             INK,
@@ -1277,9 +1536,9 @@ def tray(t):
             "left",
             833,
         )
-        rise(L("就在菜单栏里", "reset alerts"), tx, 466, 98, t, 29.38, 0.71, 2, INK, 1, "left", 826)
+        rise(L("就在菜单栏里", "reset alerts"), tx, 466, 98, t, 1.38, 0.71, 2, INK, 1, "left", 826)
         if EN:
-            rise("Right in your menu bar.", tx, 583, 44, t, 29.56, 0.72, 1, SOFT)
+            rise("Right in your menu bar.", tx, 583, 44, t, 1.56, 0.72, 1, SOFT)
     if b:
         # Lift the exact weekly meter into a magnifying lens.
         x1 = x
@@ -1293,7 +1552,7 @@ def tray(t):
             ball(x1 + 300, y1 - 141 * close, 6, CLAY, b)
         push(mx, my, mix(z, 1.32 if V else 1.22, b), 0, 312, 40)
         shadow(-32, -24, 688, 140, 19, 1, 0.46 + 0.55 * b, c=WHITE)
-        meter(1, 1, e(t, 30.95, 31.45))
+        meter(1, 1, e(t, 2.95, 3.45))
         pop()
     pop()
 
@@ -1305,14 +1564,14 @@ def icon(x, y, sz, a=1):
 
 
 def outro(t):
-    lock = out(t, 32.979, 33.94)
-    finish = e(t, 36.07, 37.38)
+    lock = out(t, -0.021, 0.94)
+    finish = e(t, 3.07, 4.38)
     x = W / 2
     yy = 756 if V else 384
     endy = 695 if V else 449
     # A first-party application icon sits inside a dot-matrix lock.
     ty = yy + 95 * (1 - lock)
-    a = gate(t, 33.09, 36.98, 0.68)
+    a = gate(t, 0.09, 3.98, 0.68)
     if a:
         dotwave(t, a * 0.4, yy + 31)
         layer(a)
@@ -1320,7 +1579,7 @@ def outro(t):
         reticle(0, 0, 290, 0.37 * a, t)
         # Stippled silhouette, cut out around the application icon.
         for i in range(22):
-            p = out(t, 32.95 + i * 0.019, 33.54 + i * 0.019)
+            p = out(t, -0.05 + i * 0.019, 0.54 + i * 0.019)
             for j in range(31):
                 u, v = (j - 15) * 13, (i - 10.5) * 13
                 if abs(u) > 156 and abs(v) > 98 and (abs(u) - 156) ** 2 + (abs(v) - 98) ** 2 > 42**2:
@@ -1332,7 +1591,7 @@ def outro(t):
                 ):
                     continue
                 ball(u, v + 62 + (1 - p) * 103, 4.4 * p, INK, 0.93)
-        latch = out(t, 33.35, 34.18)
+        latch = out(t, 0.35, 1.18)
         for j in range(4):
             radius = 93 + j * 13
             for m in range(30):
@@ -1351,7 +1610,7 @@ def outro(t):
     ix = mix(x, endx, finish)
     iy = mix(ty + 62 * (1.16 if V else 1.0), endy, finish) - sin(finish * pi) * 66
     icon(ix, iy, mix((211 if V else 184) * lock, fs * 0.92, finish), lock)
-    b = 1 - e(t, 36.02, 36.68)
+    b = 1 - e(t, 3.02, 3.68)
     y = (1193 if V else 761) - (1 - b) * 75
     rise(
         L("只读本机会话文件", "Read-only access to local sessions"),
@@ -1359,7 +1618,7 @@ def outro(t):
         y,
         86,
         t,
-        33.33,
+        0.33,
         0.67,
         2,
         INK,
@@ -1368,19 +1627,19 @@ def outro(t):
         902 if V else 1616,
     )
     if V:
-        rise("对话正文不写入数据库", x, y + 135, 49, t, 33.64, 0.65, 1, SOFT, b, "center")
-        rise("无需 API Key", x, y + 211, 49, t, 33.77, 0.65, 1, SOFT, b, "center")
+        rise("对话正文不写入数据库", x, y + 135, 49, t, 0.64, 0.65, 1, SOFT, b, "center")
+        rise("统计无需 API Key", x, y + 211, 49, t, 0.77, 0.65, 1, SOFT, b, "center")
     else:
         rise(
             L(
-                "对话正文不写入数据库，无需 API Key",
-                "No API key needed. Prompts and replies stay out of the database.",
+                "对话正文不写入数据库，统计无需 API Key",
+                "No API key for stats. Prompts and replies stay out of the database.",
             ),
             x,
             y + 130,
             45,
             t,
-            33.61,
+            0.61,
             0.71,
             1,
             SOFT,
@@ -1388,8 +1647,8 @@ def outro(t):
             "center",
             1680,
         )
-    if t > 37.03:
-        f = out(t, 37.03, 37.66)
+    if t > 4.03:
+        f = out(t, 4.03, 4.66)
         startx = ix + 0.69 * fs
         clip(startx - 5, endy - fs, fs * 5.3 * f + 0.01, fs * 2)
         text("TokenDot", startx - 125 * (1 - f), endy, fs, 2, INK, f)
@@ -1400,7 +1659,7 @@ def outro(t):
             endy + (208 if V else 195),
             66 if V else 62,
             t,
-            37.26,
+            4.26,
             0.69,
             1,
             INK,
@@ -1414,7 +1673,7 @@ def outro(t):
             endy + (357 if V else 317),
             42 if V else 38,
             t,
-            37.46,
+            4.46,
             0.63,
             1,
             SOFT,
