@@ -90,7 +90,7 @@
     <div class="wrap">
       <div class="hero-text">
         <h1><span class="nobr">给 coding agents</span> <span class="nobr">拍张 X 光</span></h1>
-        <p class="hero-sub">Claude Code、Codex、Antigravity、Kimi Code、OpenCode 和 DeepSeek Harness 把 Token 花在了哪里、哪个模型变慢了、哪里中断和报错，TokenDot 都记了下来。它会指出哪些用法在多花 Token，套餐额度和重置提醒就在菜单栏里。</p>
+        <p class="hero-sub">Claude Code、Codex、Antigravity、Kimi Code、OpenCode 和 DeepSeek Harness 把 Token 花在了哪里、哪个模型变慢了、哪里中断和报错，TokenDot 都记了下来，还会找出多花 Token 的用法。套餐额度和重置提醒就在菜单栏里。</p>
         <div class="actions">
           <a class="btn btn-primary btn-lg" href="#install" data-download data-label-mac="下载 macOS 版" data-label-win="下载 Windows 版" data-label-linux="下载 Linux 版">下载</a>
           <a class="btn btn-secondary btn-lg" href="https://github.com/710leo/tokendot" rel="noopener">在 GitHub 查看</a>
@@ -157,26 +157,26 @@
 
   <section class="section" id="features" aria-labelledby="features-title">
     <div class="wrap">
-      <h2 id="features-title">用量之外，还能看速度和质量</h2>
+      <h2 id="features-title">不只看用量，也看速度和质量</h2>
       <div class="features">
         <div class="feature">
           <div class="feature-text">
-            <h3>Token 花在了哪里，折合多少钱</h3>
-            <p>Token 和按 API 价格估算的费用，都能按 agent、模型、项目和来源（人工对话、自动化、子代理）拆开看。TokenDot 自己保存历史，图表能看到比 agent 本地会话文件更早的数据。</p>
+            <h3>Token 和费用，按模型、项目拆开看</h3>
+            <p>费用按 API 价格估算。除了模型和项目，还能按 agent 和来源（人工对话、自动化、子代理）拆。TokenDot 自己存一份历史，agent 的旧会话文件被清理以后，图表里的数据还在。</p>
           </div>
           <figure class="shot"><img src="../assets/shots/zh/stats.webp" width="1576" height="1194" loading="lazy" decoding="async" alt="30 天内按模型的每日 Token，以及图下的表：各模型的费用、Token 占比、请求数和错误数"></figure>
         </div>
         <div class="feature">
           <div class="feature-text">
             <h3>哪个模型变慢了，从哪天开始</h3>
-            <p>回合耗时、模型请求耗时、工具调用耗时和首 Token 时间，按时间、按模型看 P50 和 P90。</p>
+            <p>回合、模型请求、工具调用各花了多久，首 Token 等了多久，都按模型画出 P50 和 P90 的走势。</p>
           </div>
           <figure class="shot"><img src="../assets/shots/zh/speed.webp" width="1576" height="1222" loading="lazy" decoding="async" alt="30 天内各模型的回合耗时 P50，以及各模型的 P50、与前一天相比的变化、P90 和回合数"></figure>
         </div>
         <div class="feature">
           <div class="feature-text">
-            <h3>哪些回合被打断，哪些调用出了错</h3>
-            <p>中断的回合、API 错误和工具失败，每一项都能跳到发生的那个会话。</p>
+            <h3>中断和报错，能追到具体会话</h3>
+            <p>被打断的回合、API 错误和工具失败都有统计，点任意一项可以打开出事的那个会话。</p>
           </div>
           <figure class="shot"><img src="../assets/shots/zh/quality.webp" width="1576" height="1132" loading="lazy" decoding="async" alt="30 天内被中断的回合占比，旁边是按工具和错误类型的每日错误数和各自的次数"></figure>
         </div>
@@ -186,20 +186,20 @@
 
   <section class="section" id="findings" aria-labelledby="findings-title">
     <div class="wrap">
-      <h2 id="findings-title">它会直接告诉你哪里该改</h2>
+      <h2 id="findings-title">自动发现可以改进的地方，附上依据</h2>
       <div class="features">
         <div class="feature">
           <div class="feature-text">
-            <h3>哪些习惯在多花 Token</h3>
-            <p>用规则指出费 Token 或导致返工的习惯，比如只读文件的回合也用了最贵的模型。每条发现列出相关的会话，并在之后几周跟踪一个指标，方便看改了以后有没有效果。</p>
+            <h3>用规则找出多花 Token 的用法</h3>
+            <p>内置的规则会检查费 Token 或容易返工的用法，比如只读文件的回合也在用最贵的模型。每条发现都列出是哪些会话触发的，之后几周继续跟踪同一个指标，改了有没有用，看走势就知道。</p>
           </div>
           <figure class="shot"><img src="../assets/shots/zh/findings.webp" width="1576" height="1138" loading="lazy" decoding="async" alt="两条发现：空闲后重建提示缓存，以及最高档模型用于只读回合，各带依据、触发点、建议和每周走势"></figure>
         </div>
         <div class="feature">
           <div class="feature-text">
-            <h3>哪些做法在拖慢进度，可以怎么改</h3>
-            <p>“洞察”报告由你自己的 claude 或 codex 命令行阅读最近 7 天会话的摘要（默认全部，也可以抽样），写出本期最值得知道的三件事和改进建议。摘要会发给该命令行的服务商。每条建议都附会话里的依据，下一期报告会复查有没有改善。</p>
-            <p>提示词、上下文、工具、迭代、工作流、质量、知识沉淀和自主性八个方面，各有一句结论、和上期对比的指标，以及每个精读过的会话一个圆点。</p>
+            <h3>让模型复盘你的使用习惯</h3>
+            <p>“洞察”报告交给你本机的 claude 或 codex 命令行来写：读最近 7 天会话的摘要（默认全部，也可以抽样），列出本期最值得知道的三件事和改进建议。摘要会发给这个命令行的服务商。每条建议都附会话里的依据，下一期报告会回头检查有没有改善。</p>
+            <p>报告分八个方面：提示词、上下文、工具、迭代、工作流、质量、知识沉淀和自主性。每个方面有一句结论、和上期对比的指标，精读过的会话各标一个圆点。</p>
             <p class="note">可选，默认关闭。数字由 TokenDot 在本机算，模型只写判断。</p>
           </div>
           <figure class="shot"><img src="../assets/shots/zh/insights.webp" width="1576" height="1362" loading="lazy" decoding="async" alt="洞察页：本期最值得知道的三件事、三条各带复查指标的建议、自主性等级，以及提示词一项里每个精读过的会话一个圆点"></figure>
@@ -207,7 +207,7 @@
         <div class="feature">
           <div class="feature-text">
             <h3>一个会话里发生了什么</h3>
-            <p>每个会话的回合、模型请求和工具调用排在一条时间线上。打开会话时才从 agent 自己的文件里读取提示和回复，不保存。</p>
+            <p>回合、模型请求和工具调用排在一条时间线上。提示和回复只在你打开会话时从 agent 自己的文件里读，TokenDot 不保存。</p>
           </div>
           <figure class="shot"><img src="../assets/shots/zh/session.webp" width="1576" height="956" loading="lazy" decoding="async" alt="一个回合的模型请求和工具调用排在同一条时间轴上，右侧是选中请求的费用、Token 和回复"></figure>
         </div>
@@ -221,10 +221,10 @@
       <div class="features">
         <div class="feature">
           <div class="feature-text">
-            <h3>额度用了多少，什么时候重置</h3>
-            <p>Codex、Claude Code、Antigravity 里的 Gemini 和 Kimi Code 的 5 小时额度和周额度用了多少、什么时候重置，都列在托盘面板里。统计页有每天消耗的历史曲线。</p>
-            <h3>额度被提前重置时会提示</h3>
-            <p>Codex 或 Gemini 的全员重置一旦预告或生效，托盘面板会在对应额度的上方提示，方便决定剩下的额度是省着用还是放开用。</p>
+            <h3>额度用量和重置时间</h3>
+            <p>托盘面板列出 5 小时额度和周额度各用了多少、还有多久重置，支持 Codex、Claude Code、Antigravity 里的 Gemini 和 Kimi Code。周额度每天消耗了多少，统计页有历史曲线。</p>
+            <h3>有提前重置的消息，打开面板就能看到</h3>
+            <p>Codex 和 Gemini 有时会给所有用户提前重置额度，面板里叫“全局重置”。有预告或已经重置时，托盘面板会在对应额度上方标出来，剩下的额度该省着用还是放开用，心里有个数。</p>
             <p class="note">Claude Code 额度需要设置一步，Kimi Code 额度默认关闭。重置数据来自追踪这些公告的社区网站 codex-reset.com 和 NextReset。</p>
           </div>
           <div class="shot-pair">

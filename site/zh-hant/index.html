@@ -90,7 +90,7 @@
     <div class="wrap">
       <div class="hero-text">
         <h1><span class="nobr">幫 coding agents</span> <span class="nobr">照張 X 光</span></h1>
-        <p class="hero-sub">Claude Code、Codex、Antigravity、Kimi Code、OpenCode 和 DeepSeek Harness 把 Token 花在了哪裡、哪個模型變慢了、哪裡中斷和出錯，TokenDot 都記了下來。它會指出哪些用法在多花 Token，方案額度和重置提醒就在選單列裡。</p>
+        <p class="hero-sub">Claude Code、Codex、Antigravity、Kimi Code、OpenCode 和 DeepSeek Harness 把 Token 花在了哪裡、哪個模型變慢了、哪裡中斷和出錯，TokenDot 都記了下來，還會找出多花 Token 的用法。方案額度和重置提醒就在選單列裡。</p>
         <div class="actions">
           <a class="btn btn-primary btn-lg" href="#install" data-download data-label-mac="下載 macOS 版" data-label-win="下載 Windows 版" data-label-linux="下載 Linux 版">下載</a>
           <a class="btn btn-secondary btn-lg" href="https://github.com/710leo/tokendot" rel="noopener">在 GitHub 查看</a>
@@ -157,26 +157,26 @@
 
   <section class="section" id="features" aria-labelledby="features-title">
     <div class="wrap">
-      <h2 id="features-title">除了用量，還能看速度和品質</h2>
+      <h2 id="features-title">不只看用量，也看速度和品質</h2>
       <div class="features">
         <div class="feature">
           <div class="feature-text">
-            <h3>Token 花在哪裡，換算成多少錢</h3>
-            <p>Token 和依 API 價格估算的費用，都能依 agent、模型、專案和來源（人工對話、自動化、子代理）拆開看。TokenDot 自己保留歷史紀錄，圖表能看到比 agent 本機 Session 檔案更早的資料。</p>
+            <h3>Token 和費用，依模型、專案拆開看</h3>
+            <p>費用依 API 價格估算。除了模型和專案，還能依 agent 和來源（人工對話、自動化、子代理）拆開。TokenDot 自己保留一份歷史紀錄，agent 的舊 Session 檔案被清掉以後，圖表裡的資料還在。</p>
           </div>
           <figure class="shot"><img src="../assets/shots/zh-hant/stats.webp" width="1576" height="1194" loading="lazy" decoding="async" alt="30 天內依模型的每日 Token，以及圖下的表格：各模型的費用、Token 佔比、請求數和錯誤數"></figure>
         </div>
         <div class="feature">
           <div class="feature-text">
             <h3>哪個模型變慢了，從哪天開始</h3>
-            <p>回合耗時、模型請求耗時、工具呼叫耗時和首 Token 時間，依時間、依模型看 P50 和 P90。</p>
+            <p>回合、模型請求、工具呼叫各花了多久，首 Token 等了多久，都依模型畫出 P50 和 P90 的走勢。</p>
           </div>
           <figure class="shot"><img src="../assets/shots/zh-hant/speed.webp" width="1576" height="1222" loading="lazy" decoding="async" alt="30 天內各模型的回合耗時 P50，以及各模型的 P50、與前一天相比的變化、P90 和回合數"></figure>
         </div>
         <div class="feature">
           <div class="feature-text">
-            <h3>哪些回合被中斷，哪些呼叫出了錯</h3>
-            <p>中斷的回合、API 錯誤和工具失敗，每一項都能跳到發生的那個 Session。</p>
+            <h3>中斷和出錯，能追到是哪個 Session</h3>
+            <p>被中斷的回合、API 錯誤和工具失敗都有統計，點任何一項都可以開啟出問題的那個 Session。</p>
           </div>
           <figure class="shot"><img src="../assets/shots/zh-hant/quality.webp" width="1576" height="1132" loading="lazy" decoding="async" alt="30 天內被中斷的回合佔比，旁邊是依工具和錯誤類型的每日錯誤數和各自的次數"></figure>
         </div>
@@ -186,20 +186,20 @@
 
   <section class="section" id="findings" aria-labelledby="findings-title">
     <div class="wrap">
-      <h2 id="findings-title">它會直接告訴你哪裡該改</h2>
+      <h2 id="findings-title">自動發現可以改進的地方，附上依據</h2>
       <div class="features">
         <div class="feature">
           <div class="feature-text">
-            <h3>哪些習慣在多花 Token</h3>
-            <p>用規則指出浪費 Token 或導致重工的習慣，例如只讀檔案的回合也用了最貴的模型。每條發現都列出相關的 Session，並在之後幾週追蹤一個指標，方便看改了之後有沒有效果。</p>
+            <h3>用規則找出多花 Token 的用法</h3>
+            <p>內建的規則會檢查浪費 Token 或容易重工的用法，例如只讀檔案的回合也在用最貴的模型。每條發現都列出是哪些 Session 觸發的，之後幾週繼續追蹤同一個指標，改了有沒有用，看走勢就知道。</p>
           </div>
           <figure class="shot"><img src="../assets/shots/zh-hant/findings.webp" width="1576" height="1174" loading="lazy" decoding="async" alt="兩條發現：閒置後重建提示快取，以及最高階模型用於唯讀回合，各附依據、觸發點、建議和每週走勢"></figure>
         </div>
         <div class="feature">
           <div class="feature-text">
-            <h3>哪些做法在拖慢進度，可以怎麼改</h3>
-            <p>「洞察」報告由你自己的 claude 或 codex 命令列工具閱讀最近 7 天 Session 的摘要（預設全部，也可以抽樣），寫出本期最值得知道的三件事和改進建議。摘要會傳送給該命令列工具的服務供應商。每條建議都附上 Session 裡的依據，下一期報告會複查有沒有改善。</p>
-            <p>提示詞、上下文、工具、迭代、工作流程、品質、知識累積和自主性八個面向，各有一句結論、和上期比較的指標，以及每個精讀過的 Session 一個圓點。</p>
+            <h3>讓模型回顧你的使用習慣</h3>
+            <p>「洞察」報告交給你本機的 claude 或 codex 命令列工具來寫：讀最近 7 天 Session 的摘要（預設全部，也可以抽樣），列出本期最值得知道的三件事和改進建議。摘要會傳送給這個命令列工具的服務供應商。每條建議都附上 Session 裡的依據，下一期報告會回頭檢查有沒有改善。</p>
+            <p>報告分八個面向：提示詞、上下文、工具、迭代、工作流程、品質、知識累積和自主性。每個面向有一句結論、和上期比較的指標，精讀過的 Session 各標一個圓點。</p>
             <p class="note">選用，預設關閉。數字由 TokenDot 在本機計算，模型只寫判斷。</p>
           </div>
           <figure class="shot"><img src="../assets/shots/zh-hant/insights.webp" width="1576" height="1362" loading="lazy" decoding="async" alt="洞察頁：本期最值得知道的三件事、三條各附複查指標的建議、自主性等級，以及提示詞一項裡每個精讀過的 Session 一個圓點"></figure>
@@ -207,7 +207,7 @@
         <div class="feature">
           <div class="feature-text">
             <h3>一個 Session 裡發生了什麼</h3>
-            <p>每個 Session 的回合、模型請求和工具呼叫排在同一條時間軸上。開啟 Session 時才從 agent 自己的檔案裡讀取提示和回覆，不會儲存。</p>
+            <p>回合、模型請求和工具呼叫排在同一條時間軸上。提示和回覆只在你開啟 Session 時從 agent 自己的檔案裡讀取，TokenDot 不會儲存。</p>
           </div>
           <figure class="shot"><img src="../assets/shots/zh-hant/session.webp" width="1576" height="956" loading="lazy" decoding="async" alt="一個回合的模型請求和工具呼叫排在同一條時間軸上，右側是所選請求的費用、Token 和回覆"></figure>
         </div>
@@ -221,10 +221,10 @@
       <div class="features">
         <div class="feature">
           <div class="feature-text">
-            <h3>額度用了多少，什麼時候重置</h3>
-            <p>Codex、Claude Code、Antigravity 裡的 Gemini 和 Kimi Code 的 5 小時額度和每週額度用了多少、什麼時候重置，都列在系統匣面板裡。統計頁有每天消耗的歷史曲線。</p>
-            <h3>額度被提前重置時會提示</h3>
-            <p>Codex 或 Gemini 的全域重置一旦預告或生效，系統匣面板會在對應額度的上方提示，方便你決定剩下的額度要省著用還是放開用。</p>
+            <h3>額度用量和重置時間</h3>
+            <p>系統匣面板列出 5 小時額度和每週額度各用了多少、還有多久重置，支援 Codex、Claude Code、Antigravity 裡的 Gemini 和 Kimi Code。每週額度每天消耗了多少，統計頁有歷史曲線。</p>
+            <h3>有提前重置的消息，打開面板就能看到</h3>
+            <p>Codex 和 Gemini 有時會替所有使用者提前重置額度，面板裡叫「全域重置」。有預告或已經重置時，系統匣面板會在對應額度上方標出來，剩下的額度要省著用還是放開用，心裡有個底。</p>
             <p class="note">Claude Code 額度需要設定一步，Kimi Code 額度預設關閉。重置資料來自追蹤這些公告的社群網站 codex-reset.com 和 NextReset。</p>
           </div>
           <div class="shot-pair">
