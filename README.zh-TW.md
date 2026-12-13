@@ -101,7 +101,7 @@ TokenDot 只讀取這些檔案，不會修改，也不安裝 hook。想要支援
 
 需要 Windows 10 或更新版本，x64 和 ARM64 都支援。
 
-1. 從 [Releases](https://github.com/710leo/tokendot/releases) 下載 `TokenDot-<version>-windows-x64-setup.exe`，ARM64 電腦下載 `TokenDot-<version>-windows-arm64-setup.exe`。同一頁面上的 `.msi` 安裝的是同一個應用程式，適合用部署工具大量安裝。
+1. 從 [Releases](https://github.com/710leo/tokendot/releases) 下載 `TokenDot-<version>-windows-x64-setup.exe`，ARM64 電腦下載 `TokenDot-<version>-windows-arm64-setup.exe`。
 2. 執行安裝程式。安裝程式沒有程式碼簽章，Microsoft Defender SmartScreen 可能會顯示「Windows 已保護您的電腦」，點 **其他資訊**，再點 **仍要執行** 即可。
 3. 從「開始」功能表開啟 TokenDot。點一下系統匣圖示開啟系統匣面板，按右鍵則有 **開啟 TokenDot** 和 **結束**。
 

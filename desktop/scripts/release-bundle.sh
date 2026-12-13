@@ -41,7 +41,7 @@ case "$triple" in
   *) fail "release-bundle.sh builds Windows or Linux installers on x86_64 or ARM64; this host is $triple." ;;
 esac
 case "$os" in
-  windows) bundles=nsis,msi; ext=.exe ;;
+  windows) bundles=nsis; ext=.exe ;;
   linux) bundles=deb,rpm,appimage; ext= ;;
 esac
 
@@ -109,7 +109,6 @@ take() {
 case "$os" in
   windows)
     take "$bundle/nsis" '*-setup.exe' "TokenDot-$version-windows-$arch-setup.exe"
-    take "$bundle/msi" '*.msi' "TokenDot-$version-windows-$arch.msi"
     ;;
   linux)
     take "$bundle/appimage" '*.AppImage' "TokenDot-$version-linux-$arch.AppImage"

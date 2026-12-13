@@ -101,7 +101,7 @@ macOS 12 이상이 필요하며, Apple silicon과 Intel을 모두 지원합니�
 
 Windows 10 이상이 필요하며, x64와 ARM64를 모두 지원합니다.
 
-1. [Releases](https://github.com/710leo/tokendot/releases)에서 `TokenDot-<version>-windows-x64-setup.exe` 파일을 내려받습니다. ARM64 PC에서는 `TokenDot-<version>-windows-arm64-setup.exe` 파일을 받으세요. 같은 페이지의 `.msi` 파일도 같은 앱을 설치하며, MSI 패키지로 배포하는 도구에 쓸 수 있습니다.
+1. [Releases](https://github.com/710leo/tokendot/releases)에서 `TokenDot-<version>-windows-x64-setup.exe` 파일을 내려받습니다. ARM64 PC에서는 `TokenDot-<version>-windows-arm64-setup.exe` 파일을 받으세요.
 2. 설치 프로그램을 실행합니다. 설치 프로그램에는 코드 서명이 없어서 Microsoft Defender SmartScreen이 "Windows의 PC 보호"라고 표시할 수 있습니다. **추가 정보**를 클릭한 다음 **실행**을 클릭하세요.
 3. 시작 메뉴에서 TokenDot을 엽니다. 트레이 아이콘을 클릭하면 트레이 패널이 열리고, 오른쪽 클릭하면 **TokenDot 열기**와 **종료**가 나옵니다.
 

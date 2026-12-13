@@ -101,7 +101,7 @@ Requires macOS 12 or later, on Apple silicon or Intel.
 
 Requires Windows 10 or later, on x64 or ARM64.
 
-1. Download `TokenDot-<version>-windows-x64-setup.exe` from [Releases](https://github.com/710leo/tokendot/releases), or `TokenDot-<version>-windows-arm64-setup.exe` for an ARM64 PC. The `.msi` files on the same page install the same app, for tools that deploy MSI packages.
+1. Download `TokenDot-<version>-windows-x64-setup.exe` from [Releases](https://github.com/710leo/tokendot/releases), or `TokenDot-<version>-windows-arm64-setup.exe` for an ARM64 PC.
 2. Run the installer. The installers are not code-signed, so Microsoft Defender SmartScreen may say "Windows protected your PC": click **More info**, then **Run anyway**.
 3. Open TokenDot from the Start menu. Click its tray icon for the tray panel; right-click it for **Open TokenDot** and **Quit**.
 

@@ -251,19 +251,6 @@ jobs:
           node: 'true'
           rust: 'true'
 
-      # WiX runs its MSI validation through VBScript, which Windows now ships as
-      # an optional feature. Install it if the image left it out.
-      - name: Check VBScript for the MSI build
-        shell: pwsh
-        run: |
-          $vbscript = Get-WindowsCapability -Online -Name 'VBSCRIPT~~~~' -ErrorAction SilentlyContinue
-          if ($vbscript -and $vbscript.State -ne 'Installed') {
-            Write-Output "VBScript is $($vbscript.State); installing it."
-            Add-WindowsCapability -Online -Name 'VBSCRIPT~~~~' | Out-Null
-          } else {
-            Write-Output "VBScript: $(if ($vbscript) { $vbscript.State } else { 'not an optional feature here' })"
-          }
-
       - name: Build the installers
         env:
           TOKENDOT_VERSION: ${{ needs.plan.outputs.version }}
@@ -377,9 +364,7 @@ jobs:
         run: |
           files=(
             "dist/TokenDot-$VERSION-windows-x64-setup.exe"
-            "dist/TokenDot-$VERSION-windows-x64.msi"
             "dist/TokenDot-$VERSION-windows-arm64-setup.exe"
-            "dist/TokenDot-$VERSION-windows-arm64.msi"
             "dist/TokenDot-$VERSION-linux-x86_64.AppImage"
             "dist/TokenDot-$VERSION-linux-amd64.deb"
             "dist/TokenDot-$VERSION-linux-x86_64.rpm"

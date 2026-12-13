@@ -52,7 +52,6 @@ The same app in other formats:
 
 | For | File |
 | --- | --- |
-| Tools that deploy MSI packages on Windows | \`TokenDot-$v-windows-x64.msi\`, \`TokenDot-$v-windows-arm64.msi\` |
 | Debian, Ubuntu and derivatives | \`TokenDot-$v-linux-amd64.deb\`, \`TokenDot-$v-linux-arm64.deb\` |
 | Fedora and other RPM-based systems | \`TokenDot-$v-linux-x86_64.rpm\`, \`TokenDot-$v-linux-aarch64.rpm\` |
 
@@ -80,7 +79,6 @@ The macOS image is signed and notarized by Apple. The Windows installers are not
 
 | 用途 | 文件 |
 | --- | --- |
-| Windows 上用部署工具批量安装 | \`TokenDot-$v-windows-x64.msi\`、\`TokenDot-$v-windows-arm64.msi\` |
 | Debian、Ubuntu 及衍生版 | \`TokenDot-$v-linux-amd64.deb\`、\`TokenDot-$v-linux-arm64.deb\` |
 | Fedora 等用 RPM 的发行版 | \`TokenDot-$v-linux-x86_64.rpm\`、\`TokenDot-$v-linux-aarch64.rpm\` |
 
