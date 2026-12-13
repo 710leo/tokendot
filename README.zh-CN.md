@@ -14,7 +14,7 @@
 
 </div>
 
-Claude Code、Codex、Antigravity、Kimi Code、OpenCode 和 DeepSeek Harness 把 Token 花在了哪里、哪个模型变慢了、哪里中断和报错，TokenDot 都记了下来。它会指出哪些用法在多花 Token，套餐额度和重置提醒就在菜单栏或系统托盘里。如果你每天都在用这些 coding agent（尤其是订阅套餐），只看 Token 总数已经不够，TokenDot 就是给你用的。
+Claude Code、Codex、Antigravity、Kimi Code、OpenCode 和 DeepSeek Harness 把 Token 花在了哪里、哪个模型变慢了、哪里中断和报错，TokenDot 都记了下来，还会找出多花 Token 的用法。套餐额度和重置提醒就在菜单栏或系统托盘里。如果你每天都在用这些 coding agent（尤其是订阅套餐），只看 Token 总数已经不够，TokenDot 就是给你用的。
 
 TokenDot 对 coding agent 无侵入：只读取 coding agent 已经写在你电脑上的会话文件，不加代理、不装 hook、不包装命令，也不需要 API Key。它没有服务器，不用注册账号。
 
