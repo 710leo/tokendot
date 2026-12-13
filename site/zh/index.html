@@ -75,7 +75,7 @@
     <div class="wrap">
       <div class="hero-text">
         <h1><span class="nobr">给 coding agents</span> <span class="nobr">拍张 X 光</span></h1>
-        <p class="hero-sub">Claude Code、Codex、Antigravity 和 Kimi Code 花了多少 Token、每个回合等多久、哪里中断和报错，TokenDot 都记了下来。它会指出哪些用法在多花 Token，套餐额度和重置提醒就在菜单栏里。</p>
+        <p class="hero-sub">Claude Code、Codex、Antigravity 和 Kimi Code 把 Token 花在了哪里、哪个模型变慢了、哪里中断和报错，TokenDot 都记了下来。它会指出哪些用法在多花 Token，套餐额度和重置提醒就在菜单栏里。</p>
         <div class="actions">
           <a class="btn btn-primary btn-lg" href="#install" data-download data-label-mac="下载 macOS 版" data-label-win="下载 Windows 版" data-label-linux="下载 Linux 版">下载</a>
           <a class="btn btn-secondary btn-lg" href="https://github.com/710leo/tokendot" rel="noopener">在 GitHub 查看</a>
@@ -146,8 +146,8 @@
       <div class="features">
         <div class="feature">
           <div class="feature-text">
-            <h3>用了多少 Token，折合多少钱</h3>
-            <p>输入、输出和缓存 Token，加上按 API 价格估算的费用，可以按 agent、模型、项目和来源（人工对话、自动化、子代理）拆开看。TokenDot 自己保存历史，图表能看到比 agent 本地会话文件更早的数据。</p>
+            <h3>Token 花在了哪里，折合多少钱</h3>
+            <p>Token 和按 API 价格估算的费用，都能按 agent、模型、项目和来源（人工对话、自动化、子代理）拆开看。TokenDot 自己保存历史，图表能看到比 agent 本地会话文件更早的数据。</p>
           </div>
           <figure class="shot"><img src="../assets/shots/zh/stats.webp" width="1576" height="1194" loading="lazy" decoding="async" alt="30 天内按模型的每日 Token，以及图下的表：各模型的费用、Token 占比、请求数和错误数"></figure>
         </div>
@@ -176,9 +176,9 @@
         <div class="feature">
           <div class="feature-text">
             <h3>哪些习惯在多花 Token</h3>
-            <p>用规则指出费 Token 或导致返工的习惯，比如长时间离开后整段重建提示缓存，或者只读文件的回合也用了最贵的模型。每条发现列出相关的会话，并在之后几周跟踪一个指标，方便看改了以后有没有效果。</p>
-            <h3>每周可以出一份报告</h3>
-            <p>用你自己的 claude 或 codex 命令行抽样阅读一周的会话，给出结论和建议。默认关闭。</p>
+            <p>用规则指出费 Token 或导致返工的习惯，比如只读文件的回合也用了最贵的模型。每条发现列出相关的会话，并在之后几周跟踪一个指标，方便看改了以后有没有效果。</p>
+            <h3>哪些做法在拖慢进度，可以怎么改</h3>
+            <p>可选的“洞察”报告，由你自己的 claude 或 codex 命令行抽样阅读最近 7 天的会话后写出。每条建议都附会话里的依据，下一期报告会复查有没有改善。默认关闭。</p>
           </div>
           <figure class="shot"><img src="../assets/shots/zh/findings.webp" width="1576" height="1138" loading="lazy" decoding="async" alt="两条发现：空闲后重建提示缓存，以及最高档模型用于只读回合，各带依据、触发点、建议和每周走势"></figure>
         </div>
@@ -202,7 +202,7 @@
             <h3>额度用了多少，什么时候重置</h3>
             <p>Codex、Claude Code、Antigravity 里的 Gemini 和 Kimi Code 的 5 小时额度和周额度用了多少、什么时候重置，都列在托盘面板里。统计页有每天消耗的历史曲线。</p>
             <h3>额度被提前重置时会提示</h3>
-            <p>Codex 或 Gemini 的全员重置一旦预告或生效，托盘面板会在对应额度旁边提示，方便决定剩下的额度是省着用还是放开用。</p>
+            <p>Codex 或 Gemini 的全员重置一旦预告或生效，托盘面板会在对应额度的上方提示，方便决定剩下的额度是省着用还是放开用。</p>
             <p class="note">Claude Code 额度需要设置一步，Kimi Code 额度默认关闭。重置数据来自追踪这些公告的社区网站 codex-reset.com 和 NextReset。</p>
           </div>
           <div class="shot-pair">

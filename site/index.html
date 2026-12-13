@@ -75,7 +75,7 @@
     <div class="wrap">
       <div class="hero-text">
         <h1>X-ray your coding agents.</h1>
-        <p class="hero-sub">TokenDot records how many tokens Claude Code, Codex, Antigravity and Kimi Code use, how long each turn takes, and where turns fail or get interrupted. It points out habits that waste tokens, and keeps plan limits and reset reminders in your menu bar.</p>
+        <p class="hero-sub">See where your tokens go, which model is slow, and where turns fail or get interrupted, across Claude Code, Codex, Antigravity and Kimi Code. TokenDot points out habits that waste tokens, and keeps plan limits and reset reminders in your menu bar.</p>
         <div class="actions">
           <a class="btn btn-primary btn-lg" href="#install" data-download data-label-mac="Download for macOS" data-label-win="Download for Windows" data-label-linux="Download for Linux">Download</a>
           <a class="btn btn-secondary btn-lg" href="https://github.com/710leo/tokendot" rel="noopener">View on GitHub</a>
@@ -146,8 +146,8 @@
       <div class="features">
         <div class="feature">
           <div class="feature-text">
-            <h3>How many tokens you used, and what they would cost</h3>
-            <p>Input, output and cache tokens with an API-equivalent cost estimate, broken down by agent, model, project and origin: interactive use, automation or subagents. TokenDot keeps its own history, so the charts go back further than the session files an agent keeps on disk.</p>
+            <h3>Where your tokens go, and what they would cost</h3>
+            <p>Tokens and estimated cost at API prices, by agent, model, project and origin (interactive use, automation, subagents). TokenDot keeps its own history, so the charts go back further than the agents' own session files.</p>
           </div>
           <figure class="shot"><img src="assets/shots/en/stats.webp" width="1576" height="1194" loading="lazy" decoding="async" alt="Tokens per day by model over 30 days, and the table under the chart with each model's cost, share of tokens, requests and errors"></figure>
         </div>
@@ -176,9 +176,9 @@
         <div class="feature">
           <div class="feature-text">
             <h3>Which habits cost tokens</h3>
-            <p>Rules point out habits that cost tokens or cause rework, such as rebuilding a large prompt cache after a long break, or using the most expensive model for turns that only read files. Each finding names the sessions behind it and follows one number over the following weeks, so you can see whether a change helped.</p>
-            <h3>A weekly report, if you want one</h3>
-            <p>Your own claude or codex command line reads a sample of the week's sessions and writes a verdict and suggestions. Off by default.</p>
+            <p>Rules flag habits that cost tokens or cause rework, such as using the most expensive model for turns that only read files. Each finding names the sessions behind it and tracks one number over the following weeks, so you can see whether a change helped.</p>
+            <h3>What slows you down, and what to try instead</h3>
+            <p>For the optional Insights report, your own claude or codex command line reads a sample of the last 7 days of sessions. Each suggestion cites the sessions behind it, and the next report checks whether it helped. Off by default.</p>
           </div>
           <figure class="shot"><img src="assets/shots/en/findings.webp" width="1576" height="1174" loading="lazy" decoding="async" alt="Two findings, a prompt cache rebuilt after an idle gap and a top-tier model used for read-only turns, each with its basis, trigger, advice and weekly trend"></figure>
         </div>
@@ -202,7 +202,7 @@
             <h3>How much is used, and when it resets</h3>
             <p>The 5-hour and weekly limits for Codex, Claude Code, Gemini through Antigravity, and Kimi Code, each with its reset time, in the tray panel. The Stats page keeps a daily history.</p>
             <h3>A note when limits are reset early</h3>
-            <p>When a global reset of Codex or Gemini limits is announced or has landed, the tray panel says so beside the limit it resets, so you know whether to save what is left or use it.</p>
+            <p>When a global reset of Codex or Gemini limits is announced or has landed, the tray panel says so above those limits, so you know whether to save what is left or use it.</p>
             <p class="note">Claude Code limits need one setup step, and Kimi Code limits are off by default. Reset data comes from codex-reset.com and NextReset, community sites that track the announcements.</p>
           </div>
           <div class="shot-pair">
