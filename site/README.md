@@ -71,6 +71,13 @@ Upload the folder with Wrangler, for example:
 npx wrangler pages deploy site --project-name <project> --branch main
 ```
 
+Every page links the stylesheet as `styles.css?v=<hash>`, the first 8 characters of its SHA-256. The domain's Browser Cache TTL can keep `styles.css` in browsers for hours whatever `_headers` says, so after changing the stylesheet, update the hash in every page before uploading, or returning visitors keep the old styles:
+
+```sh
+v=$(shasum -a 256 site/styles.css | cut -c1-8)
+perl -pi -e "s/styles\.css(\?v=[0-9a-f]+)?\"/styles.css?v=$v\"/" $(find site -name '*.html')
+```
+
 `_headers` sets the security headers and caching, and `_redirects` sends `/en` to `/`, `/zh-CN` and `/cn` to `/zh/`, `/zh-TW`, `/zh-HK` and `/tw` to `/zh-hant/`, `/jp` and `/ja-JP` to `/ja/`, and `/kr` and `/ko-KR` to `/ko/`. A new page needs its own lines in `_headers`.
 
 ## Languages
