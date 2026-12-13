@@ -10,7 +10,7 @@
 
 </div>
 
-TokenDot 统计你使用编程助手的情况：Claude Code、Codex、Antigravity 和 Kimi Code 的 Token 用量、估算费用、速度、错误和套餐额度。它对助手无侵入：只读取助手已经写在你电脑上的会话文件，不加代理、不装 hook、不包装命令，也不需要 API Key。它没有服务器，不用注册账号，数据库里只存数字，不存你的对话。
+TokenDot 统计你使用 coding agent 的情况：Claude Code、Codex、Antigravity 和 Kimi Code 的 Token 用量、估算费用、速度、错误和套餐额度。它对 coding agent 无侵入：只读取 coding agent 已经写在你电脑上的会话文件，不加代理、不装 hook、不包装命令，也不需要 API Key。它没有服务器，不用注册账号，数据库里只存数字，不存你的对话。
 
 ![30 秒演示：按模型的每日 Token、费用、各模型回合耗时、中断和错误、一个会话的回合与工具调用、发现，以及托盘面板](docs/images/demo-zh.gif)
 
@@ -26,12 +26,12 @@ TokenDot 是桌面应用，支持 macOS、Windows 和 Linux：
 
 ## 能看到什么
 
-- **用量和费用**：Token 都花在了哪里。按 agent、模型、项目和来源（人工对话、自动化、子代理）拆开看，并按 API 价格估算费用。TokenDot 自己保存历史，图表能看到比 agent 本地会话文件更早的数据。
+- **用量和费用**：Token 都花在了哪里。按 coding agent、模型、项目和来源（人工对话、自动化、子代理）拆开看，并按 API 价格估算费用。TokenDot 自己保存历史，图表能看到比 coding agent 本地会话文件更早的数据。
 - **速度**：哪个模型变慢了，从哪天开始。回合耗时、模型请求耗时、工具调用耗时和首 Token 时间，都能按时间看 P50 和 P90。
 - **质量**：哪里出了问题。中断的回合、API 错误和工具失败，每一项都能跳到发生的那个会话。
 - **套餐额度**：5 小时额度和周额度用了多少，带历史曲线。支持 Codex、Claude Code（[需要设置一步](#claude-code-额度)）、Antigravity 里的 Gemini 和 Kimi Code（默认关闭）。
 - **全局重置提醒**：Codex 或 Gemini 的全员额度重置一旦预告或生效，托盘面板就会提示，方便决定剩下的额度是省着用还是放开用。两项提醒都可以关闭。
-- **会话**：一个会话里发生了什么。回合、请求和工具调用排在一条时间线上。打开会话时才从 agent 自己的文件里读取提示和回复，不保存。
+- **会话**：一个会话里发生了什么。回合、请求和工具调用排在一条时间线上。打开会话时才从 coding agent 自己的文件里读取提示和回复，不保存。
 - **发现**：用规则指出费 Token 或导致返工的习惯，比如只读文件的回合也用了最贵的模型。每条发现列出相关的会话，并在之后几周跟踪一个指标，方便看改了以后有没有效果。
 - **洞察**（可选）：哪些做法在拖慢进度，可以怎么改，由你自己的 `claude` 或 `codex` 命令行抽样阅读最近 7 天的会话后给出。每条建议都附会话里的依据，下一期报告会复查有没有改善。见[你的数据](#你的数据)。
 
@@ -47,17 +47,17 @@ TokenDot 是桌面应用，支持 macOS、Windows 和 Linux：
 
 有两个常用的开源工具覆盖了其中一部分：
 
-- [ccusage](https://github.com/ryoppippi/ccusage) 是命令行工具，读取约 20 种编程助手的本地文件，按天、周、月或会话输出 Token 和费用报告，支持 JSON 输出，适合在终端里快速查看或写进脚本。
+- [ccusage](https://github.com/ryoppippi/ccusage) 是命令行工具，读取约 20 种 coding agent 的本地文件，按天、周、月或会话输出 Token 和费用报告，支持 JSON 输出，适合在终端里快速查看或写进脚本。
 - [CodexBar](https://github.com/steipete/CodexBar) 是 macOS 和 Linux 上的菜单栏应用，借助你已有的登录（OAuth、API Key、浏览器 Cookie、命令行工具）显示约 100 个 AI 服务的套餐额度和重置时间。
 
-TokenDot 目前支持四个助手，每个都看得更细：
+TokenDot 目前支持四个 coding agent，每个都看得更细：
 
-- 用 SQLite 保存自己的历史，图表能看到比助手会话文件更早的数据。
+- 用 SQLite 保存自己的历史，图表能看到比 coding agent 会话文件更早的数据。
 - 统计速度（回合耗时、模型请求耗时、工具调用耗时、首 Token 时间）和质量（中断的回合、API 错误、工具失败），可以按模型、按时间看。
 - 把每个会话的回合、模型请求和工具调用排在时间线上，错误能跳回发生的会话。
 - “发现”指出费 Token 的习惯，并在之后几周跟踪一个指标。
 - Codex 或 Gemini 的全员额度重置一旦预告或生效，托盘里对应额度的旁边就会提示。
-- 无侵入：只读取助手已经写下的文件，不加代理、不装 hook、不包装命令，也不需要 API Key 或浏览器 Cookie。唯一可选的设置是 Claude Code 额度，需要改一下状态栏，这一步可以交给 Claude Code 做。
+- 无侵入：只读取 coding agent 已经写下的文件，不加代理、不装 hook、不包装命令，也不需要 API Key 或浏览器 Cookie。唯一可选的设置是 Claude Code 额度，需要改一下状态栏，这一步可以交给 Claude Code 做。
 
 以上对比依据的是 2026 年 12 月各项目的 README。
 
@@ -103,11 +103,11 @@ make desktop
 
 ### TokenDot 读取哪些文件
 
-第一次启动时，TokenDot 会读取磁盘上已有的会话文件，一般只要几秒。之后助手每写入新的会话，它都会跟着读取。
+第一次启动时，TokenDot 会读取磁盘上已有的会话文件，一般只要几秒。之后 coding agent 每写入新的会话，它都会跟着读取。
 
-TokenDot 读取下面这些目录。如果你改过某个助手的数据位置，设置最后一列的环境变量：
+TokenDot 读取下面这些目录。如果你改过某个 coding agent 的数据位置，设置最后一列的环境变量：
 
-| 助手 | 目录 | 环境变量 |
+| Coding agent | 目录 | 环境变量 |
 | --- | --- | --- |
 | Claude Code | `~/.claude/projects/` | `CLAUDE_CONFIG_DIR` |
 | Codex | `~/.codex/sessions/` | `CODEX_HOME` |
@@ -166,7 +166,7 @@ echo "Claude Code"    # 状态栏上想显示什么就写什么
 
 Claude Code 下次刷新状态栏后，托盘面板里就会出现额度。如果想把文件存到别的位置，改脚本里的路径，再在 **设置 → Claude Code 额度** 里填同一个路径，那里也会显示 TokenDot 有没有找到这个文件。没有这个文件时，TokenDot 只能在请求因额度被拒绝时知道这个额度，并显示为已用 100% 和它的重置时间。
 
-其他助手不需要设置，只有一个例外。Codex 的额度来自它的会话文件。Gemini 的额度在打开托盘面板时通过本机安装的 `agy` 命令读取。Kimi Code 不在本地记录额度：TokenDot 可以用你的 Kimi Code 登录去向 Kimi 查询，但默认关闭，需要在 **设置 → Kimi Code 额度** 里打开。
+其他 coding agent 不需要设置，只有一个例外。Codex 的额度来自它的会话文件。Gemini 的额度在打开托盘面板时通过本机安装的 `agy` 命令读取。Kimi Code 不在本地记录额度：TokenDot 可以用你的 Kimi Code 登录去向 Kimi 查询，但默认关闭，需要在 **设置 → Kimi Code 额度** 里打开。
 
 ## 数据存在哪里
 
@@ -176,7 +176,7 @@ Claude Code 下次刷新状态栏后，托盘面板里就会出现额度。如�
 | Windows | `%LOCALAPPDATA%\TokenDot\` |
 | Linux | `$XDG_DATA_HOME/tokendot/`，或 `~/.local/share/tokendot/` |
 
-目录里有 SQLite 数据库 `tokendot.db`（以及它的 `-wal` 和 `-shm` 文件），还有几个小的缓存文件：更新过价格表时的 `prices.json`，重置提醒的缓存，以及最近一次更新检查的结果。**设置 → 数据** 里有状态页的链接，能看到数据库的位置和从每个助手读到了什么。
+目录里有 SQLite 数据库 `tokendot.db`（以及它的 `-wal` 和 `-shm` 文件），还有几个小的缓存文件：更新过价格表时的 `prices.json`，重置提醒的缓存，以及最近一次更新检查的结果。**设置 → 数据** 里有状态页的链接，能看到数据库的位置和从每个 coding agent 读到了什么。
 
 明细数据（请求、回合、工具调用）默认保留 13 个月，按小时的汇总一直保留，所以长期趋势不会断。保留时长可以在 **设置 → 通用** 里修改。
 
@@ -208,11 +208,11 @@ Claude Code 下次刷新状态栏后，托盘面板里就会出现额度。如�
 
 如果设置过 Claude Code 额度，也要撤销那次修改：从状态栏脚本里删掉那两行；如果当时新建了脚本来包装原来的状态栏命令，就把 `statusLine` 改回原来的命令，再删掉这个脚本。然后删除它保存的文件。这一步也可以交给 Claude Code 做。
 
-TokenDot 不添加登录项、后台服务或 hook，助手自己的文件保持原样。
+TokenDot 不添加登录项、后台服务或 hook，coding agent 自己的文件保持原样。
 
 ## 你的数据
 
-TokenDot 的数据库存的是数字：Token 数、费用、耗时和错误类型。为了方便查找会话，它还会保存每个会话由助手生成的标题、工作目录和会话文件的路径。它不会把提示和回复复制进数据库。打开会话时，TokenDot 从助手自己的文件里读取对话来显示，并遮住看起来像密钥的字符串，读完不保留。
+TokenDot 的数据库存的是数字：Token 数、费用、耗时和错误类型。为了方便查找会话，它还会保存每个会话由 coding agent 生成的标题、工作目录和会话文件的路径。它不会把提示和回复复制进数据库。打开会话时，TokenDot 从 coding agent 自己的文件里读取对话来显示，并遮住看起来像密钥的字符串，读完不保留。
 
 采集、图表和发现都在你的电脑上完成。TokenDot 只在下面这些情况下联网：
 
@@ -226,7 +226,7 @@ TokenDot 的数据库存的是数字：Token 数、费用、耗时和错误类�
 | 检查更新 | 打开托盘面板或主窗口时，每天最多一次。默认开启，可以在 **设置 → 通用** 里关闭。 | `api.github.com`，查询本仓库最新发布的版本 |
 | 模型分析 | 默认关闭 | 你自己的 `claude` 或 `codex` 命令 |
 
-模型分析会用你安装的 `claude` 或 `codex` 命令行，阅读一小部分会话的摘要，判断规则判断不了的事，比如某个任务为什么返工。摘要里包含你输入的提示。这些内容通过你现有的登录发给这个助手本来就在用的服务商，会占用你的套餐额度。结果保存在你的电脑上，可能引用你提示里的片段作为依据。打开之前，TokenDot 会先展示将要发送的内容。
+模型分析会用你安装的 `claude` 或 `codex` 命令行，阅读一小部分会话的摘要，判断规则判断不了的事，比如某个任务为什么返工。摘要里包含你输入的提示。这些内容通过你现有的登录发给这个 coding agent 本来就在用的服务商，会占用你的套餐额度。结果保存在你的电脑上，可能引用你提示里的片段作为依据。打开之前，TokenDot 会先展示将要发送的内容。
 
 ## 开发
 
@@ -234,7 +234,7 @@ TokenDot 的数据库存的是数字：Token 数、费用、耗时和错误类�
 
 ## 反馈
 
-问题和想法请发到 [Discussions](https://github.com/710leo/tokendot/discussions)，bug 请提 [Issues](https://github.com/710leo/tokendot/issues)。如果觉得某个数字不对，**设置 → 数据** 里的状态页能看到从每个助手读到了什么，反馈时附上会很有帮助。安全问题请按 [SECURITY.md](SECURITY.md) 里的方式私下报告。
+问题和想法请发到 [Discussions](https://github.com/710leo/tokendot/discussions)，bug 请提 [Issues](https://github.com/710leo/tokendot/issues)。如果觉得某个数字不对，**设置 → 数据** 里的状态页能看到从每个 coding agent 读到了什么，反馈时附上会很有帮助。安全问题请按 [SECURITY.md](SECURITY.md) 里的方式私下报告。
 
 TokenDot 暂时不接受 Pull Request。发现 bug 或者有想法，欢迎提 Issue 或到 Discussions 里聊。
 
