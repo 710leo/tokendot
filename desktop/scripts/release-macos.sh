@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Builds and verifies a Developer ID release for macOS.
+# Builds and verifies a Developer ID release for macOS: the disk image, and the
+# same app as a .app.tar.gz for the in-app update.
 #
 # Environment:
 #   NOTARY_PROFILE      notarytool keychain profile (required unless MACOS_UNSIGNED=1)
@@ -79,6 +80,8 @@ make -C "$root" web
   unset APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY
   unset APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID APPLE_API_KEY APPLE_API_ISSUER APPLE_API_KEY_PATH
   unset CARGO_BUILD_TARGET TAURI_ENV_TARGET_TRIPLE
+  # The update signing key stays out of the build; sign-update.sh signs afterwards.
+  unset TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PATH TAURI_SIGNING_PRIVATE_KEY_PASSWORD
   # rustc embeds source paths in panic messages. Remap the ones under the home
   # directory so the binary does not carry the builder's user name.
   # CARGO_ENCODED_RUSTFLAGS separates flags with 0x1f, so paths may contain spaces.
@@ -220,9 +223,24 @@ if [[ -z "$unsigned" ]]; then
     fail 'Gatekeeper rejected the notarized disk image.'
 fi
 
-# Publish the verified image and write the checksum for the stapled bytes.
+# The in-app update gets the same stapled app, packed with TokenDot.app as the
+# one top-level entry, which is how the updater unpacks it. Extended attributes
+# and AppleDouble files stay out. sign-update.sh signs it: `make dmg-upload`
+# locally, a step of its own in CI.
+update="TokenDot-$version-$arch.app.tar.gz"
+if [[ -z "$unsigned" ]]; then
+  COPYFILE_DISABLE=1 tar --no-xattrs --no-mac-metadata -czf "$work/$update" -C "$(dirname "$app")" TokenDot.app
+fi
+
+# Publish the verified image and write the checksum for the stapled bytes. An
+# earlier build's update file goes first, so it is never left beside this image.
 mkdir -p "$root/dist"
+[[ -n "$unsigned" ]] || rm -f "$root/dist/$update" "$root/dist/$update.sig"
 (cd "$work" && shasum -a 256 "$filename" > "$filename.sha256")
 mv -f "$dmg" "$root/dist/$filename"
 mv -f "$work/$filename.sha256" "$root/dist/$filename.sha256"
 printf 'Built %s and %s.sha256\n' "$root/dist/$filename" "$root/dist/$filename"
+if [[ -z "$unsigned" ]]; then
+  mv -f "$work/$update" "$root/dist/$update"
+  printf 'Built %s\n' "$root/dist/$update"
+fi

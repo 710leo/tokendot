@@ -10,6 +10,11 @@
 # single system can be retried without paying for the others. macOS minutes
 # cost the most, so its job starts only after the version check passes.
 #
+# Each installer is also the in-app update file of its system (the app as a
+# .app.tar.gz on macOS), signed with the update key in a step of its own, so the
+# key never reaches a build. The release job checks the signatures and, once
+# the release holds every update file, writes latest.json for the updater.
+#
 # The macOS job holds the signing secrets, so no third-party action runs here:
 # only GitHub's own, pinned to a commit, and .github/actions/setup, which
 # installs the tool versions written in go.mod, .node-version, the
@@ -50,6 +55,7 @@ jobs:
       macos: ${{ steps.plan.outputs.macos }}
       windows: ${{ steps.plan.outputs.windows }}
       linux: ${{ steps.plan.outputs.linux }}
+      sign: ${{ steps.plan.outputs.sign }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -59,12 +65,18 @@ jobs:
         env:
           PLATFORMS: ${{ inputs.platforms }}
           HAS_SIGNING: ${{ secrets.APPLE_CERTIFICATE_P12_BASE64 != '' }}
+          HAS_UPDATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD != '' }}
         run: |
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
             version="$(bash desktop/scripts/release-version.sh "$GITHUB_REF_NAME")"
           else
             # A manual run from a branch builds a development version.
             version="$(bash desktop/scripts/release-version.sh)-dev.${GITHUB_SHA::7}"
+          fi
+          if [[ "$GITHUB_EVENT_NAME" == push && "$HAS_UPDATE_KEY" != true ]]; then
+            # Without signed update files, no one could update in the app to this release.
+            echo "::error::Set the TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD secrets: a release needs signed update files."
+            exit 1
           fi
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
             # Only a signed and notarized macOS image may go on the release page.
@@ -86,8 +98,9 @@ jobs:
             echo "macos=$macos"
             echo "windows=$windows"
             echo "linux=$linux"
+            echo "sign=$HAS_UPDATE_KEY"
           } >> "$GITHUB_OUTPUT"
-          echo "Version $version. macOS: $macos, Windows: $windows, Linux: $linux."
+          echo "Version $version. macOS: $macos, Windows: $windows, Linux: $linux. Signed update files: $HAS_UPDATE_KEY."
 
   macos:
     name: macOS (universal)
@@ -206,10 +219,22 @@ jobs:
           [[ "$reported" == "$VERSION" ]] || { echo "::error::The core reports $reported, expected $VERSION."; exit 1; }
           echo "${images[0]##*/}: the core reports $reported."
 
+      # Only a signed build packs the update file.
+      - name: Sign the update file
+        if: steps.signing.outputs.signed == 'true' && needs.plan.outputs.sign == 'true'
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: bash desktop/scripts/sign-update.sh "dist/TokenDot-$VERSION-universal.app.tar.gz"
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-macos
-          path: dist/*.dmg
+          path: |
+            dist/*.dmg
+            dist/*.app.tar.gz
+            dist/*.app.tar.gz.sig
           if-no-files-found: error
           retention-days: 7
 
@@ -256,6 +281,15 @@ jobs:
           TOKENDOT_VERSION: ${{ needs.plan.outputs.version }}
         # $BASH is this step's Git Bash; a bare `bash` could start WSL's.
         run: '"$BASH" desktop/scripts/release-bundle.sh'
+
+      - name: Sign the update file
+        if: needs.plan.outputs.sign == 'true'
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+          ARCH: ${{ matrix.arch }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: '"$BASH" desktop/scripts/sign-update.sh "dist/TokenDot-$VERSION-windows-$ARCH-setup.exe"'
 
       # The path names the architecture, so a runner that built for another
       # one uploads nothing and fails here.
@@ -314,6 +348,15 @@ jobs:
           images=(dist/TokenDot-*-linux-"$ARCH".AppImage)
           [[ ${#images[@]} == 1 ]] || { echo "::error::Expected one $ARCH AppImage in dist/, found ${#images[@]}."; exit 1; }
 
+      - name: Sign the update file
+        if: needs.plan.outputs.sign == 'true'
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+          ARCH: ${{ matrix.arch }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: bash desktop/scripts/sign-update.sh "dist/TokenDot-$VERSION-linux-$ARCH.AppImage"
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-linux-${{ matrix.arch }}
@@ -362,25 +405,35 @@ jobs:
           VERSION: ${{ needs.plan.outputs.version }}
           MACOS: ${{ needs.macos.result }}
         run: |
+          # The plan job refuses a tag without the update key, so every update
+          # file comes with its .sig.
           files=(
             "dist/TokenDot-$VERSION-windows-x64-setup.exe"
+            "dist/TokenDot-$VERSION-windows-x64-setup.exe.sig"
             "dist/TokenDot-$VERSION-windows-arm64-setup.exe"
+            "dist/TokenDot-$VERSION-windows-arm64-setup.exe.sig"
             "dist/TokenDot-$VERSION-linux-x86_64.AppImage"
+            "dist/TokenDot-$VERSION-linux-x86_64.AppImage.sig"
             "dist/TokenDot-$VERSION-linux-amd64.deb"
             "dist/TokenDot-$VERSION-linux-x86_64.rpm"
             "dist/TokenDot-$VERSION-linux-aarch64.AppImage"
+            "dist/TokenDot-$VERSION-linux-aarch64.AppImage.sig"
             "dist/TokenDot-$VERSION-linux-arm64.deb"
             "dist/TokenDot-$VERSION-linux-aarch64.rpm"
           )
           # Named files only: an unsigned image has another name and is never attached.
           if [[ "$MACOS" == success ]]; then
-            files+=("dist/TokenDot-$VERSION-universal.dmg")
+            files+=(
+              "dist/TokenDot-$VERSION-universal.dmg"
+              "dist/TokenDot-$VERSION-universal.app.tar.gz"
+              "dist/TokenDot-$VERSION-universal.app.tar.gz.sig"
+            )
           fi
           bash desktop/scripts/release-publish.sh "$GITHUB_REF_NAME" "${files[@]}"
 
           dmg="TokenDot-$VERSION-universal.dmg"
           assets="$(gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name')"
           if ! grep -Fxq "$dmg" <<<"$assets"; then
-            echo "::notice::The draft has no $dmg yet. From the Mac: make dmg TAG=$GITHUB_REF_NAME NOTARY_PROFILE=<name>, then make dmg-upload TAG=$GITHUB_REF_NAME."
+            echo "::notice::The draft has no $dmg yet, and so no latest.json. From the Mac: make dmg TAG=$GITHUB_REF_NAME NOTARY_PROFILE=<name>, then make dmg-upload TAG=$GITHUB_REF_NAME."
           fi
           echo "Draft release: $(gh release view "$GITHUB_REF_NAME" --json url --jq .url)" >> "$GITHUB_STEP_SUMMARY"

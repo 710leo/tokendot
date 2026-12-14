@@ -8,6 +8,9 @@
 # the system libraries the first one holds (tools/licenses/appimage.py), and
 # then checks the AppImage in dist/.
 #
+# The installer (Windows) and the AppImage (Linux) are also the in-app update
+# files; sign them with sign-update.sh after this script.
+#
 # Environment:
 #   TOKENDOT_VERSION  version for the core and the file names (default: tauri.conf.json)
 set -euo pipefail
@@ -62,6 +65,9 @@ reported="$("$desktop/src-tauri/binaries/tokendot-$triple$ext" version)"
 # Remove earlier bundles so each pattern below matches this build only.
 bundle="$desktop/src-tauri/target/release/bundle"
 rm -rf "$bundle"
+# The update signing key stays out of the build: sign-update.sh signs the
+# files in dist/ afterwards.
+unset TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PATH TAURI_SIGNING_PRIVATE_KEY_PASSWORD
 (
   cd "$desktop"
   unset CARGO_TARGET_DIR CARGO_BUILD_TARGET TAURI_ENV_TARGET_TRIPLE
