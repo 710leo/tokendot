@@ -45,7 +45,7 @@
   <div class="doc-head">
     <div class="wrap">
       <h1>隐私说明</h1>
-      <p class="lede">TokenDot 在你的电脑上运行，没有服务器，不用注册账号。除非你开启模型分析，会话内容不会离开你的电脑。下面先说应用读什么、存什么、什么时候联网，再说这个网站收集什么。</p>
+      <p class="lede">TokenDot 在你的电脑上运行，不用注册账号。除非你开启模型分析，会话内容不会离开你的电脑。下面先说应用读什么、存什么、什么时候联网，再说这个网站收集什么。</p>
       <p class="note">更新于 2026 年 12 月 14 日。有问题可以到 <a href="https://github.com/710leo/tokendot/discussions" rel="noopener">Discussions</a> 提。</p>
     </div>
   </div>
@@ -98,10 +98,11 @@
               <tbody>
                 <tr><td>Codex 全局重置提醒</td><td data-label="什么时候">打开托盘面板且有 Codex 额度时。默认开启，可以在 <strong>设置 → Codex 全局重置</strong> 里关闭。</td><td data-label="连到哪里"><code>codex-reset.com</code>，带上界面语言和时区</td></tr>
                 <tr><td>Gemini 全局重置提醒</td><td data-label="什么时候">打开托盘面板且有 Gemini 额度时。默认开启，可以在 <strong>设置 → Gemini 全局重置</strong> 里关闭。</td><td data-label="连到哪里"><code>nextreset.org</code></td></tr>
-                <tr><td>Gemini 额度</td><td data-label="什么时候">打开托盘面板或手动刷新时</td><td data-label="连到哪里">本机安装的 <code>agy</code> 命令，使用你的 Antigravity 登录</td></tr>
+                <tr><td>Gemini 额度</td><td data-label="什么时候">打开托盘面板或手动刷新时</td><td data-label="连到哪里">调用本机安装的 <code>agy</code> 命令（<code>agy /usage</code>）查询，由 <code>agy</code> 用它自己的登录连到 Google</td></tr>
                 <tr><td>Kimi Code 额度</td><td data-label="什么时候">默认关闭。打开后，在打开托盘面板或手动刷新时</td><td data-label="连到哪里"><code>api.kimi.com</code>，或 Kimi Code 配置里的 HTTPS <code>base_url</code>（需要你先确认），使用你的 Kimi Code 登录</td></tr>
                 <tr><td>价格表</td><td data-label="什么时候">只在你点击 <strong>设置 → 价格表</strong> 里的 <strong>更新内置价格</strong> 时</td><td data-label="连到哪里">GitHub 上 LiteLLM 的价格文件</td></tr>
-                <tr><td>检查更新</td><td data-label="什么时候">打开托盘面板或主窗口时，每天最多一次。默认开启，可以在 <strong>设置 → 通用</strong> 里关闭。</td><td data-label="连到哪里"><code>api.github.com</code>，查询本仓库最新发布的版本</td></tr>
+                <tr><td>检查更新</td><td data-label="什么时候">打开托盘面板或主窗口时，每天最多一次。默认开启，可以在 <strong>设置 → 通用</strong> 里关闭。</td><td data-label="连到哪里"><code>api.tokendot.app</code>，检查是否需要更新版本；连不上时改问 <code>api.github.com</code>。设置环境变量 <code>DO_NOT_TRACK=1</code> 时直接问 GitHub，不计数。</td></tr>
+                <tr><td>下载更新</td><td data-label="什么时候">你点 <strong>更新</strong> 时。在 <strong>设置 → 通用</strong> 里打开 <strong>自动下载更新</strong>（默认关闭）后，发现新版本时也会自动下载。</td><td data-label="连到哪里"><code>github.com</code>，下载新版本的安装包和更新清单，不发送用量、会话或账号信息。</td></tr>
                 <tr><td>模型分析</td><td data-label="什么时候">默认关闭。开启后，只在你点 <strong>生成报告</strong> 时。这是唯一会发送会话内容的功能：发送最近 7 天 Claude Code 和 Codex 会话的摘要，默认全部，也可以抽样 4 到 30 个。设置页会列出这些会话，任何一个的摘要都可以原样查看。生成第一份报告前会请你确认接收方，命令行变了或范围扩大时会再问一次。</td><td data-label="连到哪里">OpenAI 或 Anthropic，通过你选的 <code>codex</code> 或 <code>claude</code> 命令，使用它的登录。Claude Code 的会话可能发给 OpenAI，Codex 的会话也可能发给 Anthropic。</td></tr>
               </tbody>
             </table>

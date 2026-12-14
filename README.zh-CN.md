@@ -14,9 +14,9 @@
 
 </div>
 
-Claude Code、Codex、Antigravity、Kimi Code、OpenCode 和 DeepSeek Harness 把 Token 花在了哪里、哪个模型变慢了、哪里中断和报错，TokenDot 都记了下来，还会找出多花 Token 的用法。套餐额度和重置提醒就在菜单栏或系统托盘里。如果你每天都在用这些 coding agent（尤其是订阅套餐），只看 Token 总数已经不够，TokenDot 就是给你用的。
+Claude Code、Codex、Antigravity、Kimi Code、OpenCode 和 DeepSeek Harness 把 Token 花在了哪里、哪个模型变慢了、哪里中断和报错，TokenDot 都记了下来，还会找出多花 Token 的用法。套餐额度和重置提醒就在菜单栏或系统托盘里。如果你每天都在用这些 coding agent（尤其是订阅套餐），只看 Token 总数应该已经不太够了，TokenDot 可以提供更多的可观测性数据。
 
-TokenDot 对 coding agent 无侵入：只读取 coding agent 已经写在你电脑上的会话文件，不加代理、不装 hook、不包装命令，也不需要 API Key。它没有服务器，不用注册账号。
+TokenDot 对 coding agent 无侵入：只读取 coding agent 已经写在你电脑上的会话文件，不加代理、不装 hook、不包装命令，也不需要 API Key，也不注册账号。
 
 ![30 秒演示：按模型的每日 Token、费用、各模型回合耗时、中断和错误、一个会话的回合与工具调用、发现，以及托盘面板](docs/images/demo-zh.gif)
 
@@ -203,10 +203,11 @@ TokenDot 的数据库存的是数字：Token 数、费用、耗时和错误类�
 | --- | --- | --- |
 | Codex 全局重置提醒 | 打开托盘面板且有 Codex 额度时。默认开启，可以在 **设置 → Codex 全局重置** 里关闭。 | `codex-reset.com`，带上界面语言和时区 |
 | Gemini 全局重置提醒 | 打开托盘面板且有 Gemini 额度时。默认开启，可以在 **设置 → Gemini 全局重置** 里关闭。 | `nextreset.org` |
-| Gemini 额度 | 打开托盘面板或手动刷新时 | 本机安装的 `agy` 命令，使用你的 Antigravity 登录 |
+| Gemini 额度 | 打开托盘面板或手动刷新时 | 调用本机安装的 `agy` 命令（`agy /usage`）查询，由 `agy` 用它自己的登录连到 Google |
 | Kimi Code 额度 | 默认关闭。打开后，在打开托盘面板或手动刷新时 | `api.kimi.com`，或 Kimi Code 配置里的 HTTPS `base_url`（需要你先确认），使用你的 Kimi Code 登录 |
 | 价格表 | 只在你点击 **设置 → 价格表** 里的 **更新内置价格** 时 | GitHub 上 LiteLLM 的价格文件 |
-| 检查更新 | 打开托盘面板或主窗口时，每天最多一次。默认开启，可以在 **设置 → 通用** 里关闭。 | `api.github.com`，查询本仓库最新发布的版本 |
+| 检查更新 | 打开托盘面板或主窗口时，每天最多一次。默认开启，可以在 **设置 → 通用** 里关闭。 | `api.tokendot.app`，检查是否需要更新版本；连不上时改问 `api.github.com`。 |
+| 下载更新 | 你点 **更新** 时。在 **设置 → 通用** 里打开 **自动下载更新**（默认关闭）后，发现新版本时也会自动下载。 | `github.com`，下载新版本的安装包和更新清单，不发送用量、会话或账号信息。 |
 | 模型分析 | 默认关闭。开启后，只在你点 **生成报告** 时 | OpenAI 或 Anthropic，通过你选的 `codex` 或 `claude` 命令，使用它的登录 |
 
 <details>

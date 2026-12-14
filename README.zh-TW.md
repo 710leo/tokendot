@@ -16,7 +16,7 @@
 
 Claude Code、Codex、Antigravity、Kimi Code、OpenCode 和 DeepSeek Harness 把 Token 花在了哪裡、哪個模型變慢了、哪裡中斷和出錯，TokenDot 都記了下來，還會找出多花 Token 的用法。方案額度和重置提醒就在選單列或系統匣裡。如果你每天都在用這些 coding agent（尤其是訂閱方案），只看 Token 總數已經不夠，TokenDot 就是給你用的。
 
-TokenDot 不介入 coding agent 的運作：只讀取 coding agent 已經寫在你電腦上的 Session 檔案，不加代理、不裝 hook、不包裝指令，也不需要 API 金鑰。它沒有伺服器，不用註冊帳號。
+TokenDot 不介入 coding agent 的運作：只讀取 coding agent 已經寫在你電腦上的 Session 檔案，不加代理、不裝 hook、不包裝指令，也不需要 API 金鑰。它不用註冊帳號。
 
 ![30 秒示範：依模型的每日 Token、費用、各模型回合耗時、中斷和錯誤、一個 Session 的回合與工具呼叫、發現，以及系統匣面板](docs/images/demo-zh-hant.gif)
 
@@ -203,10 +203,11 @@ TokenDot 的資料庫存的是數字：Token 數、費用、耗時和錯誤類�
 | --- | --- | --- |
 | Codex 全域重置提醒 | 開啟系統匣面板且有 Codex 額度時。預設開啟，可以在 **設定 → Codex 全域重置** 裡關閉。 | `codex-reset.com`，附上介面語言和時區 |
 | Gemini 全域重置提醒 | 開啟系統匣面板且有 Gemini 額度時。預設開啟，可以在 **設定 → Gemini 全域重置** 裡關閉。 | `nextreset.org` |
-| Gemini 額度 | 開啟系統匣面板或手動重新整理時 | 本機安裝的 `agy` 指令，使用你的 Antigravity 登入身分 |
+| Gemini 額度 | 開啟系統匣面板或手動重新整理時 | 呼叫本機安裝的 `agy` 指令（`agy /usage`）查詢，由 `agy` 用它自己的登入身分連到 Google |
 | Kimi Code 額度 | 預設關閉。開啟後，在開啟系統匣面板或手動重新整理時 | `api.kimi.com`，或 Kimi Code 設定檔裡的 HTTPS `base_url`（需要你先確認），使用你的 Kimi Code 登入身分 |
 | 價格表 | 只在你點 **設定 → 價格表** 裡的 **更新內建價格** 時 | GitHub 上 LiteLLM 的價格檔案 |
-| 檢查更新 | 開啟系統匣面板或主視窗時，每天最多一次。預設開啟，可以在 **設定 → 一般** 裡關閉。 | `api.github.com`，查詢本儲存庫最新發布的版本 |
+| 檢查更新 | 開啟系統匣面板或主視窗時，每天最多一次。預設開啟，可以在 **設定 → 一般** 裡關閉。 | `api.tokendot.app`，檢查是否需要更新版本；連不上時改問 `api.github.com`。設定環境變數 `DO_NOT_TRACK=1` 時直接問 GitHub，不計數。 |
+| 下載更新 | 你點 **更新** 時。在 **設定 → 一般** 裡開啟 **自動下載更新**（預設關閉）後，發現新版本時也會自動下載。 | `github.com`，下載新版本的安裝程式和更新清單，不傳送用量、Session 或帳號資訊。 |
 | 模型分析 | 預設關閉。開啟後，只在你點 **產生報告** 時 | OpenAI 或 Anthropic，透過你選的 `codex` 或 `claude` 指令，使用它的登入身分 |
 
 <details>
