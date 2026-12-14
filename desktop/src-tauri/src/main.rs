@@ -132,6 +132,11 @@ fn create_main(app: &AppHandle) -> tauri::Result<()> {
         .title("TokenDot")
         .inner_size(1180.0, 780.0)
         .min_inner_size(880.0, 560.0)
+        // Shrunk to fit the screen minus the taskbar, dock or panel, and
+        // centered in it: Windows would otherwise cascade each launch further
+        // down, under the taskbar, and 780 does not fit a 768-pixel screen.
+        .prevent_overflow()
+        .center()
         .visible(false)
         // For opening the release page: Linux has no panel to do it.
         .initialization_script(SHELL_BRIDGE)
