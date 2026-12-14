@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -75,9 +76,29 @@ func (c *clock) add(d time.Duration) { c.mu.Lock(); c.t = c.t.Add(d); c.mu.Unloc
 
 func newClock() *clock { return &clock{t: time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)} }
 
+// unavailable is a server that answers every request with 503.
+func unavailable(t *testing.T) *httptest.Server {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusServiceUnavailable) }))
+	t.Cleanup(s.Close)
+	return s
+}
+
+// downPage stands for GitHub's release page while it is down.
+var downPage string
+
+func TestMain(m *testing.M) {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusServiceUnavailable) }))
+	downPage = s.URL
+	code := m.Run()
+	s.Close()
+	os.Exit(code)
+}
+
+// client asks only the fake GitHub API at endpoint: the feed is skipped, as
+// with DO_NOT_TRACK set, and GitHub's release page is down.
 func client(endpoint, current, cachePath string, clk *clock) *Client {
 	return New(Options{
-		Current: current, Endpoint: endpoint, CachePath: cachePath, UserAgent: testUA,
+		Current: current, Endpoint: endpoint, Page: downPage, NoFeed: true, CachePath: cachePath, UserAgent: testUA,
 		Now: clk.now, Logger: slog.New(slog.DiscardHandler),
 	})
 }
@@ -426,5 +447,175 @@ func TestCallersShareOneCheck(t *testing.T) {
 	}
 	if n := up.hits.Load(); n != 1 {
 		t.Fatalf("%d requests", n)
+	}
+}
+
+// feedServer is a fake update feed that checks each request the way the
+// feed sees it: a plain GET with the system and architecture in the
+// User-Agent, and nothing that could identify the install.
+func feedServer(t *testing.T, current string, reply func(w http.ResponseWriter)) *upstream {
+	f := &upstream{reply: reply}
+	f.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		f.hits.Add(1)
+		want := fmt.Sprintf("TokenDot/%s (%s; %s; +https://github.com/710leo/tokendot)", current, runtime.GOOS, runtime.GOARCH)
+		if r.Method != http.MethodGet || r.URL.Path != "/v1/latest" || r.URL.RawQuery != "" || r.Header.Get("User-Agent") != want ||
+			r.Header.Get("Authorization") != "" || r.Header.Get("Cookie") != "" {
+			t.Errorf("unexpected feed request: %s %s, headers %v", r.Method, r.URL, r.Header)
+		}
+		f.mu.Lock()
+		reply := f.reply
+		f.mu.Unlock()
+		reply(w)
+	}))
+	t.Cleanup(f.Close)
+	return f
+}
+
+func feedRelease(tag string) string {
+	if tag == "" {
+		return `{"version":"","tag":"","url":""}`
+	}
+	return fmt.Sprintf(`{"version":%q,"tag":%q,"url":"https://github.com/710leo/tokendot/releases/tag/%s"}`, displayVersion(tag), tag, tag)
+}
+
+// redirect is GitHub's latest release page, redirecting to target.
+func redirect(target string) func(http.ResponseWriter) {
+	return func(w http.ResponseWriter) {
+		w.Header().Set("Location", target)
+		w.WriteHeader(http.StatusFound)
+	}
+}
+
+// chain is a client that asks the fake feed, API and page in turn.
+func chain(feed, api, page, current string, clk *clock) *Client {
+	return New(Options{
+		Current: current, Feed: feed + "/v1/latest", Endpoint: api, Page: page, UserAgent: testUA,
+		Now: clk.now, Logger: slog.New(slog.DiscardHandler),
+	})
+}
+
+func TestFeedIsAskedFirst(t *testing.T) {
+	ctx := context.Background()
+	for _, c := range []struct {
+		name, current, tag string
+		want               Status
+	}{
+		{"newer release", "0.1.0", "v0.1.1", Status{State: StateAvailable, Latest: "0.1.1", URL: ReleasesURL + "tag/v0.1.1"}},
+		{"same release", "0.1.1", "v0.1.1", Status{State: StateCurrent, Latest: "0.1.1", URL: ReleasesURL + "tag/v0.1.1"}},
+		{"no published release", "0.1.0", "", Status{State: StateCurrent}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			clk := newClock()
+			feed := feedServer(t, c.current, ok(feedRelease(c.tag)))
+			api := newUpstream(t, ok(release("v9.9.9")))
+			page := newUpstream(t, redirect(ReleasesURL+"tag/v9.9.9"))
+			got := chain(feed.URL, api.URL, page.URL, c.current, clk).Get(ctx)
+			want := c.want
+			want.Current, want.CheckedAt = c.current, clk.now().UnixMilli()
+			if got != want || feed.hits.Load() != 1 || api.hits.Load() != 0 || page.hits.Load() != 0 {
+				t.Fatalf("got %+v after %d/%d/%d requests to the feed, API and page, want %+v after 1/0/0",
+					got, feed.hits.Load(), api.hits.Load(), page.hits.Load(), want)
+			}
+		})
+	}
+}
+
+func TestFeedPageOutsideTheReleasesIsReplaced(t *testing.T) {
+	feed := feedServer(t, "0.1.0", ok(`{"version":"0.1.1","tag":"v0.1.1","url":"https://evil.example/"}`))
+	got := chain(feed.URL, downPage, downPage, "0.1.0", newClock()).Get(context.Background())
+	if got.State != StateAvailable || got.URL != ReleasesURL+"tag/v0.1.1" {
+		t.Fatalf("%+v", got)
+	}
+}
+
+func TestFallsBackToGitHubWhenTheFeedFails(t *testing.T) {
+	for name, reply := range map[string]func(http.ResponseWriter){
+		"server error":           status(http.StatusBadGateway),
+		"malformed reply":        ok(`{"tag":`),
+		"tag that is no version": ok(`{"version":"x","tag":"nightly","url":""}`),
+	} {
+		t.Run(name, func(t *testing.T) {
+			feed := feedServer(t, "0.1.0", reply)
+			api := newUpstream(t, ok(release("v0.1.1")))
+			got := chain(feed.URL, api.URL, downPage, "0.1.0", newClock()).Get(context.Background())
+			if got.State != StateAvailable || got.Latest != "0.1.1" || feed.hits.Load() != 1 || api.hits.Load() != 1 {
+				t.Fatalf("got %+v after %d feed and %d API requests", got, feed.hits.Load(), api.hits.Load())
+			}
+		})
+	}
+}
+
+func TestFallsBackToTheRedirectWhenTheAPIIsRateLimited(t *testing.T) {
+	ctx := context.Background()
+	clk := newClock()
+	feed := unavailable(t)
+	api := newUpstream(t, status(http.StatusForbidden))
+	page := newUpstream(t, redirect(ReleasesURL+"tag/v0.1.1"))
+	c := chain(feed.URL, api.URL, page.URL, "0.1.0", clk)
+	got := c.Get(ctx)
+	if got.State != StateAvailable || got.Latest != "0.1.1" || got.URL != ReleasesURL+"tag/v0.1.1" || page.hits.Load() != 1 {
+		t.Fatalf("got %+v after %d page requests", got, page.hits.Load())
+	}
+	// An answer from the redirect counts as a check: none for a day.
+	clk.add(23 * time.Hour)
+	c.Get(ctx)
+	if api.hits.Load() != 1 || page.hits.Load() != 1 {
+		t.Fatalf("asked again within a day: %d API and %d page requests", api.hits.Load(), page.hits.Load())
+	}
+}
+
+func TestRedirect(t *testing.T) {
+	for _, c := range []struct {
+		name, target string
+		want         Status
+	}{
+		{"release", ReleasesURL + "tag/v0.1.1", Status{State: StateAvailable, Latest: "0.1.1", URL: ReleasesURL + "tag/v0.1.1"}},
+		{"no published release", "https://github.com/710leo/tokendot/releases", Status{State: StateCurrent}},
+		{"relative target", "/710leo/tokendot/releases/tag/v0.1.1", Status{State: StateUnknown}},
+		{"another repository", "https://github.com/evil/tokendot/releases/tag/v0.1.1", Status{State: StateUnknown}},
+		{"a path below the tag", ReleasesURL + "tag/v0.1.1/x", Status{State: StateUnknown}},
+		{"a query", ReleasesURL + "tag/v0.1.1?x=1", Status{State: StateUnknown}},
+		{"tag that is no version", ReleasesURL + "tag/nightly", Status{State: StateUnknown}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			clk := newClock()
+			page := newUpstream(t, redirect(c.target))
+			got := chain(downPage, downPage, page.URL, "0.1.0", clk).Get(context.Background())
+			want := c.want
+			want.Current = "0.1.0"
+			if want.State != StateUnknown {
+				want.CheckedAt = clk.now().UnixMilli()
+			}
+			if got != want {
+				t.Fatalf("got %+v, want %+v", got, want)
+			}
+		})
+	}
+}
+
+func TestPageThatDoesNotRedirectIsAFailure(t *testing.T) {
+	page := newUpstream(t, ok("<html></html>"))
+	if got := chain(downPage, downPage, page.URL, "0.1.0", newClock()).Get(context.Background()); got.State != StateUnknown {
+		t.Fatalf("%+v", got)
+	}
+}
+
+func TestNoFeedAsksGitHubDirectly(t *testing.T) {
+	feed := feedServer(t, "0.1.0", ok(feedRelease("v0.1.1")))
+	api := newUpstream(t, ok(release("v0.1.1")))
+	c := New(Options{
+		Current: "0.1.0", Feed: feed.URL + "/v1/latest", Endpoint: api.URL, Page: downPage, NoFeed: true, UserAgent: testUA,
+		Now: newClock().now, Logger: slog.New(slog.DiscardHandler),
+	})
+	if got := c.Get(context.Background()); got.State != StateAvailable || feed.hits.Load() != 0 || api.hits.Load() != 1 {
+		t.Fatalf("got %+v after %d feed and %d API requests", got, feed.hits.Load(), api.hits.Load())
+	}
+}
+
+func TestDoNotTrack(t *testing.T) {
+	for v, want := range map[string]bool{"": false, "0": false, "false": false, " FALSE ": false, "1": true, "true": true, "yes": true} {
+		if got := DoNotTrack(v); got != want {
+			t.Errorf("DoNotTrack(%q) = %v, want %v", v, got, want)
+		}
 	}
 }

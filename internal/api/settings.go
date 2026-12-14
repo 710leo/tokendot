@@ -30,6 +30,7 @@ var settingRules = map[string]func(string) error{
 	geminiResetSetting:        oneOfValue("", "true", "false"),
 	kimiQuotaSetting:          oneOfValue("", "true", "false"),
 	updateCheckSetting:        oneOfValue("", "true", "false"),
+	updateDownloadSetting:     oneOfValue("", "true", "false"),
 }
 
 // settingKeys is settingRules' keys in a stable order, for reads and messages.

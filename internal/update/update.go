@@ -1,7 +1,12 @@
-// Package update tells whether a newer TokenDot release exists. It asks
-// GitHub for the latest release only when the interface asks, at most once a
-// day (an hour after a failure), and keeps the answer in a small file in the
-// data directory so a restart does not ask again. It downloads nothing else.
+// Package update tells whether a newer TokenDot release exists. It asks only
+// when the interface asks, at most once a day (an hour after a failure), and
+// keeps the answer in a small file in the data directory so a restart does not
+// ask again. It downloads nothing else.
+//
+// It asks TokenDot's update feed first, which answers with GitHub's latest
+// release and counts the checks by version, system and architecture. When the
+// feed cannot be reached it asks GitHub's API, and when that is rate limited
+// it reads where GitHub's "latest release" page redirects.
 package update
 
 import (
@@ -16,6 +21,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -23,10 +29,15 @@ import (
 )
 
 const (
+	// Feed is TokenDot's update feed. It answers with GitHub's latest release.
+	Feed = "https://api.tokendot.app/v1/latest"
 	// Endpoint answers with the latest published release. GitHub leaves drafts
 	// and pre-releases out of it, so users of a pre-release hear of stable
 	// releases only.
 	Endpoint = "https://api.github.com/repos/710leo/tokendot/releases/latest"
+	// Page redirects to the latest published release's page, or to the list of
+	// releases when there is none. It is not rate limited like the API.
+	Page = "https://github.com/710leo/tokendot/releases/latest"
 	// ReleasesURL is the prefix every release page shown to the user has.
 	ReleasesURL = "https://github.com/710leo/tokendot/releases/"
 	// CacheFilename is kept in the data directory.
@@ -40,6 +51,9 @@ const (
 	// Unauthenticated GitHub API calls are limited to 60 an hour per address.
 	checkInterval = 24 * time.Hour
 	retryInterval = time.Hour
+	// The feed gets less time than GitHub, so a feed that is down delays the
+	// answer little.
+	feedTimeout = 5 * time.Second
 
 	maxResponseBytes = 1 << 20
 	maxCacheBytes    = 64 << 10
@@ -52,6 +66,9 @@ type Status struct {
 	Latest    string `json:"latest,omitempty"` // latest release without a leading "v" or "+build", e.g. "0.1.1"
 	URL       string `json:"url,omitempty"`    // that release's page
 	CheckedAt int64  `json:"checked_at"`       // unix ms of the last successful check; 0 when never
+	// AutoDownload is the update_download setting, which the API adds: the
+	// desktop shell then downloads a newer release without being asked.
+	AutoDownload bool `json:"auto_download"`
 }
 
 // Disabled is the status while the update_check setting is off.
@@ -63,10 +80,16 @@ func Unknown(current string) Status { return Status{State: StateUnknown, Current
 // Options configures a Client. Zero values pick the production defaults.
 type Options struct {
 	// Current is the running version as built.
-	Current  string
+	Current string
+	// Feed, Endpoint and Page are asked in this order until one answers.
+	Feed     string
 	Endpoint string
+	Page     string
+	// NoFeed skips the feed and asks GitHub directly, as DO_NOT_TRACK asks.
+	NoFeed bool
 	// CachePath is where the last answer is kept; empty keeps it in memory only.
-	CachePath  string
+	CachePath string
+	// UserAgent is sent to GitHub. The feed gets FeedUserAgent instead.
 	UserAgent  string
 	HTTPClient *http.Client
 	Timeout    time.Duration
@@ -100,8 +123,14 @@ type record struct {
 }
 
 func New(o Options) *Client {
+	if o.Feed == "" {
+		o.Feed = Feed
+	}
 	if o.Endpoint == "" {
 		o.Endpoint = Endpoint
+	}
+	if o.Page == "" {
+		o.Page = Page
 	}
 	if o.UserAgent == "" {
 		o.UserAgent = "TokenDot/dev (+https://github.com/710leo/tokendot)"
@@ -191,7 +220,7 @@ func (c *Client) check(ctx context.Context, done chan struct{}) {
 	c.mu.Unlock()
 	if err != nil {
 		// A stale answer stays and is still shown.
-		c.o.Logger.Warn("check for updates", "endpoint", c.o.Endpoint, "err", err)
+		c.o.Logger.Warn("check for updates", "err", err)
 		rec.NextAt = now.Add(max(wait, retryInterval)).UnixMilli()
 	} else {
 		rec = record{CheckedAt: now.UnixMilli(), Latest: latest, URL: link, NextAt: now.Add(checkInterval).UnixMilli()}
@@ -206,18 +235,109 @@ func (c *Client) check(ctx context.Context, done chan struct{}) {
 	close(done)
 }
 
-// fetch asks for the latest release. wait is how long GitHub asked to wait
+// FeedUserAgent is the User-Agent of requests to the feed: the running version,
+// system and architecture, which the feed counts. Requests to GitHub carry
+// UserAgent, without the system and architecture.
+func FeedUserAgent(current string) string {
+	return fmt.Sprintf("TokenDot/%s (%s; %s; +https://github.com/710leo/tokendot)", current, runtime.GOOS, runtime.GOARCH)
+}
+
+// DoNotTrack reads the DO_NOT_TRACK environment variable: set to anything but
+// "0" or "false", it keeps the check away from the feed.
+func DoNotTrack(v string) bool {
+	v = strings.ToLower(strings.TrimSpace(v))
+	return v != "" && v != "0" && v != "false"
+}
+
+// fetch asks for the latest release: the feed, then GitHub's API, then
+// GitHub's redirect, stopping at the first that answers. An empty latest
+// means there is no published release. wait is how long GitHub asked to wait
 // before the next request, when it said so.
 func (c *Client) fetch(ctx context.Context) (latest, link string, wait time.Duration, err error) {
+	var errs []error
+	if !c.o.NoFeed {
+		latest, link, err := c.fromFeed(ctx)
+		if err == nil {
+			return latest, link, 0, nil
+		}
+		errs = append(errs, fmt.Errorf("feed: %w", err))
+	}
+	latest, link, wait, err = c.fromAPI(ctx)
+	if err == nil {
+		return latest, link, 0, nil
+	}
+	errs = append(errs, fmt.Errorf("GitHub API: %w", err))
+	latest, link, err = c.fromPage(ctx)
+	if err == nil {
+		return latest, link, 0, nil
+	}
+	errs = append(errs, fmt.Errorf("GitHub page: %w", err))
+	return "", "", wait, errors.Join(errs...)
+}
+
+// get sends a GET request and returns the response, whose body the caller closes.
+func (c *Client) get(ctx context.Context, client *http.Client, endpoint, userAgent, accept string) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", userAgent)
+	req.Header.Set("Accept", accept)
+	return client.Do(req)
+}
+
+// readJSON decodes a response body of at most maxResponseBytes.
+func readJSON(r io.Reader, v any) error {
+	body, err := io.ReadAll(io.LimitReader(r, maxResponseBytes+1))
+	if err != nil {
+		return err
+	}
+	if len(body) > maxResponseBytes {
+		return errors.New("response exceeds size limit")
+	}
+	return json.Unmarshal(body, v)
+}
+
+// latestOf turns a release tag and the page given for it into what Get
+// shows; an empty tag means there is no published release.
+func latestOf(tag, page string) (latest, link string, err error) {
+	if tag == "" {
+		return "", "", nil
+	}
+	if _, ok := parseVersion(tag); !ok {
+		return "", "", fmt.Errorf("release tag %q is not a version", tag)
+	}
+	return displayVersion(tag), releaseURL(tag, page), nil
+}
+
+// fromFeed asks TokenDot's feed, which answers {"version","tag","url"} with
+// an empty tag when there is no published release.
+func (c *Client) fromFeed(ctx context.Context) (latest, link string, err error) {
+	ctx, cancel := context.WithTimeout(ctx, min(feedTimeout, c.o.Timeout))
+	defer cancel()
+	resp, err := c.get(ctx, c.o.HTTPClient, c.o.Feed, FeedUserAgent(c.o.Current), "application/json")
+	if err != nil {
+		return "", "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", "", fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
+	var rel struct {
+		Tag string `json:"tag"`
+		URL string `json:"url"`
+	}
+	if err := readJSON(resp.Body, &rel); err != nil {
+		return "", "", fmt.Errorf("decode release: %w", err)
+	}
+	return latestOf(rel.Tag, rel.URL)
+}
+
+// fromAPI asks GitHub's API.
+func (c *Client) fromAPI(ctx context.Context) (latest, link string, wait time.Duration, err error) {
 	ctx, cancel := context.WithTimeout(ctx, c.o.Timeout)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.o.Endpoint, nil)
-	if err != nil {
-		return "", "", 0, err
-	}
-	req.Header.Set("User-Agent", c.o.UserAgent)
-	req.Header.Set("Accept", "application/vnd.github+json")
-	resp, err := c.o.HTTPClient.Do(req)
+	resp, err := c.get(ctx, c.o.HTTPClient, c.o.Endpoint, c.o.UserAgent, "application/vnd.github+json")
 	if err != nil {
 		return "", "", 0, err
 	}
@@ -232,24 +352,56 @@ func (c *Client) fetch(ctx context.Context) (latest, link string, wait time.Dura
 	default:
 		return "", "", 0, fmt.Errorf("HTTP %d", resp.StatusCode)
 	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
-	if err != nil {
-		return "", "", 0, err
-	}
-	if len(body) > maxResponseBytes {
-		return "", "", 0, errors.New("response exceeds size limit")
-	}
 	var rel struct {
 		TagName string `json:"tag_name"`
 		HTMLURL string `json:"html_url"`
 	}
-	if err := json.Unmarshal(body, &rel); err != nil {
+	if err := readJSON(resp.Body, &rel); err != nil {
 		return "", "", 0, fmt.Errorf("decode release: %w", err)
 	}
-	if _, ok := parseVersion(rel.TagName); !ok {
-		return "", "", 0, fmt.Errorf("release tag %q is not a version", rel.TagName)
+	if rel.TagName == "" {
+		return "", "", 0, errors.New("release without a tag")
 	}
-	return displayVersion(rel.TagName), releaseURL(rel.TagName, rel.HTMLURL), 0, nil
+	latest, link, err = latestOf(rel.TagName, rel.HTMLURL)
+	return latest, link, 0, err
+}
+
+// fromPage reads where GitHub's latest release page redirects, without
+// following it: to the release's page, or to the list of releases when there
+// is no published release.
+func (c *Client) fromPage(ctx context.Context) (latest, link string, err error) {
+	ctx, cancel := context.WithTimeout(ctx, c.o.Timeout)
+	defer cancel()
+	client := *c.o.HTTPClient
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	resp, err := c.get(ctx, &client, c.o.Page, c.o.UserAgent, "text/html")
+	if err != nil {
+		return "", "", err
+	}
+	defer resp.Body.Close()
+	io.Copy(io.Discard, io.LimitReader(resp.Body, maxResponseBytes))
+	if resp.StatusCode < 300 || resp.StatusCode > 399 {
+		return "", "", fmt.Errorf("HTTP %d instead of a redirect", resp.StatusCode)
+	}
+	loc, err := resp.Location()
+	if err != nil {
+		return "", "", err
+	}
+	if loc.RawQuery != "" || loc.Fragment != "" {
+		return "", "", fmt.Errorf("unexpected redirect to %s", loc.Redacted())
+	}
+	target := loc.String()
+	if target == strings.TrimSuffix(ReleasesURL, "/") || target == ReleasesURL {
+		return "", "", nil
+	}
+	tag, ok := strings.CutPrefix(target, ReleasesURL+"tag/")
+	if !ok || tag == "" || strings.Contains(tag, "/") {
+		return "", "", fmt.Errorf("unexpected redirect to %s", loc.Redacted())
+	}
+	if tag, err = url.PathUnescape(tag); err != nil {
+		return "", "", err
+	}
+	return latestOf(tag, target)
 }
 
 // displayVersion is a release tag as the user sees it: without a leading "v"

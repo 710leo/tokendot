@@ -42,4 +42,17 @@ func TestUpdateEndpoint(t *testing.T) {
 	if got := decode[update.Status](t, get(h, path)); got != want || calls != 2 {
 		t.Fatalf("on again: %+v, calls = %d", got, calls)
 	}
+
+	// Downloading without being asked is off until the setting says "true".
+	if w := serve(h, request(http.MethodPut, "/api/v1/settings", strings.NewReader(`{"update_download":"yes"}`))); w.Code != http.StatusBadRequest {
+		t.Fatalf("bad download value: %d %s", w.Code, w.Body)
+	}
+	if w := serve(h, request(http.MethodPut, "/api/v1/settings", strings.NewReader(`{"update_download":"true"}`))); w.Code != http.StatusOK {
+		t.Fatalf("turning downloads on: %d %s", w.Code, w.Body)
+	}
+	auto := want
+	auto.AutoDownload = true
+	if got := decode[update.Status](t, get(h, path)); got != auto {
+		t.Fatalf("downloads on: %+v", got)
+	}
 }

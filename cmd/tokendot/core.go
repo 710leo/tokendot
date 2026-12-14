@@ -181,9 +181,12 @@ func openCore(ctx context.Context, dataDir string, log *slog.Logger) (*core, err
 		UserAgent: userAgent,
 		Logger:    log,
 	})
-	// Only reads the saved answer: GitHub is asked when the interface asks.
+	// Only reads the saved answer: the feed or GitHub is asked when the interface asks.
 	c.update = update.New(update.Options{
-		Current:   version,
+		Current: version,
+		// TOKENDOT_UPDATE_FEED points the check at a local feed, for testing.
+		Feed:      os.Getenv("TOKENDOT_UPDATE_FEED"),
+		NoFeed:    update.DoNotTrack(os.Getenv("DO_NOT_TRACK")),
 		CachePath: filepath.Join(c.dataDir, update.CacheFilename),
 		UserAgent: userAgent,
 		Logger:    log,
