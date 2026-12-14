@@ -96,18 +96,20 @@ a:hover { text-decoration-color: currentColor; }
 .nav { display: flex; gap: 24px; list-style: none; padding: 0; font-size: 14px; }
 .nav a, .head-end a:not(.btn) { color: var(--ink-2); text-decoration: none; }
 .nav a:hover, .head-end a:not(.btn):hover { color: var(--ink); }
-.head-end { display: flex; align-items: center; gap: 8px; margin-left: auto; font-size: 14px; }
-.head-end .btn { margin-left: 8px; }
+.head-end { display: flex; align-items: center; gap: 4px; margin-left: auto; font-size: 14px; }
+/* The header's Download button is smaller than the page's, the height of the icon buttons. */
+.head-end .btn { height: 36px; margin-left: 12px; padding: 0 16px; font-size: 14px; }
 /* Changed 2026-12-15: the language menu, the community link (Discord, or the WeChat group on the
-   Simplified Chinese pages) and GitHub are square icon buttons with a hairline ring, the height of
-   the Download button. */
+   Simplified Chinese pages) and GitHub are icon buttons: an 18px icon in the nav links' gray, no
+   ring, a light fill on hover and a darker one while open. */
 .icon-btn {
   display: inline-flex; align-items: center; justify-content: center; flex: none;
-  width: 40px; height: 40px; border: 1px solid var(--line-strong); border-radius: 6px;
+  width: 36px; height: 36px; border-radius: 6px;
   color: var(--ink-2); list-style: none; cursor: pointer;
 }
 .icon-btn::-webkit-details-marker { display: none; }
-.icon-btn:hover, [open] > .icon-btn { background: var(--hover); color: var(--ink); }
+.icon-btn:hover { background: var(--hover); color: var(--ink); }
+[open] > .icon-btn { background: var(--selected); color: var(--ink); }
 .icon-btn svg { flex: none; }
 /* The language menu and the WeChat QR code: details elements, so they open without the script;
    site.js closes them on an outside click or Escape. */
@@ -376,9 +378,8 @@ td code, th code { font-size: 13px; }
   .online td + td { margin-top: 6px; }
 }
 
-/* Added: narrow phones. Smaller header buttons, so the Japanese ダウンロード still fits at 360px. */
+/* Added: narrow phones. Tighter header spacing, so the Japanese ダウンロード still fits at 360px. */
 @media (max-width: 420px) {
   .site-head .wrap { gap: 12px; }
-  .head-end .icon-btn { width: 36px; height: 36px; }
-  .head-end .btn { height: 36px; margin-left: 0; padding: 0 14px; }
+  .head-end .btn { margin-left: 4px; padding: 0 14px; }
 }
