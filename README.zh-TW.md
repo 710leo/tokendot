@@ -14,19 +14,19 @@
 
 </div>
 
-Claude Code、Codex、Antigravity、Kimi Code、OpenCode 和 DeepSeek Harness 把 Token 花在了哪裡、哪個模型變慢了、哪裡中斷和出錯，TokenDot 都記了下來，還會找出多花 Token 的用法。方案額度和重置提醒就在選單列或系統匣裡。如果你每天都在用這些 coding agent（尤其是訂閱方案），只看 Token 總數已經不夠，TokenDot 就是給你用的。
+Claude Code、Codex、Antigravity、Kimi Code、OpenCode 和 DeepSeek Harness 把 Token 花在了哪裡、哪個模型變慢了、哪裡中斷和出錯，TokenDot 都記了下來，還會找出多花 Token 的用法。方案額度和重置提醒就在選單列或系統匣裡。如果你每天都在用這些 coding agent（尤其是用訂閱方案的），只看 Token 總數應該已經不太夠了，TokenDot 可以提供更多的可觀測性資料。
 
-TokenDot 不介入 coding agent 的運作：只讀取 coding agent 已經寫在你電腦上的 Session 檔案，不加代理、不裝 hook、不包裝指令，也不需要 API 金鑰。它不用註冊帳號。
+TokenDot 不介入 coding agent 的運作：只讀它們已經寫在你電腦上的 Session 檔案，不加代理、不裝 hook、不包裝指令，不需要 API 金鑰，也不用註冊帳號。
 
-![30 秒示範：依模型的每日 Token、費用、各模型回合耗時、中斷和錯誤、一個 Session 的回合與工具呼叫、發現，以及系統匣面板](docs/images/demo-zh-hant.gif)
+![30 秒示範：每天各模型的 Token、費用、各模型的回合耗時、中斷和錯誤、一個 Session 裡的回合和工具呼叫、發現，以及系統匣面板](docs/images/demo-zh-hant.gif)
 
-<sub>動畫和截圖使用的是內建範例資料。</sub>
+<sub>動畫和截圖用的都是內建的範例資料。</sub>
 
 ▶ [觀看 1 分鐘介紹影片](https://tokendot.app/zh-hant/#film)（英文，有聲音）。
 
 TokenDot 是桌面應用程式，支援 macOS、Windows 和 Linux：
 
-| 系統 | 形式 | 安裝 |
+| 系統 | 介面 | 安裝 |
 | --- | --- | --- |
 | macOS 12 以上 | 選單列顯示今天的 Token，另有系統匣面板和主視窗 | [磁碟映像檔](#macos) |
 | Windows 10 以上 | 系統匣圖示、系統匣面板和主視窗 | [安裝程式](#windows) |
@@ -34,23 +34,23 @@ TokenDot 是桌面應用程式，支援 macOS、Windows 和 Linux：
 
 ## 能看到什麼
 
-- **用量和費用**：Token 都花在哪裡。依 coding agent、模型、專案和來源（人工對話、自動化、子代理）拆開看，並依 API 價格估算費用。TokenDot 自己保留歷史紀錄，圖表能看到比 coding agent 本機 Session 檔案更早的資料。
+- **用量和費用**：Token 都花在哪裡。可以依 coding agent、模型、專案和來源（人工對話、自動化、子代理）拆開看，費用依 API 價格估算。TokenDot 自己保留一份歷史紀錄，coding agent 的舊 Session 檔案被清掉以後，圖表裡的資料還在。
 
-- **速度**：哪個模型變慢了，從哪天開始。回合耗時、模型請求耗時、工具呼叫耗時和首 Token 時間，都能依時間看 P50 和 P90。
+- **速度**：哪個模型變慢了，是從哪天開始的。回合耗時、模型請求耗時、工具呼叫耗時和首 Token 時間，都能看 P50 和 P90 的走勢。
 
   ![效率分區：30 天內各模型的回合耗時 P50](docs/images/speed.png)
 
-- **品質**：哪裡出了問題。中斷的回合、API 錯誤和工具失敗，每一項都能跳到發生的那個 Session。
+- **品質**：哪裡出了問題。被中斷的回合、API 錯誤和工具失敗都有統計，每一項都能點進出問題的那個 Session。
 
-- **方案額度**：5 小時額度和每週額度用了多少，附歷史曲線。支援 Codex、Claude Code、Antigravity 裡的 Gemini 和 Kimi Code，各自需要什麼見[支援的 coding agent](#支援的-coding-agent)。Codex 或 Gemini 的全域重置一旦預告或生效，系統匣面板就會提示，方便你決定剩下的額度要省著用還是放開用。
+- **方案額度**：5 小時額度和每週額度各用了多少，還有歷史曲線可看。支援 Codex、Claude Code、Antigravity 裡的 Gemini 和 Kimi Code，各自要不要設定見[支援的 coding agent](#支援的-coding-agent)。Codex 和 Gemini 有時會替所有使用者提前重置額度（介面裡叫「全域重置」），有預告或已經重置時，系統匣面板會提示，方便你決定剩下的額度要省著用還是放開用。
 
-- **Session**：一個 Session 裡發生了什麼。回合、請求和工具呼叫排在同一條時間軸上。開啟 Session 時才從 coding agent 自己的檔案裡讀取提示和回覆，不會儲存。
+- **Session**：一個 Session 裡發生了什麼。回合、請求和工具呼叫排在同一條時間軸上。提示和回覆只在你開啟 Session 時才從 coding agent 自己的檔案裡讀取，TokenDot 不會儲存。
 
-- **發現**：用規則指出浪費 Token 或導致重工的習慣，例如只讀檔案的回合也用了最貴的模型。每條發現都列出相關的 Session，並在之後幾週追蹤一個指標，方便看改了之後有沒有效果。
+- **發現**：內建的規則會找出浪費 Token 或容易重工的用法，例如只讀檔案的回合也在用最貴的模型。每條發現都會列出相關的 Session，之後幾週持續追蹤一個指標，改了之後有沒有效果，看走勢就知道。
 
-  ![發現頁：閒置後重建提示快取，以及最高階模型用於唯讀回合](docs/images/findings.png)
+  ![發現頁：閒置一段時間後重建提示快取，以及唯讀回合用了最高階的模型](docs/images/findings.png)
 
-- **洞察**（選用，預設關閉）：哪些做法在拖慢進度、可以怎麼改。每條建議都附上 Session 裡的依據，下一期報告會複查有沒有改善。產生報告時，最近 7 天 Session 的摘要會傳送給你選的 `claude` 或 `codex` 命令列工具的服務供應商，詳見[你的資料](#你的資料)。
+- **洞察**（選用，預設關閉）：哪些做法在拖慢進度、可以怎麼改。每條建議都附上 Session 裡的依據，下一期報告會回頭檢查有沒有改善。報告由你選的 `claude` 或 `codex` 命令列工具來寫，產生時最近 7 天 Session 的摘要會傳送給這個工具的服務供應商，詳見[你的資料](#你的資料)。
 
 ## 系統匣面板
 
@@ -60,7 +60,7 @@ TokenDot 是桌面應用程式，支援 macOS、Windows 和 Linux：
 
 - **今天的用量**：到目前為止的 Token 和估算費用，依模型拆開。
 - **方案額度**：每個 coding agent 的 5 小時額度和每週額度各用了多少，還有多久重置。
-- **全域重置**：Codex 或 Gemini 的全域重置一旦預告或生效，對應 coding agent 名稱旁邊就會出現提示，滑鼠移上去可以看詳情。
+- **全域重置**：Codex 或 Gemini 替所有使用者重置額度，有預告或已經重置時，對應 coding agent 的名稱旁邊會出現提示，滑鼠移上去可以看詳情。
 
 Claude Code 額度[需要設定一步](#claude-code-額度)，Kimi Code 額度預設關閉。Linux 沒有系統匣面板，點系統匣圖示會跳出選單。
 
@@ -68,28 +68,28 @@ Claude Code 額度[需要設定一步](#claude-code-額度)，Kimi Code 額度�
 
 ## 支援的 coding agent
 
-TokenDot 讀取下面這些資料夾。如果你改過某個 coding agent 的資料位置，請設定對應的環境變數。最後一欄是方案額度從哪裡來：
+TokenDot 讀取下面這些資料夾。如果你改過某個 coding agent 的資料位置，設定對應的環境變數就行。最後一欄是方案額度的來源：
 
 | Coding agent | 資料夾 | 環境變數 | 方案額度 |
 | --- | --- | --- | --- |
 | Claude Code | `~/.claude/projects/` | `CLAUDE_CONFIG_DIR` | [需要設定一步](#claude-code-額度) |
-| Codex | `~/.codex/sessions/` | `CODEX_HOME` | 來自它的 Session 檔案 |
-| Antigravity | `~/.gemini/antigravity-cli/conversations/`（命令列）和 `~/.gemini/antigravity/conversations/`（應用程式） | `AGY_HOME` | Gemini 的額度，透過本機安裝的 `agy` 指令讀取 |
-| Kimi Code | `~/.kimi-code/sessions/` | `KIMI_CODE_HOME` | 預設關閉。在 **設定 → Kimi Code 額度** 裡開啟後，TokenDot 用你的 Kimi Code 登入身分向 Kimi 查詢 |
+| Codex | `~/.codex/sessions/` | `CODEX_HOME` | 直接從 Session 檔案裡讀 |
+| Antigravity | `~/.gemini/antigravity-cli/conversations/`（命令列）和 `~/.gemini/antigravity/conversations/`（應用程式） | `AGY_HOME` | Gemini 的額度，透過本機安裝的 `agy` 指令查詢 |
+| Kimi Code | `~/.kimi-code/sessions/` | `KIMI_CODE_HOME` | 預設關閉。在 **設定 → Kimi Code 額度** 裡開啟後，TokenDot 會用你 Kimi Code 的登入身分向 Kimi 查詢 |
 | OpenCode | `~/.local/share/opencode/opencode.db` | `XDG_DATA_HOME`, `OPENCODE_DB` | — |
 | DeepSeek Harness | `~/.dsh/sessions/` | `DSH_HOME` | — |
 
 只有方案額度需要設定，其他資料都來自上面這些檔案。
 
-OpenCode 從 2.0 版起支援。OpenCode 1.x 保存的 Session，要等 OpenCode 2 啟動一次、把它們遷移到新格式後才看得到。
+OpenCode 從 2.0 版開始支援。1.x 留下的 Session，要等 OpenCode 2 啟動過一次、把它們遷移到新格式之後才看得到。
 
-第一次啟動時，TokenDot 會讀取磁碟上已有的 Session 檔案，通常只要幾秒。之後 coding agent 每寫入新的 Session，它都會跟著讀取。
+第一次啟動時，TokenDot 會把磁碟上已有的 Session 檔案讀一遍，通常只要幾秒。之後 coding agent 一寫入新的 Session，它就跟著讀。
 
-TokenDot 只讀取這些檔案，不會修改，也不安裝 hook。想要支援別的 coding agent，可以到 [Discussions](https://github.com/710leo/tokendot/discussions) 提出。
+TokenDot 只讀這些檔案，不修改，也不裝 hook。想讓它支援別的 coding agent，可以到 [Discussions](https://github.com/710leo/tokendot/discussions) 提出。
 
 ## 安裝
 
-[Releases](https://github.com/710leo/tokendot/releases) 頁面的每個版本都提供 macOS、Windows 和 Linux 的安裝檔，另附一個 `SHA256SUMS` 檔案，用來核對下載的檔案是否完整。
+[Releases](https://github.com/710leo/tokendot/releases) 頁面的每個版本都有 macOS、Windows 和 Linux 的安裝檔，還附了一個 `SHA256SUMS` 檔案，用來核對下載的檔案是否完整。
 
 ### macOS
 
@@ -109,20 +109,20 @@ TokenDot 只讀取這些檔案，不會修改，也不安裝 hook。想要支援
 
 ### Linux
 
-Linux 版是 AppImage，有 x86_64 和 ARM64 兩個版本，在 Ubuntu 22.04 上建置，發行版不能比它更舊（需要 glibc 2.35 以上）。
+Linux 版是 AppImage，分 x86_64 和 ARM64 兩種。它是在 Ubuntu 22.04 上建置的，所以你的發行版不能比這更舊（glibc 要 2.35 以上）。
 
 1. 從 [Releases](https://github.com/710leo/tokendot/releases) 下載 `TokenDot-<version>-linux-x86_64.AppImage`，ARM64 下載 `TokenDot-<version>-linux-aarch64.AppImage`。
 2. 用 `chmod +x` 加上執行權限後直接執行。啟動需要 `fusermount`，桌面系統通常已內建；如果顯示找不到，請安裝 `fuse3` 套件。
 
-同一頁面上還有兩種架構的 `.deb` 和 `.rpm` 套件，安裝後會出現在應用程式選單裡，使用的是系統的 WebKitGTK：Debian、Ubuntu 及其衍生版用 `sudo apt install ./TokenDot-<version>-linux-amd64.deb` 安裝，在 Fedora 上用 `sudo dnf install ./TokenDot-<version>-linux-x86_64.rpm` 安裝。
+同一頁面上還有兩種架構的 `.deb` 和 `.rpm` 套件，安裝後 TokenDot 會出現在應用程式選單裡，使用的是系統裡的 WebKitGTK。Debian、Ubuntu 及其衍生版用 `sudo apt install ./TokenDot-<version>-linux-amd64.deb` 安裝，Fedora 用 `sudo dnf install ./TokenDot-<version>-linux-x86_64.rpm`。
 
 Linux 沒有系統匣面板，點一下系統匣圖示會跳出選單，裡面有 **開啟 TokenDot** 和 **結束**。
 
 ## Claude Code 額度
 
-Claude Code 不把方案額度寫進 Session 檔案，而是交給你的狀態列指令：狀態列每次重新整理時，指令會從標準輸入收到一段 JSON，裡面有 5 小時額度和每週額度的已用比例和重置時間。只有用訂閱帳號登入時才有這項資料，用 API 金鑰登入則沒有。
+Claude Code 不把方案額度寫進 Session 檔案，只把它傳給你的狀態列指令：狀態列每次重新整理時，這個指令會從標準輸入收到一段 JSON，裡面有 5 小時額度和每週額度各用了多少、什麼時候重置。只有用訂閱帳號登入時才有這項資料，用 API 金鑰登入則沒有。
 
-要讓 TokenDot 讀到它，需要讓狀態列把這段 JSON 存成檔案。最簡單的做法是交給 Claude Code：把下面這段話貼給它。
+要讓 TokenDot 讀到這些資料，得讓狀態列把這段 JSON 存成檔案。最省事的做法是讓 Claude Code 自己來改：把下面這段話貼給它。
 
 ```text
 幫我修改 Claude Code 的狀態列，讓它同時把輸入存下來給 TokenDot 讀取。
@@ -166,7 +166,7 @@ echo "Claude Code"    # 狀態列上想顯示什麼就寫什麼
 
 </details>
 
-Claude Code 下次重新整理狀態列後，系統匣面板裡就會出現額度。如果想把檔案存到別的位置，請修改腳本裡的路徑，再到 **設定 → Claude Code 額度** 填入同一個路徑，那裡也會顯示 TokenDot 有沒有找到這個檔案。沒有這個檔案時，TokenDot 只能在請求因額度被拒絕時得知這個額度，並顯示為已用 100% 和它的重置時間。
+Claude Code 下次重新整理狀態列之後，系統匣面板裡就能看到額度了。想把檔案存到別的位置，就修改腳本裡的路徑，再到 **設定 → Claude Code 額度** 填入同一個路徑，那裡還會顯示 TokenDot 有沒有找到這個檔案。沒有這個檔案的話，TokenDot 只有在請求因為超出額度被拒絕時才知道是哪個額度，這時會顯示它已用 100%，並附上重置時間。
 
 ## 和同類工具的區別
 
@@ -183,7 +183,7 @@ Claude Code 下次重新整理狀態列後，系統匣面板裡就會出現額�
 
 ## 你的資料
 
-TokenDot 的資料庫存的是數字：Token 數、費用、耗時和錯誤類型。為了方便尋找 Session，它還會儲存每個 Session 由 coding agent 產生的標題、工作目錄和 Session 檔案的路徑。它不會把提示和回覆複製進資料庫。開啟 Session 時，TokenDot 從 coding agent 自己的檔案裡讀取對話來顯示，並遮蔽看起來像金鑰的字串，讀完不保留。唯一的例外是開啟後的模型分析：Session 評審和報告可能引用你提示裡的短片段作為依據，每則最多 120 字元。評審 14 天後刪除，報告隨請求明細一起刪除（預設 13 個月後）；在 **設定 → 模型分析 → 刪除分析資料** 可以立即刪除。關閉模型分析不會刪除它們。
+TokenDot 的資料庫裡存的是數字：Token 數、費用、耗時和錯誤類型。為了方便找 Session，還會存每個 Session 的標題（由 coding agent 產生）、工作目錄和 Session 檔案的路徑。提示和回覆不會進資料庫：你開啟 Session 時，TokenDot 才從 coding agent 自己的檔案裡讀出對話來顯示，看起來像金鑰的字串會被遮蔽，內容不保留。唯一的例外是模型分析，而且要你開啟後才有：它的 Session 評審和報告可能引用你提示裡的短片段作為依據，每段最多 120 個字元。評審 14 天後刪除，報告和請求明細一起刪除（預設 13 個月後）；想馬上刪掉，可以到 **設定 → 模型分析 → 刪除分析資料**。只是關閉模型分析並不會刪除它們。
 
 ### 資料存在哪裡
 
@@ -193,9 +193,9 @@ TokenDot 的資料庫存的是數字：Token 數、費用、耗時和錯誤類�
 | Windows | `%LOCALAPPDATA%\TokenDot\` |
 | Linux | `$XDG_DATA_HOME/tokendot/`，或 `~/.local/share/tokendot/` |
 
-資料夾裡有 SQLite 資料庫 `tokendot.db`（以及它的 `-wal` 和 `-shm` 檔案），還有幾個小的快取檔案：更新過價格表時的 `prices.json`、重置提醒的快取，以及最近一次檢查更新的結果。**設定 → 資料** 裡有狀態頁的連結，可以看到資料庫的位置和從每個 coding agent 讀到了什麼。
+資料夾裡有 SQLite 資料庫 `tokendot.db`（連同它的 `-wal` 和 `-shm` 檔案），還有幾個小快取檔案：`prices.json`（更新過價格表才有）、重置提醒的快取，以及最近一次檢查更新的結果。**設定 → 資料** 裡有狀態頁的連結，在那裡可以看到資料庫的位置，以及從每個 coding agent 讀到了什麼。
 
-明細資料（請求、回合、工具呼叫）預設保留 13 個月，每小時的彙總則永久保留，所以長期趨勢不會中斷。保留時間可以在 **設定 → 一般** 裡修改。
+明細資料（請求、回合、工具呼叫）預設保留 13 個月，每小時彙總的資料則永久保留，所以長期趨勢不會中斷。保留多久可以在 **設定 → 一般** 裡改。
 
 ### 什麼時候連網
 
@@ -203,19 +203,23 @@ TokenDot 的資料庫存的是數字：Token 數、費用、耗時和錯誤類�
 
 | 內容 | 什麼時候 | 連到哪裡 |
 | --- | --- | --- |
-| Codex 全域重置提醒 | 開啟系統匣面板且有 Codex 額度時。預設開啟，可以在 **設定 → Codex 全域重置** 裡關閉。 | `codex-reset.com`，附上介面語言和時區 |
-| Gemini 全域重置提醒 | 開啟系統匣面板且有 Gemini 額度時。預設開啟，可以在 **設定 → Gemini 全域重置** 裡關閉。 | `nextreset.org` |
-| Gemini 額度 | 開啟系統匣面板或手動重新整理時 | 呼叫本機安裝的 `agy` 指令（`agy /usage`）查詢，由 `agy` 用它自己的登入身分連到 Google |
-| Kimi Code 額度 | 預設關閉。開啟後，在開啟系統匣面板或手動重新整理時 | `api.kimi.com`，或 Kimi Code 設定檔裡的 HTTPS `base_url`（需要你先確認），使用你的 Kimi Code 登入身分 |
+| Codex 全域重置提醒 | 開啟系統匣面板、並且有 Codex 額度時。預設開啟，可以在 **設定 → Codex 全域重置** 裡關閉。 | `codex-reset.com`，請求裡附上介面語言和時區 |
+| Gemini 全域重置提醒 | 開啟系統匣面板、並且有 Gemini 額度時。預設開啟，可以在 **設定 → Gemini 全域重置** 裡關閉。 | `nextreset.org` |
+| Gemini 額度 | 開啟系統匣面板或手動重新整理時 | TokenDot 執行本機安裝的 `agy` 指令（`agy /usage`）來查，`agy` 用它自己的登入身分連到 Google |
+| Kimi Code 額度 | 預設關閉。啟用後，在你開啟系統匣面板或手動重新整理時 | `api.kimi.com`，或 Kimi Code 設定檔裡的 HTTPS `base_url`（需要你先確認），用的是你 Kimi Code 的登入身分 |
 | 價格表 | 只在你點 **設定 → 價格表** 裡的 **更新內建價格** 時 | GitHub 上 LiteLLM 的價格檔案 |
-| 檢查更新 | 開啟系統匣面板或主視窗時，每天最多一次。預設開啟，可以在 **設定 → 一般** 裡關閉。 | `api.tokendot.app`，檢查是否需要更新版本；連不上時改問 `api.github.com`。設定環境變數 `DO_NOT_TRACK=1` 時直接問 GitHub，不計數。 |
-| 下載更新 | 你點 **更新** 時。在 **設定 → 一般** 裡開啟 **自動下載更新**（預設關閉）後，發現新版本時也會自動下載。 | `github.com`，下載新版本的安裝程式和更新清單，不傳送用量、Session 或帳號資訊。 |
-| 模型分析 | 預設關閉。開啟後，只在你點 **產生報告** 時 | OpenAI 或 Anthropic，透過你選的 `codex` 或 `claude` 指令，使用它的登入身分 |
+| 檢查更新 | 開啟系統匣面板或主視窗時，每天最多一次。預設開啟，可以在 **設定 → 一般** 裡關閉。 | `api.tokendot.app`，看有沒有新版本；連不上時改問 `api.github.com`。設定了環境變數 `DO_NOT_TRACK=1` 時直接問 GitHub，不計數。 |
+| 下載更新 | 你點 **更新** 時。如果在 **設定 → 一般** 裡開啟了 **自動下載更新**（預設關閉），發現新版本時也會自動下載。 | `github.com`，下載新版本的安裝程式和更新清單，不傳送用量、Session 或帳號資訊。 |
+| 模型分析 | 預設關閉。開啟後，只在你點 **產生報告** 時 | OpenAI 或 Anthropic，透過你選的 `codex` 或 `claude` 指令傳送，用的是這個指令的登入身分 |
 
 <details>
 <summary>模型分析讀什麼、傳給誰</summary>
 
-模型分析預設關閉，開啟後也只在你點 **產生報告** 時執行。它讀取最近 7 天裡由你發起、至少有 2 個人工回合的 Claude Code 和 Codex Session：預設全部，也可以抽樣 4 到 30 個。讀過且沒有變化的 Session 不會再傳送。每個 Session 傳送一份摘要，整份最多 8000 字元：專案名稱、開始時間和費用、你輸入的每則提示（每則最多 600 字元）、agent 用了哪類工具、各幾次、有沒有執行驗證，以及 agent 每段最後說的話（每段最多 300 字元）。看起來像金鑰的字串會先被遮蔽，但遮蔽無法保證認出所有敏感內容。摘要透過你在設定裡選的命令列工具（預設 `codex`，沒安裝 Codex 時用 `claude`）傳送給它的服務供應商 OpenAI 或 Anthropic，使用你現有的登入身分，並佔用你的方案額度。所以 Claude Code 的 Session 可能由 OpenAI 讀取，Codex 的 Session 也可能由 Anthropic 讀取。產生第一份報告前，設定頁會請你確認接收方：它列出下一份報告要讀取的全部 Session，其中任何一個 Session 的摘要都可以原封不動地查看。命令列工具變了（包括安裝 Codex 後預設改用 `codex`），或範圍從抽樣擴大到全部 Session，會再請你確認一次。
+模型分析預設關閉，開啟後也只在你點 **產生報告** 時才執行。它讀的是最近 7 天裡由你發起、至少有 2 個人工回合的 Claude Code 和 Codex Session，預設全部都讀，也可以只抽 4 到 30 個。讀過而且之後沒有變化的 Session 不會重複傳送。
+
+每個 Session 傳出去的是一份摘要，整份最多 8000 個字元，裡面有：專案名稱、開始時間和費用，你輸入的每則提示（每則最多 600 個字元），agent 用了哪幾類工具、各用了幾次、有沒有執行驗證，以及 agent 在每個回合最後說的話（最多 300 個字元）。看起來像金鑰的字串會先遮蔽，但這無法保證認出所有敏感內容。
+
+摘要透過你在設定裡選的命令列工具（預設 `codex`，沒安裝 Codex 時用 `claude`）傳送給它的服務供應商，也就是 OpenAI 或 Anthropic，用的是你現有的登入身分，會佔用你的方案額度。所以 Claude Code 的 Session 可能由 OpenAI 來讀，Codex 的 Session 也可能由 Anthropic 來讀。產生第一份報告之前，設定頁會請你確認接收方：它會列出下一份報告要讀的所有 Session，每個 Session 的摘要都可以原封不動地查看。之後如果命令列工具變了（包括安裝 Codex 後預設改用 `codex`），或者範圍從抽樣擴大到全部 Session，會再請你確認一次。
 
 </details>
 
@@ -250,31 +254,31 @@ TokenDot 的資料庫存的是數字：Token 數、費用、耗時和錯誤類�
 
 1. 從系統匣選單結束 TokenDot。
 2. 移除你安裝的套件，或刪除 AppImage。
-3. 刪除 `~/.local/share/tokendot/`（或 `$XDG_DATA_HOME/tokendot/`）；如果存在，也刪除 `~/.local/share/com.tokendot.desktop/` 和 `~/.cache/com.tokendot.desktop/`。
+3. 刪除 `~/.local/share/tokendot/`（或 `$XDG_DATA_HOME/tokendot/`）。`~/.local/share/com.tokendot.desktop/` 和 `~/.cache/com.tokendot.desktop/` 如果存在，也一併刪除。
 
 </details>
 
-如果設定過 Claude Code 額度，也要還原那次修改：從狀態列腳本裡刪掉那兩行；如果當時新增了腳本來包裝原本的狀態列指令，就把 `statusLine` 改回原本的指令，再刪掉這個腳本。然後刪除它儲存的檔案。這一步也可以交給 Claude Code 做。
+如果設定過 Claude Code 額度，還要把那次修改還原：從狀態列腳本裡刪掉加上的那兩行；如果當時是新增了一個腳本來包裝原本的狀態列指令，就把 `statusLine` 改回原本的指令，再刪掉這個腳本。最後刪除腳本存下來的那個檔案。這一步也可以交給 Claude Code 做。
 
-TokenDot 不新增登入項目、背景服務或 hook，coding agent 自己的檔案保持原樣。
+TokenDot 不新增登入項目、背景服務或 hook，也沒有改動過 coding agent 自己的檔案。
 
 ## 開發
 
-`make test` 執行 Go 和前端的單元測試，`cd web && pnpm dev` 用範例資料執行介面。
+`make test` 跑 Go 和前端的單元測試，`cd web && pnpm dev` 用範例資料把介面跑起來。
 
 ### 從原始碼建置
 
-需要 Go 1.26 以上、Node.js 22.13 以上、pnpm 11、Rust 1.80 以上，以及 Tauri 在各系統上的相依套件（見 [Tauri 環境準備](https://v2.tauri.app/start/prerequisites/)）：macOS 上是 Xcode Command Line Tools，Windows 上是 Microsoft C++ Build Tools 和 WebView2，Linux 上是 WebKitGTK 等套件。pnpm 和 rustup 會自動切換到儲存庫裡鎖定的版本（`packageManager`、`rust-toolchain.toml`），第一次使用時下載。建置會用到 `make` 和 `bash`，在 Windows 上請在同時有這兩個指令的終端機裡執行，例如 MSYS2。
+需要 Go 1.26 以上、Node.js 22.13 以上、pnpm 11、Rust 1.80 以上，以及 Tauri 在各系統上的相依套件（見 [Tauri 環境準備](https://v2.tauri.app/start/prerequisites/)）：macOS 上是 Xcode Command Line Tools，Windows 上是 Microsoft C++ Build Tools 和 WebView2，Linux 上是 WebKitGTK 等套件。pnpm 和 rustup 會自動切換到儲存庫裡鎖定的版本（`packageManager`、`rust-toolchain.toml`），第一次使用時會下載。建置會用到 `make` 和 `bash`，在 Windows 上請找一個這兩個指令都有的終端機來執行，例如 MSYS2。
 
 ```sh
 make desktop
 ```
 
-產出在 `desktop/src-tauri/target/release/bundle/`：macOS 上是應用程式和磁碟映像檔，Windows 上是 `.msi` 和安裝用的 `.exe`，Linux 上是 `.deb`、`.rpm` 和 `.AppImage`。
+建置結果在 `desktop/src-tauri/target/release/bundle/`：macOS 上是應用程式和磁碟映像檔，Windows 上是 `.msi` 和安裝用的 `.exe`，Linux 上是 `.deb`、`.rpm` 和 `.AppImage`。
 
 ## 回饋
 
-問題和想法請發到 [Discussions](https://github.com/710leo/tokendot/discussions)，bug 請到 [Issues](https://github.com/710leo/tokendot/issues) 回報。如果覺得某個數字不對，**設定 → 資料** 裡的狀態頁可以看到從每個 coding agent 讀到了什麼，回報時附上會很有幫助。安全問題請依 [SECURITY.md](SECURITY.md) 裡的方式私下回報。
+問題和想法請發到 [Discussions](https://github.com/710leo/tokendot/discussions)，bug 請到 [Issues](https://github.com/710leo/tokendot/issues) 回報。如果覺得哪個數字不對，可以看看 **設定 → 資料** 裡的狀態頁，上面有從每個 coding agent 讀到了什麼，回報時附上會很有幫助。安全問題請依 [SECURITY.md](SECURITY.md) 裡的方式私下回報。
 
 TokenDot 暫時不接受 Pull Request。發現 bug 或有想法，歡迎開 Issue 或到 Discussions 聊聊。
 
@@ -286,4 +290,4 @@ TokenDot 是獨立專案，與 Anthropic、OpenAI、Google、Moonshot AI、DeepS
 
 ## 授權條款
 
-TokenDot 以 [Apache License 2.0](LICENSE) 授權。內建價格表（`internal/pricing/builtin.json`）來自 [LiteLLM](https://github.com/BerriAI/litellm) 的模型價格檔案，該檔案採用 MIT 授權條款，詳見 [NOTICE](NOTICE)。安裝檔裡還包含第三方的 Go 模組、Rust crate 和 npm 套件，它們各自的授權條款都列在 [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES) 裡。Linux 的 AppImage 還包含來自 Ubuntu 的系統函式庫（GTK、WebKitGTK 等），它們各有自己的授權條款，大多是 LGPL；映像檔裡的 `usr/lib/TokenDot/SYSTEM_LIBRARIES` 列出了這些函式庫。
+TokenDot 採用 [Apache License 2.0](LICENSE) 授權。內建價格表（`internal/pricing/builtin.json`）來自 [LiteLLM](https://github.com/BerriAI/litellm) 的模型價格檔案，該檔案採用 MIT 授權條款，詳見 [NOTICE](NOTICE)。安裝檔裡還包含第三方的 Go 模組、Rust crate 和 npm 套件，各自的授權條款列在 [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES) 裡。Linux 的 AppImage 另外包含來自 Ubuntu 的系統函式庫（GTK、WebKitGTK 等），它們有各自的授權條款，大多是 LGPL，清單在映像檔裡的 `usr/lib/TokenDot/SYSTEM_LIBRARIES`。
