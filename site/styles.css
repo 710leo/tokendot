@@ -1,7 +1,7 @@
 /* TokenDot website.
    Colors are the app's light tokens (web/src/styles/tokens.css), same names.
    Color belongs to data: the page itself is warm gray and ink, clay is only
-   the brand dot and the focus ring. Hairlines and spacing make the layers;
+   the focus ring; the brand mark is ink. Hairlines and spacing make the layers;
    only popovers (the hero's tray panel, the language menu) have a shadow. */
 :root {
   color-scheme: light;
@@ -89,7 +89,10 @@ a:hover { text-decoration-color: currentColor; }
 }
 .site-head .wrap { display: flex; align-items: center; gap: 32px; height: var(--head-h); }
 .brand { display: inline-flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 600; text-decoration: none; }
-.brand-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--clay); }
+/* Changed 2026-12-14: the app icon, a light dot on an ink rounded square in the favicon's proportions,
+   instead of a clay dot. */
+.brand-dot { position: relative; flex: none; width: 20px; height: 20px; border-radius: 22%; background: var(--ink); }
+.brand-dot::after { content: ''; position: absolute; inset: 30%; border-radius: 50%; background: var(--surface); }
 .nav { display: flex; gap: 24px; list-style: none; padding: 0; font-size: 14px; }
 .nav a, .head-end a:not(.btn) { color: var(--ink-2); text-decoration: none; }
 .nav a:hover, .head-end a:not(.btn):hover { color: var(--ink); }

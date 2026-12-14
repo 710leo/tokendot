@@ -45,7 +45,10 @@ main a:hover { text-decoration-color: currentColor; }
   border-right: 1px solid var(--line);
 }
 .brand { display: flex; align-items: center; gap: 8px; padding: 4px 8px 16px; font-size: 14px; font-weight: 600; }
-.brand-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--clay); }
+/* Changed 2026-12-14: the app icon, a dot on a rounded square in the favicon's proportions, in ink
+   and surface so dark mode inverts it. A clay dot read as one more model beside the data. */
+.brand-dot { position: relative; flex: none; width: 18px; height: 18px; border-radius: 22%; background: var(--ink); }
+.brand-dot::after { content: ''; position: absolute; inset: 30%; border-radius: 50%; background: var(--surface); }
 .nav { display: flex; flex-direction: column; gap: 2px; }
 .nav button {
   position: relative;

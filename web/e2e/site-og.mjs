@@ -27,7 +27,7 @@ const css = `
 body { margin: 0; }
 .og { box-sizing: border-box; width: ${W}px; height: ${H}px; display: flex; align-items: center; justify-content: space-between; padding: 0 88px 0 96px; background: var(--surface); }
 .og-brand { display: flex; align-items: center; gap: 14px; font-size: 30px; font-weight: 600; }
-.og-brand .brand-dot { width: 18px; height: 18px; }
+.og-brand .brand-dot { width: 36px; height: 36px; }
 .og h1 { margin-top: 40px; max-width: 8.5em; font-size: 76px; }
 .og .hero-visual { justify-self: auto; }
 `;
