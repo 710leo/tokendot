@@ -15,8 +15,21 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "publisher": "The TokenDot Authors",
+    "copyright": "Copyright 2026 The TokenDot Authors",
+    "homepage": "https://tokendot.app/",
+    "license": "Apache-2.0",
+    "category": "DeveloperTool",
+    "shortDescription": "Token usage, speed and plan limits of your coding agents",
+    "longDescription": "TokenDot reads the session files that Claude Code, Codex, Antigravity, Kimi Code, OpenCode and DeepSeek Harness write on your machine, and shows where your tokens go, which model is slow, and where turns fail or get interrupted. It keeps plan limits and reset reminders in the menu bar or system tray. It needs no proxy, no account and no API keys.",
     "macOS": {
       "minimumSystemVersion": "12.0"
+    },
+    "windows": {
+      "nsis": {
+        "installerIcon": "icons/icon.ico",
+        "languages": ["English", "SimpChinese", "TradChinese", "Japanese", "Korean"]
+      }
     },
     "externalBin": ["binaries/tokendot"],
     "resources": {
