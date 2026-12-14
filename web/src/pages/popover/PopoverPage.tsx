@@ -2,7 +2,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { useI18n } from '../../app/i18n';
 import { useLive } from '../../app/live';
 import { openExternalUrl, shell } from '../../app/shellBridge';
-import { newRelease, useUpdate } from '../../app/update';
+import { UpdateBanner } from '../../app/update';
 import { useResource } from '../../app/useResource';
 import { Block } from '../../components/Block';
 import { Dot, Hint } from '../../components/controls';
@@ -48,11 +48,13 @@ export function PopoverPage() {
   const codexCredit = codexView ? codexReset.data?.source : undefined;
   const geminiCredit = geminiView ? geminiReset.data?.source : undefined;
   const hasCredit = Boolean(codexCredit || geminiCredit);
-  const release = newRelease(useUpdate().data);
   return (
     <main className="pop" aria-label="TokenDot" data-testid="popover">
       <div className="pop-scroll" ref={scroller}>
         <div className="pop-body" ref={body}>
+          {/* A newer release comes first, so it is seen on opening even when the limits push the
+              end of the panel out of view. */}
+          <UpdateBanner className="pop-new" />
           <Block res={res} what={t('block.today')} skeleton={<section><LinesSkeleton lines={5} /></section>} minHeight={160}>
             {d => (
               <TodayView
@@ -69,16 +71,8 @@ export function PopoverPage() {
               />
             )}
           </Block>
-          {/* A newer release, the credit and Quit end the scrolling content rather than staying pinned:
-              they are read or used now and then, not at every glance. The tray icon's menu also has Quit.
-              The credit and Quit share the last row, so a newer release gets a line of its own above it. */}
-          {release && (
-            <div className="pop-update-row">
-              <button type="button" className="pop-reset-tip-link pop-update" data-testid="update-notice" onClick={() => openExternalUrl(release.url)}>
-                {t('update.available', { version: release.version })}
-              </button>
-            </div>
-          )}
+          {/* The credit and Quit end the scrolling content rather than staying pinned: they are
+              read or used now and then, not at every glance. The tray icon's menu also has Quit. */}
           {(hasCredit || sh) && (
             <footer className="pop-foot">
               {hasCredit && <ResetCredit codex={codexCredit} gemini={geminiCredit} />}

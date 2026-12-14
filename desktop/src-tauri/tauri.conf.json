@@ -44,5 +44,14 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDVENkIwRDgxRkRBQzUwMkYKUldRdlVLejlnUTFyWFp0cW5oNit1dWcyTVF6d0s1ZitTdGpIRW00aDZ6VmNRdmExSDZ6NlAzdEkK",
+      "endpoints": ["https://github.com/710leo/tokendot/releases/latest/download/latest.json"],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }

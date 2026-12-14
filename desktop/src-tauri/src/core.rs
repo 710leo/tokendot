@@ -291,6 +291,12 @@ impl Core {
         format!("{why}\n\n{}", lines.join("\n"))
     }
 
+    /// Lets `supervise` start the core again after `stop`, as when installing
+    /// an update failed.
+    pub fn resume(&self) {
+        self.quitting.store(false, SeqCst);
+    }
+
     /// Stops the core for good (no restart follows) and waits up to two
     /// seconds for a clean exit before killing it.
     pub fn stop(&self) {

@@ -27,6 +27,7 @@ const RULES: Record<string, Rule> = {
   gemini_reset_reminder: oneOf('', 'true', 'false'),
   kimi_quota_query: oneOf('', 'true', 'false'),
   update_check: oneOf('', 'true', 'false'),
+  update_download: oneOf('', 'true', 'false'),
 };
 const KEYS = Object.keys(RULES).sort();
 

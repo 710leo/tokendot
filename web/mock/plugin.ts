@@ -267,14 +267,15 @@ function mockGeminiReset(req: IncomingMessage, url: URL, now: number): GeminiRes
 function mockUpdate(req: IncomingMessage, url: URL, now: number): UpdateStatus {
   // The version GET /status reports.
   const current = '0.1.0-mock';
-  if (getSettings().update_check === 'false') return { state: 'disabled', current, checked_at: 0 };
+  const auto_download = getSettings().update_download === 'true';
+  if (getSettings().update_check === 'false') return { state: 'disabled', current, checked_at: 0, auto_download };
   const state = resetState(req, url, 'update_state');
-  if (state === 'unknown') return { state: 'unknown', current, checked_at: 0 };
+  if (state === 'unknown') return { state: 'unknown', current, checked_at: 0, auto_download };
   const checked_at = now - 2 * 3_600_000;
   if (state === 'available') {
-    return { state: 'available', current, latest: '0.1.1', url: 'https://github.com/710leo/tokendot/releases/tag/v0.1.1', checked_at };
+    return { state: 'available', current, latest: '0.1.1', url: 'https://github.com/710leo/tokendot/releases/tag/v0.1.1', checked_at, auto_download };
   }
-  return { state: 'current', current, checked_at };
+  return { state: 'current', current, checked_at, auto_download };
 }
 
 function handle(req: IncomingMessage, res: ServerResponse, next: Connect.NextFunction): void {

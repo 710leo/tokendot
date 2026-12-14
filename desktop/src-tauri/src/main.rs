@@ -6,6 +6,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod core;
+mod update;
 
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::{Arc, LazyLock, Mutex};
@@ -69,7 +70,8 @@ const LOCAL_ORIGIN: &str = "tauri://localhost";
 
 /// Defines `window.__TOKENDOT_SHELL__` in both windows. The origin test only
 /// keeps the object off other pages; the real check happens in Rust, and the
-/// main window's capability grants it `open_external` and `sync_prefs` only.
+/// main window's capability grants it `open_external`, `sync_prefs` and the
+/// update commands only.
 const SHELL_BRIDGE: &str = r#"
 if (location.protocol === "http:" && location.hostname === "127.0.0.1") {
   const call = (cmd, args) => window.__TAURI_INTERNALS__.invoke(cmd, args);
@@ -79,6 +81,8 @@ if (location.protocol === "http:" && location.hostname === "127.0.0.1") {
       openExternal: (url) => call("open_external", { url }),
       resizePanel: (height) => call("resize_panel", { height }),
       syncPrefs: (lang, broadcast = false) => call("sync_prefs", { lang, broadcast: !!broadcast }),
+      updateState: (offer) => call("update_state", { offer: offer || null }),
+      startUpdate: (install) => call("start_update", { install: !!install }),
       quit: () => call("quit"),
     }),
   });
@@ -90,8 +94,18 @@ fn main() {
         // Registered first: a second launch hands over to the first and exits
         // before anything else (including the core) starts.
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show_main(app)))
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Arc::new(Core::new()))
-        .invoke_handler(tauri::generate_handler![open, open_external, quit, retry, resize_panel, sync_prefs])
+        .invoke_handler(tauri::generate_handler![
+            open,
+            open_external,
+            quit,
+            retry,
+            resize_panel,
+            sync_prefs,
+            update::update_state,
+            update::start_update
+        ])
         .setup(|app| {
             let app = app.handle();
             create_main(app)?;
@@ -112,8 +126,12 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("failed to build TokenDot")
         .run(|app, event| match event {
-            // Every way out (tray Quit, Cmd+Q, log out) ends here.
-            RunEvent::Exit => app.state::<Arc<Core>>().stop(),
+            // Every way out (tray Quit, Cmd+Q, log out) ends here. An update
+            // that was downloaded but not installed is installed now.
+            RunEvent::Exit => {
+                app.state::<Arc<Core>>().stop();
+                update::install_on_exit();
+            }
             // Dock icon clicked, or the app opened again through LaunchServices.
             #[cfg(target_os = "macos")]
             RunEvent::Reopen { .. } => show_main(app),
@@ -201,11 +219,19 @@ fn tray_text(lang: &str) -> (&'static str, &'static str) {
     }
 }
 
+/// Open, the update item while there is a newer version, and Quit.
 fn build_tray_menu(app: &AppHandle, lang: &str) -> tauri::Result<Menu<tauri::Wry>> {
     let (open_text, quit_text) = tray_text(lang);
     let open = MenuItem::with_id(app, "open", open_text, true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", quit_text, true, None::<&str>)?;
-    Menu::with_items(app, &[&open, &PredefinedMenuItem::separator(app)?, &quit])
+    let separator = PredefinedMenuItem::separator(app)?;
+    match update::tray_item(lang) {
+        Some((text, enabled)) => {
+            let update = MenuItem::with_id(app, "update", text, enabled, None::<&str>)?;
+            Menu::with_items(app, &[&open, &update, &separator, &quit])
+        }
+        None => Menu::with_items(app, &[&open, &separator, &quit]),
+    }
 }
 
 fn update_tray_menu(app: &AppHandle, lang: &'static str) {
@@ -222,6 +248,17 @@ fn update_tray_menu(app: &AppHandle, lang: &'static str) {
     }
 }
 
+/// Rebuilds the tray menu in its current language, for the update item.
+fn refresh_tray_menu(app: &AppHandle) {
+    let cur = TRAY_LANG.lock().unwrap();
+    let lang = cur.unwrap_or(*SYS_LANG);
+    if let Some(tray) = app.tray_by_id(TRAY) {
+        if let Ok(menu) = build_tray_menu(app, lang) {
+            let _ = tray.set_menu(Some(menu));
+        }
+    }
+}
+
 fn create_tray(app: &AppHandle) -> tauri::Result<()> {
     let lang = *SYS_LANG;
     let menu = build_tray_menu(app, lang)?;
@@ -234,6 +271,7 @@ fn create_tray(app: &AppHandle) -> tauri::Result<()> {
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
             "open" => show_main(app),
+            "update" => update::tray_clicked(app),
             "quit" => app.exit(0),
             _ => {}
         })
@@ -445,8 +483,9 @@ fn format_tokens(n: f64) -> String {
 //  1. build.rs lists the app's commands, which puts them under the capability
 //     system: a page may call a command only if a capability grants it.
 //  2. capabilities/core-panel.json grants open/open_external/quit/resize_panel/sync_prefs
-//     to the panel window, and capabilities/core-main.json grants open_external and
-//     sync_prefs to the main window, each only while the window shows a page from
+//     and the update commands to the panel window, and capabilities/core-main.json grants
+//     open_external, sync_prefs and the update commands to the main window, each only
+//     while the window shows a page from
 //     http://127.0.0.1 (any port: capability files are static and the port is
 //     chosen at run time). No other capability names a remote URL, and no
 //     Tauri core or plugin permission is granted to any page, so nothing else
@@ -606,6 +645,18 @@ fn sync_prefs(webview: Webview, lang: String, broadcast: Option<bool>) -> Result
         }
     }
     Ok(())
+}
+
+/// Tells the core's pages in both windows what the shell's update is doing
+/// (see update.rs), as a `tokendot:update` event whose detail is `state`.
+fn broadcast_update(app: &AppHandle, state: &serde_json::Value) {
+    let js = format!("window.dispatchEvent(new CustomEvent('tokendot:update', {{ detail: {state} }}))");
+    let port = app.state::<Arc<Core>>().port();
+    for label in [MAIN, PANEL] {
+        if let Some(win) = app.get_webview_window(label).filter(|w| w.url().is_ok_and(|u| is_core_url(&u, port))) {
+            let _ = win.eval(&js);
+        }
+    }
 }
 
 #[tauri::command]

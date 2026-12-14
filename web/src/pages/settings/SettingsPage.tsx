@@ -2,8 +2,7 @@ import { useState } from 'react';
 import { useI18n } from '../../app/i18n';
 import { useLive } from '../../app/live';
 import type { Update } from '../../app/route';
-import { openExternalUrl } from '../../app/shellBridge';
-import { newRelease, useUpdate } from '../../app/update';
+import { newRelease, UpdateNotice, useUpdate } from '../../app/update';
 import { useResource } from '../../app/useResource';
 import { Block } from '../../components/Block';
 import { Select } from '../../components/controls';
@@ -78,6 +77,7 @@ function GeneralSection({ s, save }: { s: Settings; save: (p: Settings) => Promi
   const [theme, setTheme] = useState<ThemePref>(() => ('theme' in s ? (s.theme === 'light' || s.theme === 'dark' ? s.theme : 'auto') : prefs.theme));
   const [months, setMonths] = useState(s.retention_months ?? String(RETENTION_DEFAULT));
   const [checkUpdates, setCheckUpdates] = useState(s.update_check !== 'false');
+  const [autoDownload, setAutoDownload] = useState(s.update_download === 'true');
   const updateCheck = useUpdate();
   const saver = useSave();
   const n = Number(months);
@@ -86,7 +86,7 @@ function GeneralSection({ s, save }: { s: Settings; save: (p: Settings) => Promi
   const submit = async () => {
     if (invalid) return saver.fail(t('settings.general.retentionInvalid'));
     const r = await saver.run(() =>
-      save({ language: lang === 'auto' ? '' : lang, theme: theme === 'auto' ? '' : theme, retention_months: String(n), update_check: String(checkUpdates) }),
+      save({ language: lang === 'auto' ? '' : lang, theme: theme === 'auto' ? '' : theme, retention_months: String(n), update_check: String(checkUpdates), update_download: String(autoDownload) }),
     );
     if (r) {
       setPrefs({ lang, theme });
@@ -149,6 +149,19 @@ function GeneralSection({ s, save }: { s: Settings; save: (p: Settings) => Promi
           <p className="help">{t('settings.general.updateCheckHelp')}</p>
           <UpdateResult u={updateCheck.data} />
         </div>
+        <label htmlFor="set-update-download">{t('settings.general.updateDownload')}</label>
+        <div>
+          <input
+            id="set-update-download"
+            type="checkbox"
+            role="switch"
+            data-testid="update-download-switch"
+            checked={autoDownload}
+            disabled={!checkUpdates}
+            onChange={e => setAutoDownload(e.target.checked)}
+          />
+          <p className="help">{t('settings.general.updateDownloadHelp')}</p>
+        </div>
       </div>
       <div className="section-actions">
         <button type="button" className="btn primary" onClick={submit} disabled={saver.state.kind === 'saving'} data-testid="save-general">
@@ -173,9 +186,7 @@ function UpdateResult({ u }: { u: UpdateStatus | undefined }) {
       {release ? (
         <>
           {' · '}
-          <button type="button" className="link-btn" onClick={() => openExternalUrl(release.url)}>
-            {t('update.available', { version: release.version })}
-          </button>
+          <UpdateNotice linkClass="link-btn" />
         </>
       ) : u?.state === 'current' ? (
         <> · {t('settings.general.upToDate', { time: fmtDayTime(u.checked_at, lang) })}</>

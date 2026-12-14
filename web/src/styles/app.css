@@ -66,8 +66,11 @@ main a:hover { text-decoration-color: currentColor; }
 .sync { display: grid; gap: 2px; }
 .sync .meter { margin: 4px 0 2px; }
 .stale-note { color: var(--ink-2); }
-/* Added: a newer release, one quiet line at the top of the sidebar's foot that opens its page. */
-.side-foot .side-update { justify-self: start; margin: 0; text-align: left; }
+/* Added: a newer release under the name, on a well, its text wrapping above the action. */
+.side .side-new { flex-direction: column; align-items: flex-start; gap: 6px; margin: -6px 0 12px; padding: 8px 10px; border-radius: 6px; background: var(--well); }
+.side-new .update-banner-text { align-items: flex-start; }
+.side-new .update-dot { margin-top: 6px; }
+.side-new .meter { align-self: stretch; }
 .main { min-width: 0; padding: 18px 28px 40px; container-type: inline-size; }
 
 /* Page head and toolbar */
@@ -1034,9 +1037,22 @@ body.popover-route { background: transparent; overflow: hidden; }
 .pop-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 14px 4px; }
 .pop-foot .pop-item { color: var(--ink-3); color: color-mix(in srgb, var(--ink-3) 74%, var(--surface)); }
 .pop-foot .pop-item:hover, .pop-foot .pop-item:focus-visible { color: var(--ink); }
-/* Added: a newer release, on a line of its own above the last row. */
-.pop-update-row { display: flex; padding: 0 14px 4px; }
-.pop-update { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+/* Added: a newer release as the panel's first line, on a well from edge to edge (the scroller's
+   top padding is taken back), its text cut short before the action. */
+.pop-new { margin-top: -4px; padding: 8px 14px; background: var(--well); border-bottom: 1px solid var(--line); }
+.pop-new .update-banner-text { flex: 1; min-height: 22px; }
+.pop-new .update-banner-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pop-new .meter { width: 56px; }
+/* Added: the update banner of the tray panel and the sidebar. The dot is a clay mark beside the
+   text, never the text; the action is a small button, and the version opens its release page. */
+.update-banner { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.update-banner-text { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.update-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--clay); }
+.update-banner-label { min-width: 0; }
+.update-banner-link { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; text-underline-offset: 2px; }
+.update-banner-link:hover { text-decoration: underline; }
+.update-banner .btn { flex: none; height: 22px; }
+.update-banner .meter { flex: none; margin: 0; }
 
 /* The tray panel's errors row, and the failure list of the errors block. Error text wraps anywhere, so a long path or token never widens its column. */
 .pop-link {

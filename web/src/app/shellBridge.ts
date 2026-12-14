@@ -2,9 +2,22 @@ import type { Lang } from '../lib/format';
 
 // Hooks the desktop shell injects into both of its windows while they show the
 // core's pages. The tray panel may call all of them; the main window may only
-// open external links, and the shell refuses its calls to open and quit.
+// open external links, sync preferences and update, and the shell refuses its
+// calls to open and quit.
 // Absent in a plain browser, where the panel's menu rows that need them are not
 // rendered and external links open in a new tab.
+
+/** The shell's side of an in-app update. */
+export interface ShellUpdate {
+  /** Whether this install can update itself: the macOS app, the Windows setup and the Linux AppImage. */
+  supported: boolean;
+  state: 'idle' | 'downloading' | 'ready' | 'installing' | 'failed';
+  /** The version being downloaded, downloaded or installed. */
+  version: string | null;
+  /** From 0 to 1 while downloading, when the size is known. */
+  progress: number | null;
+  error: string | null;
+}
 
 export interface ShellBridge {
   /** Shows the main window; with a hash such as "#/?section=quality", on that page. */
@@ -15,6 +28,10 @@ export interface ShellBridge {
   resizePanel?(height: number): void | Promise<void>;
   /** Syncs the resolved UI language to the tray menu, and optionally notifies the other window to reload settings. */
   syncPrefs?(lang: Lang, broadcast?: boolean): void | Promise<void>;
+  /** Tells the shell the newer version the core found (null for none) and returns the shell's side of the update. Changes arrive as `tokendot:update` events. */
+  updateState?(offer: string | null): Promise<ShellUpdate>;
+  /** Downloads the newer version; with install, installs it and restarts once the download is verified. */
+  startUpdate?(install: boolean): Promise<void>;
   quit(): void;
 }
 

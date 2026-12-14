@@ -864,6 +864,8 @@ export interface UpdateStatus {
   url?: string;
   /** Unix ms of the last successful check; 0 when never. */
   checked_at: number;
+  /** The update_download setting: the desktop shell downloads a newer release without being asked. */
+  auto_download: boolean;
 }
 
 export interface Project {
