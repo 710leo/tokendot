@@ -1,90 +1,91 @@
-# TokenDot promo video
+# TokenDot promo films
 
-**X-ray your coding agents.** · 50 seconds · Original instrumental score and sound effects · No voice-over
+**X-ray your coding agents.**
 
-| Version | Video | Resolution | Frame rate | Size | Cover |
-| --- | --- | --- | --- | --- | --- |
-| English | Landscape `TokenDot-en.mp4` | 1920 × 1080 | 60 fps | 38.3 MB | [JPG](covers/TokenDot-en.jpg) |
-| Chinese | Landscape `TokenDot-zh.mp4` | 1920 × 1080 | 60 fps | 38.3 MB | [JPG](covers/TokenDot-zh.jpg) |
-| Chinese | Portrait `TokenDot-zh-vertical.mp4` | 1080 × 1920 | 60 fps | 36.8 MB | [JPG](covers/TokenDot-zh-vertical.jpg) |
-| Web and chat | `share/TokenDot-en-720p.mp4` · `share/TokenDot-zh-720p.mp4` | 1280 × 720 | 30 fps | 9.4 MB each | Use the landscape covers |
+A request can spend seconds in transit before the first token arrives. In this Claude Code example, large requests wait 3.5 times as long as small ones, even though generation speed holds steady. TokenDot suggests checking the upload connection.
 
-The MP4 files are not stored in the repository, to keep clones small. [Render the video](#render-the-video) and [rebuild the smaller videos](#rebuild-covers-and-smaller-videos) to produce them; the covers are committed.
+[![The TokenDot sphere turns into a usage chart](covers/TokenDot-en.jpg)](https://tokendot.app/)
 
-All versions use H.264 High Profile video (YUV 4:2:0, BT.709) and stereo AAC audio at 48 kHz. Playback can start while the MP4 downloads. The end card shows the product name, tagline and supported platforms. When sharing the video, you can link to the [installation instructions](../README.md#install) in your post.
+## Choose a cut
 
-## Visual concept
+- **Full film · 58 seconds.** Follow a failed test through a turn trace, check the latency distribution and investigate slow uploads. The film also shows cache misses, weekly Insights and plan limits.
+- **Upload diagnosis · 20 seconds.** Compare the wait for the first token on small and large requests, see the estimated delay per MB and try a different network or check the proxy.
+- **Trace · 20 seconds.** Inspect the failed Bash call, then compare it with the last 30 days of errors and latency.
 
-The film follows a developer from a single cache miss to a weekly review. The **Findings** page links a cache miss to a long conversation and suggests starting fresh with a short summary. The **Insights** report explains why the developer had to redo work and how to check whether a new habit helps.
+| Language and layout | Full film | Upload diagnosis | Trace | Cover |
+| --- | --- | --- | --- | --- |
+| English · 1920 × 1080 | `TokenDot-en.mp4` | `share/TokenDot-en-upload-20s.mp4` | `share/TokenDot-en-20s.mp4` | [JPG](covers/TokenDot-en.jpg) |
+| Chinese · 1920 × 1080 | `TokenDot-zh.mp4` | `share/TokenDot-zh-upload-20s.mp4` | `share/TokenDot-zh-20s.mp4` | [JPG](covers/TokenDot-zh.jpg) |
+| Chinese · 1080 × 1920 | `TokenDot-zh-vertical.mp4` | `share/TokenDot-zh-vertical-upload-20s.mp4` | `share/TokenDot-zh-vertical-20s.mp4` | [JPG](covers/TokenDot-zh-vertical.jpg) |
 
-The dot in the TokenDot logo becomes a rotating sphere of particles. As a scan passes over the sphere, the particles take on the chart colors and settle into a 30-day bar chart. The camera moves from the chart to a single model request. Six translucent layers represent six prompt cache rebuilds. In the closing shot, the dots form a lock around the app icon.
+Each film works on mute and has an original instrumental score and sound effects. Full films run at 60 fps. The short cuts and [720p copies](#covers-and-720p-copies) run at 30 fps. All MP4s use H.264 High Profile, YUV 4:2:0, BT.709, stereo AAC at 48 kHz and a front-loaded index. The repository contains the render source, sample assets and covers. MP4s are generated locally to keep clones small.
 
 ## Storyboard
 
-| Time | On screen |
+| Time | Full film |
 | --- | --- |
-| 0–4 s | Claude Code, Codex, Antigravity and Kimi Code appear below the TokenDot logo and tagline. |
-| 4–12 s | Charts show 30 days of token usage and estimated cost by model, followed by the median (P50) and 90th percentile (P90) of turn time. |
-| 12–16 s | A close-up shows a single turn, the duration of one model request and the time to first token. |
-| 16–24 s | Over seven days, the prompt cache was rebuilt six times after idle periods. About 2.1M input tokens missed the cache. The camera traces one 520K-token miss to the session where the model had to process old messages again. |
-| 24–30 s | Before signing off, ask the agent to summarize what it finished and what to do next. The next day, paste those two lines into a new session to avoid resending the whole conversation. |
-| 30–34 s | Select **Generate report** in **Insights**. The sample report links two cases of rework to skipped checks. Of the sessions that changed code, 57% ran no checks. |
-| 34–38 s | The report suggests adding a rule to `CLAUDE.md` to run tests and report the results after edits. The next report will check the same percentage again. |
-| 38–43 s | The menu bar panel shows 59% of the Codex weekly limit used and an alert about an upcoming global reset. |
-| 43–50 s | TokenDot reads local session files without changing them. Usage statistics are computed on the machine and need no API key. The end card lists macOS, Windows and Linux. |
+| 0–4 s | The sphere becomes 30 days of usage bars. Select a model and follow its blue dot into the trace. |
+| 4–10 s | A 63-second turn contains a model request and five tool calls. The second Bash call fails after 4.2 seconds. The test expected three rows but the query returned two. |
+| 10–14 s | The marker lands on the Bash group in Quality. The sample API error rate is 0.6% and the tool failure rate is 2.8%. Each error links to its session. |
+| 14–18 s | Compare P50, P90 and P99 for the model and Bash. The failed call exceeded the 30-day Bash P99 of 2.9 seconds. |
+| 18–21 s | Separate time to first token from generation speed. The sample medians are 2.4 seconds and 86 tokens per second. |
+| 21–30 s | Compare requests to the same model at the same reasoning effort. Time to first token grows with request size. Uploads may account for about 1.2 seconds of additional wait per MB. |
+| 30–36 s | Six prompt cache rebuilds after idle gaps account for about 2.1M uncached input tokens. Findings links one 520K-token miss to its session. |
+| 36–44 s | Weekly Insights recommends a change to `CLAUDE.md` after two cases of rework. The next report rechecks the share of sessions with unchecked edits. |
+| 44–50 s | Check 5-hour and weekly limits for Claude Code and Codex in the menu bar. The panel then highlights global reset alerts for Codex and Gemini. |
+| 50–58 s | The six supported coding agents surround the app icon. Local statistics require no API key. The film closes with the website and desktop platforms. |
 
-## Assets and sample data
+## What the examples show
 
-The English and Chinese versions show different sample turns at 12–16 seconds.
+- All numbers are illustrative. The film combines [sample screenshots](../site/assets/shots/) with animated details and comparisons. Actual timings vary with workload and connection.
+- [Trace data](src/media/trace.json) comes from [MockStore](../web/mock/data.ts) with the clock fixed at 11:11 on December 13, 2026 in Singapore. The selected session is `cc-22656b50`, turn 19. The comparison covers November 14 through December 13. Each row of the [span table](../web/src/pages/usage/SpanTable.tsx) is enlarged with bars scaled to that row’s P99. The [model speed view](../web/src/pages/usage/ModelSpeedBlock.tsx) uses the available timing samples for each metric.
+- The [upload estimate](../internal/store/upload.go) compares cache hits in Claude Code with request sizes under 0.5 MB and at least 2 MB. The [upload panel](../web/src/pages/usage/UploadBlock.tsx) reports the median extra wait per MB and offers a next step. The film redraws the trend and highlights a day at 2.7 seconds per MB. Longer contexts can contribute to the wait. The estimate covers the whole upload path and cannot identify a specific slow hop.
+- The [sample finding](../web/mock/findings.ts) counts uncached input. Potential savings depend on the task. The [sample report](../web/mock/insight.ts) illustrates optional model analysis, which is off by default. Generating a report sends summaries to the selected provider through the user's `claude` or `codex` CLI. See [Your data](../README.md#your-data).
+- The tray follows [PopoverPage](../web/src/pages/popover/PopoverPage.tsx) and the [sample quota responses](../web/mock/plugin.ts). Claude Code limits require [status line setup](../README.md#claude-code-plan-limits). The panel also shows Gemini in Antigravity and, when enabled, Kimi Code. [Codex Reset](https://codex-reset.com/) and [NextReset](https://nextreset.org/) track announcements. A notice can precede an account's actual reset.
 
-| Version | Turn time | Model request time | Time to first token |
-| --- | --- | --- | --- |
-| English | 12 s | 1.7 s | 646 ms |
-| Chinese | 26 s | 2.7 s | 1.2 s |
+## Render the films
 
-- The film uses the project's [sample screenshots](../site/assets/shots/), [English Findings screen](../docs/images/findings.png) and [app icon](../desktop/src-tauri/icons/app-source.png). The [media directory](src/media/) contains the exact copies used for rendering.
-- The menu bar panel was redrawn from the [website example](../site/index.html). The two-line summaries are fictional examples of how to resume work manually in a new session. All usage figures come from sample data.
-- The [sample finding](../web/mock/findings.ts) counts 2,140,000 input tokens that missed the cache, rounded to 2.1M on screen. Potential savings depend on the task. Cost estimates use API list prices.
-- The [English](src/media/en/insights.webp) and [Chinese](src/media/zh/insights.webp) report screenshots show the first three highlights and suggestions. The animation enlarges the first example from the [sample report](../web/mock/insight.ts). Each dot in the enlarged chart represents one percentage point.
-- **Model analysis is off by default.** Once on, it runs only when you click **Generate report**. The `claude` or `codex` command you pick in Settings reads summaries of your Claude Code and Codex sessions from the last seven days (all of them by default, or a sample of 4 to 30) and sends them to its provider: OpenAI for `codex`, Anthropic for `claude`. [Your data](../README.md#your-data) explains what the summaries include and how the analysis uses your plan.
+Use macOS with the PingFang SC and Helvetica Neue system fonts, `uv`, and FFmpeg with `libx264`. The first run prepares the Python environment declared in [render.py](src/render.py). The renderer uses bundled assets and never opens a TokenDot database or runs a coding agent.
 
-## Render the video
-
-Use macOS with the PingFang SC and Helvetica Neue system fonts. Install `uv` and a build of `ffmpeg` with `libx264`. On the first run, `uv` prepares the Python environment specified in [render.py](src/render.py). Rendering uses the bundled assets and requires no running app, web server or user database.
-
-Run these commands from the repository root to render the Chinese landscape, Chinese portrait and English landscape versions, in that order. Each command overwrites the corresponding MP4 in `promo/` by default.
+Run from the repository root. Each command replaces its output file by default. Use `--out` to choose a different directory.
 
 ```sh
 uv run promo/src/render.py
 uv run promo/src/render.py --portrait
 uv run promo/src/render.py --lang en
+
+for cut in --upload-cut --teaser; do
+  uv run promo/src/render.py "$cut" --fps 30 --out promo/share
+  uv run promo/src/render.py "$cut" --fps 30 --portrait --out promo/share
+  uv run promo/src/render.py "$cut" --fps 30 --lang en --out promo/share
+done
 ```
 
-### Edit and preview scenes
-
-In [film.py](src/film.py), `draw` selects the scenes. Edit `intro`, `stats`, `session`, `cache_stack`, `finding`, `handover`, `insights`, `tray` or `outro` to change a shot. [timing.py](src/timing.py) keeps the scene changes in sync with the score, clicks and transitions synthesized by [sound.py](src/sound.py).
-
-The first command saves still frames at selected timestamps in seconds. The second renders a 30 fps preview of the cache, handover and Insights scenes from 16 to 38 seconds. Both write to separate preview directories.
+[film.py](src/film.py) draws the scenes, [timing.py](src/timing.py) defines the cuts and [sound.py](src/sound.py) synthesizes the score and sound effects. For a quick review of the opening and the upload scene, use a separate preview directory.
 
 ```sh
-uv run promo/src/render.py --still 2.43 6.8 14.6 22.5 25.8 28.8 31.5 33.4 36.7 41.8 48.5 --out /tmp/tokendot-stills
-uv run promo/src/render.py --proof --short 540 --fps 30 --start 16 --stop 38 --out /tmp/tokendot-cut
+uv run promo/src/render.py --still 0.87 2.5 3.6 5.1 23.5 25.7 27.8 52 --out /tmp/tokendot-stills
+uv run promo/src/render.py --proof --short 540 --fps 30 --upload-cut --out /tmp/tokendot-preview
 ```
 
-### Rebuild covers and smaller videos
+## Covers and 720p copies
 
-From the repository root, run the following commands to extract the covers at 2.43 seconds and create the 720p versions from the landscape videos.
+Render the covers as stills so the scan line stays sharp. Make the smaller videos from the full landscape films.
 
 ```sh
 cd promo
 mkdir -p covers share
+stills=$(mktemp -d)
+uv run src/render.py --still 0.87 --out "$stills"
+uv run src/render.py --portrait --still 0.87 --out "$stills"
+uv run src/render.py --lang en --still 0.87 --out "$stills"
 for name in TokenDot-zh TokenDot-en TokenDot-zh-vertical; do
-  ffmpeg -y -ss 2.43 -i "$name.mp4" -frames:v 1 -q:v 1 -pix_fmt yuvj444p "covers/$name.jpg"
+  ffmpeg -y -i "$stills/$name-00.87.png" -frames:v 1 -q:v 1 -pix_fmt yuvj444p "covers/$name.jpg"
 done
 for lang in zh en; do
   ffmpeg -y -i "TokenDot-$lang.mp4" \
     -vf 'fps=30,scale=1280:720:flags=lanczos:in_color_matrix=bt709:out_color_matrix=bt709' \
-    -c:v libx264 -pix_fmt yuv420p -crf 22 -profile:v high -preset slow -threads 5 \
+    -c:v libx264 -pix_fmt yuv420p -crf 22 -profile:v high -preset slow -threads 4 \
     -g 60 -movflags +faststart -c:a copy "share/TokenDot-$lang-720p.mp4"
 done
 ```

@@ -6,8 +6,24 @@ from pathlib import Path
 import numpy as np
 from scipy import signal
 from scipy.io import wavfile
-
-from timing import DURATION, HANDOVER, INSIGHTS, OUTRO, TRAY
+from timing import (
+    CACHE_MISSES,
+    DURATION,
+    FAILURE_CLICK,
+    INSIGHTS,
+    LATENCY,
+    OUTRO,
+    QUALITY,
+    SHORT_LATENCY,
+    SHORT_OUTRO,
+    SHORT_QUALITY,
+    SHORT_UPLOAD,
+    SPEED,
+    TEASER_END,
+    TRAY,
+    UPLOAD,
+    USAGE_CLICK,
+)
 
 SR = 48000
 tau = math.tau
@@ -172,13 +188,15 @@ def wetroom(bus, rng):
         bus[d * i :] += dup[: -d * i, :: (-1 if i == 1 else 1)] * (0.196**i)
 
 
-def write(path):
+def write(path, teaser=False, upload_cut=False):
+    duration = TEASER_END if teaser or upload_cut else DURATION
+    cadence = SHORT_OUTRO if teaser or upload_cut else OUTRO + 3
     rng = np.random.default_rng(97710)
-    drums = np.zeros((SR * DURATION, 2), np.float64)
+    drums = np.zeros((SR * duration, 2), np.float64)
     music = np.zeros_like(drums)
     bed = np.zeros_like(drums)
     fx = np.zeros_like(drums)
-    t = timeline(DURATION)
+    t = timeline(duration)
     duck = np.ones_like(t)
     # Each 4/4 bar lasts two seconds. The first three notes return in the
     # signature at the close, then resolve on D.
@@ -236,9 +254,15 @@ def write(path):
         21: [(0, 74), (0.5, 69), (1.25, 66)],
         22: [(0, 71), (0.75, 69), (1.5, 66)],
     }
-    assert len(chords) * 2 == DURATION
-    for bar, (root, chord) in enumerate(chords):
-        st = bar * 2
+    # Two seconds per bar. The short editions share the original motif.
+    score = list(range(8))
+    if not (teaser or upload_cut):
+        score += [6, 7, 8, 9, 10, 11, 12, 13, 14, 13, 15, 16, 17, 18, 19, 20, 21, 22, 23]
+    score += [23, 24]
+    assert len(score) * 2 == duration
+    for index, bar in enumerate(score):
+        root, chord = chords[bar]
+        st = index * 2
         full = 2 <= bar <= 7 or 10 <= bar <= 14 or 17 <= bar <= 20
         half = bar in (1, 9, 16, 21)
         if bar != len(chords) - 1:
@@ -311,79 +335,90 @@ def write(path):
                     0.039 + (0.013 if j % 2 else 0),
                     0.55 * math.cos(j * 4.2),
                 )
-    # Sound design follows physical movements in film.py.
-    for at, d, vol in [
-        (0.62, 0.77, 0.27),
-        (2.52, 0.87, 0.20),
-        (4.4, 1.13, 0.36),
-        (6.02, 0.52, 0.15),
-        (8.08, 0.66, 0.22),
-        (12.0, 0.85, 0.33),
-        (13.96, 0.51, 0.16),
-        (16.14, 0.98, 0.27),
-        (20.0, 0.84, 0.24),
-        (21.32, 0.62, 0.14),
-        (HANDOVER, 0.62, 0.25),
-        (HANDOVER + 2.97, 0.8, 0.26),
-        (INSIGHTS, 0.85, 0.25),
-        (INSIGHTS + 1.12, 0.47, 0.13),
-        (INSIGHTS + 1.97, 0.53, 0.17),
-        (INSIGHTS + 4.56, 0.58, 0.22),
-        (TRAY, 0.61, 0.16),
-        (TRAY + 1.34, 0.66, 0.24),
-        (TRAY + 2.91, 0.54, 0.19),
-        (OUTRO, 0.79, 0.23),
-        (OUTRO + 3.84, 1.03, 0.34),
-    ]:
+
+    # The chart resolves first, then the matching model moves into its
+    # trace. Give both short edits a cadence independent of the main edit.
+    short = teaser or upload_cut
+    upload_start = SHORT_UPLOAD if upload_cut else UPLOAD
+    moves = [(0.83, 0.84, 0.19), (2.31, 0.89, 0.34), (3.16, 0.43, 0.12), (4.35, 0.7, 0.26)]
+    clicks = [USAGE_CLICK]
+    tones = [(0, 86, 0.117), (0.5, 81, 0.092), (0.75, 88, 0.087)]
+    if not upload_cut:
+        quality = SHORT_QUALITY if teaser else QUALITY
+        latency = SHORT_LATENCY if teaser else LATENCY
+        speed = SHORT_OUTRO if teaser else SPEED
+        moves += [
+            (FAILURE_CLICK + 0.59, 0.66, 0.25),
+            (quality, 0.67, 0.25),
+            (latency, 0.85, 0.33),
+            (speed, 0.86, 0.21),
+        ]
+        clicks += [
+            FAILURE_CLICK,
+            quality + (latency - quality) * 1.32 / 4,
+            latency + (speed - latency) * 2.35 / 4,
+        ]
+    if not teaser:
+        # The two soft chimes occur when each request gets its first token.
+        moves += [
+            (upload_start, 0.64, 0.20),
+            (upload_start + 3.35, 0.7, 0.28),
+            (upload_start + 5.87, 0.69, 0.22),
+        ]
+        for delay, pitch, pan in [(0.87, 74, -0.23), (1.92, 81, 0.23)]:
+            mix(music, upload_start + delay, mallet(pitch, 0.61), 0.083, pan)
+        tones += [(upload_start + 4.98, 78, 0.062)]
+        if upload_cut:
+            moves += [(SHORT_OUTRO, 0.77, 0.26)]
+    if not short:
+        moves += [
+            (CACHE_MISSES, 0.84, 0.24),
+            (CACHE_MISSES + 3, 0.68, 0.2),
+            (CACHE_MISSES + 3.99, 0.62, 0.14),
+            (INSIGHTS, 0.85, 0.25),
+            (INSIGHTS + 1.12, 0.47, 0.13),
+            (INSIGHTS + 1.97, 0.53, 0.17),
+            (INSIGHTS + 4.56, 0.58, 0.22),
+            (TRAY, 0.61, 0.16),
+            (TRAY + 1.34, 0.66, 0.24),
+            (TRAY + 2.91, 0.54, 0.19),
+            (OUTRO, 0.79, 0.23),
+        ]
+        clicks += [CACHE_MISSES + 3.92, INSIGHTS + 0.73, INSIGHTS + 5.85, TRAY + 3.06, OUTRO + 0.84]
+        for i, p in enumerate([57, 62, 66, 69, 73, 78]):
+            mix(music, CACHE_MISSES + i * 0.114, mallet(p, 0.64), 0.124, -0.55 + i * 0.205)
+        for i in range(15):
+            mix(fx, INSIGHTS + 2.23 + i * 0.036, click(rng, 560 + i * 45), 0.047, -0.28 + i * 0.064)
+        tones += [
+            (INSIGHTS + 2.5, 85, 0.071),
+            (INSIGHTS + 4.75, 83, 0.076),
+            (INSIGHTS + 5.875, 86, 0.085),
+            (TRAY + 1.5, 74, 0.096),
+            (TRAY + 3.26, 81, 0.096),
+            (OUTRO + 0.90, 76, 0.076),
+        ]
+    # One light tick per day as the sphere settles into the usage columns.
+    for i in range(30):
+        mix(fx, 1.90 + 0.022 * i, click(rng, 372 + i * 32), 0.041, -0.74 + i * 0.05)
+    moves += [(cadence + 0.84, 1.03, 0.29)]
+    tones += [
+        (cadence + 0.75, 74, 0.19),
+        (cadence + 1.25, 69, 0.152),
+        (cadence + 1.50, 76, 0.156),
+        (cadence + 2.0, 78, 0.18),
+        (cadence + 2.014, 86, 0.083),
+    ]
+    for at, d, vol in moves:
         for sign in (-1, 1):
             mix(fx, at - 0.81 * d, air(rng, d, 0.48), vol, sign * 0.64)
             mix(fx, at - 0.04, air(rng, d * 0.71, 0.57, True), vol * 0.74, -sign * 0.7)
-    for at in [
-        5.49,
-        13.43,
-        21.23,
-        HANDOVER + 2.31,
-        HANDOVER + 3.23,
-        INSIGHTS + 0.73,
-        INSIGHTS + 5.85,
-        TRAY + 0.53,
-        TRAY + 3.06,
-        OUTRO + 0.84,
-    ]:
+    for at in clicks:
         mix(fx, at, click(rng, 675), 0.33, 0.12)
         mix(fx, at + 0.066, click(rng, 984), 0.22, -0.09)
         mix(fx, at + 0.026, mallet(81, 0.34), 0.056, -0.26)
-    for i in range(13):
-        mix(
-            fx,
-            HANDOVER + 0.54 + 0.054 * i + rng.uniform(0, 0.028),
-            click(rng, rng.uniform(310, 600)),
-            rng.uniform(0.087, 0.157),
-            rng.uniform(-0.55, 0.55),
-        )
-    for i, p in enumerate([57, 62, 66, 69, 73, 78]):
-        mix(music, 15.977 + i * 0.15, mallet(p, 0.64), 0.124, -0.55 + i * 0.205)
-    for i in range(30):
-        mix(fx, 3.86 + 0.026 * i, click(rng, 372 + i * 32), 0.042, -0.74 + i * 0.05)
-    for i in range(15):
-        mix(fx, INSIGHTS + 2.23 + i * 0.036, click(rng, 560 + i * 45), 0.047, -0.28 + i * 0.064)
-    for at, n, vol in [
-        (0, 86, 0.117),
-        (0.5, 81, 0.092),
-        (0.75, 88, 0.087),
-        (INSIGHTS + 2.5, 85, 0.071),
-        (INSIGHTS + 4.75, 83, 0.076),
-        (INSIGHTS + 5.875, 86, 0.085),
-        (TRAY + 1.5, 74, 0.096),
-        (TRAY + 3.26, 81, 0.096),
-        (OUTRO + 0.9, 76, 0.076),
-        (OUTRO + 3.75, 74, 0.19),
-        (OUTRO + 4.25, 69, 0.152),
-        (OUTRO + 4.50, 76, 0.156),
-        (OUTRO + 5.0, 78, 0.18),
-        (OUTRO + 5.014, 86, 0.083),
-    ]:
+    for at, n, vol in tones:
         mix(music, at, mallet(n, 1.44), vol)
+
     wetroom(music, rng)
     audio = music * (0.84 + 0.16 * duck[:, None]) + bed * duck[:, None] + drums + fx
     # Roll off subsonics, then gentle bus saturation and a clean release.

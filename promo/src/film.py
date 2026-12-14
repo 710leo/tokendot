@@ -1,13 +1,30 @@
 """TokenDot motion graphics. Scene coordinates use a 1080 px short side."""
 
+import json
 from functools import lru_cache
 from math import cos, pi, sin, sqrt
 from pathlib import Path
 
 import numpy as np
 import skia as sk
-
-from timing import HANDOVER, INSIGHTS, OUTRO, TRAY
+from timing import (
+    CACHE_MISSES,
+    FAILURE_CLICK,
+    INSIGHTS,
+    LATENCY,
+    OUTRO,
+    QUALITY,
+    SHORT_LATENCY,
+    SHORT_OUTRO,
+    SHORT_QUALITY,
+    SHORT_SPEED,
+    SHORT_UPLOAD,
+    SPEED,
+    TRACE,
+    TRAY,
+    UPLOAD,
+    USAGE_CLICK,
+)
 
 ROOT = Path(__file__).resolve().parent
 cn = sk.Canvas()  # The renderer binds its raster canvas for each composition.
@@ -314,53 +331,6 @@ def pointer(x, y, t, click, a=1, size=1):
     pop()
 
 
-# The scan plane recolors a rotating shell; each bead then travels to the
-# matching data band in one of thirty columns on the usage page.
-BAR_TOTAL = np.array(
-    [
-        76,
-        71,
-        351,
-        240,
-        305,
-        195,
-        249,
-        110,
-        131,
-        328,
-        363,
-        370,
-        323,
-        191,
-        119,
-        66,
-        200,
-        326,
-        365,
-        349,
-        424,
-        100,
-        116,
-        376,
-        302,
-        408,
-        340,
-        314,
-        69,
-        44,
-    ]
-)
-MODELS = [
-    "claude-opus-5-5",
-    "claude-fable-5-2",
-    "gpt-6.1-sol",
-    "claude-haiku-5-5",
-    "claude-sonnet-5",
-    "gpt-6.1-mini",
-    "gpt-6.2-preview",
-]
-
-
 @CACHE
 def globe_data():
     rows = []
@@ -407,22 +377,19 @@ def orb(t, x, y, R, scan, explode, opacity=1):
     col = burnt * (1 - cut[:, None]) + inside * cut[:, None]
     col = col * (1 - pulse[:, None] * 0.45) + pulse[:, None] * 0.45 * 255
     c = np.clip(col, 0, 255).astype(np.int64)
-    if t > 3.66:
-        f = np.clip((t - 3.66 - dx * 0.16) / 0.86, 0, 1)
-        f = f * f * f * (10 - 15 * f + 6 * f * f)
-        order = np.argsort(u0 + 0.34 * np.sin(phase * 3))
-        cols = np.empty_like(order)
-        cols[order] = np.repeat(
-            np.arange(30),
-            np.diff(np.rint(np.r_[0, np.cumsum(BAR_TOTAL)] * len(z) / BAR_TOTAL.sum()).astype(int)),
-        )
-        x2, y2, zoom = chart_pos(4.8)
-        tx = x2 + (135.8 + cols * 47.59 + np.sin(angle * 573) * 11) * zoom
-        ty = y2 + (659 - (0.5 - 0.488 * v) * BAR_TOTAL[cols] * 0.725) * zoom
-        x1 += (tx - x1) * f
-        y1 += (ty - y1) * f
-        rad = rad * (1 - f) + zoom * 3.4 * f
+    if t > 1.69:
+        # Aim at fixed pixels, keeping the colored wave continuous until it
+        # resolves into the original 30-day usage plot.
+        tx, ty, target, _ = chart_targets(L("zh", "en"))
+        x2, y2, zoom = chart_pos(t)
+        f = np.clip((t - 1.69 - 0.18 * (tx / 1576)) / 0.73, 0, 1)
+        f = f**3 * (10 - 15 * f + 6 * f**2)
+        x1 = mix(x1, x2 + tx * zoom, f)
+        y1 = mix(y1, y2 + ty * zoom, f)
+        rad = mix(rad, 3.53 * zoom, f)
         alpha = mix(alpha, 0.93 * opacity, f)
+        c = mix(c, target, f[:, None]).astype(np.int64)
+
     ca = (np.rint(alpha * 255).astype(np.int64) << 24) + (c[:, 0] << 16) + (c[:, 1] << 8) + c[:, 2]
     p = sk.Paint(AntiAlias=True)
     visible = (x1 >= -rad) & (x1 < W + rad) & (y1 >= -rad) & (y1 < H + rad)
@@ -456,382 +423,463 @@ def reticle(x, y, r, a, t):
     pop()
 
 
-def intro(t):
-    a = 1 - e(t, 3.18, 3.72)
-    z = 1 + 1.64 * (1 - out(t, -0.095, 1.36)) - 0.056 * e(t, 1.22, 3.62)
-    x = mix(W * 0.5, W * 0.747 if not V else W * 0.5, out(t, -0.04, 1.28))
-    y = mix(H * 0.50, 535 if not V else 1125, out(t, 0, 1.33))
-    r = (366 if not V else 387) * z
-    q = e(t, 3.49, 4.48)
-    x = mix(x, W * 0.5, q)
-    y = mix(y, H * 0.47, q)
-    s = mix(-0.33, 1.35, e(t, 1.35, 3.43))
-    if V:
-        tx, ty, sz, al = 540, 370, 108, "center"
-    else:
-        tx, ty, sz, al = 129, 471, 113, "left"
-    grid(x - 480, y - 450, 960, 900, a * e(t, 0.49, 1.25), 36)
-    push(x, y + r * 1.12)
-    cn.scale(1, 0.125)
-    ball(0, 0, r * 0.75, "#763d26", 0.26 * a, blur=r * 0.25)
-    pop()
-    reticle(x, y, r * 1.047, a * e(t, 0.38, 1.48), t)
-    orb(t, x, y, r, s, q, 1 - e(t, 4.44, 4.87))
-    dx = x + r * (s * 1.8 - 0.9)
-    b = gate(t, 1.7, 3.07, 0.36)
-    if b > 0:
-        rect(dx - 4, y - r * 1.11, 8, r * 2.22, 4, WHITE, b, blur=6)
-        line(dx, y - r * 1.11, dx, y + r * 1.11, INK, 0.76 * b, 1.8)
-        for yi in [y - r * 1.11, y + r * 1.11]:
-            ball(dx, yi, 6, INK, b)
-    ty -= e(t, 3.18, 4.03) * 85
-    brand(tx, ty - 158 + 26 * (1 - out(t, 0.23, 0.84)), 52, e(t, 0.19, 0.68) * a, al)
-    headline = [L("给 coding agents", "X-ray your"), L("拍张 X 光", "coding agents.")]
-    for i, row in enumerate(headline):
-        rise(
-            row,
-            tx,
-            ty + i * sz * 1.17,
-            sz,
-            t,
-            0.673 + 0.119 * i,
-            0.63,
-            a=a,
-            align=al,
-            maxw=945 if V else 885,
+# The UI normally shows the tree next to the inspector. Bring the failed
+# span's inspector forward so the input and output are readable on a phone.
+DATA = json.loads((ROOT / "media/trace.json").read_text())
+TURN = DATA["turn"]
+ROWS = TURN["trace"]
+FAIL = next(i for i, s in enumerate(ROWS) if not s["ok"])
+BAD = "#c2392f"
+NEUTRAL = "#686761"
+TRACK = "#e9e7e1"
+ROW_COLORS = [VIOLET] + [BAD if not row["ok"] else BLUE if not row["kind"] else NEUTRAL for row in ROWS]
+
+
+def elapsed(ms):
+    if ms < 999.5:
+        return f"{ms} " + L("毫秒", "ms")
+    secs = f"{ms / 1000:.1f}" if ms < 10000 else str(round(ms / 1000))
+    return secs + L(" 秒", " s")
+
+
+def segment(i):
+    if i == 0:
+        return 0.0, 1.0
+    row = ROWS[i - 1]
+    return row["time"] / TURN["dur"], row["duration"] / TURN["dur"]
+
+
+def trace_pos(t):
+    lean = e(t, 3.16, 4.53)
+    cx, cy = (540, 1142 - lean * 169) if V else (1358 + lean * 9, 528 - lean * 12)
+    return cx, cy, (1.008 - 0.109 * lean if V else 0.988 + 0.024 * lean)
+
+
+def trace_card(t):
+    cx, cy, z = trace_pos(t)
+    a = e(t, 1.05, 2.01)
+    select = e(t, 3.29, 3.72)
+    if a <= 0:
+        return
+    push(cx, cy, z, 0, 470, 391)
+    layer(a)
+    shadow(0, 0, 940, 782, 32, c=PAPER)
+    # Title strip follows the session breadcrumb. The lanes use TraceView
+    # start offsets and durations throughout, including the short final gap.
+    text(TURN["project"], 43, 66, 35, 2)
+    text(" / ", 238, 66, 34, 0, MUTE)
+    text(L(f"第 {TURN['turn']} 回合", f"Turn {TURN['turn']}"), 283, 66, 35, 2)
+    text(L(f"{len(ROWS)} 个 span", f"{len(ROWS)} spans"), 895, 66, 30, 1, SOFT, align="right")
+    line(0, 128, 940, 128, LINE, 1, 2)
+    labels = [L("回合", "Turn"), *(s["name"] for s in ROWS)]
+    for i, label in enumerate(labels):
+        yy = 183 + i * 89
+        color = ROW_COLORS[i]
+        chosen = i == FAIL + 1
+        if chosen:
+            rect(17, yy - 42, 905, 84, 10, INK, 0.066 * select)
+            rect(17, yy - 42, 5, 84, 2, CLAY, select)
+        if i:
+            line(39, yy - 44, 898, yy - 44, LINE, 0.9, 1.4)
+        p = out(t, 1.3 + i * 0.05, 1.84 + i * 0.05)
+        ball(54, yy, 8, color, p)
+        text(
+            label,
+            79,
+            yy,
+            30 if i == 1 else 34,
+            2 if not i or chosen else 1,
+            BAD if chosen else INK,
+            p,
+            kind="mono" if i else "latin",
+            maxw=264,
         )
-    rise(
-        "Claude Code   /   Codex   /   Antigravity   /   Kimi Code",
-        tx,
-        ty + sz * 2.43,
-        32,
-        t,
-        0.95,
-        0.66,
-        1,
-        SOFT,
-        a,
-        al,
-        915,
-    )
+        tx, twid = 377, 369
+        x0, s = segment(i)
+        rect(tx, yy - 10, twid, 20, 10, TRACK, p)
+        dur = TURN["dur"] if i == 0 else ROWS[i - 1]["duration"]
+        width = max(8, twid * s)
+        r = out(t, 1.42 + i * 0.066, 2.14 + i * 0.066)
+        rect(tx + x0 * twid, yy - 10, width * r, 20, 10, color)
+        text(
+            elapsed(dur),
+            892,
+            yy,
+            33,
+            2 if chosen or not i else 1,
+            BAD if chosen else INK,
+            p,
+            "right",
+            maxw=122,
+        )
+        if chosen:
+            fx = tx + (x0 + s * 0.5) * twid
+            phase = inv(2.17, 3.32, t)
+            if phase > 0:
+                ball(fx, yy, 18 + 37 * phase, BAD, 0.70 * (1 - phase), 3)
+    r = e(t, 2.52, 3.25)
+    pointer(mix(823, 642, r), mix(698, 541, r), t, 3.31, gate(t, 2.51, 4.31, 0.28), 1.16)
+    pop()
+    pop()
+
+
+# Coordinates are in the 2x sample chart. Sample its colored pixels once so
+# the loose particles meet the actual stacks instead of an approximate curve.
+@CACHE
+def chart_targets(lang):
+    pixels = img("media/" + lang + "/stats.webp").toarray(colorType=sk.ColorType.kRGBA_8888_ColorType)[
+        :, :, :3
+    ]
+    centers = np.rint(135.8 + np.arange(30) * 47.59).astype(int)
+    active = np.ptp(pixels[320:661, centers].astype(int), axis=2) > 58
+    tops = np.argmax(active, axis=0) + 320
+    heights = 661 - tops
+    d, rr, angle, k = globe_data()
+    # Freeze the order for the entire flight. Neighbours on the front of
+    # the rotating shell become neighbours within each destination column.
+    phase = angle + 1.83 * 0.55 + d * 1.2 + 0.13 * np.sin(d * 7 + 1.83 * 2)
+    x = rr * np.sin(phase)
+    y = d * cos(0.29) - rr * np.cos(phase) * sin(0.29)
+    order = np.argsort(x + 0.07 * np.sin(phase * 3))
+    ends = np.rint(np.r_[0, np.cumsum(heights)] * len(d) / heights.sum()).astype(int)
+    tx = np.empty_like(d)
+    ty = np.empty_like(d)
+    col = np.empty((len(d), 3))
+    blue_top = []
+    for i, mid in enumerate(centers):
+        ids = order[ends[i] : ends[i + 1]]
+        ids = ids[np.argsort(y[ids])]
+        on = np.where(active[:, i])[0] + 320
+        ty[ids] = on[np.linspace(0, len(on) - 1, len(ids)).astype(int)]
+        tx[ids] = mid + np.sin(k[ids] * 3.7 + angle[ids] * 139.7) * 13
+        col[ids] = pixels[ty[ids].astype(int), mid]
+        samples = pixels[on, mid].astype(int)
+        blue_top.append(
+            int(
+                on[(samples[:, 2] - samples[:, 0] > 125) & (samples[:, 1] < 165) & (samples[:, 0] < 80)][
+                    0
+                ]
+            )
+        )
+    return tx, ty, col, blue_top
 
 
 def chart_pos(t):
-    reveal = e(t, 5.24, 6.19)
-    z = (0.57 if V else 0.935) * (1 + 0.031 * reveal)
-    return (W - z * 1576) / 2, (791 - 97 * reveal if V else 234 - 60 * reveal), z
+    focus = e(t, 2.68, 3.36)
+    zoom = (0.573 if V else 0.938) * (1 + 0.025 * focus)
+    return (W - 1576 * zoom) / 2, (780 - 99 * focus if V else 218 - 56 * focus), zoom
+
+
+def title_scan(t):
+    x0 = 540 if V else 1432
+    y0 = 1124 if V else 532
+    tx, ty, al = (540, 376, "center") if V else (127, 474, "left")
+    disappear = e(t, 1.40, 1.94)
+    burst = e(t, 1.66, 2.48)
+    a = 1 - disappear
+    x = mix(x0, W / 2, burst)
+    y = mix(y0, H * 0.48, burst)
+    radius = (376 if V else 362) * (1 + 0.29 * (1 - out(t, -0.16, 0.85)) - 0.053 * e(t, 0.87, 1.96))
+    scan = mix(-0.36, 1.35, e(t, 0.06, 1.66))
+    grid(x - 460, y - 455, 940, 930, a * 0.87, 36)
+    reticle(x, y, radius * 1.035, a, t * 1.75)
+    push(x, y + radius * 1.12)
+    cn.scale(1, 0.118)
+    ball(0, 0, radius * 0.75, "#763d26", 0.24 * a, blur=radius * 0.26)
+    pop()
+    orb(t, x, y, radius, scan, burst, 1 - e(t, 2.36, 2.78))
+    dx = x + radius * (scan * 1.8 - 0.9)
+    b = gate(t, 0.32, 1.41, 0.2)
+    if b:
+        rect(dx - 4, y - radius * 1.12, 8, 2.24 * radius, 4, WHITE, b, blur=6)
+        line(dx, y - radius * 1.12, dx, y + radius * 1.12, INK, b * 0.79, 2)
+        for yi in [y - radius * 1.12, y + radius * 1.12]:
+            ball(dx, yi, 6, INK, b)
+    # The product is visible from the very first frame even in a muted feed.
+    ty -= 69 * disappear
+    brand(tx, ty - 162, 53, a, al)
+    for i, s in enumerate([L("给 coding agents", "X-ray your"), L("拍张 X 光", "coding agents.")]):
+        rise(
+            s,
+            tx,
+            ty + i * 124,
+            106 if V else 109,
+            t,
+            -0.20 + i * 0.094,
+            0.54,
+            2,
+            INK,
+            a,
+            al,
+            931 if V else 869,
+        )
+
+
+def model_origin():
+    return (143, 1155) if V else (373, 925)
+
+
+def usage(t):
+    x, y, z = chart_pos(t)
+    appear = e(t, 2.03, 2.62)
+    leave = e(t, 3.92, 4.29)
+    if not appear or leave >= 1:
+        return
+    layer(1 - leave)
+    push(0, -47 * leave)
+    if V:
+        brand(540, 246, 45, appear, "center")
+    heading(L("过去 30 天的 Token 用量", "Token usage over 30 days"), t, 2.18, 394 if V else 106, appear)
+    grid(x - 63, y - 60, z * 1576 + 132, z * 734 + 112, appear * 0.77, 37)
+    push(x, y, z)
+    shadow(0, 0, 1576, 738, 24, appear, 1.02)
+    clip(0, 0, 1576, 738, 24)
+    picture(shot("stats"), 0, 0, 1576, src=(0, 0, 1576, 728), a=appear)
+    # Let the dots settle before revealing the full-color chart.
+    mask = 1 - e(t, 2.37, 2.79)
+    if mask:
+        rect(110, 348, 1441, 314, 0, "#fbf9f7", mask)
+    selected = e(t, USAGE_CLICK - 0.05, USAGE_CLICK + 0.35)
+    if selected:
+        for i, top in enumerate(chart_targets(L("zh", "en"))[3]):
+            rect(118 + 47.59 * i, 309, 36, top - 309, 0, PAPER, 0.68 * selected)
+    pop()
+    pop()
+    # Bring just the selected model forward. Its blue mark continues onto
+    # the matching request in the trace. No other metric competes with it.
+    f = out(t, USAGE_CLICK - 0.04, USAGE_CLICK + 0.48)
+    if f:
+        width, height = (890, 282) if V else (1270, 164)
+        cy = 1100 if V else 843
+        left = (W - width) / 2
+        push(left, cy + 69 * (1 - f))
+        layer(f)
+        shadow(0, 0, width, height, 23, c=WHITE)
+        by = 55 if V else 82
+        ball(48, by, 13, BLUE, 1 - e(t, 3.94, 4.05))
+        text(TURN["model"], 80, by, 46 if V else 43, 2, maxw=606 if V else 428)
+        if V:
+            line(36, 109, width - 36, 109, LINE)
+        for i, (label, val) in enumerate(
+            [(L("用量占比", "Share"), "38.7%"), (L("Token 用量", "Tokens"), "2.79B")]
+        ):
+            xx = (49 + i * 426) if V else (587 + i * 346)
+            if not V:
+                line(xx - 62, 36, xx - 62, 128, LINE)
+            text(label, xx, 156 if V else 48, 32, 1, SOFT)
+            text(val, xx, 224 if V else 114, 66 if V else 62, 2)
+        pop()
+        pop()
+    m = out(t, 2.46, USAGE_CLICK)
+    pointer(
+        x + z * mix(897, 327, m),
+        y + z * mix(416, 135, m),
+        t,
+        USAGE_CLICK,
+        gate(t, 2.47, 3.66, 0.19),
+        1.05,
+    )
+    pop()
+    pop()
+
+
+def follow_model(t, speed_only=False):
+    # A single bead links the usage selection to the request on the next shot.
+    sx, sy = model_origin()
+    cx, cy, z = trace_pos(2)
+    tx, ty = cx - 416 * z, cy - 119 * z
+    if speed_only:
+        # Land at the start of the blue time-to-first-token meter.
+        tx, ty = (222.5, 878) if V else (228.5, 750)
+
+    def pos(elapsed):
+        u = e(elapsed, 3.99, 4.81)
+        return mix(sx, tx, u) + sin(pi * u) * (135 if V else -32), mix(sy, ty, u) - sin(pi * u) * (
+            53 if V else 143
+        )
+
+    a = gate(t, 3.91, 4.97, 0.17)
+    for i in range(14, 0, -1):
+        ball(*pos(t - i * 0.011), 7 * (1 - i / 15), BLUE, (1 - i / 15) * gate(t, 4.03, 4.85, 0.22))
+    radius = 10 + 24 * e(t, 3.94, 4.34) * (1 - e(t, 4.45, 4.85))
+    ball(*pos(t), radius + 4, WHITE, a)
+    ball(*pos(t), radius, BLUE, a)
+
+
+def incident(t):
+    leave = e(t, 7.36, 8.12)
+    enter = e(t, 1.82, 2.21)
+    if not enter:
+        return
+    layer(enter * (1 - leave))
+    push(W / 2, H / 2 - leave * 127, 1 - 0.038 * leave + 0.018 * e(t, 4.31, 7.22), 0, W / 2, H / 2)
+    cx, cy, z = trace_pos(t)
+    x, y = (W / 2, 365) if V else (111, 455)
+    al = "center" if V else "left"
+    brand(x, 187 if V else 232, 51, 1, al)
+    intro = 1 - e(t, 3.23, 3.67)
+    if intro:
+        rise(
+            L("展开一个回合", "Inside one turn"),
+            x,
+            y - 55 * (1 - intro),
+            71,
+            t,
+            1.81,
+            0.43,
+            2,
+            INK,
+            intro,
+            al,
+            789 if V else 745,
+        )
+        rise(
+            elapsed(TURN["dur"]),
+            x,
+            y + (176 if V else 187) - 55 * (1 - intro),
+            163 if V else 186,
+            t,
+            1.86,
+            0.54,
+            2,
+            INK,
+            intro,
+            al,
+            790 if V else 746,
+        )
+    grid(cx - 490, cy - 442, 980, 910, 0.78, 36)
+    trace_card(t)
+
+    if t > 3.42:
+        if V:
+            rise(
+                L("第 2 次 Bash 调用失败", "The second Bash call failed"),
+                540,
+                336,
+                77,
+                t,
+                3.59,
+                0.56,
+                2,
+                INK,
+                1,
+                al,
+                915,
+            )
+            rise(L("用时 4.2 秒", "4.2 seconds elapsed"), 540, 465, 62, t, 3.76, 0.63, 1, SOFT, 1, al)
+        else:
+            rise(
+                L("第 2 次 Bash 调用", "The second Bash call"),
+                x,
+                362,
+                65,
+                t,
+                3.58,
+                0.57,
+                2,
+                INK,
+                1,
+                al,
+                690,
+            )
+            rise(L("4.2 秒后失败", "failed after 4.2 s"), x, 479, 97, t, 3.74, 0.68, 2, INK, 1, al, 705)
+        report = out(t, 3.68, 4.49)
+        if report:
+            layer(report)
+            x0, y0 = (W / 2, 1489) if V else (464, 742)
+            x1 = cx + 170 * z
+            y1 = cy + (183 + (FAIL + 1) * 89 - 391) * z
+            zoom = mix(0.26, 1.06 if V else 1.0, report)
+            push(mix(x1, x0, report), mix(y1, y0, report) - 44 * sin(pi * report), zoom, 0, 360, 146)
+            shadow(0, 0, 720, 292, 21, size=0.7, c=WHITE)
+            text(L("执行命令", "Run command"), 38, 48, 27, 1, SOFT)
+            ball(471, 48, 6, BAD)
+            text("Exit code 1", 494, 48, 27, 2, BAD, kind="mono")
+            text(DATA["test"]["input"], 37, 115, 36, 2, kind="mono", maxw=645)
+            line(35, 158, 684, 158, LINE, 1, 1.5)
+            text("query_test.go:214", 37, 194, 27, 1, SOFT, kind="mono")
+            failure = DATA["test"]["output"].rsplit(": ", 1)[-1]
+            show = out(t, 4.55, 5.22)
+            rect(26, 223, tw(failure, 34, 2, "mono") * show + 20, 50, 7, BAD, 0.10 * show)
+            text(failure, 37, 248, 34, 2, INK, 1, kind="mono", maxw=650)
+            pop()
+            pop()
+        if not V:
+            rise(
+                L("测试预期返回 3 行，实际只有 2 行。", "The test expected three rows and got two."),
+                x,
+                969,
+                38,
+                t,
+                4.81,
+                0.58,
+                1,
+                SOFT,
+                1,
+                al,
+                706,
+            )
+    pop()
+    pop()
 
 
 def heading(s, t, ts, y, a=1):
     rise(s, W / 2, y, 84 if V else 74, t, ts, 0.62, 2, INK, a, "center", 916 if V else W - 242)
 
 
-def readout(t, x, y, label, value, k, a, maxw):
-    # Names, values and order come from the sample summaries.
-    v = out(t, k, k + 0.53)
-    rise(label, x, y, 33 if V else 28, t, k, 0.5, 1, SOFT, a, "left", maxw)
-    text(value, x, y + (80 if V else 65) + 40 * (1 - v), 74 if V else 61, 2, INK, a * v, maxw=maxw)
-
-
-def stats(t):
-    speed = e(t, 7.68, 8.16)
-    exit1 = e(t, 11.23, 12.05)
-    x, y, z = chart_pos(t)
-    h = 723 - speed * 58
-    v = e(t, 5.24, 6.19)
-    a = e(t, 4.21, 4.86) * (1 - exit1)
-    zoom = 1 + exit1 * 0.127 + 0.011 * e(t, 6.22, 7.76)
-    if V:
-        yy = 412 - 38 * v
+def draw(t, teaser=False, upload_cut=False):
+    if t < 4.31:
+        usage(t)
+    if t < 2.8:
+        title_scan(t)
+    if upload_cut:
+        if SHORT_SPEED + 0.18 < t < SHORT_UPLOAD + 0.1:
+            model_speed((t - SHORT_SPEED - 0.23) * 4 / 2.77)
+        if 3.91 < t < 4.97:
+            follow_model(t, speed_only=True)
+        if SHORT_UPLOAD - 0.23 < t < SHORT_OUTRO + 0.12:
+            upload_story(t - SHORT_UPLOAD)
     else:
-        yy = 131 - 34 * v
-    layer(1 - exit1)
-    push(W * 0.5, H * 0.51 + exit1 * 90, zoom, 0, W * 0.5, H * 0.51)
-    if V:
-        brand(W / 2, 206, 42, a, "center")
-        text(L("过去 30 天", "Last 30 days"), W / 2, yy + 126, 43, 1, SOFT, a, "center")
-    heading(
-        L("按模型查看用量和费用", "Usage and cost by model"),
-        t,
-        4.42,
-        yy - 42 * speed,
-        1 - e(t, 7.59, 7.92),
-    )
-    heading(L("对比每个模型的回合耗时", "Compare turn times by model"), t, 7.9, yy)
-    grid(x - 70, y - 63, 1716 * z, 815 * z, a * 0.8, 38)
-    push(x, y, z)
-    shadow(0, 0, 1576, h + 30, 24, a, 1.05)
-    clip(0, 0, 1576, h + 30, 24)
-    # Show the actual localized UI, only revealing colored data on the cut.
-    if speed < 1:
-        picture(shot("stats"), 0, 0, 1576, src=(0, 0, 1576, 728), a=a)
-        if t < 4.8:
-            rect(107, 340, 1450, 324, 0, PAPER, a * (1 - e(t, 4.38, 4.78)))
-        dim = e(t, 5.5, 6.4) * (1 - e(t, 7.55, 8.03))
-        if dim:
-            tops = [
-                636,
-                642,
-                582,
-                602,
-                582,
-                610,
-                603,
-                634,
-                622,
-                568,
-                540,
-                550,
-                566,
-                616,
-                624,
-                641,
-                615,
-                553,
-                552,
-                566,
-                522,
-                638,
-                630,
-                530,
-                579,
-                534,
-                572,
-                586,
-                647,
-                650,
-            ]
-            for i, top in enumerate(tops):
-                rect(118 + i * 47.59, 304, 36, top - 304, 0, PAPER, 0.65 * dim)
-    if speed > 0:
-        clip(0, 0, max(1, 1576 * speed), 746)
-        picture(shot("speed"), 0, 0, 1576, src=(0, 0, 1576, 666))
-        # The moving wipe follows the graph from its first to its last day.
-        edge = mix(105, 1560, e(t, 7.88, 9.67))
-        clip(edge, 390, 1600 - edge, 204)
-        rect(107, 393, 1448, 201, 0, "#fbf9f7")
-        line(113, 430, 1540, 430, LINE, speed, 1.8)
-        pop()
-        if 8.1 < t < 9.61:
-            line(edge, 233, edge, 602, INK, gate(t, 8.1, 9.61) * 0.36, 1.5)
-        pop()
-        if speed < 0.999:
-            line(speed * 1576, 0, speed * 1576, 724, CLAY, 0.67, 2)
-    pop()
-    pop()
-    # A pulled-forward table line, sized to be read on a phone.
-    f = out(t, 5.47, 6.25)
-    if f:
-        dy = (1 - f) * 63
-        cx = W / 2
-        cy = (1110 if V else 852) + dy - 57 * speed
-        d = 1.0 if V else 1.08
-        ww = 882 if V else 1240
-        hh = 326 if V else 168
-        push(cx, cy, d * (0.928 + 0.072 * f), 0, ww / 2, 0)
-        layer(f)
-        shadow(0, 0, ww, hh, 24, c=WHITE)
-        ball(50, 57 if V else 84, 12, BLUE)
-        text(MODELS[0], 81, 57 if V else 84, 43 if V else 39, 2, track=-0.034)
-        if V:
-            line(38, 113, ww - 38, 113, LINE, 1, 2)
-        groups = [
-            [
-                (L("用量占比", "Share"), "38.7%"),
-                ("Token" if not EN else "Tokens", "2.79B"),
-                (L("估算费用", "Est. cost"), "$3,256"),
-            ],
-            [
-                ("P50", L("47 秒", "47 s")),
-                ("P90", L("4 分 21 秒", "4m 21s")),
-                (L("回合数", "Turns"), "975"),
-            ],
-        ]
-        for j, group in enumerate(groups):
-            k = 1 - e(t, 7.60, 7.91) if not j else 1.0
-            for i, (label, value) in enumerate(group):
-                x0 = 47 + i * 276 if V else 455 + i * 244
-                if not V:
-                    line(x0 - 35, 38, x0 - 35, 130, LINE, 0.86, 1.6)
-                readout(
-                    t,
-                    x0,
-                    (169 if V else 50) - (1 - k) * 37,
-                    label,
-                    value,
-                    (5.58 if not j else 7.95) + i * 0.076,
-                    k,
-                    222 if V else 184,
-                )
-        pop()
-        pop()
-    pop()
-    pop()
-    if 4.71 < t < 6.51:
-        # Cursor settles over the first item of the legend.
-        r = out(t, 4.71, 5.47)
-        pointer(x + z * mix(800, 351, r), y + z * mix(448, 139, r), t, 5.49, gate(t, 4.71, 6.5, 0.29))
-    if 9.5 < t < 11.28:
-        px = x + z * 1505
-        py = y + z * 466
-        f = gate(t, 9.5, 11.27, 0.38)
-        ball(px, py, 19 * z, BLUE, 0.18 * f)
-        ball(px, py, 29 * z, BLUE, 0.36 * f, 2)
-    if 10.83 < t < 12.33:
-        # One plotted point leaves the graph to become the session playhead.
-        f = e(t, 10.88, 12.13)
-        px = mix(x + z * 1505, W * 0.5, f)
-        py = mix(y + z * 466, H * 0.49, f) - sin(pi * f) * 94
-        b = gate(t, 10.83, 12.3, 0.28)
-        if 11.47 < t < 12.3:
-            b1 = gate(t, 11.47, 12.3, 0.34)
-            for j in range(1, 4):
-                ball(px, py, 60 + j * 105 * e(t, 11.56, 12.4), BLUE, 0.49 * b1 / j, 3)
-            reticle(px, py, 130 + 347 * e(t, 11.5, 12.3), 0.69 * b1, 3 * t)
-        ball(px, py, (11 + 39 * sin(pi * f) + 58 * gate(t, 11.51, 12.25, 0.34)), WHITE, b)
-        ball(px, py, (7 + 32 * sin(pi * f) + 50 * gate(t, 11.51, 12.25, 0.34)), BLUE, b)
-
-
-def draw(t):
-    if t < 4.86:
-        intro(t)
-    if 4.21 < t < 12.31:
-        stats(t)
-    if 11.59 < t < 16.72:
-        session(t)
-    if 15.76 < t < 20.35:
-        cache_stack(t)
-    if 19.76 < t < HANDOVER:
-        finding(t)
-    if HANDOVER - 0.25 < t < INSIGHTS + 0.28:
-        handover(t - HANDOVER)
+        quality_start = SHORT_QUALITY if teaser else QUALITY
+        latency_start = SHORT_LATENCY if teaser else LATENCY
+        end = SHORT_OUTRO if teaser else SPEED
+        if TRACE - 0.2 < t < quality_start + 0.15:
+            # Both cuts give the viewer the same time to follow the
+            # pointer. Shorten just the hold on the expanded test failure.
+            offset = FAILURE_CLICK - 3.31
+            hold = offset + 8 - quality_start
+            incident(t - offset + hold * e(t, 6.62, quality_start - 0.34))
+        if 3.91 < t < 4.97:
+            follow_model(t)
+        if quality_start - 0.31 < t < latency_start + 0.21:
+            quality((t - quality_start) * 4 / (latency_start - quality_start))
+        if abs(t - quality_start) < 1:
+            follow_failure(t - quality_start)
+        if latency_start - 0.33 < t < end + 0.22:
+            latency((t - latency_start) * 4 / (end - latency_start))
+    if teaser or upload_cut:
+        sample(gate(t, 1.92, SHORT_OUTRO, 0.41))
+        if t > SHORT_OUTRO - 0.12:
+            outro(t - SHORT_OUTRO + 3, teaser=True)
+        return
+    if SPEED - 0.04 < t < UPLOAD + 0.15:
+        model_speed((t - SPEED) * 4 / (UPLOAD - SPEED))
+    if UPLOAD - 0.23 < t < CACHE_MISSES + 0.13:
+        upload_story(t - UPLOAD)
+    # Retain both the weekly finding and the supporting session.
+    ct = (t - CACHE_MISSES) * 8 / (INSIGHTS - CACHE_MISSES) + 16
+    if 15.76 < ct < 20.35:
+        cache_stack(ct)
+    if 19.76 < ct < 24:
+        finding(ct)
     if INSIGHTS - 0.32 < t < TRAY + 0.12:
         insights(t - INSIGHTS)
-    if TRAY <= t < OUTRO + 0.42:
+    if TRAY - 0.20 < t < OUTRO + 0.19:
         tray(t - TRAY)
-    if 4.2 < t < OUTRO + 0.14:
-        sample(gate(t, 4.2, OUTRO + 0.14, 0.46))
+    if t < OUTRO:
+        sample(gate(t, 1.92, OUTRO, 0.42))
     if t > OUTRO - 0.18:
         outro(t - OUTRO)
-
-
-def session(t):
-    f = out(t, 11.73, 12.74)
-    select = e(t, 13.40, 14.14)
-    exit1 = e(t, 15.57, 16.125)
-    # Pull the real session table forward, with a short lens move to the
-    # selected request. The English sample is a different session.
-    px = mix(W * 0.49, 540 if V else 1343, f)
-    py = mix(H * 0.52, 1130 if V else 519, f) + select * (5 if V else 6)
-    zoom = (1.013 if V else 0.94) * (0.6 + 0.4 * f + 0.065 * select)
-    layer(e(t, 11.82, 12.21) * (1 - exit1))
-    push(W / 2 - 172 * exit1, H / 2, 1 - 0.116 * exit1, 0, W / 2, H / 2)
-    al = "center" if V else "left"
-    x = 540 if V else 124
-    y = 236 if V else 286
-    grid(px - 509, py - 488, 1019, 986, 0.8 * f, 36)
-    push(px, py, zoom, -5 * (1 - f), 384, 478)
-    shadow(-14, 0, 794, 956, 31, size=1.28)
-    clip(-14, 0, 794, 956, 31)
-    picture(shot("session"), 0, 0, 765, src=(0, 0, 765, 956))
-    row = L(356, 236)
-    for i in range(13):
-        y0 = 146 + i * 60
-        k = out(t, 11.88 + 0.056 * i, 12.40 + 0.056 * i)
-        rect(2, y0, 758, 61, 0, "#fbf9f7", 1 - k)
-    band = gate(t, 13.27, 15.94, 0.4)
-    rect(27, row - 30, 723, 60, 6, CLAY, 0.93 * band, 3)
-    if V:
-        # The request inspector is revealed from the selected row on mobile.
-        yy = row + 135 - 71 * select
-        if select:
-            layer(select)
-            shadow(-1, yy, 775, 316, 19, c="#fbf9f7")
-            picture(shot("session"), 14, yy + 13, 740, src=(825, 0, 746, 175))
-            line(29, yy + 190, 737, yy + 190, LINE, 1, 1.8)
-            text(L("首 Token", "First token"), 36, yy + 247, 32, 1, SOFT)
-            text(L("1.2 秒", "646 ms"), 720, yy + 246, 48, 2, INK, 1, "right")
-            pop()
-    pointer(
-        mix(625, 378, out(t, 12.6, 13.44)),
-        mix(596, row + 6, out(t, 12.6, 13.44)),
-        t,
-        13.43,
-        gate(t, 12.63, 14.22, 0.29),
-        1.12,
-    )
-    pop()
-    pop()
-    a = 1 - e(t, 13.35, 13.84)
-    if a:
-        dy = -55 * (1 - a)
-        rise(L("展开一个回合", "Inside one turn"), x, y + dy, 64, t, 12.01, 0.65, 2, INK, a, al)
-        rise(
-            L("26 秒", "12 s"),
-            x - 6,
-            y + dy + (166 if V else 189),
-            183 if V else 204,
-            t,
-            12.08,
-            0.7,
-            2,
-            INK,
-            a,
-            al,
-        )
-        rise(
-            L("逐步查看模型请求和工具调用", "Model requests and tool calls, step by step."),
-            x,
-            y + dy + (329 if V else 386),
-            40 if V else 42,
-            t,
-            12.26,
-            0.6,
-            1,
-            SOFT,
-            a,
-            al,
-            782,
-        )
-    if t > 13.49:
-        rise(
-            L("这次模型请求用了 2.7 秒", "One model request took 1.7 s"),
-            x,
-            y + 1,
-            55 if V else 53,
-            t,
-            13.57,
-            0.68,
-            2,
-            INK,
-            1,
-            al,
-            794,
-        )
-        rise(
-            L("首个 Token 等了", "Time to first token"),
-            x,
-            y + (105 if V else 142),
-            43,
-            t,
-            13.74,
-            0.62,
-            1,
-            SOFT,
-            1,
-            al,
-        )
-        rise(L("1.2 秒", "646 ms"), x - 4, y + (247 if V else 282), 157, t, 13.79, 0.7, 2, INK, 1, al)
-        if not V:
-            k = out(t, 13.67, 14.47)
-            layer(k)
-            push(x, y + 411 + (1 - k) * 60, 1)
-            shadow(-15, -14, 757, 193, 20, size=0.55, c="#fbf9f7")
-            picture(shot("session"), 0, 0, 725, src=(825, 0, 746, 171))
-            pop()
-            pop()
-    pop()
-    pop()
 
 
 def plane(t, i, width, a):
@@ -908,7 +956,9 @@ def cache_stack(t):
     pop()
     a = 1 - disappear
     y -= 66 * disappear
-    rise(L("过去 7 天", "In the last 7 days"), x, y, 43, t, 16.06, 0.68, 1, SOFT, a, al)
+    rise(
+        L("发现   /   过去 7 天", "Findings   /   Last 7 days"), x, y, 43, t, 16.06, 0.68, 1, SOFT, a, al
+    )
     rise(
         L("空闲后，缓存重建了 6 次", "6 rebuilds after idle gaps"),
         x,
@@ -983,8 +1033,8 @@ def finding(t):
     # The README and website use different examples. Use the localized
     # desktop PNG for the English finding so its example title is English too.
     w = 924 if V else 1600
-    h = w * L(420 / 1576, 411 / 1940)
-    y = (665 if V else 376) - lift * (66 if V else 81) + 160 * (1 - intro1)
+    h = w * L(259 / 1576, 261 / 1940)
+    y = (744 if V else 451) - lift * (69 if V else 89) + 160 * (1 - intro1)
     z = (0.82 + 0.18 * intro1) * (1 + 0.025 * lift)
     push(x, y, z, (1 - intro1) * 2.4, w / 2, 0)
     shadow(-18, -68, w + 36, h + 94, 28, c=L("#fbf9f7", PAPER))
@@ -992,18 +1042,18 @@ def finding(t):
     text(L("发现", "Findings"), 49, -24, 31, 2)
     line(12, 6, w - 12, 6, LINE, 1, 1.4)
     if EN:
-        picture("media/en/findings.png", 0, 16, w, h, (397, 232, 1940, 411))
+        picture("media/en/findings.png", 0, 16, w, h, (397, 232, 1940, 261))
     else:
-        picture(shot("findings"), 0, 16, w, h, (0, 0, 1576, 420))
-    y1 = h * L(0.411, 0.411) + 16
+        picture(shot("findings"), 0, 16, w, h, (0, 0, 1576, 259))
+    y1 = h * L(0.655, 0.636) + 16
     x1 = w * L(0.014, 0.007)
     width = w * L(0.68, 0.73)
-    rect(x1, y1, width, h * 0.199, 8, CLAY, lift * 0.92, 3)
+    rect(x1, y1, width, h * 0.32, 8, CLAY, lift * 0.92, 3)
     # Anchor the enlargement to the evidence row, not to the dollar estimate.
     cx = w * L(0.41, 0.375)
     pointer(
         mix(w * 0.81, cx, out(t, 20.44, 21.24)),
-        mix(h * 0.79, y1 + h * 0.107, out(t, 20.44, 21.24)),
+        mix(h * 0.59, y1 + h * 0.19, out(t, 20.44, 21.24)),
         t,
         21.23,
         gate(t, 20.44, 21.92, 0.28),
@@ -1056,170 +1106,6 @@ def dotwave(t, a, cy):
             offset = sin(x * 0.004 + 1.41 * t + d * 2.3) * 117 + cos(x * 0.0061 + t * 1.28) * 36
             pts.append((x, cy + offset + d * (315 + 110 * sin(x * 0.007 - t * 1.5))))
         cn.drawPoints(sk.Canvas.kPoints_PointMode, pts, fill(CLAY, a * 0.47 * (1.0 - abs(d)), 0, 4.4))
-
-
-def history(t):
-    """A stack of previous turns. Only its summary travels to the new session."""
-    w, h = (734, 324) if V else (560, 392)
-    for i in (2, 1):
-        push(w / 2 - 6 * i, h / 2 + 9 * i, 1, -3.4 * i, w / 2, h / 2)
-        shadow(0, 0, w, h, 23, size=0.42)
-        pop()
-    shadow(0, 0, w, h, 23, c=WHITE, size=0.69)
-    text(L("旧会话", "Old session"), 37, 53, 36, 2)
-    text(L("写数据迁移脚本", "Pagination fix"), w - 34, 53, 29, 1, SOFT, align="right")
-    line(0, 101, w, 101, LINE)
-    for i, (length, short) in enumerate([(0.86, 0.52), (0.72, 0.94), (0.63, 0.41), (0.93, 0.77)]):
-        if V and i == 3:
-            break
-        y = 143 + 67 * i
-        human = i % 2 == 0
-        ball(52, y + 7, 11, INK if human else CLAY, 1, 2.8 if human else 0)
-        for j, width in enumerate([length, short]):
-            rect(85, y - 8 + j * 20, (w - 115) * width, 11, 6, INK, 0.21 if not j else 0.11)
-    # A moving scan follows the message rows as their summary forms.
-    scan = out(t, 0.25, 1.78)
-    y = mix(111, h - 15, scan)
-    line(23, y, w - 23, y, CLAY, 0.8 * gate(t, 0.25, 1.78, 0.3), 3)
-
-
-def condense(t, start, end):
-    # The horizontal composition funnels the messages into two lines.
-    # Rotate the flow for portrait so the viewer reads from top to bottom.
-    for i in range(14):
-        src = (i - 6.5) * (35 if V else 19)
-        dst = (1 if i > 6 else -1) * (52 if V else 46)
-        for j in range(23):
-            u = ((j + i * 0.177) / 23 + t * 0.63) % 1
-            k = e(u, 0.06, 0.89)
-            pos = mix(start, end, u)
-            side = mix(src, dst, k) + sin(pi * u) * 11 * sin(3 * u + i * 0.36 + t * 2)
-            pt = (540 + side, pos) if V else (pos, 639 + side)
-            a = gate(u, 0, 1, 0.12) * (0.68 - k * 0.51)
-            ball(*pt, 3.3 + 1.1 * sin(pi * u), CLAY, a)
-
-
-def summary_sheet(t, paste):
-    # Morph the paper into a prompt around the selected text. The reader
-    # never has to find the two lines again after a cut.
-    w = 872 if V else mix(832, 1088, paste)
-    h = mix(394, 456, paste)
-    shadow(0, 0, w, h, 29, c=WHITE)
-    line(0, 108, w, 108, LINE)
-    a = 1 - e(t, 2.59, 2.88)
-    if a:
-        rect(50, 34, 32, 40, 4, INK, a, 3)
-        for y in (48, 58):
-            line(58, y, 74, y, INK, a, 2.5)
-        text(L("进度摘要", "Session summary"), 109, 53, 37, 2, a=a)
-    b = e(t, 2.88, 3.19)
-    if b:
-        ball(66, 54, 19, INK, b, 3)
-        line(57, 54, 75, 54, INK, b, 2.7)
-        line(66, 45, 66, 63, INK, b, 2.7)
-        text(L("新会话", "New session"), 109, 53, 37, 2, a=b)
-        x, y = w - 74, h - 66
-        ball(x, y, 35, INK, b)
-        line(x, y - 14, x, y + 15, WHITE, b, 4)
-        path([(x - 13, y - 1), (x, y - 14), (x + 13, y - 1)], WHITE, b, 4)
-
-    rows = [
-        (L("进度", "Done"), L("迁移脚本已写好", "Fixed the pagination bug.")),
-        (L("下一步", "Next"), L("请在测试库验证", "Test the last page.")),
-    ]
-    push(0, 10 * paste - 26 * sin(pi * paste))
-    for i, (label, msg) in enumerate(rows):
-        y = 198 + i * 95
-        x = 187 if EN else 215
-        size = (46 if EN else 53) + 4 * paste
-        wmsg = min(tw(msg, size, 2), w - x - 64)
-        start = 0.65 + i * 0.28
-        select = e(t, 2.12 + i * 0.06, 2.46 + i * 0.06) * (1 - e(t, 3.25, 3.55))
-        rect(39, y - 38, (x + wmsg - 24) * select, 79, 9, BLUE, 0.13)
-        rise(label, 53, y + 2, 36, t, start, 0.52, 1, SOFT)
-        rise(msg, x, y, size, t, start + 0.06, 0.56, 2, maxw=w - x - 64)
-    x += wmsg + 10
-    line(x, y - 29, x, y + 29, INK, e(t, 3.27, 3.47) * (0.52 + 0.48 * cos(8 * t)), 3)
-    pop()
-
-
-def handover(t):
-    a = e(t, -0.23, 0.16)
-    appear = out(t, -0.14, 0.68)
-    paste = e(t, 2.51, 3.31)
-    leave = e(t, 2.36, 3.18)
-    x = W / 2
-    layer(a)
-    parallax = -145 * e(t, 5.68, 6.35)
-    push(0 if V else parallax, parallax if V else 0)
-    dotwave(t, 0.35 + 0.45 * paste, 971 if V else 612)
-    label = L("TokenDot 的建议", "TokenDot’s suggestion")
-    y = 212 if V else 110
-    width = tw(label, 36)
-    ball(x - width / 2 - 22, y, 9, CLAY)
-    text(label, x + 11, y, 36, 1, SOFT, align="center")
-    y = 356 if V else 216
-    first = 1 - e(t, 2.52, 2.87)
-    heading(
-        L("下班前，让 agent 总结进度", "Ask your agent for a summary before you sign off"),
-        t,
-        -0.04,
-        y - 48 * (1 - first),
-        first,
-    )
-    heading(
-        L("第二天，把摘要贴进新会话", "The next day, paste the summary into a new session"), t, 2.84, y
-    )
-
-    if leave < 1:
-        layer(1 - leave)
-        dx, dy = (540, 686) if V else (431, 592)
-        push(
-            dx - (0 if V else 240 * leave),
-            dy + 99 * (1 - appear) - (235 if V else 22) * leave,
-            0.85 + 0.15 * appear - 0.19 * leave,
-            -3 * (1 - appear),
-            367 if V else 280,
-            162 if V else 196,
-        )
-        history(t)
-        pop()
-        if t > 0.21:
-            layer(gate(t, 0.21, 2.78, 0.41))
-            condense(t, 885 if V else 716, 1084 if V else 947)
-            pop()
-        pop()
-
-    enter = out(t, 0.15, 0.96)
-    if enter:
-        layer(min(1, enter * 1.8))
-        dx = 540 if V else mix(1364, 960, paste)
-        dy = mix(1281, 950, paste) if V else mix(592, 547, paste)
-        push(
-            dx,
-            dy + 91 * (1 - enter) - 42 * sin(pi * paste),
-            0.9 + 0.1 * enter + 0.045 * sin(pi * paste),
-            -2 * sin(pi * paste),
-            436 if V else mix(416, 544, paste),
-            mix(197, 228, paste),
-        )
-        summary_sheet(t, paste)
-        pop()
-        pop()
-    rise(
-        L("只发这两行，不用重发整段对话", "Just two lines instead of the entire conversation."),
-        x,
-        1375 if V else 893,
-        55 if V else 47,
-        t,
-        3.45,
-        0.54,
-        1,
-        SOFT,
-        align="center",
-    )
-    pop()
-    pop()
 
 
 def report_mark(x, y, phase):
@@ -1346,7 +1232,7 @@ def report_sheet(t, w):
 
 
 def turn_page(t):
-    # An opaque sheet separates the illustrative chat from the report.
+    # An opaque sheet separates the finding from the report.
     # Text on the two pages must never cross-fade into the same space.
     edge = mix(2020, -100, e(t, -0.32, 0.28))
     x, y = (0, edge) if V else (edge, 0)
@@ -1393,7 +1279,10 @@ def insights(t):
             895 if V else 684,
         )
     rise(
-        L("模型分析默认关闭", "Model analysis is off by default."),
+        L(
+            "默认关闭，生成报告时摘要会发给模型服务商",
+            "Off by default. Reports send summaries to your provider.",
+        ),
         x,
         y + 329,
         36,
@@ -1404,6 +1293,7 @@ def insights(t):
         SOFT,
         1,
         al,
+        873 if V else 697,
     )
     w = 864 if V else 910
     z = 1 + 0.022 * e(t, 1.64, 2.33) - 0.075 * leave
@@ -1416,144 +1306,168 @@ def insights(t):
         pop()
 
 
-# Menu bar re-typeset from site/{zh/,}index.html at 2x. Keep the same model
-# totals, costs, reset preview time and usage fractions on every frame.
-def meter(i, progress, focus=0):
-    used = [23, 59, 41, 18][i]
-    label = [
-        L("Codex 5 小时额度", "Codex 5-hour limit"),
-        L("Codex 周额度", "Codex weekly limit"),
-        L("Claude Code 5 小时额度", "Claude Code 5-hour limit"),
-        L("Claude Code 周额度", "Claude Code weekly limit"),
-    ][i]
-    reset = L(
-        ["2 小时 13 分钟后重置", "3 天 20 小时后重置", "3 小时 5 分钟后重置", "5 天 2 小时后重置"],
-        ["Resets in 2h 13m", "Resets in 3d 20h", "Resets in 3h 5m", "Resets in 5d 2h"],
-    )[i]
-    text(label, 0, 12, 26, 1)
-    if i == 1:
-        x = tw(label, 26, 1) + 12
-        s = L("预告 16:15 前", "By 16:15")
-        text(s, x, 12, 25, 2)
-        for j in range(0, int(tw(s, 25, 2)), 5):
-            ball(x + j, 32, 1.2, SOFT)
-        if focus:
-            rect(x - 9, -11, tw(s, 25, 2) + 20, 51, 8, CLAY, focus, 2)
-    text(reset, 624, 12, 24, 0, SOFT, 1, "right")
-    rect(0, 62, 478, 8, 4, "#e7e6e1")
-    rect(0, 62, 478 * progress * used * 0.01, 8, 4, SOFT)
-    text(L(f"已用 {used}%", f"{used}% used"), 624, 66, 25, 1, INK, 1, "right")
+def quota_panel(t, reset):
+    # Match the compact 5h / 7d rows in PopoverPage, using only mock values.
+    # The source badges are independent of each account's regular reset timers.
+    data = [
+        (
+            "Codex",
+            [(23, "2h 13m"), (59, "3d 20h")],
+            L("全局重置：预告 14:11 前", "Global reset: By 14:11"),
+        ),
+        ("Claude Code", [(41, "3h 5m"), (18, "5d 2h")], ""),
+        ("Gemini", [(0, "5h"), (25, "3d")], L("全局重置：预计 14:11", "Global reset: Expected 14:11")),
+        ("Kimi Code", [(9, "5h"), (24, "7d")], ""),
+    ]
+    shadow(0, 0, 786, 904, 32, c=PAPER)
+    text(L("额度", "Limits"), 37, 49, 30, 1, SOFT)
+    text(L("已用", "Used"), 602, 49, 30, 1, SOFT, align="right")
+    text(L("距重置", "Resets in"), 747, 49, 30, 1, SOFT, align="right")
+    line(0, 91, 786, 91, LINE, 1, 1.8)
+    for i, (agent, meters, msg) in enumerate(data):
+        y = 133 + 181 * i
+        fade = out(t, 0.07 + 0.085 * i, 0.69 + 0.085 * i)
+        text(agent, 37, y, 34, 2, INK, fade)
+        if msg:
+            width = tw(msg, 28, 2)
+            pos = 747 - width
+            k = out(t, 2.93 + 0.23 * i, 3.57 + 0.23 * i)
+            rect(pos - 14, y - 26, (width + 29) * k, 54, 9, CLAY, k * 0.088)
+            rect(pos - 14, y - 26, (width + 29) * k, 54, 9, CLAY, k * 0.96, 2.55)
+            text(msg, 747, y, 28, 2, INK, fade, "right")
+            for j in range(0, int(width), 5):
+                ball(pos + j, y + 20, 1.18, SOFT, fade)
+        for j, (n, remaining) in enumerate(meters):
+            r = out(t, 0.39 + i * 0.13 + j * 0.1, 1.6 + i * 0.13 + j * 0.1)
+            yy = y + 56 + 53 * j
+            text(("5h", "7d")[j], 37, yy, 30, 1, SOFT, fade)
+            rect(98, yy - 6, 417, 12, 6, TRACK, fade)
+            rect(98, yy - 6, 417 * n * 0.01 * r, 12, 6, SOFT, 0.99 - 0.30 * reset)
+            text(str(n) + "%", 602, yy, 30, 2, INK, fade, "right")
+            text(remaining, 747, yy, 29, 0, SOFT, fade, "right")
+        if i < 3:
+            line(37, y + 146, 747, y + 146, LINE, 0.83 * fade, 1.4)
+    line(0, 833, 786, 833, LINE, 1, 1.8)
+    text(L("全局重置来源", "Global reset data"), 37, 868, 23, 1, SOFT)
+    text("codex-reset.com   /   NextReset", 747, 868, 24, 1, SOFT, align="right")
+    pointer(
+        689 - 35 * e(t, 3.36, 4.13),
+        mix(152, 505, e(t, 3.36, 4.13)),
+        t,
+        9,
+        gate(t, 2.69, 4.92, 0.35),
+        1.04,
+    )
 
 
 def tray(t):
-    k = e(t, 0.4, 1.56)
-    b = e(t, 2.28, 3.13)
-    close = e(t, 4.64, 33.46)
-    a = e(t, 0.01, 0.35) * (1 - e(t, 4.73, 33.15))
-    if not a:
-        return
-    x = mix(W / 2, 540 if V else 515, k)
-    y = mix(H * 0.50, 478 if V else 64, k)
-    z = mix(1.31 if V else 2.04, 1.078 if V else 0.913, k)
-    grid(0, y + 98, W, 1094, a * (1 - close) * 0.68, 36)
-    layer(a)
-    push(x, y - 141 * close, z, 0, 340, 28)
-    shadow(0, 0, 680, 56, 13, size=0.48, c="#f0efe9")
-    ball(247, 28, 12, SOFT, 1, 2)
-    rect(281, 17, 28, 22, 5, SOFT, 1, 2)
-    rect(336, 17, 43, 22, 5, SOFT, 1, 2)
-    rect(382, 24, 3, 9, 1, SOFT)
-    rect(340, 21, 25, 14, 2, SOFT)
-    rect(404, 5, 142, 46, 8, "#e0ded7", e(t, 0.23, 0.56))
-    ball(424, 28, 8, INK)
-    text("66.5M", 446, 28, 28, 2)
-    text("13:15", 658, 28, 27, 1, INK, 1, "right", track=0.012)
-    f = out(t, 0.72, 1.93)
-    if f:
-        layer(min(1, 1.8 * f))
-        push(465, 69, 0.904 + 0.096 * f, 0, 465, 0)
-        clip(-100, -28, 880, 1137 * f)
-        shadow(0, 0, 680, 995, 24, size=1.18, c=WHITE)
-        text(L("今天，截至 13:15", "Today, as of 13:15"), 28, 46, 25, 0, SOFT)
-        text("66.5M", 28, 105, 64, 2)
-        text(L("Token", "Tokens"), 217, 116, 28, 0, SOFT)
-        text(L("费用", "Cost"), 652, 76, 25, 0, SOFT, 1, "right")
-        text("$73.33", 652, 117, 34, 2, INK, 1, "right")
-        line(0, 161, 680, 161, LINE)
-        text(L("今天的 Token 和费用，按模型", "Today’s tokens and cost by model"), 28, 199, 26, 0, SOFT)
-        ends = [0, 247, 399, 532, 595, 609, 623]
-        cols = [BLUE, ORANGE, GREEN, YELLOW, VIOLET, "#b3b1a8"]
-        labels = MODELS[:4] + [MODELS[6], L("其他", "Other")]
-        for i, (s, c) in enumerate(zip(labels, cols)):
-            p = out(t, 0.97 + i * 0.046, 1.63 + i * 0.046)
-            rect(28 + ends[i], 230, (ends[i + 1] - ends[i] - 3) * p, 16, 3, c)
-            yy = 281 + i * 48
-            ball(36, yy, 8, c)
-            text(s, 60, yy, 27, 1)
-            text(
-                ["$33.96", "$32.57", "$4.89", "$1.53", L("无价格", "No price"), "$0.38"][i],
-                530,
-                yy,
-                26,
-                0,
-                SOFT,
-                1,
-                "right",
-            )
-            text(["27.0M", "16.3M", "14.4M", "6.5M", "1.1M", "1.2M"][i], 652, yy, 27, 1, INK, 1, "right")
-        line(0, 568, 680, 568, LINE)
-        for i in range(4):
-            push(28, 584 + i * 100)
-            meter(i, out(t, 1.19 + i * 0.059, 2.37 + i * 0.059))
-            pop()
-        pop()
-        pop()
-        pop()
-    pointer(
-        mix(631, 484, out(t, 0, 0.51)),
-        mix(180, 32, out(t, 0, 0.51)),
-        t,
-        0.53,
-        gate(t, -0.01, 1.44, 0.36),
+    f = out(t, -0.09, 0.91)
+    reset = e(t, 2.56, 3.22)
+    close = e(t, 5.54, 6.09)
+    layer(e(t, -0.07, 0.36) * (1 - close))
+    x = 540 if V else 536
+    y = 1126 if V else 527
+    grid(x - 485, y - 500, 992, 1004, 0.93, 34)
+    push(
+        x - (0 if V else close * 226),
+        y + 143 * (1 - f) - close * 124,
+        (0.95 + f * 0.044 + 0.021 * reset) * (1.128 if V else 1),
+        -3.3 * (1 - f),
+        393,
+        452,
     )
+    quota_panel(t, reset)
     pop()
+    x, y, al = (540, 254, "center") if V else (1078, 293, "left")
     if V:
-        heading("菜单栏里的额度和重置提醒", t, 0.77, 294)
-        brand(W / 2, 163, 41, k, "center")
-    else:
-        tx = 980
+        brand(x, 154, 38, 1, al)
+    if t < 2.89:
+        a = 1 - e(t, 2.50, 2.89)
         rise(
-            L("套餐额度和重置提醒", "Plan limits and"),
-            tx,
-            345,
-            91,
+            L("Claude Code 和 Codex", "Claude Code and Codex"),
+            x,
+            y + (44 if V else 60) - 62 * reset,
+            73,
             t,
-            1.25,
-            0.71,
+            0.11,
+            0.67,
+            2,
+            INK,
+            a,
+            al,
+            938 if V else 757,
+        )
+        rise(
+            L("的额度就在菜单栏里", "limits in your menu bar"),
+            x,
+            y + (147 if V else 162) - 62 * reset,
+            78,
+            t,
+            0.19,
+            0.65,
+            2,
+            INK,
+            a,
+            al,
+            906 if V else 741,
+        )
+        rise(
+            L("查看 5 小时额度和周额度的重置时间", "See when your 5-hour and weekly limits reset."),
+            x,
+            y + (257 if V else 318) - 45 * reset,
+            38,
+            t,
+            0.41,
+            0.56,
+            1,
+            SOFT,
+            a,
+            al,
+            877 if V else 740,
+        )
+    if reset:
+        rise(
+            L("Codex 和 Gemini", "Codex and Gemini"),
+            x,
+            y + (44 if V else 60),
+            84,
+            t,
+            2.89,
+            0.64,
             2,
             INK,
             1,
-            "left",
-            833,
+            al,
+            909 if V else 739,
         )
-        rise(L("就在菜单栏里", "reset alerts"), tx, 466, 98, t, 1.38, 0.71, 2, INK, 1, "left", 826)
-        if EN:
-            rise("Right in your menu bar.", tx, 583, 44, t, 1.56, 0.72, 1, SOFT)
-    if b:
-        # Lift the exact weekly meter into a magnifying lens.
-        x1 = x
-        y1 = y + (69 + 684 + 39 - 28) * z
-        mx = mix(x1, 540 if V else 1384, b)
-        my = mix(y1, 1327 if V else 778, b) - 141 * close
-        if V:
-            rect(0, 410, W, 1230, 0, PAPER, 0.61 * b)
-        if not V:
-            line(x1 + 300, y1 - 141 * close, x1 + 312 + (mx - x1 - 722) * b, my, SOFT, 0.57 * b, 1.6)
-            ball(x1 + 300, y1 - 141 * close, 6, CLAY, b)
-        push(mx, my, mix(z, 1.32 if V else 1.22, b), 0, 312, 40)
-        shadow(-32, -24, 688, 140, 19, 1, 0.46 + 0.55 * b, c=WHITE)
-        meter(1, 1, e(t, 2.95, 3.45))
-        pop()
+        rise(
+            L("全局重置提醒", "Global reset alerts"),
+            x,
+            y + (147 if V else 162),
+            85,
+            t,
+            2.98,
+            0.66,
+            2,
+            INK,
+            1,
+            al,
+            911 if V else 738,
+        )
+        rise(
+            L("提前重置的预告就在额度旁边", "Early reset notices appear beside your limits."),
+            x,
+            y + (257 if V else 318),
+            39,
+            t,
+            3.13,
+            0.55,
+            1,
+            SOFT,
+            1,
+            al,
+            903 if V else 738,
+        )
     pop()
 
 
@@ -1563,17 +1477,18 @@ def icon(x, y, sz, a=1):
     picture("media/app-source.png", x - size / 2, y - size / 2, size, a=a)
 
 
-def outro(t):
-    lock = out(t, -0.021, 0.94)
+def outro(t, teaser=False):
+    lock = out(t, 2.86, 3.74) if teaser else out(t, -0.021, 0.94)
     finish = e(t, 3.07, 4.38)
     x = W / 2
     yy = 756 if V else 384
-    endy = 695 if V else 449
+    endy = 675 if V else 371
     # A first-party application icon sits inside a dot-matrix lock.
     ty = yy + 95 * (1 - lock)
-    a = gate(t, 0.09, 3.98, 0.68)
+    a = 0 if teaser else gate(t, 0.09, 3.98, 0.68)
     if a:
-        dotwave(t, a * 0.4, yy + 31)
+        dotwave(t, a * 0.26, yy + 31)
+        agent_names(t, yy, a)
         layer(a)
         push(x, ty, 1 if not V else 1.16)
         reticle(0, 0, 290, 0.37 * a, t)
@@ -1610,10 +1525,10 @@ def outro(t):
     ix = mix(x, endx, finish)
     iy = mix(ty + 62 * (1.16 if V else 1.0), endy, finish) - sin(finish * pi) * 66
     icon(ix, iy, mix((211 if V else 184) * lock, fs * 0.92, finish), lock)
-    b = 1 - e(t, 3.02, 3.68)
+    b = 0 if teaser else 1 - e(t, 3.02, 3.68)
     y = (1193 if V else 761) - (1 - b) * 75
     rise(
-        L("只读本机会话文件", "Read-only access to local sessions"),
+        L("只读会话记录", "Read-only access to session logs"),
         x,
         y,
         86,
@@ -1680,3 +1595,613 @@ def outro(t):
             1,
             "center",
         )
+
+        rise(
+            "tokendot.app",
+            x,
+            endy + (529 if V else 458),
+            63 if V else 55,
+            t,
+            4.52,
+            0.51,
+            2,
+            INK,
+            1,
+            "center",
+        )
+        k = out(t, 4.87, 5.61)
+        rect(x - 57 * k, endy + (596 if V else 517), 114 * k, 6, 3, CLAY, k)
+
+
+def quality(t):
+    rise_in = out(t, -0.16, 0.76)
+    close = e(t, 3.47, 4.16)
+    opacity = e(t, -0.19, 0.24) * (1 - close)
+    if opacity <= 0.001:
+        return
+    layer(opacity)
+    push(W / 2, H / 2 - 128 * close, 1 + 0.025 * close, 0, W / 2, H / 2)
+    w = 773 if V else 767
+    rect_h = w * 881 / 776
+    left = 540 if V else 1393
+    center = 1147 if V else 516
+    z = 1 + 0.042 * e(t, 1.19, 2.68)
+    grid(left - 490, center - 482, 980, 964, 0.86, 35)
+    push(
+        left,
+        center + 83 * (1 - rise_in),
+        z * (0.91 + 0.09 * rise_in),
+        -2.2 * (1 - rise_in),
+        w / 2,
+        rect_h / 2,
+    )
+    # The right half of the project's Quality view, including the two
+    # different denominators for API errors and failed tool calls.
+    shadow(-8, -10, w + 16, rect_h + 20, 24, c="#fbf9f7")
+    clip(-8, -10, w + 16, rect_h + 20, 24)
+    picture(shot("quality"), 0, 0, w, rect_h, (800, 0, 776, 881))
+    scale = w / 776
+    # Reveal the 30 days in a staggered sweep. The same scene singles
+    # out Bash, then the API rate-limit group below.
+    if t < 1.61:
+        edge = mix(85, 752, e(t, -0.12, 1.36))
+        rect(edge * scale, 256 * scale, (760 - edge) * scale, 242 * scale, 0, "#fbf9f7", 0.96)
+    focus = gate(t, 1.0, 4.2, 0.3)
+    for j, (y0, wait) in enumerate([(628, 1.06), (852, 1.98)]):
+        if j:
+            focus = gate(t, 1.89, 4.2, 0.38)
+        k = out(t, wait, wait + 0.53)
+        if k:
+            rect(16 * scale, (y0 - 30) * scale, 741 * scale * k, 59 * scale, 6, CLAY, 0.07 * focus)
+            rect(16 * scale, (y0 - 30) * scale, 741 * scale * k, 59 * scale, 6, CLAY, 0.94 * focus, 2.65)
+    r = out(t, 0.44, 1.33)
+    pointer(mix(491, 702, r) * scale, mix(385, 637, r) * scale, t, 1.32, gate(t, 0.54, 2.32, 0.26), 1.09)
+    pop()
+    pop()
+    x0 = 540 if V else 117
+    y0 = 227 if V else 237
+    align = "center" if V else "left"
+    rise(L("过去 30 天", "Last 30 days"), x0, y0, 43, t, 0.01, 0.5, 1, SOFT, align=align)
+    for i, (num, label) in enumerate(
+        [("0.6%", L("API 错误率", "API error rate")), ("2.8%", L("工具失败率", "Tool failure rate"))]
+    ):
+        xp = (315 if i == 0 else 751) if V else x0 + i * 389
+        y = y0 + (125 if V else 172)
+        rise(num, xp, y, 131 if V else 136, t, 0.09 + 0.115 * i, 0.6, 2, INK, 1, align, 392)
+        rise(
+            label,
+            xp + 1,
+            y + (124 if V else 129),
+            46 if V else 45,
+            t,
+            0.21 + 0.115 * i,
+            0.62,
+            1,
+            SOFT,
+            1,
+            align,
+            350,
+        )
+    if not V:
+        line(x0, 633, 830, 633, LINE, rise_in, 2)
+        rise(L("从失败记录", "Open a failed call"), x0, 749, 67, t, 1.16, 0.66, 2, INK, 1, align, 736)
+        rise(
+            L("回到出错的会话", "to revisit its session."),
+            x0,
+            846,
+            67,
+            t,
+            1.33,
+            0.65,
+            2,
+            INK,
+            1,
+            align,
+            749,
+        )
+    else:
+        rise("从失败记录回到出错的会话", 540, 577, 54, t, 1.13, 0.5, 2, INK, 1, "center", 905)
+    pop()
+    pop()
+
+
+def percentile_table(t, w, h):
+    # Enlarge two rows from the span endpoint, one request group and one
+    # named tool. Per-column bars make the tail visible within each row.
+    cols = [("P50", "p50_ms"), ("P90", "p90_ms"), ("P99", "p99_ms")]
+    head = 73 if V else 63
+    col_w = 262 if V else 318
+    start = 73 if V else 571
+    rise_in = out(t, -0.05, 0.75)
+    focus = e(t, 2.13, 2.76)
+    z = -18 * (1 - focus)
+    for j, (label, _) in enumerate(cols):
+        x = start + col_w * j
+        p = out(t, 0.04 + 0.16 * j, 0.78 + 0.16 * j)
+        if j == 2:
+            rect(x - 23, 24 + z, col_w - 6, h - 49, 14, BLUE, 0.069 * focus)
+        text(label, x, head + 34 * (1 - p), 45 if V else 43, 2, INK if j == 2 else SOFT, p)
+    line(40, head + 62, w - 40, head + 62, LINE, rise_in, 2)
+    for i, (name, c) in enumerate([(TURN["model"], BLUE), ("Bash", NEUTRAL)]):
+        row = next(r for r in DATA["groups"] if r["name"] == name)
+        y = (212 + 328 * i) if V else (207 + 201 * i)
+        p = out(t, 0.09 + i * 0.17, 0.71 + i * 0.17)
+        ball(76, y + (0 if V else 22), 11, c, p)
+        text(name, 106, y + (0 if V else 22), 40 if V else 42, 2, INK, p, maxw=411)
+        if not V:
+            text(
+                L("模型请求", "Model request") if not i else L("工具调用", "Tool call"),
+                106,
+                y - 31,
+                29,
+                1,
+                SOFT,
+                p,
+            )
+        for j, (_, field) in enumerate(cols):
+            x = start + j * col_w
+            mark = 0.13 + i * 0.16 + j * 0.29
+            k = out(t, mark, mark + 0.56)
+            y1 = y + (108 if V else -3)
+            text(elapsed(row[field]), x, y1 + 32 * (1 - k), 57 if V else 62, 2, INK, k, maxw=col_w - 49)
+            f = e(t, mark, mark + 0.81)
+            ww = col_w - (66 if V else 79)
+            rect(x, y1 + 72, ww, 12, 6, TRACK, k)
+            rect(x, y1 + 72, ww * f * row[field] / row["p99_ms"], 12, 6, c, k)
+        if not i:
+            line(43, y + (242 if V else 128), w - 43, y + (242 if V else 128), LINE, p, 1.7)
+    if focus:
+        x = start + col_w * 2
+        rect(x, head + 37, (col_w - 72) * focus, 5, 2, INK)
+        pointer(
+            x + mix(188, 84, out(t, 1.56, 2.35)),
+            mix(head + 228, head + 30, out(t, 1.56, 2.35)),
+            t,
+            2.35,
+            gate(t, 1.57, 3.37, 0.37),
+            1.15,
+        )
+
+
+def model_speed(t):
+    f = out(t, -0.025, 0.73)
+    leave = e(t, 3.49, 4.09)
+    a = f * (1 - leave)
+    if a < 0.002:
+        return
+    x = W / 2
+    layer(a)
+    push(x, H / 2 + 112 * (1 - f) - 116 * leave, 1 - 0.066 * leave, 0, x, H / 2)
+    y = 265 if V else 159
+    text(TURN["model"], x, y, 42, 1, SOFT, 1, "center", kind="mono", maxw=887)
+    heading(L("把等待和生成分开看", "Time to first token and generation speed"), t, 0.02, y + 119)
+    data = DATA["groups"][0]
+    # Dots here are a visual rhythm, not individual token counts. The two
+    # readings are independent medians over the available timing samples.
+    for i in range(2):
+        xc = W / 2 if V else (546 if i == 0 else 1372)
+        yy = 660 + i * 525 if V else 532
+        size = 172 if V else 158
+        label = [
+            L("首 Token P50", "Time to first token · P50"),
+            L("生成速度中位数", "Median generation speed"),
+        ][i]
+        p = out(t, 0.1 + 0.25 * i, 0.74 + 0.25 * i)
+        text(label, xc, yy - 106 + 48 * (1 - p), 45, 1, SOFT, p, "center")
+        value = elapsed(data["ttft_p50_ms"]) if not i else str(round(data["gen_tps"]))
+        unit = "" if not i else L("Token/秒", "tokens/s")
+        left = xc - (tw(value, size, 2) + (tw(unit, 56, 1) + 23 if i else 0)) / 2
+        text(value, left, yy + 39 + 66 * (1 - p), size, 2, INK, p)
+        text(unit, left + tw(value, size, 2) + 23, yy + 73 + 66 * (1 - p), 56, 1, INK, p)
+        width = 635
+        for j in range(39):
+            r = e(t, 0.24 + 0.029 * j + i * 0.39, 0.53 + 0.029 * j + i * 0.39)
+            dx = xc - width / 2 + j * width / 38
+            b = yy + 218
+            if i == 0:
+                ball(dx, b, 5.6, TRACK)
+                ball(dx, b, 5.6 * r, BLUE)
+                if j == 38:
+                    ball(dx, b, 16 * r, BLUE, 0.28, 3)
+            else:
+                hh = 25 + 65 * (0.5 + 0.5 * sin(t * 5.22 - j * 0.71)) * (
+                    0.35 + 0.65 * sin(j * 0.94 + t * 1.9) ** 2
+                )
+                rect(dx - 4, b - hh * r / 2, 8, hh * r, 4, GREEN, 0.95)
+    if not V:
+        line(x, 431, x, 828, LINE, e(t, 0.13, 0.59), 2)
+    rise(
+        L("过去 30 天，有计时记录的请求", "Last 30 days · requests with timing data"),
+        x,
+        1610 if V else 932,
+        36,
+        t,
+        0.56,
+        0.6,
+        1,
+        SOFT,
+        1,
+        "center",
+        902 if V else 1345,
+    )
+    pop()
+    pop()
+
+
+def latency(t):
+    enter = out(t, -0.22, 0.73)
+    change = e(t, 3.55, 4.17)
+    if enter and change < 1:
+        layer(e(t, -0.19, 0.32) * (1 - change))
+        push(W / 2, H / 2 - 183 * change, 1 + 0.069 * change, 0, W / 2, H / 2)
+        x = W / 2
+        y = 318 if V else 143
+        heading(L("模型请求和工具调用的耗时", "Latency by model and tool"), t, -0.06, y)
+        w, h = (899, 802) if V else (1558, 532)
+        cy = (949 if V else 534) + 119 * (1 - enter)
+        grid(x - w / 2 - 56, cy - h / 2 - 58, w + 121, h + 130, 0.84, 36)
+        push(x, cy, 0.928 + enter * 0.072, -1.5 * (1 - enter), w / 2, h / 2)
+        shadow(0, 0, w, h, 28, c=WHITE)
+        percentile_table(t, w, h)
+        pop()
+        rise(
+            L(
+                "这次 Bash 用了 4.2 秒，超过近 30 天的 P99",
+                "At 4.2 s, this Bash call exceeded the 30-day P99.",
+            ),
+            x,
+            1519 if V else 927,
+            52 if V else 48,
+            t,
+            1.61,
+            0.68,
+            1,
+            SOFT,
+            1,
+            "center",
+            926 if V else 1600,
+        )
+        pop()
+        pop()
+
+
+def agent_names(t, y, opacity):
+    # Distinguish supported session formats from the four quota sources.
+    names = ["Claude Code", "Codex", "Antigravity", "Kimi Code", "OpenCode", "DeepSeek Harness"]
+    a = opacity * (1 - e(t, 2.93, 3.33))
+    for i, name in enumerate(names):
+        side = -1 if i < 3 else 1
+        row = i % 3
+        if V:
+            yy = 202 + row * 66
+            xx = 540 + side * 44
+        else:
+            yy = y + 12 + (row - 1) * 139
+            xx = W / 2 + side * (503 - 22 * abs(row - 1))
+        f = out(t, 0.19 + row * 0.098, 0.85 + row * 0.098)
+        text(
+            name,
+            xx + side * 43 * (1 - f),
+            yy,
+            42 if V else 40,
+            1,
+            SOFT,
+            a * f,
+            "right" if side < 0 else "left",
+        )
+        if V:
+            ball(540, yy, 5, CLAY, a * f)
+        else:
+            start = xx - side * 30
+            end = W / 2 + side * (350 - 25 * abs(row - 1))
+            line(start, yy, mix(start, end, f), yy, MUTE, 0.43 * a, 1.8)
+            ball(mix(start, end, e(t, 0.24 + 0.2 * row, 1.12 + 0.2 * row)), yy, 5.8, CLAY, a * f)
+
+
+def follow_failure(t):
+    """Carry the failed span's marker onto the Bash group in the error list."""
+    cx, cy, z = trace_pos(7.3)
+    x0, y0 = cx + 168 * z, cy + 148 * z
+    x1, y1 = (186, 1334) if V else (1042, 701)
+
+    def position(p):
+        u = e(p, -0.73, 0.69)
+        return mix(x0, x1, u), mix(y0, y1, u) - (225 if V else 186) * sin(pi * u)
+
+    a = gate(t, -0.87, 0.98, 0.27)
+    trail = gate(t, -0.63, 0.75, 0.35)
+    for j in range(28, 0, -1):
+        ball(*position(t - j * 0.011), 10 * (1 - j / 32), BAD, trail * (1 - j / 29) ** 2 * 0.84)
+    x, y = position(t)
+    radius = 9 + 23 * e(t, -0.71, -0.12) * (1 - e(t, 0.12, 0.7))
+    ball(x, y, radius + 4, WHITE, a)
+    ball(x, y, radius, BAD, a)
+    k = inv(0.48, 0.965, t)
+    if k:
+        ball(x, y, 13 + 48 * k, BAD, (1 - k) * 0.66, 2.4)
+
+
+def wait_lanes(t):
+    """Compare waits at the same model and reasoning effort, on cache hits."""
+    text(L("首 Token 等待时间", "Time to first token"), 48, 58, 41, 2)
+    cfg = L("同一模型、同一思考强度，均命中缓存", "Same model and effort, both cache hits")
+    text(cfg, 48, 126, 29, 1, SOFT, maxw=785)
+    line(0, 181, 884, 181, LINE, 1, 1.6)
+    wait_start = 0.45
+    waiting = inv(wait_start, 1.92, t)
+    for j, (label, limit, multiple) in enumerate(
+        [
+            (L("小请求", "Small request"), "< 0.5 MB", 1),
+            (L("大请求", "Large request"), "≥ 2 MB", 3.5),
+        ]
+    ):
+        y = 247 + j * 181
+        text(label, 48, y, 35, 2)
+        text(limit, 48 + tw(label, 35, 2) + 24, y, 28, 1, SOFT)
+        text(f"{multiple}×", 834, y, 43, 2, INK, out(t, 0.58 + 0.42 * j, 1.15 + 0.51 * j), "right")
+        y += 71
+        dist = 152 * multiple
+        rect(49, y - 7, 782, 14, 7, TRACK)
+        width = min(dist, 532 * waiting)
+        rect(49, y - 9, width, 18, 9, BLUE)
+        ball(49 + width, y, 12, BLUE)
+        at = wait_start + (1.92 - wait_start) * multiple / 3.5
+        if t > at:
+            u = inv(at, at + 0.35, t)
+            ball(49 + dist, y, 16 + 23 * u, BLUE, 0.63 * (1 - u), 2.8)
+            for i in range(19):
+                k = out(t, at + 0.019 * i, at + 0.31 + 0.019 * i)
+                v = (0.52 + 0.48 * cos(t * 6.8 - i * 0.87)) * (0.52 + 0.48 * sin(i * 0.6) ** 2)
+                h = (19 + 61 * v) * k
+                rect(49 + dist + 24 + i * 11, y - h / 2, 6.6, h, 3.3, GREEN)
+    line(0, 585, 884, 585, LINE, 1, 1.6)
+    for x, c, label in [
+        (49, BLUE, L("等待首 Token", "Waiting for first token")),
+        (458, GREEN, L("生成速度正常", "Normal generation speed")),
+    ]:
+        ball(x + 7, 646, 8.8, c)
+        text(label, x + 32, 646, 32, 1, INK, maxw=364)
+
+
+def upload_plot(t):
+    """A localized redraw of the upload panel. Keep the gaps in its series."""
+    text(L("上传耗时", "Upload time"), 45, 54, 38, 2)
+    label = L("每 MB 多等", "Extra wait per MB")
+    text(label, 46, 128, 28, 1, SOFT)
+    text(L("1.2 秒", "1.2 s"), 45, 189, 53, 2)
+    text(L("约 6.8 Mbps", "~6.8 Mbps"), 208, 198, 29, 1, SOFT)
+    text("P25–P75", 490, 128, 27, 1, SOFT)
+    text(L("0.34 秒 – 1.7 秒", "0.34 s – 1.7 s"), 489, 188, 40, 2, maxw=354)
+    line(0, 249, 884, 249, LINE, 1, 1.5)
+    ball(57, 308, 10, YELLOW)
+    verdict = L(
+        "生成速度正常，上传可能拖慢了首 Token",
+        "Generation is normal. Uploads may delay the first token.",
+    )
+    text(verdict, 84, 308, 32, 2, INK, maxw=754)
+    # Schematic points follow the shape of the case. The selected value
+    # and the summary are presented at the precision shown by the product.
+    points = (0.40, None, 1.30, 1.48, 0.06, 1.18, 1.25, 1.05, None, 0.19, 2.7, 0.94, None, None, 0.80)
+    base = 590
+    for value in (0, 1, 2, 3):
+        yy = base - value * 71
+        line(108, yy, 835, yy, LINE if value else "#aaa99d", 1, 1.7)
+        text(str(value) + L(" 秒", " s"), 86, yy, 25, 0, SOFT, align="right")
+
+    def pt(j):
+        return (136 + j * 47.7, base - (points[j] or 0) * 71)
+
+    p = e(t, 3.35, 4.99)
+    right = 110 + 730 * p
+    clip(106, 350, max(1, right - 105), 251)
+    for j, v in enumerate(points):
+        if v is None:
+            continue
+        if j and points[j - 1] is not None:
+            line(*pt(j - 1), *pt(j), BLUE, 1, 4)
+        elif j == len(points) - 1 or points[j + 1] is None:
+            ball(*pt(j), 6.5, BLUE)
+    pop()
+    text(L("每 MB 多等的时间", "Extra wait per MB"), 107, 648, 27, 1, SOFT)
+    text(L("按天", "Daily"), 834, 648, 27, 1, SOFT, align="right")
+    x, y = pt(10)
+    active = gate(t, 4.97, 7.27, 0.26)
+    if active:
+        line(x, 359, x, base, SOFT, active, 2)
+        ball(x, y, 18, BLUE, 0.17 * active)
+        ball(x, y, 8.8, BLUE, active)
+        layer(active)
+        push(x - 32, y + 6 + 22 * (1 - active), 1, 0, 330, 0)
+        shadow(0, 0, 330, 125, 14, size=0.41, c=WHITE)
+        text(L("每 MB 多等", "Extra wait per MB"), 22, 32, 24, 1, SOFT)
+        text(L("2.7 秒", "2.7 s"), 22, 85, 38, 2)
+        text(L("约 2.9 Mbps", "~2.9 Mbps"), 308, 89, 25, 1, SOFT, align="right")
+        pop()
+        pop()
+    k = e(t, 4.17, 5.02)
+    pointer(mix(829, x + 2, k), mix(560, y + 6, k), t, 12, gate(t, 4.2, 6.02, 0.35), 1)
+
+
+def upload_story(t):
+    # The signal, per-MB estimate and suggestion each get a reading beat.
+    # The two states of the upload panel move together in a single frame.
+    show = e(t, -0.16, 0.29)
+    leave = e(t, 8.47, 9.08)
+    opacity = show * (1 - leave)
+    if opacity <= 0.001:
+        return
+    x, y, align = (540, 221, "center") if V else (110, 251, "left")
+    w = 929 if V else 729
+    cx, cy = (540, 1154) if V else (1356, 528)
+    layer(opacity)
+    push(0, -135 * leave)
+    grid(cx - 495, cy - 444, 994, 898, 0.78, 36)
+    change = e(t, 2.97, 3.66)
+    zoom = 1.018 + 0.040 * change + 0.021 * e(t, 4.35, 5.32)
+    push(cx, cy + 99 * (1 - show), zoom, 0, 442, 353)
+    shadow(0, 0, 884, 706, 25, c=PAPER)
+    clip(0, 0, 884, 706, 25)
+    if change < 1:
+        push(0, -706 * change)
+        wait_lanes(t)
+        pop()
+    if change:
+        push(0, 706 * (1 - change))
+        rect(0, 0, 884, 706, 0, PAPER)
+        upload_plot(t)
+        pop()
+    pop()
+    pop()
+
+    start = 1 - e(t, 2.86, 3.27)
+    if start:
+        y0 = y - 76 * (1 - start)
+        rise(
+            L("Claude Code  /  首 Token", "Claude Code  /  Time to first token"),
+            x,
+            y0,
+            39,
+            t,
+            -0.02,
+            0.55,
+            1,
+            SOFT,
+            start,
+            align,
+            w,
+        )
+        rise(
+            L("大请求的等待时间", "Large requests took"),
+            x,
+            y0 + (98 if V else 132),
+            74,
+            t,
+            0.06,
+            0.55,
+            2,
+            INK,
+            start,
+            align,
+            w,
+        )
+        rise(
+            L("是小请求的", ""), x, y0 + (188 if V else 234), 72, t, 0.16, 0.56, 2, INK, start, align, w
+        )
+        rise(
+            L("3.5 倍", "3.5×"),
+            x,
+            y0 + (349 if V else 438) if not EN else y0 + 305,
+            175 if V else 192,
+            t,
+            0.56,
+            0.78,
+            2,
+            INK,
+            start,
+            align,
+            w,
+        )
+        if EN:
+            rise("as long as small requests.", x, y0 + 466, 58, t, 0.71, 0.55, 2, INK, start, align, w)
+    second = 1 - e(t, 5.38, 5.77)
+    if t > 3.22 and second:
+        y0 = y - 63 * (1 - second)
+        rise(
+            L("Claude Code  /  上传耗时", "Claude Code  /  Upload time"),
+            x,
+            y0,
+            39,
+            t,
+            3.24,
+            0.45,
+            1,
+            SOFT,
+            second,
+            align,
+            w,
+        )
+        rise(
+            L("每多上传 1 MB", "Each extra MB added"),
+            x,
+            y0 + (100 if V else 132),
+            78,
+            t,
+            3.28,
+            0.53,
+            2,
+            INK,
+            second,
+            align,
+            w,
+        )
+        rise(
+            L("首 Token 约多等", ""),
+            x,
+            y0 + (192 if V else 234),
+            71,
+            t,
+            3.37,
+            0.55,
+            2,
+            INK,
+            second,
+            align,
+            w,
+        )
+        rise(
+            L("1.2 秒", "~1.2 s"),
+            x,
+            y0 + (349 if V else 438) if not EN else y0 + 307,
+            175 if V else 192,
+            t,
+            3.53,
+            0.61,
+            2,
+            INK,
+            second,
+            align,
+            w,
+        )
+        if EN:
+            rise("to the first-token wait.", x, y0 + 460, 56, t, 3.66, 0.54, 2, INK, second, align, w)
+    if t > 5.7:
+        label = L("TokenDot 的建议", "TokenDot’s suggestion")
+        lx = x - tw(label, 40, 1) / 2 - 6 if V else x
+        ball(lx + 6, y, 11, CLAY, e(t, 5.73, 6.02))
+        rise(label, lx + 30, y, 40, t, 5.75, 0.4, 1, SOFT)
+        rise(
+            L("可能慢在上传", "Uploads may be slow"),
+            x,
+            y + (127 if V else 148),
+            97,
+            t,
+            5.81,
+            0.57,
+            2,
+            INK,
+            1,
+            align,
+            w,
+        )
+        for i, s in enumerate(
+            [
+                L("换个网络重试，", "Try another network"),
+                L("或检查代理出口。", "or check your proxy’s uplink."),
+            ]
+        ):
+            rise(
+                s,
+                x,
+                y + (262 if V else 305) + i * 84,
+                62 if V else 57,
+                t,
+                6.09 + 0.13 * i,
+                0.54,
+                1,
+                INK,
+                1,
+                align,
+                w,
+            )
+    pop()
+    pop()

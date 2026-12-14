@@ -1,0 +1,75 @@
+{
+  "turn": {
+    "project": "api-server",
+    "model": "claude-opus-5-5",
+    "turn": 19,
+    "dur": 63073,
+    "trace": [
+      {
+        "name": "claude-opus-5-5",
+        "time": 0,
+        "duration": 38580,
+        "ok": true,
+        "first": 1869,
+        "kind": ""
+      },
+      {
+        "name": "Bash",
+        "time": 38600,
+        "duration": 2245,
+        "ok": true,
+        "kind": "exec"
+      },
+      {
+        "name": "Task",
+        "time": 40855,
+        "duration": 1674,
+        "ok": true,
+        "kind": "agent"
+      },
+      {
+        "name": "Bash",
+        "time": 42539,
+        "duration": 4200,
+        "ok": false,
+        "kind": "exec"
+      },
+      {
+        "name": "Grep",
+        "time": 46749,
+        "duration": 1603,
+        "ok": true,
+        "kind": "search"
+      },
+      {
+        "name": "Read",
+        "time": 48362,
+        "duration": 2663,
+        "ok": true,
+        "kind": "read"
+      }
+    ]
+  },
+  "test": {
+    "input": "go test ./internal/store/",
+    "output": "Exit code: 1\nFAIL internal/store/query_test.go:214: expected 3 rows, got 2"
+  },
+  "groups": [
+    {
+      "name": "claude-opus-5-5",
+      "p50_ms": 9449,
+      "p90_ms": 25512,
+      "p99_ms": 66143,
+      "ttft_p50_ms": 2441,
+      "gen_tps": 85.6
+    },
+    {
+      "name": "Bash",
+      "p50_ms": 420,
+      "p90_ms": 1134,
+      "p99_ms": 2940,
+      "ttft_p50_ms": null,
+      "gen_tps": null
+    }
+  ]
+}

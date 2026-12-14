@@ -1,7 +1,21 @@
-"""Cut points shared by the picture and the 120 bpm score, in seconds."""
+"""Edit points in seconds. The two 20-second arrangements share an end card."""
 
-HANDOVER = 24
-INSIGHTS = 30
-TRAY = 38
-OUTRO = TRAY + 5
-DURATION = OUTRO + 7
+USAGE_CLICK = 3.00
+TRACE = 4.25
+FAILURE_CLICK = 5.75
+QUALITY = 10
+LATENCY = 14
+SPEED = 18
+UPLOAD = 21
+CACHE_MISSES = 30
+INSIGHTS = 36
+TRAY = 44
+OUTRO = 50
+DURATION = 58
+
+SHORT_QUALITY = 9
+SHORT_LATENCY = 12.5
+SHORT_SPEED = 4
+SHORT_UPLOAD = 7
+SHORT_OUTRO = 16
+TEASER_END = 20

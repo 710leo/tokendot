@@ -14,33 +14,40 @@ import tempfile
 import time
 from pathlib import Path
 
+import film
 import numpy as np
 import skia as sk
-
-import film
-from timing import DURATION
+from timing import DURATION, TEASER_END
 
 
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--lang", choices=["zh", "en"], default="zh")
     p.add_argument("--portrait", action="store_true")
+    cuts = p.add_mutually_exclusive_group()
+    cuts.add_argument("--teaser", action="store_true", help="Render the 20-second trace cut.")
+    cuts.add_argument("--upload-cut", action="store_true", help="Render the 20-second upload diagnosis.")
     p.add_argument("--fps", type=int, default=60)
     p.add_argument("--short", type=int, default=1080)
     p.add_argument("--still", type=float, nargs="+")
     p.add_argument("--out", type=Path, default=film.ROOT.parent)
     p.add_argument("--proof", action="store_true")
     p.add_argument("--start", type=float, default=0)
-    p.add_argument("--stop", type=float, default=DURATION)
+    p.add_argument("--stop", type=float)
     p.add_argument("--audio", type=Path)
     o = p.parse_args()
-    if not 0 <= o.start < o.stop <= DURATION or min(o.fps, o.short) <= 0:
+    duration = TEASER_END if o.teaser or o.upload_cut else DURATION
+    if o.stop is None:
+        o.stop = duration
+    if not 0 <= o.start < o.stop <= duration or min(o.fps, o.short) <= 0:
         p.error("Invalid time range, frame rate or resolution")
     if o.portrait and o.lang == "en":
         p.error("The portrait composition uses Chinese text only")
     film.setup(o.portrait, o.lang == "en")
     o.out.mkdir(parents=True, exist_ok=True)
     name = "TokenDot-" + o.lang + ("-vertical" if o.portrait else "")
+    if o.teaser or o.upload_cut:
+        name += "-upload-20s" if o.upload_cut else "-20s"
     z = o.short / 1080
     w, h = [2 * round(n * z / 2) for n in [film.W, film.H]]
     buf = np.zeros((h, w, 4), np.uint8)
@@ -55,7 +62,7 @@ def main():
         state = cn.getSaveCount()
         cn.clear(film.color(film.PAPER))
         cn.drawImage(film.paper(film.W, film.H), 0, 0, film.SAMPLE)
-        film.draw(t)
+        film.draw(t, teaser=o.teaser, upload_cut=o.upload_cut)
         assert state == cn.getSaveCount(), "Unbalanced canvas at " + str(t)
         surface.flushAndSubmit()
 
@@ -72,7 +79,7 @@ def main():
         if not o.audio:
             import sound
 
-            sound.write(mix)
+            sound.write(mix, teaser=o.teaser, upload_cut=o.upload_cut)
         tmpfile = Path(tmp) / "video.mp4"
         cmd = [
             "ffmpeg",
@@ -143,7 +150,7 @@ def main():
                 t = o.start + i / fps
                 # Sample a short shutter interval for the fastest particle
                 # moves. Keep data and text tack-sharp in the remaining shots.
-                if not o.proof and (t < 0.75 or 3.46 < t < 4.65):
+                if not o.proof and (t < 2.72 or 3.96 < t < 4.89):
                     accum = np.zeros_like(buf, dtype=np.uint16)
                     for step in (-0.2, 0, 0.2):
                         frame(max(0, t + step / fps))
