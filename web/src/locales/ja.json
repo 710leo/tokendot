@@ -323,6 +323,7 @@
   "metric.turn_p50_ms": "対話ターン時間（中央値）",
   "metric.turn_p99_ms": "対話ターン時間（P99）",
   "metric.unverified_edits": "未検証のコード変更セッション",
+  "model.none": "モデルなし",
   "nav.findings": "指摘",
   "nav.label": "ページ",
   "nav.report": "インサイト",

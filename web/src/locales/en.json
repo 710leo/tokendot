@@ -323,6 +323,7 @@
   "metric.turn_p50_ms": "Human turn time, median",
   "metric.turn_p99_ms": "Human turn time, P99",
   "metric.unverified_edits": "Unchecked code-change sessions",
+  "model.none": "No model",
   "nav.findings": "Findings",
   "nav.label": "Pages",
   "nav.report": "Insights",

@@ -127,7 +127,8 @@ function UsageView({ state, update, span }: { state: HashState; update: Update; 
   const filtered = !!(state.agent || state.origin || state.model || state.project);
   const scopeEmpty = !!summary.data && !hasUsage(summary.data.current);
 
-  const modelOptions = filterOptions(t, models.data, state.model, r => r.key, () => state.model);
+  // "No model" cannot be a filter either: an empty model means all of them.
+  const modelOptions = filterOptions(t, models.data?.filter(r => r.key !== ''), state.model, r => r.key, () => state.model);
   // "No project" cannot be a filter: the API reads project 0 as none.
   const projectOptions = filterOptions(
     t,

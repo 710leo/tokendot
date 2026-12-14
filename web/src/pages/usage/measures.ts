@@ -91,5 +91,7 @@ export function groupName(group: UsageGroup, key: string, name: string, t: Trans
   if (group === 'token_type') return t('tokenType.' + key);
   if (group === 'effort') return key || t('effort.none');
   if (group === 'project' && !name) return t('project.none');
+  // Turns that ended before any model request, such as an interrupt or a local command.
+  if (group === 'model' && !name) return t('model.none');
   return name;
 }

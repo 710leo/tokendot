@@ -323,6 +323,7 @@
   "metric.turn_p50_ms": "人工回合時長中位數",
   "metric.turn_p99_ms": "人工回合時長 P99",
   "metric.unverified_edits": "改程式碼未驗證的 Session 佔比",
+  "model.none": "無模型",
   "nav.findings": "發現",
   "nav.label": "頁面",
   "nav.report": "洞察",

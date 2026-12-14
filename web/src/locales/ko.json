@@ -323,6 +323,7 @@
   "metric.turn_p50_ms": "사용자 턴 시간, 중앙값",
   "metric.turn_p99_ms": "사용자 턴 시간, P99",
   "metric.unverified_edits": "검증 없는 코드 변경 세션 비율",
+  "model.none": "모델 없음",
   "nav.findings": "발견 사항",
   "nav.label": "페이지",
   "nav.report": "인사이트",

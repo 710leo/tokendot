@@ -323,6 +323,7 @@
   "metric.turn_p50_ms": "人工回合时长中位数",
   "metric.turn_p99_ms": "人工回合时长 P99",
   "metric.unverified_edits": "未验证的改码会话占比",
+  "model.none": "无模型",
   "nav.findings": "发现",
   "nav.label": "页面",
   "nav.report": "洞察",
