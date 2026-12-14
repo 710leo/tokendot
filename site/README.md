@@ -1,6 +1,6 @@
 # TokenDot website
 
-A static site with no build step: a home page and a privacy page in each language (`index.html` and `privacy/index.html` in English; the same two under `zh/` for Simplified Chinese, `zh-hant/` for Traditional Chinese, `ja/` for Japanese and `ko/` for Korean), `404.html`, one stylesheet (`styles.css`) and two scripts (`site.js`, and `analytics.js` for Google Analytics). The folder is uploaded to Cloudflare Pages as it is. Apart from Google Analytics, the pages request nothing from other origins; `_headers` sets a Content-Security-Policy that allows only Google's tag and the addresses it sends to, so there are no inline scripts or `style` attributes. `site.js` is optional: without it the download buttons point at the install section, the tray panel shows fixed numbers, the language menu closes only when its button is clicked again, the tour plays only when its play button is pressed and the film link opens the video file.
+A static site with no build step: a home page and a privacy page in each language (`index.html` and `privacy/index.html` in English; the same two under `zh/` for Simplified Chinese, `zh-hant/` for Traditional Chinese, `ja/` for Japanese and `ko/` for Korean), `404.html`, one stylesheet (`styles.css`) and two scripts (`site.js`, and `analytics.js` for Google Analytics). The folder is uploaded to Cloudflare Pages as it is. Apart from Google Analytics, the pages request nothing from other origins; `_headers` sets a Content-Security-Policy that allows only Google's tag and the addresses it sends to, so there are no inline scripts or `style` attributes. `site.js` is optional: without it the download buttons point at the install section, the tray panel shows fixed numbers, the language menu (and the WeChat QR code on the Simplified Chinese pages) closes only when its button is clicked again, the tour plays only when its play button is pressed and the film link opens the video file.
 
 ## Preview
 
@@ -61,6 +61,18 @@ done
 ```
 
 Each file is about 8.5 MB. Cloudflare Pages takes files up to 25 MiB, which is why the site does not use the 1080p film.
+
+## Community links
+
+The header's icon buttons are the language menu, the community link and GitHub. The community link goes to the Discord server on every page except the Simplified Chinese ones (`zh/`), where a WeChat button opens the QR code of the WeChat group (`assets/wechat-qr.png`) instead. On a phone the GitHub button is hidden, as the hero links to GitHub too.
+
+A WeChat group's QR code stops working 7 days after it was generated, and a group of more than 200 members can only be joined by invitation, so the image has to be replaced from time to time. Save the new code cropped to its modules, without a white border (the popover's padding is the quiet zone scanners need), then:
+
+```sh
+sips --resampleWidth 480 <new code>.png --out site/assets/wechat-qr.png
+```
+
+The `<img>` in `zh/index.html` and `zh/privacy/index.html` shows it 160 px wide; if the new image is not 480×475, update its `height` (a third of the image's height).
 
 ## Version number
 

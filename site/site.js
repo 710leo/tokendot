@@ -2,7 +2,8 @@
 // 1. points the download buttons at the visitor's system and moves that
 //    system's download card first,
 // 2. adds sample tokens to the hero's tray panel every few seconds,
-// 3. closes the language menu on a click outside it or on Escape,
+// 3. closes the header's menus (language, and the WeChat QR code on the Simplified Chinese
+//    pages) on a click outside them or on Escape,
 // 4. plays the silent tour while it is on screen, and
 // 5. plays the film in a dialog instead of opening the file.
 (() => {
@@ -111,16 +112,19 @@
     if (reduce.addEventListener) reduce.addEventListener('change', schedule);
   }
 
-  function closeLangMenu() {
-    const menu = document.querySelector('.lang-menu');
-    if (!menu) return;
+  function closeMenus() {
+    const menus = document.querySelectorAll('.site-head details');
+    if (!menus.length) return;
     document.addEventListener('click', e => {
-      if (menu.open && !menu.contains(e.target)) menu.open = false;
+      for (const menu of menus) if (menu.open && !menu.contains(e.target)) menu.open = false;
     });
     document.addEventListener('keydown', e => {
-      if (e.key !== 'Escape' || !menu.open) return;
-      menu.open = false;
-      menu.querySelector('summary').focus();
+      if (e.key !== 'Escape') return;
+      for (const menu of menus) {
+        if (!menu.open) continue;
+        menu.open = false;
+        menu.querySelector('summary').focus();
+      }
     });
   }
 
@@ -187,7 +191,7 @@
 
   adaptDownloads();
   tickTray();
-  closeLangMenu();
+  closeMenus();
   playTour();
   filmDialog();
 })();
