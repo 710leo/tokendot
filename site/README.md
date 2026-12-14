@@ -1,6 +1,6 @@
 # TokenDot website
 
-A static site with no build step: a home page and a privacy page in each language (`index.html` and `privacy/index.html` in English; the same two under `zh/` for Simplified Chinese, `zh-hant/` for Traditional Chinese, `ja/` for Japanese and `ko/` for Korean), `404.html`, one stylesheet (`styles.css`) and two scripts (`site.js`, and `analytics.js` for Google Analytics). The folder is uploaded to Cloudflare Pages as it is. Apart from Google Analytics, the pages request nothing from other origins; `_headers` sets a Content-Security-Policy that allows only Google's tag and the addresses it sends to, so there are no inline scripts or `style` attributes. `site.js` is optional: without it the download buttons point at the install section, the tray panel shows fixed numbers and the language menu closes only when its button is clicked again.
+A static site with no build step: a home page and a privacy page in each language (`index.html` and `privacy/index.html` in English; the same two under `zh/` for Simplified Chinese, `zh-hant/` for Traditional Chinese, `ja/` for Japanese and `ko/` for Korean), `404.html`, one stylesheet (`styles.css`) and two scripts (`site.js`, and `analytics.js` for Google Analytics). The folder is uploaded to Cloudflare Pages as it is. Apart from Google Analytics, the pages request nothing from other origins; `_headers` sets a Content-Security-Policy that allows only Google's tag and the addresses it sends to, so there are no inline scripts or `style` attributes. `site.js` is optional: without it the download buttons point at the install section, the tray panel shows fixed numbers, the language menu closes only when its button is clicked again, the tour plays only when its play button is pressed and the film link opens the video file.
 
 ## Preview
 
@@ -46,6 +46,22 @@ The script fails if the tray panel no longer fits the image. `favicon.svg` is dr
 
 Assets are cached for 30 days (`_headers`). A regenerated file keeps its name, so returning visitors may see the old one until their cache expires.
 
+## Tour and film
+
+The tour under the hero has no sound. `site.js` plays it in a loop while at least half of it is on screen, and leaves it paused when the visitor asks for reduced motion or data saving, or pauses it themselves.
+
+The film is the 58-second promo from `promo/` (see [promo/README.md](../promo/README.md)), with sound. The link after the hero's buttons opens it in a dialog, and a link to `#film` (the READMEs use one) opens the dialog when the page loads. The English page and the Traditional Chinese, Japanese and Korean pages play `film-en.mp4`; the Simplified Chinese page plays `film-zh.mp4`. They are the 720p copies of the promo films. Like the promo's other MP4s they are not in the repository, so copy them in before every deploy. The posters (`film-<lang>.webp`) are committed:
+
+```sh
+for l in en zh; do
+  cp promo/share/TokenDot-$l-720p.mp4 site/assets/film-$l.mp4
+  sips -s format png --resampleWidth 1280 promo/covers/TokenDot-$l.jpg --out /tmp/film-$l.png
+  cwebp -q 80 -m 6 -sharp_yuv /tmp/film-$l.png -o site/assets/film-$l.webp
+done
+```
+
+Each file is about 8.5 MB. Cloudflare Pages takes files up to 25 MiB, which is why the site does not use the 1080p film.
+
 ## Version number
 
 The version appears in several places in every home page: `data-version` on the `<html>` element, the download links in the install section and in the JSON-LD block's `downloadUrl` (`releases/download/v0.1.0/TokenDot-0.1.0-…`), and the version line under the install section's button (`Version 0.1.0`, `版本 0.1.0`, and the link to the release notes at `releases/tag/v0.1.0`). Releasing a new version means replacing the version string everywhere in those pages, for example:
@@ -71,7 +87,7 @@ The privacy page in each language says which cookies are set, what Google receiv
 
 ## Deploy
 
-Upload the folder with Wrangler, for example:
+Check that the film files are in place (see Tour and film): `ls site/assets/film-*.mp4` lists two files. Then upload the folder with Wrangler, for example:
 
 ```sh
 npx wrangler pages deploy site --project-name <project> --branch main

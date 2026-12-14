@@ -22,6 +22,8 @@ TokenDot 对 coding agent 无侵入：只读取 coding agent 已经写在你电�
 
 <sub>动图和截图使用的是内置样例数据。</sub>
 
+▶ [观看 1 分钟介绍视频](https://tokendot.app/zh/#film)（有声音）。
+
 TokenDot 是桌面应用，支持 macOS、Windows 和 Linux：
 
 | 系统 | 形态 | 安装 |

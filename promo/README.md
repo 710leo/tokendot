@@ -89,3 +89,5 @@ for lang in zh en; do
     -g 60 -movflags +faststart -c:a copy "share/TokenDot-$lang-720p.mp4"
 done
 ```
+
+The website plays the 720p copies and uses the landscape covers as posters. After re-rendering, copy them into `site/` as [site/README.md](../site/README.md#tour-and-film) describes.

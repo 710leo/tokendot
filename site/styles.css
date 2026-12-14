@@ -211,6 +211,31 @@ h1:is(:lang(zh), :lang(ja), :lang(ko)) { line-height: 1.2; letter-spacing: 0; }
 .window video { width: 100%; aspect-ratio: 1280 / 800; background: var(--surface); }
 .caption { margin-top: 12px; font-size: 13px; color: var(--ink-2); }
 
+/* Added: the film. A play link after the hero's buttons; site.js plays the film with sound in a dialog
+   over a dark backdrop, and without the script the link opens the file. */
+.film-link {
+  display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 8px;
+  font-size: 15px; font-weight: 600; text-decoration: none; white-space: nowrap;
+}
+.film-link:hover { text-decoration: underline; }
+.film-link svg { flex: none; }
+/* As wide as the page column, and no taller than the window leaves room for. */
+.film {
+  width: min(var(--max), calc(100vw - 2 * var(--pad)), calc((100vh - 120px) * 16 / 9));
+  max-width: none; max-height: none; padding: 0; border: 0; overflow: visible;
+  background: transparent; color: var(--surface);
+}
+.film::backdrop { background: rgba(20, 20, 19, 0.86); }
+.film-bar { display: flex; justify-content: flex-end; margin-bottom: 8px; }
+.film-note { margin-top: 12px; font-size: 13px; color: rgba(250, 249, 245, 0.72); }
+.film-close {
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 36px; height: 36px; margin-right: -8px; padding: 0; border: 0; border-radius: 6px;
+  background: transparent; color: inherit; cursor: pointer;
+}
+.film-close:hover { background: rgba(250, 249, 245, 0.12); }
+.film video { width: 100%; aspect-ratio: 16 / 9; border-radius: 8px; background: #000; }
+
 /* Sections */
 .section { padding: 88px 0; border-top: 1px solid var(--line); }
 h2 { font-size: 28px; font-weight: 600; line-height: 1.25; text-wrap: balance; }

@@ -1,8 +1,10 @@
 // TokenDot website. The page works without this file; it only
 // 1. points the download buttons at the visitor's system and moves that
 //    system's download card first,
-// 2. adds sample tokens to the hero's tray panel every few seconds, and
-// 3. closes the language menu on a click outside it or on Escape.
+// 2. adds sample tokens to the hero's tray panel every few seconds,
+// 3. closes the language menu on a click outside it or on Escape,
+// 4. plays the silent tour while it is on screen, and
+// 5. plays the film in a dialog instead of opening the file.
 (() => {
   'use strict';
 
@@ -122,7 +124,70 @@
     });
   }
 
+  // The tour has no sound, so it plays on its own once it is mostly on screen and pauses when it
+  // leaves. It stays still when the visitor asks for less motion or to save data, and once they pause
+  // it themselves; the controls are always there.
+  function playTour() {
+    const video = document.querySelector('.tour video');
+    if (!video || !('IntersectionObserver' in window)) return;
+    if (navigator.connection && navigator.connection.saveData) return;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let onScreen = false;
+    let held = false;
+    let ours = false;
+
+    const update = () => {
+      if (onScreen && !held && !reduce.matches) {
+        if (video.paused) video.play().catch(() => {});
+      } else if (!video.paused) {
+        ours = true;
+        video.pause();
+      }
+    };
+    video.addEventListener('pause', () => {
+      if (!ours) held = true;
+      ours = false;
+    });
+    video.addEventListener('play', () => { held = false; });
+    new IntersectionObserver(entries => {
+      onScreen = entries[entries.length - 1].isIntersecting;
+      update();
+    }, { threshold: 0.5 }).observe(video);
+    if (reduce.addEventListener) reduce.addEventListener('change', update);
+  }
+
+  // The film has sound, so it only plays after a click, in a dialog with its own controls. The poster
+  // and the file load on the first open. A link to #film, as in the READMEs, opens the dialog on load;
+  // the browser may then wait for a click on play.
+  function filmDialog() {
+    const link = document.querySelector('[data-film]');
+    const dialog = document.querySelector('dialog.film');
+    if (!link || !dialog || typeof dialog.showModal !== 'function') return;
+    const video = dialog.querySelector('video');
+    const open = () => {
+      if (!video.poster && video.dataset.poster) video.poster = video.dataset.poster;
+      if (!dialog.open) dialog.showModal();
+      video.play().catch(() => {});
+    };
+    link.addEventListener('click', e => {
+      e.preventDefault();
+      open();
+    });
+    dialog.querySelector('.film-close').addEventListener('click', () => dialog.close());
+    // The dialog has no padding, so a click on the element itself is a click on the backdrop.
+    dialog.addEventListener('click', e => {
+      if (e.target === dialog) dialog.close();
+    });
+    dialog.addEventListener('close', () => {
+      video.pause();
+      if (location.hash === '#film') history.replaceState(null, '', location.pathname + location.search);
+    });
+    if (location.hash === '#film') open();
+  }
+
   adaptDownloads();
   tickTray();
   closeLangMenu();
+  playTour();
+  filmDialog();
 })();

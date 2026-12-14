@@ -22,6 +22,8 @@ TokenDot은 에이전트가 이미 내 컴퓨터에 기록하는 세션 파일�
 
 <sub>애니메이션과 스크린샷은 기본 제공 샘플 데이터를 사용합니다.</sub>
 
+▶ [1분 소개 영상 보기](https://tokendot.app/ko/#film)(영어, 소리 있음)
+
 TokenDot은 macOS, Windows, Linux용 데스크톱 앱입니다.
 
 | 시스템 | 제공 형태 | 설치 |

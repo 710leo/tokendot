@@ -27,6 +27,7 @@ __pycache__/
 # rendered promo videos (rebuild with promo/src/render.py)
 /promo/*.mp4
 /promo/share/
+/site/assets/film-*.mp4
 
 # Cloudflare CLI caches (written by cf and wrangler when deploying site/)
 /.cloudflare/

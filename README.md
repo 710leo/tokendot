@@ -22,6 +22,8 @@ TokenDot only reads the session files those agents already write on your machine
 
 <sub>The animation and screenshots use the built-in sample data.</sub>
 
+▶ [Watch the 1-minute film](https://tokendot.app/#film), with sound.
+
 TokenDot is a desktop app for macOS, Windows and Linux:
 
 | System | What you get | Install |

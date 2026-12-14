@@ -17,7 +17,7 @@
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="assets/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
-<link rel="stylesheet" href="styles.css?v=2f234ab3">
+<link rel="stylesheet" href="styles.css?v=dbcb59f3">
 <script src="analytics.js" async></script>
 <script src="site.js" defer></script>
 <meta property="og:type" content="website">
@@ -101,6 +101,7 @@
         <div class="actions">
           <a class="btn btn-primary btn-lg" href="#install" data-download data-label-mac="Download for macOS" data-label-win="Download for Windows" data-label-linux="Download for Linux">Download</a>
           <a class="btn btn-secondary btn-lg" href="https://github.com/710leo/tokendot" rel="noopener">View on GitHub</a>
+          <a class="film-link" id="film" href="assets/film-en.mp4" data-film><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><circle cx="9" cy="9" r="8.2"/><path d="M7.3 5.9v6.2L12.3 9z" fill="currentColor" stroke="none"/></svg>Watch the 1-minute film</a>
         </div>
         <p class="fine">Free and open source. It only reads session files on your machine. For macOS 12 or later, Windows 10 or later and Linux: <a class="nobr" href="#install">all downloads</a>.</p>
       </div>
@@ -154,7 +155,7 @@
   <div class="wrap">
     <figure class="tour" id="tour">
       <div class="window">
-        <video controls muted playsinline preload="none" width="1280" height="800" poster="assets/tour-en.webp" aria-label="A 30-second tour: tokens per day by model, cost, turn time by model, interrupted turns and errors, a session's turns and tool calls, findings, and the tray panel">
+        <video controls muted loop playsinline preload="none" width="1280" height="800" poster="assets/tour-en.webp" aria-label="A 30-second tour: tokens per day by model, cost, turn time by model, interrupted turns and errors, a session's turns and tool calls, findings, and the tray panel">
           <source src="assets/tour-en.mp4" type="video/mp4">
         </video>
       </div>
@@ -335,6 +336,15 @@
     </div>
   </section>
 
+  <dialog class="film" aria-label="The TokenDot film, 58 seconds, with sound">
+    <div class="film-bar">
+      <button class="film-close" type="button" aria-label="Close"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15"/></svg></button>
+    </div>
+    <video controls playsinline preload="none" width="1280" height="720" data-poster="assets/film-en.webp" aria-label="The TokenDot film: a failed Bash call in a turn, latency percentiles, slow uploads, prompt cache rebuilds, weekly Insights and plan limits">
+      <source src="assets/film-en.mp4" type="video/mp4">
+    </video>
+    <p class="film-note">The numbers in the film are illustrative.</p>
+  </dialog>
 </main>
 
 <footer class="site-foot">

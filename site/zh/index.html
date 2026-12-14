@@ -17,7 +17,7 @@
 <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="../assets/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
-<link rel="stylesheet" href="../styles.css?v=2f234ab3">
+<link rel="stylesheet" href="../styles.css?v=dbcb59f3">
 <script src="../analytics.js" async></script>
 <script src="../site.js" defer></script>
 <meta property="og:type" content="website">
@@ -101,6 +101,7 @@
         <div class="actions">
           <a class="btn btn-primary btn-lg" href="#install" data-download data-label-mac="下载 macOS 版" data-label-win="下载 Windows 版" data-label-linux="下载 Linux 版">下载</a>
           <a class="btn btn-secondary btn-lg" href="https://github.com/710leo/tokendot" rel="noopener">在 GitHub 查看</a>
+          <a class="film-link" id="film" href="../assets/film-zh.mp4" data-film><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><circle cx="9" cy="9" r="8.2"/><path d="M7.3 5.9v6.2L12.3 9z" fill="currentColor" stroke="none"/></svg>观看 1 分钟介绍视频</a>
         </div>
         <p class="fine">免费开源，只读本机的会话文件。支持 macOS 12 及以上、Windows 10 及以上和 Linux，<a class="nobr" href="#install">查看全部安装包</a>。</p>
       </div>
@@ -154,7 +155,7 @@
   <div class="wrap">
     <figure class="tour" id="tour">
       <div class="window">
-        <video controls muted playsinline preload="none" width="1280" height="800" poster="../assets/tour-zh.webp" aria-label="30 秒演示：按模型的每日 Token、费用、各模型回合耗时、中断和错误、一个会话的回合与工具调用、发现，以及托盘面板">
+        <video controls muted loop playsinline preload="none" width="1280" height="800" poster="../assets/tour-zh.webp" aria-label="30 秒演示：按模型的每日 Token、费用、各模型回合耗时、中断和错误、一个会话的回合与工具调用、发现，以及托盘面板">
           <source src="../assets/tour-zh.mp4" type="video/mp4">
         </video>
       </div>
@@ -335,6 +336,15 @@
     </div>
   </section>
 
+  <dialog class="film" aria-label="TokenDot 介绍视频，58 秒，有声音">
+    <div class="film-bar">
+      <button class="film-close" type="button" aria-label="关闭"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15"/></svg></button>
+    </div>
+    <video controls playsinline preload="none" width="1280" height="720" data-poster="../assets/film-zh.webp" aria-label="TokenDot 介绍视频：一个回合里失败的 Bash 调用、耗时分位数、上传慢、提示缓存重建、每周洞察和套餐额度">
+      <source src="../assets/film-zh.mp4" type="video/mp4">
+    </video>
+    <p class="film-note">片中的数字只是示意。</p>
+  </dialog>
 </main>
 
 <footer class="site-foot">
