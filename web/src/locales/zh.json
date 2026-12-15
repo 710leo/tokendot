@@ -1003,7 +1003,7 @@
   "stats.yield.segmentCount_other": "{count} 段",
   "stats.yield.segments": "段数",
   "stats.yield.series": "{model} · {agent}",
-  "stats.yield.title": "每 1% 周额度换到多少",
+  "stats.yield.title": "1% 周额度能用多少",
   "stats.yield.tokens": "Token 合计",
   "stats.yield.tokensTip": "中间一半的段在 {lo}–{hi} 之间。一整周额度约合 {week}。",
   "stats.yield.uncached": "不含缓存读",
