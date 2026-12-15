@@ -2,8 +2,6 @@ package store
 
 import (
 	"context"
-
-	"github.com/710leo/tokendot/internal/model"
 )
 
 // limitReading is one stored reading of a plan-limit window.
@@ -89,6 +87,13 @@ func (s *Store) LimitStats(ctx context.Context, q StatsQuery) (LimitStats, error
 	return out, nil
 }
 
+// cycleSlack is how far apart the reset times of two readings of one quota
+// cycle can be. Codex's drift by up to seven minutes within a cycle, and a
+// reading that missed the cycle started a new one whose whole share counted
+// as consumed. A new cycle resets a window length after the last one, or
+// hours to days off when the provider resets early.
+const cycleSlack = 15 * 60_000
+
 // limitCycle tracks the monotonic high-water mark of one active quota cycle.
 // Concurrent sessions can report slightly older lower percentages for the same
 // resets_at, so tracking the high-water mark per cycle prevents double counting.
@@ -123,7 +128,7 @@ func limitDeltas(bs []int64, from, to, window, first int64, rs []limitReading) [
 		for i := range cycles {
 			c := &cycles[i]
 			if r.resetsAt > 0 && c.resetsAt > 0 {
-				if abs64(c.resetsAt-r.resetsAt) <= model.ResetSlack {
+				if abs64(c.resetsAt-r.resetsAt) <= cycleSlack {
 					idx = i
 					break
 				}

@@ -177,3 +177,24 @@ func fmtLimits(ls LimitStats) string {
 	}
 	return out
 }
+
+func TestLimitStatsResetDrift(t *testing.T) {
+	ctx := context.Background()
+	s := openTest(t)
+	// Codex's reset time drifts by minutes within one cycle; the drifted
+	// readings are the same cycle, not new ones whose share counts again.
+	reset := base + 7*day
+	applyOK(t, s, Batch{RateLimits: []model.RateLimit{
+		reading("codex", 10080, base, 0, reset),
+		reading("codex", 10080, base+hourMS, 5, reset+4*minute),
+		reading("codex", 10080, base+2*hourMS, 5, reset),
+		reading("codex", 10080, base+3*hourMS, 8, reset+7*minute),
+	}})
+	got, err := s.LimitStats(ctx, StatsQuery{Filter: Filter{From: base, To: base + day}, Bucket: BucketDay})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Series) != 1 || got.Series[0].Total != 8 {
+		t.Errorf("drifting resets: %s, want a total of 8", fmtLimits(got))
+	}
+}
