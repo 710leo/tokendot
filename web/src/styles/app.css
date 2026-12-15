@@ -972,6 +972,9 @@ body.popover-route { background: transparent; overflow: hidden; }
 .lim-agent { grid-column: 1 / -1; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; min-height: 22px; }
 .lim-group + .lim-group .lim-agent { margin-top: 6px; }
 .lim-agent-name { flex: none; font-weight: 600; white-space: nowrap; }
+/* Added: the agent's mark before its name, 13px, lowered so its middle sits on the middle of the capitals and the
+   line keeps its baseline. A mark with no brand color of its own takes the name's ink. */
+.lim-agent-logo { width: 13px; height: 13px; margin-right: 6px; vertical-align: calc(0.35em - 6.5px); fill: currentColor; overflow: visible; }
 .lim-none { font-size: 12px; color: var(--ink-2); }
 .limit-win { display: flex; align-items: center; min-height: 24px; color: var(--ink-2); white-space: nowrap; }
 .pop-limits .meter { height: 6px; border-radius: 3px; margin: 0; }

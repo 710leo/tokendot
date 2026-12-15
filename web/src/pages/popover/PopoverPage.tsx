@@ -13,6 +13,7 @@ import { OTHER, OTHER_KEY, slotColor, slotsFor } from '../../lib/colors';
 import { countdown, countdownShort, fmtDayTime, fmtTime, fmtTok, fmtTokIn, fmtUSD, windowName, windowShort } from '../../lib/format';
 import { tokensOf } from '../../lib/metrics';
 import { timeZone } from '../../lib/time';
+import { AgentLogo } from './AgentLogo';
 import { codexResetView, type CodexResetView } from './codexReset';
 import { geminiResetView, type GeminiResetView } from './geminiReset';
 import { hasClaudeCode } from './limits';
@@ -318,7 +319,7 @@ function TodayView({ d, codex, gemini, codexResetHost, codexReset, codexView, ge
           ) : showClaudeMissing ? (
             <div className="lim-group" data-agent="claude-code">
               <div className="lim-agent">
-                <span className="lim-agent-name">Claude Code</span>
+                <span className="lim-agent-name"><AgentLogo agent="claude-code" />Claude Code</span>
                 <Hint className="lim-none" tip={t('popover.ccLimitWhy')}>
                   {t('popover.ccLimitNone')}
                 </Hint>
@@ -338,12 +339,12 @@ function TodayView({ d, codex, gemini, codexResetHost, codexReset, codexView, ge
   );
 }
 
-/** An agent's line, with its reset reminder at the right end, then one row per limit window. */
+/** An agent's line, its mark and name with its reset reminder at the right end, then one row per limit window. */
 function LimitGroup({ agent, rows, now, note }: { agent: string; rows: RateLimitRow[]; now: number; note?: ReactNode }) {
   return (
     <div className="lim-group" data-agent={rows[0]?.agent}>
       <div className="lim-agent">
-        <span className="lim-agent-name">{agent}</span>
+        <span className="lim-agent-name"><AgentLogo agent={rows[0]?.agent} />{agent}</span>
         {note}
       </div>
       {rows.map(r => <LimitRow key={r.name} agent={agent} r={r} now={now} />)}
