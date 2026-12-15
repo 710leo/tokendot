@@ -41,7 +41,7 @@ Each film works on mute and has an original instrumental score and sound effects
 - [Trace data](src/media/trace.json) comes from [MockStore](../web/mock/data.ts) with the clock fixed at 11:11 on December 13, 2026 in Singapore. The selected session is `cc-22656b50`, turn 19. The comparison covers November 14 through December 13. Each row of the [span table](../web/src/pages/usage/SpanTable.tsx) is enlarged with bars scaled to that row’s P99. The [model speed view](../web/src/pages/usage/ModelSpeedBlock.tsx) uses the available timing samples for each metric.
 - The [upload estimate](../internal/store/upload.go) compares cache hits in Claude Code with request sizes under 0.5 MB and at least 2 MB. The [upload panel](../web/src/pages/usage/UploadBlock.tsx) reports the median extra wait per MB and offers a next step. The film redraws the trend and highlights a day at 2.7 seconds per MB. Longer contexts can contribute to the wait. The estimate covers the whole upload path and cannot identify a specific slow hop.
 - The [sample finding](../web/mock/findings.ts) counts uncached input. Potential savings depend on the task. The [sample report](../web/mock/insight.ts) illustrates optional model analysis, which is off by default. Generating a report sends summaries to the selected provider through the user's `claude` or `codex` CLI. See [Your data](../README.md#your-data).
-- The tray follows [PopoverPage](../web/src/pages/popover/PopoverPage.tsx) and the [sample quota responses](../web/mock/plugin.ts). Claude Code limits require [status line setup](../README.md#claude-code-plan-limits). The panel also shows Gemini in Antigravity and, when enabled, Kimi Code. [Codex Reset](https://codex-reset.com/) and [NextReset](https://nextreset.org/) track announcements. A notice can precede an account's actual reset.
+- The tray follows [PopoverPage](../web/src/pages/popover/PopoverPage.tsx) and the [sample quota responses](../web/mock/plugin.ts). The [four agent marks](src/media/agents/) use the Simple Icons (CC0) paths, colors and view boxes from [AgentLogo.tsx](../web/src/pages/popover/AgentLogo.tsx). Claude Code limits require [status line setup](../README.md#claude-code-plan-limits). The panel also shows Gemini in Antigravity and, when enabled, Kimi Code. [Codex Reset](https://codex-reset.com/) and [NextReset](https://nextreset.org/) track announcements. A notice can precede an account's actual reset.
 
 ## Render the films
 
@@ -61,10 +61,10 @@ for cut in --upload-cut --teaser; do
 done
 ```
 
-[film.py](src/film.py) draws the scenes, [timing.py](src/timing.py) defines the cuts and [sound.py](src/sound.py) synthesizes the score and sound effects. For a quick review of the opening and the upload scene, use a separate preview directory.
+[film.py](src/film.py) draws the scenes, [timing.py](src/timing.py) defines the cuts and [sound.py](src/sound.py) synthesizes the score and sound effects. To check the app icon beside the TokenDot name, the upload suggestion and the tray marks, render stills in a separate preview directory.
 
 ```sh
-uv run promo/src/render.py --still 0.87 2.5 3.6 5.1 23.5 25.7 27.8 52 --out /tmp/tokendot-stills
+uv run promo/src/render.py --still 0.87 2.5 3.6 5.1 23.5 25.7 28 46 52 56 --out /tmp/tokendot-stills
 uv run promo/src/render.py --proof --short 540 --fps 30 --upload-cut --out /tmp/tokendot-preview
 ```
 

@@ -246,10 +246,19 @@ def rise(s, x, y, size, t, start, dur=0.63, w=2, c=INK, a=1, align="left", maxw=
         )
 
 
+def brand_mark(x, y, size, a=1):
+    if a <= 0.001:
+        return
+    layer(a)
+    rect(x - size / 2, y - size / 2, size, size, size * 0.22, INK)
+    ball(x, y, size * 0.20, PAPER)
+    pop()
+
+
 def brand(x, y, size=41, a=1, align="left"):
     if align == "center":
         x -= (tw("TokenDot", size, 2) + size * 0.98) / 2
-    ball(x + size * 0.31, y, size * 0.31, CLAY, a)
+    brand_mark(x + size * 0.31, y, size * 0.62, a)
     text("TokenDot", x + size * 0.95, y, size, 2, a=a)
 
 
@@ -1306,6 +1315,13 @@ def insights(t):
         pop()
 
 
+@CACHE
+def agent_logo(agent):
+    # Simple Icons (CC0), with the colors and view boxes from AgentLogo.tsx.
+    name = agent.lower().replace(" ", "-")
+    return sk.SVGDOM.MakeFromStream(sk.FILEStream(str(ROOT / "media" / "agents" / f"{name}.svg")))
+
+
 def quota_panel(t, reset):
     # Match the compact 5h / 7d rows in PopoverPage, using only mock values.
     # The source badges are independent of each account's regular reset timers.
@@ -1327,7 +1343,14 @@ def quota_panel(t, reset):
     for i, (agent, meters, msg) in enumerate(data):
         y = 133 + 181 * i
         fade = out(t, 0.07 + 0.085 * i, 0.69 + 0.085 * i)
-        text(agent, 37, y, 34, 2, INK, fade)
+        # The app uses a 13 px mark and a 6 px gap at a 13 px font size.
+        size = 34
+        push(37, y - size / 2, size / 24)
+        layer(fade)
+        agent_logo(agent).render(cn)
+        pop()
+        pop()
+        text(agent, 37 + size * (1 + 6 / 13), y, size, 2, INK, fade)
         if msg:
             width = tw(msg, 28, 2)
             pos = 747 - width
@@ -2166,9 +2189,9 @@ def upload_story(t):
             rise("to the first-token wait.", x, y0 + 460, 56, t, 3.66, 0.54, 2, INK, second, align, w)
     if t > 5.7:
         label = L("TokenDot 的建议", "TokenDot’s suggestion")
-        lx = x - tw(label, 40, 1) / 2 - 6 if V else x
-        ball(lx + 6, y, 11, CLAY, e(t, 5.73, 6.02))
-        rise(label, lx + 30, y, 40, t, 5.75, 0.4, 1, SOFT)
+        lx = x - (tw(label, 40, 1) + 35) / 2 if V else x
+        brand_mark(lx + 11, y, 22, e(t, 5.73, 6.02))
+        rise(label, lx + 35, y, 40, t, 5.75, 0.4, 1, SOFT)
         rise(
             L("可能慢在上传", "Uploads may be slow"),
             x,
