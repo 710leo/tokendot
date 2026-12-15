@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useI18n } from '../../app/i18n';
 import { useResource } from '../../app/useResource';
 import { Chart, type ChartSeries } from '../../charts/Chart';
@@ -14,7 +14,7 @@ import { dayKey } from '../../lib/time';
 import { EmptyState } from '../EmptyState';
 import { colorsFor } from './colors';
 import { StatBlock } from './StatBlock';
-import { columnValue, drawYieldImage, imageColumns, imageRows, pageTheme, type YieldImageSpec } from './yieldImage';
+import { columnValue, defaultPick, drawYieldImage, IMAGE_MAX_ROWS, imageColumns, imageRows, pageTheme, rankRows, rowKey, type YieldImageSpec } from './yieldImage';
 
 const WEEKLY_WINDOW_MINUTES = 7 * 24 * 60;
 /** Below this many segments a row's medians are shown muted: one or two segments are not much to go by. */
@@ -24,40 +24,96 @@ const MAX_LINES = 6;
 
 const measureOf = (r: LimitYieldRow, m: YieldMeasure) => (m === 'tokens' ? r.tokens : m === 'uncached' ? r.uncached : r.cost_usd);
 
-/** The table's rows: each agent's models, most segments first. */
-const rowsOf = (windows: LimitYieldWindow[]) => windows.flatMap(w => w.models.map(r => ({ ...r, agent: w.agent })));
+type AgentRow = LimitYieldRow & { agent: Agent };
 
-/** What the share image shows: the models ranked by the chosen measure, which gets a bar. */
-function imageSpec(rows: (LimitYieldRow & { agent: Agent })[], measure: YieldMeasure, from: number, to: number, t: Translate, lang: Lang): YieldImageSpec {
-  const color = colorsFor('model', rows.map(r => r.model));
+/** The table's rows: each agent's models, most segments first. */
+const rowsOf = (windows: LimitYieldWindow[]): AgentRow[] => windows.flatMap(w => w.models.map(r => ({ ...r, agent: w.agent })));
+
+/**
+ * What the share image shows: the models picked, ranked by the chosen measure,
+ * which gets a bar. How the numbers are measured (segments, the model share)
+ * stays in the block's note: the image says only what a reader needs.
+ */
+function imageSpec(shown: AgentRow[], measure: YieldMeasure, from: number, to: number, t: Translate, lang: Lang): YieldImageSpec {
   const cols = imageColumns(measure);
   const fmtCol = (v: number | null, c: string) => (c === 'cost' ? fmtUSD(v) : fmtTok(v));
-  const shown = imageRows(rows, measure);
   const few = shown.some(r => r.segments < FEW_SEGMENTS);
   const end = Math.min(to, Date.now()) - 1;
   const sameYear = new Date(from).getFullYear() === new Date(end).getFullYear();
   return {
     title: t('stats.yield.title'),
     period: t('usage.rangeSub', { from: sameYear ? fmtDay(from, lang) : fmtFullDay(from, lang), to: fmtFullDay(end, lang) }),
-    sub: t('stats.yield.imageSub', { share: Math.round(YIELD_MODEL_SHARE * 100) }),
     heads: [t('group.model'), ...cols.map(c => t('stats.yield.' + c))],
     rows: shown.map(r => {
       const primary = columnValue(r, cols[0]!);
       return {
         model: r.model,
         agent: r.agent,
-        meta: t('stats.yield.imageMeta', { agent: t('agent.' + r.agent), segments: t('stats.yield.segmentCount', { n: r.segments, count: fmtInt(r.segments) }) }),
-        color: color(r.model),
+        meta: t('agent.' + r.agent),
         values: cols.map(c => fmtCol(columnValue(r, c), c)),
         primary,
         week: primary == null ? null : t('stats.yield.imageWeek', { week: fmtCol(primary * 100, cols[0]!) }),
         few: r.segments < FEW_SEGMENTS,
       };
     }),
-    note: t('stats.yield.imageNote') + (few ? ' ' + t('stats.yield.imageFew', { n: FEW_SEGMENTS }) : ''),
+    note: t('stats.yield.imageNote') + (few ? ' ' + t('stats.yield.imageFew') : ''),
     slogan: t('share.slogan'),
     site: 'tokendot.app',
   };
+}
+
+/**
+ * The share dialog of the block, with a pill per model above the preview: the
+ * image lists the models ticked, from one up to IMAGE_MAX_ROWS of them. It
+ * opens with the first IMAGE_MAX_ROWS by the chosen measure ticked. A model
+ * name two agents report gets its agent in the pill.
+ */
+function YieldShareDialog({ rows, measure, from, to, onClose }: { rows: AgentRow[]; measure: YieldMeasure; from: number; to: number; onClose: () => void }) {
+  const { t, lang } = useI18n();
+  const labelId = useId();
+  const ranked = rankRows(rows, measure);
+  const [picked, setPicked] = useState(() => defaultPick(ranked));
+  const shown = imageRows(ranked, picked);
+  const full = picked.size >= IMAGE_MAX_ROWS;
+  const shared = (r: AgentRow) => ranked.some(o => o.model === r.model && o.agent !== r.agent);
+  const toggle = (key: string) =>
+    setPicked(p => {
+      const next = new Set(p);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
+
+  return (
+    <ShareImageDialog
+      title={t('share.title')}
+      alt={t('stats.yield.imageAlt', { title: t('stats.yield.title'), models: shown.map(r => r.model).join(', ') })}
+      fileName={`tokendot-quota-${dayKey(Date.now())}.png`}
+      drawKey={shown.map(rowKey).join('\n')}
+      draw={() => drawYieldImage(imageSpec(shown, measure, from, to, t, lang), pageTheme())}
+      onClose={onClose}
+    >
+      {ranked.length > 1 && (
+        <div className="share-picks" role="group" aria-labelledby={labelId} data-testid="share-picks">
+          <span id={labelId} className="share-picks-label">
+            {t('stats.yield.imagePick')}
+          </span>
+          {ranked.map(r => {
+            const key = rowKey(r);
+            const on = picked.has(key);
+            // The last model ticked stays; once the image is full, the rest wait.
+            const locked = on ? picked.size === 1 : full;
+            return (
+              <label key={key} className={'share-pick' + (on ? ' on' : '')} aria-disabled={locked || undefined}>
+                <input type="checkbox" checked={on} disabled={locked} onChange={() => toggle(key)} />
+                {shared(r) ? t('stats.yield.imagePickShared', { model: r.model, agent: t('agent.' + r.agent) }) : r.model}
+              </label>
+            );
+          })}
+          {ranked.length > IMAGE_MAX_ROWS && <span className="share-picks-note">{t('stats.yield.imagePickMax', { n: IMAGE_MAX_ROWS })}</span>}
+        </div>
+      )}
+    </ShareImageDialog>
+  );
 }
 
 /** At most eight x labels, counted back from the latest cycle. */
@@ -112,15 +168,7 @@ export function LimitYieldBlock({ from, to, agent, ignored, measure, onMeasure }
         </>
       }
     >
-      {sharing && shareRows.length > 0 && (
-        <ShareImageDialog
-          title={t('share.title')}
-          alt={t('stats.yield.imageAlt', { title: t('stats.yield.title'), models: imageRows(shareRows, measure).map(r => r.model).join(', ') })}
-          fileName={`tokendot-quota-${dayKey(Date.now())}.png`}
-          draw={() => drawYieldImage(imageSpec(shareRows, measure, from, to, t, lang), pageTheme())}
-          onClose={() => setSharing(false)}
-        />
-      )}
+      {sharing && shareRows.length > 0 && <YieldShareDialog rows={shareRows} measure={measure} from={from} to={to} onClose={() => setSharing(false)} />}
       <Block res={res} what={t('block.limitYield')} skeleton={<TableSkeleton rows={4} cols={6} />} minHeight={200}>
         {({ windows }) => {
           if (!windows.length) return <EmptyState>{t('stats.yield.none', { pct })}</EmptyState>;

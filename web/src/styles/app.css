@@ -450,7 +450,7 @@ table.upload-bins td { font-variant-numeric: tabular-nums; }
 .link-btn.show-all { margin: 8px 0 0; }
 .tip-note { margin-top: 2px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .line-legend { justify-content: flex-start; margin-top: 8px; }
-/* Added: a modal preview of a share image, with Save and Copy. The body fills the dialog, so a click on the dialog itself is on the backdrop. */
+/* Added: a modal preview of a share image, with Save and Copy, and above it pills for what the image shows. The body fills the dialog, so a click on the dialog itself is on the backdrop. */
 .share-dialog {
   width: min(760px, calc(100vw - 48px)); max-height: calc(100vh - 48px); padding: 0;
   border: 1px solid var(--line-strong); border-radius: 8px; background: var(--raised); box-shadow: var(--overlay-shadow); color: var(--ink);
@@ -460,7 +460,19 @@ table.upload-bins td { font-variant-numeric: tabular-nums; }
 .share-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .share-head h2 { font-size: 14px; font-weight: 600; }
 .share-close { width: 26px; padding: 0; font-size: 18px; line-height: 1; }
-.share-preview { overflow: auto; max-height: calc(100vh - 180px); border: 1px solid var(--line); border-radius: 6px; background: var(--well); }
+.share-picks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.share-picks-label { margin-right: 4px; font-size: 12px; color: var(--ink-2); }
+.share-pick {
+  display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px 0 6px;
+  border: 1px solid var(--line-strong); border-radius: 12px; font-size: 12px; color: var(--ink-3); white-space: nowrap; cursor: pointer;
+}
+.share-pick:hover { background: var(--hover); }
+.share-pick.on { border-color: var(--ctl-border); background: var(--selected); color: var(--ink); }
+.share-pick[aria-disabled="true"] { cursor: default; }
+.share-pick[aria-disabled="true"]:not(.on) { opacity: 0.5; }
+.share-pick input { margin: 0; accent-color: var(--ink); }
+.share-picks-note { font-size: 12px; color: var(--ink-3); }
+.share-preview { overflow: auto; max-height: calc(100vh - 240px); border: 1px solid var(--line); border-radius: 6px; background: var(--well); }
 .share-preview img { display: block; width: 100%; height: auto; }
 .share-wait { aspect-ratio: 1200 / 760; background: var(--skeleton); }
 .share-actions { display: flex; align-items: center; gap: 8px; }

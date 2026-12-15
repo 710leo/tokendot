@@ -21,19 +21,28 @@ export function columnValue(r: LimitYieldRow, c: YieldColumn): number | null {
   return c === 'tokens' ? r.tokens : c === 'uncached' ? r.uncached : c === 'output' ? r.output : r.cost_usd;
 }
 
-/** The models the image lists: the most of the chosen measure first, those without a value (unpriced cost) last. */
-export function imageRows<T extends LimitYieldRow>(rows: T[], m: YieldMeasure): T[] {
+/** The models in the order the image lists them: the most of the chosen measure first, those without a value (unpriced cost) last. */
+export function rankRows<T extends LimitYieldRow>(rows: T[], m: YieldMeasure): T[] {
   const v = (r: T) => columnValue(r, m) ?? -1;
-  return [...rows].sort((a, b) => v(b) - v(a)).slice(0, IMAGE_MAX_ROWS);
+  return [...rows].sort((a, b) => v(b) - v(a));
+}
+
+/** A model's key in the picker: two agents can report the same model name. */
+export const rowKey = (r: { agent: Agent; model: string }) => r.agent + '/' + r.model;
+
+/** The models the image lists when the dialog opens: the first IMAGE_MAX_ROWS of rankRows. */
+export const defaultPick = (ranked: { agent: Agent; model: string }[]) => new Set(ranked.slice(0, IMAGE_MAX_ROWS).map(rowKey));
+
+/** The picked models in rankRows order, at most IMAGE_MAX_ROWS of them. */
+export function imageRows<T extends LimitYieldRow & { agent: Agent }>(ranked: T[], picked: ReadonlySet<string>): T[] {
+  return ranked.filter(r => picked.has(rowKey(r))).slice(0, IMAGE_MAX_ROWS);
 }
 
 export interface YieldImageRow {
   model: string;
   agent: Agent;
-  /** The line under the model: its agent and how many segments it rests on. */
+  /** The line under the model: its agent. */
   meta: string;
-  /** A CSS color; var(--sN) is read from the page. */
-  color: string;
   /** The formatted values, in imageColumns order. */
   values: string[];
   /** The first column's value, which sets its bar. */
@@ -48,7 +57,6 @@ export interface YieldImageSpec {
   title: string;
   /** The period, at the top right. */
   period: string;
-  sub: string;
   /** The model column's heading, then the headings in imageColumns order. */
   heads: string[];
   rows: YieldImageRow[];
@@ -82,12 +90,6 @@ export function pageTheme(): ImageTheme {
     lineStrong: v('--line-strong'),
     font: getComputedStyle(document.body).fontFamily,
   };
-}
-
-/** A color for the canvas: var(--name) becomes the page's value of that property. */
-export function cssColor(c: string): string {
-  const m = /^var\((--[\w-]+)\)$/.exec(c);
-  return m ? getComputedStyle(document.documentElement).getPropertyValue(m[1]!).trim() : c;
 }
 
 // Words, single CJK characters and runs of space, so text breaks between
@@ -191,9 +193,9 @@ function drawMark(ctx: CanvasRenderingContext2D, agent: Agent, x: number, y: num
 }
 
 /**
- * The image: TokenDot's mark and the period, the title and how it is
- * measured, one row per model with a bar for the chosen measure, the caveats,
- * and a band with the slogan and the website.
+ * The image: TokenDot's mark and the period, the title, one row per model with a bar for the chosen measure, the caveats,
+ * and a band with the slogan and the website. The bars are all in ink: they
+ * compare one measure, and the agent marks already tell the rows apart.
  */
 export function drawYieldImage(spec: YieldImageSpec, theme: ImageTheme): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
@@ -206,7 +208,6 @@ export function drawYieldImage(spec: YieldImageSpec, theme: ImageTheme): HTMLCan
 
   // Layout first: the height follows how the text wraps.
   const titleLines = wrapText(spec.title, W - 2 * PAD, measureIn(font(700, 44)), 2);
-  const subLines = wrapText(spec.sub, W - 2 * PAD, measureIn(font(400, 20)), 2);
   const headWidths = [MODEL_W, 180, ...OTHER_RIGHTS.map((r, i) => r - (i ? OTHER_RIGHTS[i - 1]! : BAR_X + BAR_W) - 12)];
   const heads = spec.heads.map((h, i) => wrapText(h, headWidths[i]!, measureIn(font(600, 15)), 2));
   const headLines = Math.max(...heads.map(h => h.length));
@@ -214,8 +215,7 @@ export function drawYieldImage(spec: YieldImageSpec, theme: ImageTheme): HTMLCan
 
   const brandY = 56;
   const titleY = brandY + 36 + 44;
-  const subY = titleY + titleLines.length * 56 + 6;
-  const headY = subY + subLines.length * 30 + 40;
+  const headY = titleY + titleLines.length * 56 + 44;
   const rowsY = headY + headLines * 20 + 14;
   const noteY = rowsY + spec.rows.length * ROW_H + 24;
   const bandY = noteY + noteLines.length * 22 + 40;
@@ -251,7 +251,6 @@ export function drawYieldImage(spec: YieldImageSpec, theme: ImageTheme): HTMLCan
   text(spec.period, W - PAD, brandY + 19, font(400, 18), theme.ink2, 'right');
 
   titleLines.forEach((l, i) => text(l, PAD, titleY + 28 + i * 56, font(700, 44), theme.ink));
-  subLines.forEach((l, i) => text(l, PAD, subY + 15 + i * 30, font(400, 20), theme.ink2));
 
   // Headings sit on the rule; the chosen measure's in ink.
   const headX = [PAD, NUM_RIGHT, ...OTHER_RIGHTS];
@@ -265,14 +264,8 @@ export function drawYieldImage(spec: YieldImageSpec, theme: ImageTheme): HTMLCan
   spec.rows.forEach((r, i) => {
     const y = rowsY + i * ROW_H;
     const mid = y + 30;
-    const color = cssColor(r.color);
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.arc(PAD + 6, mid, 6, 0, Math.PI * 2);
-    ctx.fill();
-    text(ellipsize(r.model, MODEL_W - 22, measureIn(font(600, 22))), PAD + 22, mid, font(600, 22), theme.ink);
-    const markX = PAD + 22;
-    const metaX = drawMark(ctx, r.agent, markX, y + 49, 16, theme.ink2) ? markX + 22 : markX;
+    text(ellipsize(r.model, MODEL_W, measureIn(font(600, 22))), PAD, mid, font(600, 22), theme.ink);
+    const metaX = drawMark(ctx, r.agent, PAD, y + 49, 16, theme.ink2) ? PAD + 22 : PAD;
     text(ellipsize(r.meta, PAD + MODEL_W - metaX, measureIn(font(400, 15))), metaX, y + 57, font(400, 15), theme.ink3);
 
     const valueInk = r.few ? theme.ink3 : theme.ink;
@@ -282,7 +275,7 @@ export function drawYieldImage(spec: YieldImageSpec, theme: ImageTheme): HTMLCan
     ctx.fill();
     if (r.primary != null && r.primary > 0 && max > 0) {
       ctx.globalAlpha = r.few ? 0.4 : 1;
-      ctx.fillStyle = color;
+      ctx.fillStyle = theme.ink;
       roundRect(ctx, BAR_X, mid - 5, Math.max(10, (r.primary / max) * BAR_W), 10, 5);
       ctx.fill();
       ctx.globalAlpha = 1;
