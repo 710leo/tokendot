@@ -35,7 +35,7 @@ for l in en zh zh-hant ja ko; do
 done
 ```
 
-The share images (`assets/og-<lang>.png`, 1200×630) are screenshots of the hero's slogan and tray panel, built from each home page's `<h1>` and tray markup and this stylesheet. Rerun this after changing the hero's tray panel:
+The share images (`assets/og-<lang>.png`, 1200×630) show the hero's slogan and tray panel, built from each home page's `<h1>` and tray markup and this stylesheet, and the supported agents, listed in the script (`AGENTS`). Rerun this after changing the hero's tray panel or the agents:
 
 ```sh
 cd web

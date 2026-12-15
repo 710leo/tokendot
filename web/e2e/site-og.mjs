@@ -1,6 +1,6 @@
 // The website's 1200x630 share images (site/assets/og-<lang>.png, one per language): the
-// slogan beside the hero's tray panel, both taken from each page's own markup (its <h1> and
-// tray panel), with the site's stylesheet.
+// slogan and the supported agents beside the hero's tray panel. The slogan and the panel come
+// from each page's own markup (its <h1> and tray panel), with the site's stylesheet.
 //
 //   node e2e/site-og.mjs [lang...]    every language by default, e.g. ja ko zh-hant
 //
@@ -23,12 +23,20 @@ const pages = {
   ko: { file: 'ko/index.html', lang: 'ko' },
 };
 
+// The agents TokenDot reads, in the hero's order. The names are the same in every language.
+const AGENTS = ['Claude Code', 'Codex', 'Antigravity', 'Kimi Code', 'OpenCode', 'DeepSeek Harness'];
+
+// The text column is as tall as the tray panel: the brand level with the menu bar, the agents
+// level with the panel's bottom edge, the slogan between them.
 const css = `
 body { margin: 0; }
-.og { box-sizing: border-box; width: ${W}px; height: ${H}px; display: flex; align-items: center; justify-content: space-between; padding: 0 88px 0 96px; background: var(--surface); }
+.og { box-sizing: border-box; width: ${W}px; height: ${H}px; display: grid; grid-template-columns: minmax(0, 1fr) 340px; column-gap: 56px; align-content: center; padding: 0 88px 0 96px; background: var(--surface); }
+.og-text { display: flex; flex-direction: column; justify-content: space-between; min-width: 0; }
 .og-brand { display: flex; align-items: center; gap: 14px; font-size: 30px; font-weight: 600; }
 .og-brand .brand-dot { width: 36px; height: 36px; }
-.og h1 { margin-top: 40px; max-width: 8.5em; font-size: 76px; }
+.og h1 { font-size: 84px; }
+.og h1:is(:lang(zh), :lang(ja), :lang(ko)) { font-size: 76px; }
+.og-agents { display: grid; grid-template-columns: repeat(3, max-content); gap: 10px 36px; margin: 0; padding: 0; list-style: none; font-size: 26px; font-weight: 500; line-height: 1.2; color: var(--ink-2); }
 .og .hero-visual { justify-self: auto; }
 `;
 
@@ -43,7 +51,8 @@ try {
     const tray = html.slice(html.indexOf('<div class="tray"'), html.indexOf('<p class="tray-caption">')).trim();
     const doc = `<!DOCTYPE html><html lang="${p.lang}"><head><meta charset="utf-8">
 <link rel="stylesheet" href="${pathToFileURL(join(SITE, 'styles.css')).href}"><style>${css}</style></head>
-<body><div class="og"><div><div class="og-brand"><span class="brand-dot"></span>TokenDot</div><h1>${slogan}</h1></div>
+<body><div class="og"><div class="og-text"><div class="og-brand"><span class="brand-dot"></span>TokenDot</div><h1>${slogan}</h1>
+<ul class="og-agents" lang="en">${AGENTS.map((a) => `<li>${a}</li>`).join('')}</ul></div>
 <div class="hero-visual">${tray}</div></div></body></html>`;
     const src = join(OUT, `og-${key}.html`);
     writeFileSync(src, doc);
