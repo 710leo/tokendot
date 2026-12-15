@@ -1,7 +1,7 @@
 {
  "source": "https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json",
  "license": "MIT",
- "fetched": "2026-11-19",
+ "fetched": "2026-12-16",
  "unit": "USD per million tokens",
  "models": {
   "chat-latest": {
@@ -186,16 +186,28 @@
    "output": 12.0
   },
   "daybreak-blue-latest": {
-   "input": 4.0,
-   "output": 20.0,
-   "cache_read": 0.4,
-   "cache_write_5m": 5.0
+   "input": 5.0,
+   "output": 30.0,
+   "cache_read": 0.5,
+   "cache_write_5m": 6.25
   },
   "daybreak-red-latest": {
    "input": 12.5,
    "output": 75.0,
    "cache_read": 1.25,
    "cache_write_5m": 15.625
+  },
+  "deep-research-max-preview-04-2026": {
+   "input": 2.0,
+   "output": 12.0
+  },
+  "deep-research-preview-04-2026": {
+   "input": 2.0,
+   "output": 12.0
+  },
+  "deep-research-pro-preview-12-2025": {
+   "input": 2.0,
+   "output": 12.0
   },
   "deepseek-chat": {
    "input": 0.28,
@@ -419,20 +431,84 @@
    "output": 16.0,
    "cache_read": 1.0
   },
+  "gemini-2.5-computer-use-preview-10-2025": {
+   "input": 1.25,
+   "output": 10.0
+  },
+  "gemini-2.5-flash": {
+   "input": 0.3,
+   "output": 2.5,
+   "cache_read": 0.03
+  },
+  "gemini-2.5-flash-lite": {
+   "input": 0.1,
+   "output": 0.4,
+   "cache_read": 0.01
+  },
+  "gemini-2.5-pro": {
+   "input": 1.25,
+   "output": 10.0,
+   "cache_read": 0.125
+  },
+  "gemini-2.5-pro-preview-tts": {
+   "input": 1.0,
+   "output": 20.0,
+   "cache_read": 0.125
+  },
   "gemini-3-flash-preview": {
    "input": 0.5,
    "output": 3.0,
    "cache_read": 0.05
+  },
+  "gemini-3.1-flash-lite": {
+   "input": 0.25,
+   "output": 1.5,
+   "cache_read": 0.025
+  },
+  "gemini-3.1-flash-lite-preview": {
+   "input": 0.25,
+   "output": 1.5,
+   "cache_read": 0.025
   },
   "gemini-3.1-pro-preview": {
    "input": 2.0,
    "output": 12.0,
    "cache_read": 0.2
   },
+  "gemini-3.1-pro-preview-customtools": {
+   "input": 2.0,
+   "output": 12.0,
+   "cache_read": 0.2
+  },
+  "gemini-3.5-flash": {
+   "input": 1.5,
+   "output": 9.0,
+   "cache_read": 0.15
+  },
+  "gemini-3.5-flash-lite": {
+   "input": 0.3,
+   "output": 2.5,
+   "cache_read": 0.03
+  },
+  "gemini-3.6-flash": {
+   "input": 0.75,
+   "output": 3.75,
+   "cache_read": 0.075
+  },
+  "gemini-3.7-flash": {
+   "input": 0.75,
+   "output": 3.75,
+   "cache_read": 0.075
+  },
   "gemini-3.8-flash": {
    "input": 0.75,
    "output": 3.75,
    "cache_read": 0.075
+  },
+  "gemini-4-argon": {
+   "input": 4.0,
+   "output": 20.0,
+   "cache_read": 0.2
   },
   "gemini-4-carbon": {
    "input": 4.0,
@@ -448,6 +524,75 @@
    "input": 3.0,
    "output": 15.0,
    "cache_read": 0.15
+  },
+  "gemini-exp-1114": {
+   "input": 0.0,
+   "output": 0.0
+  },
+  "gemini-exp-1206": {
+   "input": 0.3,
+   "output": 2.5,
+   "cache_read": 0.03
+  },
+  "gemini-flash-latest": {
+   "input": 0.75,
+   "output": 3.75,
+   "cache_read": 0.075
+  },
+  "gemini-flash-lite-latest": {
+   "input": 0.3,
+   "output": 2.5,
+   "cache_read": 0.03
+  },
+  "gemini-gemma-2-27b-it": {
+   "input": 0.35,
+   "output": 1.05
+  },
+  "gemini-gemma-2-9b-it": {
+   "input": 0.35,
+   "output": 1.05
+  },
+  "gemini-omni-1.1-flash": {
+   "input": 1.5,
+   "output": 9.0
+  },
+  "gemini-omni-1.2-flash": {
+   "input": 1.5,
+   "output": 9.0
+  },
+  "gemini-omni-flash-preview": {
+   "input": 1.5,
+   "output": 9.0
+  },
+  "gemini-pro-latest": {
+   "input": 2.0,
+   "output": 12.0,
+   "cache_read": 0.2
+  },
+  "gemini-robotics-er-2-preview": {
+   "input": 1.0,
+   "output": 5.0,
+   "cache_read": 0.1
+  },
+  "gemini-robotics-er-2-streaming-preview": {
+   "input": 1.0,
+   "output": 5.0
+  },
+  "gemma-3-27b-it": {
+   "input": 0.0,
+   "output": 0.0
+  },
+  "gemma-4-26b-a4b-it": {
+   "input": 0.0,
+   "output": 0.0
+  },
+  "gemma-4-31b-it": {
+   "input": 0.0,
+   "output": 0.0
+  },
+  "genie-4": {
+   "input": 1.5,
+   "output": 9.0
   },
   "gpt-3.5-turbo": {
    "input": 0.5,
@@ -774,10 +919,10 @@
    "output": 180.0
   },
   "gpt-5.6": {
-   "input": 4.0,
-   "output": 20.0,
-   "cache_read": 0.4,
-   "cache_write_5m": 5.0
+   "input": 5.0,
+   "output": 30.0,
+   "cache_read": 0.5,
+   "cache_write_5m": 6.25
   },
   "gpt-5.6-cyber": {
    "input": 12.5,
@@ -792,10 +937,10 @@
    "cache_write_5m": 0.25
   },
   "gpt-5.6-sol": {
-   "input": 4.0,
-   "output": 20.0,
-   "cache_read": 0.4,
-   "cache_write_5m": 5.0
+   "input": 5.0,
+   "output": 30.0,
+   "cache_read": 0.5,
+   "cache_write_5m": 6.25
   },
   "gpt-5.6-terra": {
    "input": 2.0,
@@ -808,6 +953,11 @@
    "output": 50.0,
    "cache_read": 1.0,
    "cache_write_5m": 12.5
+  },
+  "gpt-6-astra-healthcare": {
+   "input": 10.0,
+   "output": 50.0,
+   "cache_read": 1.0
   },
   "gpt-6-astra-law": {
    "input": 10.0,
@@ -826,11 +976,17 @@
    "cache_read": 0.01,
    "cache_write_5m": 0.125
   },
+  "gpt-6-luna-healthcare": {
+   "input": 0.1,
+   "output": 0.5,
+   "cache_read": 0.01,
+   "cache_write_5m": 0.125
+  },
   "gpt-6-rosalind": {
    "input": 10.0,
    "output": 50.0,
    "cache_read": 1.0,
-   "cache_write_5m": 18.75
+   "cache_write_5m": 12.5
   },
   "gpt-6-sol": {
    "input": 2.0,
@@ -844,13 +1000,30 @@
    "cache_read": 0.1,
    "cache_write_5m": 2.5
   },
+  "gpt-6.1-sol-healthcare": {
+   "input": 2.0,
+   "output": 10.0,
+   "cache_read": 0.1
+  },
   "gpt-6.1-terra": {
    "input": 1.0,
    "output": 5.0,
    "cache_read": 0.05,
    "cache_write_5m": 1.25
   },
+  "gpt-6.1-terra-healthcare": {
+   "input": 1.0,
+   "output": 5.0,
+   "cache_read": 0.05,
+   "cache_write_5m": 1.25
+  },
   "gpt-6.2-astra": {
+   "input": 8.0,
+   "output": 40.0,
+   "cache_read": 0.4,
+   "cache_write_5m": 10.0
+  },
+  "gpt-6.2-astra-healthcare": {
    "input": 8.0,
    "output": 40.0,
    "cache_read": 0.4,
@@ -867,6 +1040,24 @@
    "output": 10.0,
    "cache_read": 0.1,
    "cache_write_5m": 2.5
+  },
+  "gpt-6.2-sol-healthcare": {
+   "input": 2.0,
+   "output": 10.0,
+   "cache_read": 0.1,
+   "cache_write_5m": 2.5
+  },
+  "gpt-6.3-astra": {
+   "input": 8.0,
+   "output": 40.0,
+   "cache_read": 0.4,
+   "cache_write_5m": 10.0
+  },
+  "gpt-6.3-astra-healthcare": {
+   "input": 8.0,
+   "output": 40.0,
+   "cache_read": 0.4,
+   "cache_write_5m": 10.0
   },
   "gpt-audio": {
    "input": 2.5,
@@ -893,10 +1084,10 @@
    "output": 2.4
   },
   "gpt-daybreak-blue-latest": {
-   "input": 4.0,
-   "output": 20.0,
-   "cache_read": 0.4,
-   "cache_write_5m": 5.0
+   "input": 5.0,
+   "output": 30.0,
+   "cache_read": 0.5,
+   "cache_write_5m": 6.25
   },
   "gpt-daybreak-red-latest": {
    "input": 12.5,
@@ -914,13 +1105,6 @@
    "output": 25.0,
    "cache_read": 0.5
   },
-  "k3": {
-   "input": 3.0,
-   "output": 15.0,
-   "cache_read": 0.3,
-   "cache_write_5m": 3.0,
-   "cache_write_1h": 6.0
-  },
   "k3-256k": {
    "input": 3.0,
    "output": 15.0,
@@ -929,16 +1113,6 @@
    "cache_write_1h": 6.0,
    "note": "Added by hand: LiteLLM has no Moonshot price under this name.",
    "as_of": "2026-12-01"
-  },
-  "k3.1-pro": {
-   "input": 2.0,
-   "output": 10.0,
-   "cache_read": 0.2
-  },
-  "k3.1-pro-highspeed": {
-   "input": 4.0,
-   "output": 20.0,
-   "cache_read": 0.2
   },
   "kimi-for-coding": {
    "input": 0.95,
@@ -980,6 +1154,16 @@
    "output": 3.0,
    "cache_read": 0.1
   },
+  "kimi-k2.6": {
+   "input": 0.95,
+   "output": 4.0,
+   "cache_read": 0.16
+  },
+  "kimi-k2.7-code": {
+   "input": 0.95,
+   "output": 4.0,
+   "cache_read": 0.19
+  },
   "kimi-k3": {
    "input": 3.0,
    "output": 15.0,
@@ -990,7 +1174,76 @@
   "kimi-k3.1-pro": {
    "input": 2.0,
    "output": 10.0,
-   "cache_read": 0.2
+   "cache_read": 0.2,
+   "cache_write_5m": 2.0,
+   "cache_write_1h": 4.0
+  },
+  "kimi-k3.1-pro-highspeed": {
+   "input": 4.0,
+   "output": 20.0,
+   "cache_read": 0.2,
+   "cache_write_5m": 4.0,
+   "cache_write_1h": 8.0
+  },
+  "learnlm-1.5-pro-experimental": {
+   "input": 0.0,
+   "output": 0.0
+  },
+  "lyria-3-clip-preview": {
+   "input": 0.0,
+   "output": 0.0
+  },
+  "lyria-3-pro-preview": {
+   "input": 0.0,
+   "output": 0.0
+  },
+  "lyria-3.5": {
+   "input": 0.0,
+   "output": 0.0
+  },
+  "lyria-3.5-clip-preview": {
+   "input": 0.0,
+   "output": 0.0
+  },
+  "lyria-3.5-pro-preview": {
+   "input": 0.0,
+   "output": 0.0
+  },
+  "lyria-4": {
+   "input": 0.0,
+   "output": 0.0
+  },
+  "lyria-realtime-exp": {
+   "input": 0.0,
+   "output": 0.0
+  },
+  "moonshot-v1-128k": {
+   "input": 2.0,
+   "output": 5.0
+  },
+  "moonshot-v1-128k-vision-preview": {
+   "input": 2.0,
+   "output": 5.0
+  },
+  "moonshot-v1-32k": {
+   "input": 1.0,
+   "output": 3.0
+  },
+  "moonshot-v1-32k-vision-preview": {
+   "input": 1.0,
+   "output": 3.0
+  },
+  "moonshot-v1-8k": {
+   "input": 0.2,
+   "output": 2.0
+  },
+  "moonshot-v1-8k-vision-preview": {
+   "input": 0.2,
+   "output": 2.0
+  },
+  "moonshot-v1-auto": {
+   "input": 2.0,
+   "output": 5.0
   },
   "o1": {
    "input": 15.0,
