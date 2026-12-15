@@ -25,7 +25,7 @@ import { appendFileSync } from 'node:fs';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import type { Connect, Plugin } from 'vite';
 import { BUCKETS, MockStore, MEASURES, GROUP_FNS, GROUP_MEASURES, PROJECTS, status, emptyTotals, type Query } from './data';
-import { cacheStats, contextStats, errorStats, habitStats, headSummary, limitStats, modelStats, toolRows, turnStats, uploadStats } from './stats';
+import { cacheStats, contextStats, errorStats, habitStats, headSummary, limitStats, limitYield, modelStats, toolRows, turnStats, uploadStats } from './stats';
 import { addDays, startOfDay, validZone } from './tz';
 import { findingsResult, resetFindings, setFindingState } from './findings';
 import { cancelRun, confirmConsent, deleteInsightData, insightPreview, insightStatus, reportById, reportList, resetInsight, startRun, type InsightMode } from './insight';
@@ -457,6 +457,8 @@ function handle(req: IncomingMessage, res: ServerResponse, next: Connect.NextFun
       if (!BUCKETS.includes(bucket)) return fail(res, 400, 'bad_request', 'unknown bucket: ' + bucket);
       return send(res, 200, limitStats(q, bucket, tz, [...agyLimits, ...kimiLimits]));
     }
+    case '/stats/limit-yield':
+      return send(res, 200, limitYield(q, tz));
     case '/sessions': {
       const limit = Math.min(200, Math.max(1, num(url, 'limit') ?? 50));
       return send(res, 200, store.sessionList(q, limit, url.searchParams.get('cursor') ?? '', tz, url.searchParams.get('active') === '1'));

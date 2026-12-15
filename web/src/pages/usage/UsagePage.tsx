@@ -25,6 +25,7 @@ import { ErrorsBlock } from './ErrorsBlock';
 import { HabitsBlock, PressureBlock } from './HabitBlocks';
 import { Heads } from './Heads';
 import { LatencyBlock } from './LatencyBlock';
+import { LimitYieldBlock } from './LimitYieldBlock';
 import { LimitsBlock } from './LimitsBlock';
 import { groupName, periodLabel } from './measures';
 import { ModelSpeedBlock } from './ModelSpeedBlock';
@@ -255,6 +256,14 @@ function UsageView({ state, update, span }: { state: HashState; update: Update; 
               }
             />
             {limits}
+            <LimitYieldBlock
+              from={from}
+              to={to}
+              agent={state.agent}
+              ignored={!!(state.model || state.origin || state.project)}
+              measure={state.yieldMeasure}
+              onMeasure={m => update({ yieldMeasure: m })}
+            />
             <CompositionBlock scope={scope} />
             <CacheBlock scope={scope} bucket={bucket} cost={heads.data?.current.cost_usd} canCompare={canCompare} range={range} update={update} onOpenSession={openSession} />
             <ContextBlock scope={scope} bucket={bucket} canCompare={canCompare} range={range} update={update} />

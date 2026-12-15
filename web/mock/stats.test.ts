@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { GEN_MIN_TOKENS_CLAUDE, GEN_MIN_TOKENS_CODEX, MISS_CAUSES, TIME_PARTS } from '../src/lib/api-types';
 import { MockStore, type Query } from './data';
 import { findingsResult } from './findings';
-import { cacheStats, contextStats, errorStats, habitStats, headSummary, limitStats, modelStats, toolRows, turnStats } from './stats';
+import { cacheStats, contextStats, errorStats, habitStats, headSummary, limitStats, limitYield, modelStats, toolRows, turnStats } from './stats';
 import { addDays, startOfDay } from './tz';
 
 // The mock builds its sample back from Date.now(), and the checks below assume
@@ -279,6 +279,28 @@ describe('mock statistics', () => {
     expect(fiveHour!.used.some(v => v == null)).toBe(true);
     expect(limitStats({ ...q, agent: 'codex' }, 'day', tz).series.map(x => x.agent)).toEqual(['codex']);
     expect(limitStats({ ...q, agent: '__none__' }, 'day', tz).series).toEqual([]);
+  });
+
+  it('says what 1% of weekly quota buys, per model and per cycle', () => {
+    const y = limitYield(q, tz);
+    expect(y.windows.map(w => w.agent)).toEqual(['claude-code', 'codex']);
+    for (const w of y.windows) {
+      expect(w.window_minutes).toBe(10080);
+      expect(w.models.map(r => r.segments)).toEqual([...w.models.map(r => r.segments)].sort((a, b) => b - a));
+      expect(w.segments).toBe(w.models.reduce((a, r) => a + r.segments, 0) + w.mixed + w.no_local);
+      for (const c of w.cycles) {
+        expect(c.resets_at - c.start).toBe(7 * day);
+        for (const r of c.models) expect(w.models.some(x => x.model === r.model)).toBe(true);
+      }
+      for (const r of w.models) expect(r.tokens_p25 <= r.tokens && r.tokens <= r.tokens_p75 && r.uncached < r.tokens && r.output < r.uncached).toBe(true);
+    }
+    // The model without a price has no cost.
+    const codex = y.windows[1]!;
+    expect(codex.models.find(r => r.model === 'gpt-6.2-preview')?.cost_usd).toBeNull();
+    expect(codex.models.find(r => r.model === 'gpt-6.1-sol')?.cost_usd).toBeGreaterThan(0);
+    expect(codex.cycles.length).toBeGreaterThan(2);
+    expect(limitYield({ ...q, agent: 'codex' }, tz).windows.map(w => w.agent)).toEqual(['codex']);
+    expect(limitYield({ ...q, agent: '__none__' }, tz).windows).toEqual([]);
   });
 
   it('gives the findings the numbers the blocks show for the last 7 days', () => {

@@ -28,6 +28,8 @@ interface Props {
   log?: boolean;
   /** Counts get whole-number ticks. */
   integer: boolean;
+  /** Each line runs on across buckets where it has no value, with a dot on every value: for series that each have values in only some of the buckets. */
+  bridge?: boolean;
   /** Height in px; the axes keep their size. */
   height?: number;
   /** Room right of the plot for line-end labels, sized to the longest name. */
@@ -77,7 +79,7 @@ export function useWidth() {
   return [ref, w] as const;
 }
 
-export function Chart({ buckets, bucket, series, line, area = false, log = false, integer, height: H = 248, endRoom = 118, endLabels = true, fmt, tick, scale: fit, xTicks, xLabel: customXLabel, tipTitle, tipSub, tipExtra, gapTip, ariaLabel, onPick, lang, t }: Props) {
+export function Chart({ buckets, bucket, series, line, area = false, log = false, integer, bridge = false, height: H = 248, endRoom = 118, endLabels = true, fmt, tick, scale: fit, xTicks, xLabel: customXLabel, tipTitle, tipSub, tipExtra, gapTip, ariaLabel, onPick, lang, t }: Props) {
   const [box, width] = useWidth();
   const ML = log ? 64 : 42;
   // 0 for day buckets, which are labelled by date, not by time of day.
@@ -206,8 +208,10 @@ export function Chart({ buckets, bucket, series, line, area = false, log = false
                 };
                 x.values.forEach((v, i) => {
                   if (v == null) {
-                    pen = false;
-                    flushFill();
+                    if (!bridge) {
+                      pen = false;
+                      flushFill();
+                    }
                     return;
                   }
                   const pt = X(i).toFixed(1) + ' ' + Y(v).toFixed(1);
@@ -219,8 +223,9 @@ export function Chart({ buckets, bucket, series, line, area = false, log = false
                 });
                 flushFill();
                 // A value with no neighbour on either side has no segment to
-                // show it, so it gets a dot of its own.
-                const alone = x.values.flatMap((v, i) => (v != null && x.values[i - 1] == null && x.values[i + 1] == null ? [i] : []));
+                // show it, so it gets a dot of its own. A bridged line marks
+                // every value, so the buckets it runs across read as empty.
+                const alone = x.values.flatMap((v, i) => (v != null && (bridge || (x.values[i - 1] == null && x.values[i + 1] == null)) ? [i] : []));
                 return (
                   <g key={x.key}>
                     {area && fillD && <path d={fillD} fill={x.color} fillOpacity={0.1} stroke="none" />}

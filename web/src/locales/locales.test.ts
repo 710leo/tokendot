@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { MISS_CAUSES, TIME_PARTS } from '../lib/api-types';
 import { LANGS } from '../lib/format';
-import { AGENTS, GROUPS, ORIGINS, SECTIONS } from '../lib/hash';
+import { AGENTS, GROUPS, ORIGINS, SECTIONS, YIELD_MEASURES } from '../lib/hash';
 import { DICTS } from '../lib/i18n';
 
 const en = DICTS.en;
@@ -67,6 +67,7 @@ describe('locale files', () => {
       ...['output', 'context', 'cache'].map(x => 'stats.composition.look.' + x),
       ...['cost', 'tokens'].map(u => 'stats.spend.note.' + u),
       ...['daily', 'weekly', 'cumulative'].map(m => 'stats.activity.' + m),
+      ...YIELD_MEASURES.map(m => 'stats.yield.' + m),
       ...['compaction', 'interrupt', 'mode_change'].map(x => 'event.' + x),
       'event.trigger.auto', 'event.trigger.manual', 'nav.usage', 'nav.sessions', 'nav.status', 'nav.findings', 'nav.report', 'nav.settings',
       ...['prompting', 'context', 'tooling', 'iteration', 'workflow', 'quality', 'knowledge', 'autonomy'].map(x => 'dimension.' + x),

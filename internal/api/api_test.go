@@ -662,6 +662,35 @@ func TestStatsLimits(t *testing.T) {
 	wantError(t, get(h, "/api/v1/stats/limits?from=5&to=9&bucket=day"), http.StatusBadRequest, codeBadRequest)
 }
 
+func TestStatsLimitYield(t *testing.T) {
+	st := newFakeStore()
+	h := New(testDeps(st))
+
+	w := get(h, "/api/v1/stats/limit-yield?from=5&to=9&agent=codex")
+	if w.Code != http.StatusOK {
+		t.Fatalf("limit yield: %d %s", w.Code, w.Body)
+	}
+	if want := (store.Filter{From: 5, To: 9, Agent: "codex"}); st.gotFilter != want {
+		t.Errorf("limit yield filter = %+v, want %+v", st.gotFilter, want)
+	}
+	if body := w.Body.String(); body != `{"windows":[]}`+"\n" {
+		t.Errorf("limit yield empty body = %s", body)
+	}
+	cost := 4.7
+	st.yieldRes = store.LimitYield{Windows: []store.LimitYieldWindow{{
+		Agent: "codex", WindowMinutes: 10080, Segments: 3, NoLocal: 1,
+		Models: []store.LimitYieldRow{{Model: "gpt-a", Segments: 2, Tokens: 3e7, TokensP25: 2e7, TokensP75: 4e7, Uncached: 6e5, Output: 8e4, CostUSD: &cost}},
+		Cycles: []store.LimitYieldCycle{{ResetsAt: 20, Start: 10, Models: []store.LimitYieldRow{{Model: "gpt-a", Segments: 2, Tokens: 3e7}}}},
+	}}}
+	if got := decode[store.LimitYield](t, get(h, "/api/v1/stats/limit-yield?from=5&to=9")); !reflect.DeepEqual(got, st.yieldRes) {
+		t.Errorf("limit yield body = %+v", got)
+	}
+
+	useStoreErrors(t)
+	st.err = errBadQuery
+	wantError(t, get(h, "/api/v1/stats/limit-yield?from=5&to=9"), http.StatusBadRequest, codeBadRequest)
+}
+
 func TestSessions(t *testing.T) {
 	st := newFakeStore()
 	h := New(testDeps(st))
@@ -830,6 +859,8 @@ func TestValidation(t *testing.T) {
 		"/api/v1/stats/errors?" + r + "&bucket=day&agent=gemini":                    "agent",
 		"/api/v1/stats/limits?" + r:                                                 "bucket",
 		"/api/v1/stats/limits?to=2&bucket=day":                                      "from",
+		"/api/v1/stats/limit-yield?from=1":                                          "to",
+		"/api/v1/stats/limit-yield?" + r + "&agent=gemini":                          "agent",
 	} {
 		t.Run(path, func(t *testing.T) {
 			wantError(t, get(h, path), http.StatusBadRequest, codeBadRequest, param)

@@ -1,7 +1,11 @@
 package store
 
 import (
+	"cmp"
 	"context"
+	"database/sql"
+	"math"
+	"slices"
 )
 
 // limitReading is one stored reading of a plan-limit window.
@@ -200,4 +204,277 @@ func abs64(v int64) int64 {
 		return -v
 	}
 	return v
+}
+
+// yieldSegment is one stretch of a quota cycle: from a reading to the first
+// later one at least YieldSegmentPercent higher. Usage in (from, to] counts.
+type yieldSegment struct {
+	cycle    int // index into the cycles yieldSegments returns
+	from, to int64
+	used     float64
+}
+
+// yieldSegments cuts time-ordered readings rs into segments, and returns the
+// reset time of each cycle they fall in. Only the cycle with the latest reset
+// time cuts segments: a lower reading of the cycle it replaced is a late
+// report from a concurrent session, and one of a cycle with an unknown reset
+// cannot be placed.
+func yieldSegments(rs []limitReading) ([]yieldSegment, []int64) {
+	var segs []yieldSegment
+	var resets []int64
+	var from, peakAt int64
+	var base, peak float64
+	for _, r := range rs {
+		if r.resetsAt <= 0 {
+			continue
+		}
+		n := len(resets)
+		if n > 0 && abs64(r.resetsAt-resets[n-1]) <= cycleSlack {
+			resets[n-1] = max(resets[n-1], r.resetsAt)
+			if r.used > peak {
+				peak, peakAt = r.used, r.ts
+			}
+			if peak-base >= YieldSegmentPercent {
+				segs = append(segs, yieldSegment{cycle: n - 1, from: from, to: peakAt, used: peak - base})
+				from, base = peakAt, peak
+			}
+			continue
+		}
+		if n > 0 && r.resetsAt < resets[n-1] {
+			continue
+		}
+		resets = append(resets, r.resetsAt)
+		from, peakAt, base, peak = r.ts, r.ts, r.used, r.used
+	}
+	return segs, resets
+}
+
+// yieldRequest is one successful request as LimitYield sums it.
+type yieldRequest struct {
+	ts       int64
+	model    string
+	tokens   Tokens
+	cost     float64
+	unpriced bool
+}
+
+func tokenSum(t Tokens) int64 { return t.Input + t.Output + t.CacheRead + t.CacheWrite }
+
+// yieldSample is one segment's usage per 1% of the window.
+type yieldSample struct {
+	tokens, uncached, output, cost float64
+	unpriced                       bool
+}
+
+// LimitYield implements Store.
+func (s *Store) LimitYield(ctx context.Context, f Filter) (LimitYield, error) {
+	out := LimitYield{Windows: []LimitYieldWindow{}}
+	if err := statsRange(f); err != nil {
+		return out, err
+	}
+	byAgent := ""
+	args := []any{f.From, f.To}
+	if f.Agent != "" {
+		byAgent = " AND agent = ?"
+		args = append(args, f.Agent)
+	}
+	type window struct {
+		agent   string
+		minutes int64
+	}
+	var keys []window
+	readings := map[window][]limitReading{}
+	err := s.each(ctx, `SELECT agent, window_minutes, ts, used_percent, resets_at FROM rate_limit_samples
+		WHERE ts >= ? AND ts < ?`+byAgent+` ORDER BY 1, 2, 3`, args, func(scan func(...any) error) error {
+		var w window
+		var r limitReading
+		if err := scan(&w.agent, &w.minutes, &r.ts, &r.used, &r.resetsAt); err != nil {
+			return err
+		}
+		if _, ok := readings[w]; !ok {
+			keys = append(keys, w)
+		}
+		readings[w] = append(readings[w], r)
+		return nil
+	})
+	if err != nil {
+		return out, err
+	}
+
+	// One pass over the requests of the span of every segment, kept for the
+	// agents whose segments they fall in.
+	type cut struct {
+		segs   []yieldSegment
+		resets []int64
+	}
+	cuts := map[window]cut{}
+	spans := map[string][2]int64{}
+	for _, w := range keys {
+		segs, resets := yieldSegments(readings[w])
+		if len(segs) == 0 {
+			continue
+		}
+		cuts[w] = cut{segs, resets}
+		sp, ok := spans[w.agent]
+		if !ok {
+			sp = [2]int64{segs[0].from, segs[len(segs)-1].to}
+		}
+		spans[w.agent] = [2]int64{min(sp[0], segs[0].from), max(sp[1], segs[len(segs)-1].to)}
+	}
+	reqs, err := s.yieldRequests(ctx, spans)
+	if err != nil {
+		return out, err
+	}
+	for _, w := range keys {
+		c, ok := cuts[w]
+		if !ok {
+			continue
+		}
+		out.Windows = append(out.Windows, yieldWindow(w.agent, w.minutes, c.segs, c.resets, reqs[w.agent]))
+	}
+	return out, nil
+}
+
+// yieldRequests reads the successful requests of each agent in spans that
+// fall in its span (from, to], by agent and then time.
+func (s *Store) yieldRequests(ctx context.Context, spans map[string][2]int64) (map[string][]yieldRequest, error) {
+	out := map[string][]yieldRequest{}
+	if len(spans) == 0 {
+		return out, nil
+	}
+	lo, hi := int64(math.MaxInt64), int64(math.MinInt64)
+	for _, sp := range spans {
+		lo, hi = min(lo, sp[0]), max(hi, sp[1])
+	}
+	names := map[string]string{}
+	err := s.each(ctx, `SELECT agent, ts, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd
+		FROM requests WHERE ts > ? AND ts <= ? AND error_type IS NULL ORDER BY ts`,
+		[]any{lo, hi}, func(scan func(...any) error) error {
+			var agent string
+			var r yieldRequest
+			var cost sql.NullFloat64
+			if err := scan(&agent, &r.ts, &r.model, &r.tokens.Input, &r.tokens.Output, &r.tokens.CacheRead, &r.tokens.CacheWrite, &cost); err != nil {
+				return err
+			}
+			if sp, ok := spans[agent]; !ok || r.ts <= sp[0] || r.ts > sp[1] {
+				return nil
+			}
+			if name, ok := names[r.model]; ok {
+				r.model = name
+			} else {
+				names[r.model] = r.model
+			}
+			r.cost, r.unpriced = cost.Float64, !cost.Valid
+			out[agent] = append(out[agent], r)
+			return nil
+		})
+	return out, err
+}
+
+// yieldWindow sums reqs, sorted by time, into the segments of one window.
+func yieldWindow(agent string, minutes int64, segs []yieldSegment, resets []int64, reqs []yieldRequest) LimitYieldWindow {
+	w := LimitYieldWindow{Agent: agent, WindowMinutes: minutes, Segments: len(segs), Models: []LimitYieldRow{}, Cycles: []LimitYieldCycle{}}
+	byModel := map[string][]yieldSample{}
+	byCycle := make([]map[string][]yieldSample, len(resets))
+	type use struct {
+		tokens   Tokens
+		cost     float64
+		unpriced bool
+	}
+	j := 0
+	for _, sg := range segs {
+		for j < len(reqs) && reqs[j].ts <= sg.from {
+			j++
+		}
+		per := map[string]*use{}
+		var total int64
+		for ; j < len(reqs) && reqs[j].ts <= sg.to; j++ {
+			r := reqs[j]
+			u := per[r.model]
+			if u == nil {
+				u = &use{}
+				per[r.model] = u
+			}
+			u.tokens.Input += r.tokens.Input
+			u.tokens.Output += r.tokens.Output
+			u.tokens.CacheRead += r.tokens.CacheRead
+			u.tokens.CacheWrite += r.tokens.CacheWrite
+			u.cost += r.cost
+			u.unpriced = u.unpriced || r.unpriced && tokenSum(r.tokens) > 0
+			total += tokenSum(r.tokens)
+		}
+		if total == 0 {
+			w.NoLocal++
+			continue
+		}
+		top, topTokens := "", int64(-1)
+		for m, u := range per {
+			if n := tokenSum(u.tokens); n > topTokens || n == topTokens && m < top {
+				top, topTokens = m, n
+			}
+		}
+		if float64(topTokens) < YieldModelShare*float64(total) {
+			w.Mixed++
+			continue
+		}
+		u := per[top]
+		x := yieldSample{
+			tokens:   float64(tokenSum(u.tokens)) / sg.used,
+			uncached: float64(u.tokens.Input+u.tokens.Output+u.tokens.CacheWrite) / sg.used,
+			output:   float64(u.tokens.Output) / sg.used,
+			cost:     u.cost / sg.used,
+			unpriced: u.unpriced,
+		}
+		byModel[top] = append(byModel[top], x)
+		if byCycle[sg.cycle] == nil {
+			byCycle[sg.cycle] = map[string][]yieldSample{}
+		}
+		byCycle[sg.cycle][top] = append(byCycle[sg.cycle][top], x)
+	}
+	w.Models = yieldRows(byModel)
+	for i, m := range byCycle {
+		if m != nil {
+			w.Cycles = append(w.Cycles, LimitYieldCycle{ResetsAt: resets[i], Start: resets[i] - minutes*60_000, Models: yieldRows(m)})
+		}
+	}
+	return w
+}
+
+// yieldRows makes one row per model, most segments first.
+func yieldRows(byModel map[string][]yieldSample) []LimitYieldRow {
+	rows := make([]LimitYieldRow, 0, len(byModel))
+	for m, xs := range byModel {
+		rows = append(rows, yieldRow(m, xs))
+	}
+	slices.SortFunc(rows, func(a, b LimitYieldRow) int {
+		return cmp.Or(cmp.Compare(b.Segments, a.Segments), cmp.Compare(a.Model, b.Model))
+	})
+	return rows
+}
+
+// yieldRow is the quantiles of one model's samples.
+func yieldRow(m string, xs []yieldSample) LimitYieldRow {
+	measure := func(get func(yieldSample) float64) []float64 {
+		v := make([]float64, len(xs))
+		for i, x := range xs {
+			v[i] = get(x)
+		}
+		slices.Sort(v)
+		return v
+	}
+	tokens := measure(func(x yieldSample) float64 { return x.tokens })
+	row := LimitYieldRow{
+		Model:     m,
+		Segments:  len(xs),
+		Tokens:    quantile(tokens, 0.5),
+		TokensP25: quantile(tokens, 0.25),
+		TokensP75: quantile(tokens, 0.75),
+		Uncached:  quantile(measure(func(x yieldSample) float64 { return x.uncached }), 0.5),
+		Output:    quantile(measure(func(x yieldSample) float64 { return x.output }), 0.5),
+	}
+	if !slices.ContainsFunc(xs, func(x yieldSample) bool { return x.unpriced }) {
+		c := quantile(measure(func(x yieldSample) float64 { return x.cost }), 0.5)
+		row.CostUSD = &c
+	}
+	return row
 }

@@ -76,6 +76,9 @@ type API interface {
 	// LimitStats returns how much of each plan-limit window was in use over
 	// time. Limits belong to the account, so only the agent filter applies.
 	LimitStats(ctx context.Context, q StatsQuery) (LimitStats, error)
+	// LimitYield returns how much local usage 1% of each plan-limit window
+	// bought, per model. Only the period and the agent filter apply.
+	LimitYield(ctx context.Context, f Filter) (LimitYield, error)
 	Sessions(ctx context.Context, q SessionQuery) (SessionPage, error)
 	Session(ctx context.Context, id string) (SessionDetail, error)
 	// TurnSpans lists the model requests and tool calls of one turn in the
@@ -838,6 +841,73 @@ type LimitSeries struct {
 	Max float64 `json:"max"`
 	// First is the time of the window's earliest stored reading, unix ms.
 	First int64 `json:"first"`
+}
+
+// How LimitYield cuts a plan-limit window into segments.
+const (
+	// YieldSegmentPercent is how far a quota cycle's used share rises within
+	// one segment: readings are whole percents, so a 5% segment carries at
+	// most a 20% rounding error.
+	YieldSegmentPercent = 5
+	// YieldModelShare is the share of a segment's tokens one model needs for
+	// the segment to count toward that model. The share of a window that one
+	// model used cannot be told apart in segments where several ran.
+	YieldModelShare = 0.9
+)
+
+// LimitYield is how much local usage 1% of each plan-limit window bought.
+// Each quota cycle in the period is cut into segments, from one reading to
+// the first later reading at least YieldSegmentPercent higher, and the
+// requests recorded on this machine in between are summed. Limits belong to
+// the account, so only the period and the agent filter apply, and usage on
+// other machines or clients makes a window look smaller.
+type LimitYield struct {
+	// Windows has one item per agent and window length with a segment in
+	// the period, by agent, then shortest window first.
+	Windows []LimitYieldWindow `json:"windows"`
+}
+
+// LimitYieldWindow is one plan-limit window of one agent.
+type LimitYieldWindow struct {
+	Agent         string `json:"agent"`
+	WindowMinutes int64  `json:"window_minutes"`
+	// Segments counts every segment; NoLocal those with no request recorded
+	// on this machine, Mixed those where no model had YieldModelShare of the
+	// tokens. Neither counts toward a model.
+	Segments int `json:"segments"`
+	NoLocal  int `json:"no_local"`
+	Mixed    int `json:"mixed"`
+	// Models has one row per model that dominated a segment, most segments
+	// first.
+	Models []LimitYieldRow `json:"models"`
+	// Cycles has one item per quota cycle with a segment a model dominated,
+	// oldest first.
+	Cycles []LimitYieldCycle `json:"cycles"`
+}
+
+// LimitYieldRow is what 1% of a window bought with one model: per measure,
+// the quantiles over the segments the model dominated of the segment's
+// usage divided by how far the used share rose in it.
+type LimitYieldRow struct {
+	Model    string `json:"model"`
+	Segments int    `json:"segments"`
+	// Tokens counts all four token classes; Uncached leaves out cache reads.
+	Tokens    float64 `json:"tokens"` // median
+	TokensP25 float64 `json:"tokens_p25"`
+	TokensP75 float64 `json:"tokens_p75"`
+	Uncached  float64 `json:"uncached"` // median
+	Output    float64 `json:"output"`   // median
+	// CostUSD is the median API-equivalent cost; nil when a segment had
+	// requests without a price.
+	CostUSD *float64 `json:"cost_usd"`
+}
+
+// LimitYieldCycle is one quota cycle of a window.
+type LimitYieldCycle struct {
+	ResetsAt int64 `json:"resets_at"` // unix ms
+	// Start is when the cycle began: ResetsAt minus the window length.
+	Start  int64           `json:"start"`
+	Models []LimitYieldRow `json:"models"` // the cycle's own segments only
 }
 
 // ----------------------------------------------------------------- spans

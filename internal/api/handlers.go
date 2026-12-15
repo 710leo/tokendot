@@ -268,6 +268,21 @@ func (s *server) statsLimits(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, res)
 }
 
+func (s *server) statsLimitYield(w http.ResponseWriter, r *http.Request) {
+	f, err := parseFilter(r.URL.Query(), true)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	res, err := s.Store.LimitYield(r.Context(), f)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	res.Windows = nonNil(res.Windows)
+	writeJSON(w, http.StatusOK, res)
+}
+
 func (s *server) spans(w http.ResponseWriter, r *http.Request) {
 	q, err := parseSpanQuery(r.URL.Query())
 	if err != nil {

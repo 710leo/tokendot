@@ -29,6 +29,10 @@ import {
   type Habits,
   type LimitSeries,
   type LimitStats,
+  type LimitYield,
+  type LimitYieldCycle,
+  type LimitYieldRow,
+  type LimitYieldWindow,
   type ModelEffortRow,
   type RateLimitRow,
   type SessionRow,
@@ -591,6 +595,93 @@ export function limitStats(q: Query, bucket: string, tz: string, refreshed: Rate
     }
   }
   return { buckets, series };
+}
+
+// ------------------------------------------------------------ limit yield
+
+/**
+ * What 1% of the weekly quota buys with each model: segments per weekly cycle
+ * the model dominates, and its usage per 1%, before a per-cycle wobble. The
+ * unpriced Codex model starts 12 days back, as it does in the store.
+ */
+const YIELD_MODELS: { agent: Agent; model: string; perCycle: number; tokens: number; uncached: number; output: number; cost: number | null; since: number }[] = [
+  { agent: 'claude-code', model: 'claude-opus-5-5', perCycle: 9, tokens: 54e6, uncached: 1.5e6, output: 0.24e6, cost: 22.6, since: 999 },
+  { agent: 'claude-code', model: 'claude-fable-5-2', perCycle: 2, tokens: 11.3e6, uncached: 0.6e6, output: 0.057e6, cost: 11.5, since: 999 },
+  { agent: 'codex', model: 'gpt-6.1-sol', perCycle: 7, tokens: 28.9e6, uncached: 0.58e6, output: 0.078e6, cost: 4.83, since: 999 },
+  { agent: 'codex', model: 'gpt-6.2-preview', perCycle: 4, tokens: 19.4e6, uncached: 0.21e6, output: 0.039e6, cost: null, since: 12 },
+];
+
+/** A share in [lo, hi) picked by a hash of key. */
+function wobble(key: string, lo: number, hi: number): number {
+  return lo + (hi - lo) * ((hash(key) % 1000) / 1000);
+}
+
+/**
+ * GET /stats/limit-yield over the weekly windows the mock has readings for:
+ * cycles reset on Mondays at 10:00, as in limitStats. A cycle's segments
+ * follow the share of it inside the range; the window's medians are the
+ * cycles' values weighted by their segments.
+ */
+export function limitYield(q: Query, tz: string): LimitYield {
+  const now = Date.now();
+  const windows: LimitYieldWindow[] = [];
+  for (const w of LIMIT_WINDOWS) {
+    if (w.minutes !== 10080 || (q.agent && q.agent !== w.agent)) continue;
+    const lo = Math.max(q.from, Math.floor(now / HOUR) * HOUR - w.days * 86_400_000);
+    const hi = Math.min(q.to, now);
+    if (lo >= hi) continue;
+    const cycles: LimitYieldCycle[] = [];
+    const all = new Map<string, LimitYieldRow[]>();
+    for (let start = addDays(startOfWeek(lo, tz), -7, tz) + 10 * HOUR; start < hi; start = addDays(start, 7, tz)) {
+      const end = addDays(start, 7, tz);
+      const inside = (Math.min(end, hi) - Math.max(start, lo)) / (end - start);
+      if (inside <= 0) continue;
+      const models: LimitYieldRow[] = [];
+      for (const m of YIELD_MODELS) {
+        if (m.agent !== w.agent || end < now - m.since * 86_400_000) continue;
+        const segments = Math.round(m.perCycle * inside * wobble(`${m.model}:${start}:n`, 0.7, 1.3));
+        if (!segments) continue;
+        const f = wobble(`${m.model}:${start}:v`, 0.82, 1.18);
+        const tokens = m.tokens * f;
+        models.push({
+          model: m.model,
+          segments,
+          tokens,
+          tokens_p25: tokens * 0.84,
+          tokens_p75: tokens * 1.22,
+          uncached: m.uncached * f * wobble(`${m.model}:${start}:u`, 0.93, 1.07),
+          output: m.output * f,
+          cost_usd: m.cost == null ? null : m.cost * f,
+        });
+      }
+      if (!models.length) continue;
+      models.sort((a, b) => b.segments - a.segments || a.model.localeCompare(b.model));
+      cycles.push({ resets_at: end, start, models });
+      for (const r of models) all.set(r.model, [...(all.get(r.model) ?? []), r]);
+    }
+    if (!cycles.length) continue;
+    const rows = [...all.entries()].map(([model, xs]): LimitYieldRow => {
+      const n = xs.reduce((a, x) => a + x.segments, 0);
+      const mean = (get: (x: LimitYieldRow) => number) => xs.reduce((a, x) => a + get(x) * x.segments, 0) / n;
+      const tokens = mean(x => x.tokens);
+      return {
+        model,
+        segments: n,
+        tokens,
+        tokens_p25: tokens * 0.84,
+        tokens_p75: tokens * 1.22,
+        uncached: mean(x => x.uncached),
+        output: mean(x => x.output),
+        cost_usd: xs.some(x => x.cost_usd == null) ? null : mean(x => x.cost_usd!),
+      };
+    });
+    rows.sort((a, b) => b.segments - a.segments || a.model.localeCompare(b.model));
+    const counted = rows.reduce((a, r) => a + r.segments, 0);
+    const mixed = Math.round(counted * (w.agent === 'claude-code' ? 0.3 : 0.1));
+    const noLocal = w.agent === 'codex' && counted >= 10 ? 1 : 0;
+    windows.push({ agent: w.agent, window_minutes: w.minutes, segments: counted + mixed + noLocal, no_local: noLocal, mixed, models: rows, cycles });
+  }
+  return { windows };
 }
 
 // ------------------------------------------------------------------ turns

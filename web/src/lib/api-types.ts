@@ -505,6 +505,58 @@ export interface LimitSeries {
   first: number;
 }
 
+/** How GET /stats/limit-yield cuts a window into segments: store.YieldSegmentPercent and store.YieldModelShare. */
+export const YIELD_SEGMENT_PERCENT = 5;
+export const YIELD_MODEL_SHARE = 0.9;
+
+/**
+ * GET /stats/limit-yield: how much local usage 1% of each plan-limit window bought. Each quota
+ * cycle in the period is cut into segments, from one reading to the first later one at least
+ * YIELD_SEGMENT_PERCENT higher, and the requests recorded on this machine in between are summed.
+ * Only the period and the agent filter apply.
+ */
+export interface LimitYield {
+  /** One per agent and window length with a segment in the period, by agent, then shortest window first. */
+  windows: LimitYieldWindow[];
+}
+
+export interface LimitYieldWindow {
+  agent: Agent;
+  window_minutes: number;
+  /** Every segment; `no_local` had no request recorded on this machine, `mixed` no model with YIELD_MODEL_SHARE of the tokens. Neither counts toward a model. */
+  segments: number;
+  no_local: number;
+  mixed: number;
+  /** One row per model that dominated a segment, most segments first. */
+  models: LimitYieldRow[];
+  /** One per quota cycle with a segment a model dominated, oldest first. */
+  cycles: LimitYieldCycle[];
+}
+
+/** What 1% of a window bought with one model: per measure, quantiles over the segments it dominated. */
+export interface LimitYieldRow {
+  model: string;
+  segments: number;
+  /** All four token classes, median. */
+  tokens: number;
+  tokens_p25: number;
+  tokens_p75: number;
+  /** Input, output and cache write: everything but cache reads. Median. */
+  uncached: number;
+  output: number;
+  /** Median API-equivalent cost; null when a segment had requests without a price. */
+  cost_usd: number | null;
+}
+
+export interface LimitYieldCycle {
+  /** Unix ms. */
+  resets_at: number;
+  /** When the cycle began: `resets_at` minus the window length. */
+  start: number;
+  /** The cycle's own segments only. */
+  models: LimitYieldRow[];
+}
+
 /**
  * GET /stats/habits: four detectors' own numbers, window by window, oldest first. A period
  * of at least 14 days is cut into 7-day windows stepped back from its end; a shorter period is one

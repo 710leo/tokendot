@@ -24,6 +24,8 @@ export type SpanStat = 'p50' | 'p90' | 'p99';
 export type TableView = 'total' | 'time';
 /** Whether the weekly quota chart shows each bucket's usage or a running total. */
 export type LimitView = 'period' | 'cumulative';
+/** What the chart of what 1% of weekly quota bought draws: all tokens, tokens without cache reads, or the API-equivalent cost. */
+export type YieldMeasure = 'tokens' | 'uncached' | 'cost';
 
 export interface HashState {
   page: Page;
@@ -45,6 +47,7 @@ export interface HashState {
   project: string;
   view: TableView;
   limitView: LimitView;
+  yieldMeasure: YieldMeasure;
   /** Local calendar day, "YYYY-MM-DD", or "". */
   day: string;
   /** A slot shorter than a day, "YYYY-MM-DDTHHMM_<minutes>" (see slotKey), or "". The sessions page lists the sessions active in it. */
@@ -79,6 +82,7 @@ export const DEFAULTS: HashState = {
   project: '',
   view: 'total',
   limitView: 'period',
+  yieldMeasure: 'tokens',
   day: '',
   slot: '',
   session: '',
@@ -101,10 +105,11 @@ export const AGENTS: readonly Agent[] = ['claude-code', 'codex', 'agy', 'kimi-co
 export const ORIGINS: readonly Origin[] = ['human', 'automation', 'subagent', 'tokendot'];
 export const TABLE_VIEWS: readonly TableView[] = ['total', 'time'];
 export const LIMIT_VIEWS: readonly LimitView[] = ['period', 'cumulative'];
+export const YIELD_MEASURES: readonly YieldMeasure[] = ['tokens', 'uncached', 'cost'];
 
 const PARAM_KEYS = [
   'range', 'from', 'to', 'section', 'unit', 'group', 'by', 'stat', 'agent', 'origin', 'model', 'project', 'view', 'day', 'slot', 'session', 'turn', 'span', 'report',
-  'block', 'finding', 'limitView',
+  'block', 'finding', 'limitView', 'yieldMeasure',
 ] as const;
 
 /**
@@ -163,6 +168,7 @@ export function decodeHash(hash: string): HashState {
     project: /^[1-9]\d*$/.test(project) ? project : '',
     view: pick(TABLE_VIEWS, p.get('view'), DEFAULTS.view),
     limitView: pick(LIMIT_VIEWS, p.get('limitView'), DEFAULTS.limitView),
+    yieldMeasure: pick(YIELD_MEASURES, p.get('yieldMeasure'), DEFAULTS.yieldMeasure),
     day: /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : '',
     slot: slotSpan(slot) ? slot : '',
     session: p.get('session') ?? '',

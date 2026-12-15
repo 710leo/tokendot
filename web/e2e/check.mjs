@@ -387,7 +387,7 @@ try {
   // Each section's blocks, in order; the quality section has no group select any more.
   const blockOrder = `[...document.querySelectorAll('[data-section-blocks] > .stat-block')].map(b=>b.dataset.block).join()`;
   const orders = [];
-  for (const [section, want] of [['cost', 'spend,limits,composition,cache,context,models,tool-results,activity'], ['speed', 'turns,time-parts,model-speed,latency'], ['quality', 'interrupts,errors,tool-health,habits,pressure']]) {
+  for (const [section, want] of [['cost', 'spend,limits,limit-yield,composition,cache,context,models,tool-results,activity'], ['speed', 'turns,time-parts,model-speed,latency'], ['quality', 'interrupts,errors,tool-health,habits,pressure']]) {
     await go('#/?section=' + section + '&group=token_type');
     orders.push([section, await waitFor(`${blockOrder} === '${want}'`), await ev(blockOrder)]);
   }
