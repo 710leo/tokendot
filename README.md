@@ -44,7 +44,7 @@ TokenDot is a desktop app for macOS, Windows and Linux:
 
 - **Plan limits.** How close you are to the 5-hour and weekly limits, with history, for Codex, Claude Code, Gemini through Antigravity, and Kimi Code; [Supported agents](#supported-agents) says what each needs. A note appears when a global reset of Codex or Gemini limits is announced or has landed, so you know whether to save what is left or use it.
 
-- **What 1% of a weekly limit buys.** For each model, the tokens and the cost at API prices that 1% of the weekly limit bought, and how that changes from one quota cycle to the next. It shows which model gets more out of the same plan, and whether 1% buys less than it did in the last cycle. Only usage recorded on this machine counts, so if the account is also used on other machines or on the web, the numbers come out low.
+- **What 1% of a weekly limit buys.** For each model, the tokens and the cost at API prices that 1% of the weekly limit bought, and how that changes from one quota cycle to the next. It shows which model gets more out of the same plan, and whether 1% buys less than it did in the last cycle. Only usage recorded on this machine counts, so if the account is also used on other machines or on the web, the numbers come out low. **Share** turns the table into an image: tick the models to include, then save or copy it.
 
 - **Sessions.** What happened inside a session: its turns, requests and tool calls on one timeline. Prompts and replies are read from the agent's own file when you open it, and are not stored.
 
