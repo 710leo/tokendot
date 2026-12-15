@@ -44,7 +44,12 @@ node e2e/site-og.mjs
 
 The script fails if the tray panel no longer fits the image. `favicon.svg` is drawn after the app icon; `favicon-32.png` and `apple-touch-icon.png` come from `desktop/src-tauri/icons/`.
 
-Assets are cached for 30 days (`_headers`). A regenerated file keeps its name, so returning visitors may see the old one until their cache expires.
+Assets are cached for 30 days (`_headers`), in browsers and at Cloudflare's edge. A regenerated file keeps its name, so give every reference to it the first 8 characters of its SHA-256, as the stylesheet has (`limits.webp?v=<hash>`, `og-en.png?v=<hash>` in the `og:image`, `twitter:image` and JSON-LD `image`); without it, visitors and link previews may see the old file until the cache expires:
+
+```sh
+f=site/assets/shots/en/limits.webp; v=$(shasum -a 256 $f | cut -c1-8)
+perl -pi -e "s|(shots/en/limits\.webp)(\?v=[0-9a-f]+)?\"|\$1?v=$v\"|" site/index.html
+```
 
 ## Tour and film
 
