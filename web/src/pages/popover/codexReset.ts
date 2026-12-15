@@ -1,13 +1,12 @@
 import type { CodexResetForecast, CodexResetTypicalWindow } from '../../lib/api-types';
 import { fmtDayTime, type Lang, type Translate } from '../../lib/format';
-import { formatResetClock, type ResetTone } from './resetReminder';
+import { formatResetClock, RESET_AHEAD_MS, type ResetTone } from './resetReminder';
 
 export interface CodexResetView {
   statusText: string;
-  /** What the badge on the agent's line shows: the status, named as a global reset unless it says so already. */
+  /** What the badge on the agent's line shows: the status, named as a global reset. */
   badgeText: string;
   tone: ResetTone;
-  quiet: boolean;
   windowLabel: string | null;
   summary: string | null;
   postUrl: string | null;
@@ -19,8 +18,11 @@ export interface CodexResetView {
 const MAX_SUMMARY_CHARS = 200;
 
 /**
- * Derives the compact inline badge text and tooltip details from a Codex global
- * reset forecast. Returns null when the badge should stay hidden.
+ * Derives the inline badge text and tooltip details from a Codex global reset forecast. The badge says
+ * only what is certain and the limit rows do not show yet: a reset announced for the next 48 hours (or
+ * with no time given), one rolling out, or one that came after the latest local reading of the limits,
+ * which refreshes only with the next Codex turn. Returns null otherwise: with no notice, a passed
+ * window, or a reset the rows already reflect, the panel stays quiet.
  */
 export function codexResetView(
   f: CodexResetForecast | undefined,
@@ -29,59 +31,48 @@ export function codexResetView(
   lang: Lang,
   t: Translate,
 ): CodexResetView | null {
-  if (!f || !f.enabled || f.state === 'disabled' || f.state === 'unavailable') return null;
+  if (!f || !f.enabled) return null;
 
   const sig = f.signal ?? null;
+  const staleReading = f.state === 'confirmed_recent'
+    && f.last_reset_at != null
+    && latestCodexLimitTs != null
+    && f.last_reset_at > latestCodexLimitTs;
   let statusText: string;
   let tone: ResetTone;
-  let named = false;
 
   switch (f.state) {
     case 'announced':
-      if (sig?.window_expired) {
-        statusText = t('popover.codexReset.windowPassed');
-        tone = 'muted';
-      } else if (sig?.target_at != null) {
+      if (sig?.window_expired) return null;
+      if (sig?.target_at != null) {
+        if (sig.target_at - now > RESET_AHEAD_MS) return null;
         const when = formatResetClock(sig.target_at, now, lang, t, 'expected');
         statusText = sig.target_kind === 'around'
           ? t('popover.codexReset.announcedAround', { when })
           : t('popover.codexReset.announcedBy', { when });
-        tone = 'strong';
       } else {
         statusText = t('popover.codexReset.announced');
-        tone = 'strong';
       }
+      tone = 'strong';
       break;
     case 'rolling_out':
       statusText = t('popover.codexReset.rollingOut');
       tone = 'good';
       break;
     case 'confirmed_recent':
-      statusText = f.last_reset_at != null
-        ? t('popover.codexReset.confirmedAt', { when: formatResetClock(f.last_reset_at, now, lang, t, 'confirmed') })
-        : t('popover.codexReset.confirmed');
+      if (!staleReading) return null;
+      statusText = t('popover.codexReset.confirmedAt', { when: formatResetClock(f.last_reset_at!, now, lang, t, 'confirmed') });
       tone = 'good';
       break;
-    case 'quiet':
-      statusText = f.prob_24h != null
-        ? t('popover.codexReset.quietOdds', { pct: f.prob_24h })
-        : t('popover.codexReset.quiet');
-      named = f.prob_24h != null;
-      tone = 'muted';
-      break;
+    default:
+      return null;
   }
 
   const showSignal = f.state === 'announced' || f.state === 'rolling_out';
-  const staleReading = f.state === 'confirmed_recent'
-    && f.last_reset_at != null
-    && latestCodexLimitTs != null
-    && f.last_reset_at > latestCodexLimitTs;
-
   return {
     statusText,
-    badgeText: named ? statusText : t('popover.resetStatus', { text: statusText }),
+    badgeText: t('popover.resetStatus', { text: statusText }),
     tone,
-    quiet: f.state === 'quiet',
     windowLabel: showSignal && sig?.window_label ? sig.window_label : null,
     summary: showSignal && sig?.summary ? clampText(sig.summary, MAX_SUMMARY_CHARS) : null,
     postUrl: showSignal && sig?.url ? sig.url : null,

@@ -1,7 +1,7 @@
 import type { GeminiResetEvent, GeminiResetStatus, RateLimitRow } from '../../lib/api-types';
 import type { Lang, Translate } from '../../lib/format';
 import { dayKey } from '../../lib/time';
-import { formatResetClock, type ResetTone } from './resetReminder';
+import { formatResetClock, RESET_AHEAD_MS, type ResetTone } from './resetReminder';
 
 /**
  * What the quota row says about a notice newer than the last confirmed reset:
@@ -14,7 +14,7 @@ export interface GeminiQuotaRead {
 }
 
 export interface GeminiResetView {
-  state: 'announced' | 'rolling_out' | 'applied' | 'confirmed_recent' | 'expired_unconfirmed' | 'quiet';
+  state: 'announced' | 'rolling_out' | 'confirmed_recent';
   text: string;
   /** What the badge on the agent's line shows: the status, named as a global reset. */
   badgeText: string;
@@ -47,7 +47,12 @@ function readQuota(notice: GeminiResetEvent, row: RateLimitRow | undefined): Gem
   return { state: row.ts >= announcedAt ? 'unchanged' : 'older', at: row.ts };
 }
 
-/** `quota` is the limit row the badge sits on. */
+/**
+ * `quota` is the limit row the badge sits on. The badge says only what is certain and the row does not
+ * show yet: a reset announced for the next 48 hours (or with no time given) that has not reached the row,
+ * one rolling out, or a confirmed reset newer than the row's reading. Returns null otherwise: with no
+ * notice, an expired one, or a reset the row already reflects, the panel stays quiet.
+ */
 export function geminiResetView(data: GeminiResetStatus | undefined, now: number, lang: Lang, t: Translate, quota?: RateLimitRow): GeminiResetView | null {
   if (data?.state !== 'available') return null;
   const notice = data.notice;
@@ -55,28 +60,22 @@ export function geminiResetView(data: GeminiResetStatus | undefined, now: number
   const noticeExpired = notice?.lifecycle === 'expired_unconfirmed' || (notice?.expires_at != null && notice.expires_at <= now);
   const read = notice && (notice.announcement_at ?? 0) > confirmedAt ? readQuota(notice, quota) : undefined;
   const view = (state: GeminiResetView['state'], text: string, tone: ResetTone): GeminiResetView => ({ state, text, badgeText: t('popover.resetStatus', { text }), tone, noticeExpired, quota: read });
-  const restartedAt = read?.state === 'restarted' ? read.at : 0;
-  if (notice) {
+  if (notice && !noticeExpired) {
     const announcedAt = notice.announcement_at ?? 0;
     const expectedAt = notice.expected_at ?? 0;
-    if (!noticeExpired && Math.max(announcedAt, expectedAt) > confirmedAt) {
-      if (restartedAt) return view('applied', t('popover.geminiReset.applied'), 'good');
+    if (Math.max(announcedAt, expectedAt) > confirmedAt) {
+      // Once the row's window has started over, the row shows the reset itself.
+      if (read?.state === 'restarted') return null;
       if (notice.lifecycle === 'rolling_out') return view('rolling_out', t('popover.geminiReset.rollingOut'), 'strong');
+      if (expectedAt - now > RESET_AHEAD_MS) return null;
       const text = expectedAt > now
         ? t('popover.geminiReset.expected', { when: formatResetClock(expectedAt, now, lang, t, 'expected') })
         : t(expectedAt ? 'popover.geminiReset.waiting' : 'popover.geminiReset.announced');
       return view('announced', text, 'strong');
     }
-    if (noticeExpired && announcedAt > confirmedAt) {
-      if (restartedAt) {
-        if (recent(restartedAt, now)) return view('applied', t('popover.geminiReset.applied'), 'good');
-      } else if (recent(notice.expires_at ?? announcedAt, now)) {
-        return view('expired_unconfirmed', t('popover.geminiReset.expired'), 'muted');
-      }
-    }
   }
-  if (recent(confirmedAt, now)) {
+  if (recent(confirmedAt, now) && quota && confirmedAt > quota.ts) {
     return view('confirmed_recent', t('popover.geminiReset.confirmedAt', { when: formatResetClock(confirmedAt, now, lang, t, 'confirmed') }), 'good');
   }
-  return view('quiet', t(data.stale ? 'popover.geminiReset.delayed' : 'popover.geminiReset.quiet'), 'muted');
+  return null;
 }

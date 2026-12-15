@@ -399,7 +399,6 @@ function CodexResetBadge({ f, view }: { f: CodexResetForecast; view: CodexResetV
   const tip = (
     <span className="pop-reset-tip-body">
       <span className="pop-reset-tip-title">{t('popover.codexReset.label')}</span>
-      {view.quiet && <span className="pop-reset-tip-line">{t('popover.codexReset.quietTip')}</span>}
       {view.windowLabel && <span className="pop-reset-tip-line">{t('popover.codexReset.window', { label: view.windowLabel })}</span>}
       {view.summary && <span className="pop-reset-tip-quote">{view.summary}</span>}
       {view.postUrl && (
@@ -456,9 +455,7 @@ function GeminiResetBadge({ data, view, quota, now }: { data: GeminiResetStatus;
       {confirmed && confirmedAt != null && !showNotice && (
         <GeminiResetDetails event={confirmed} title={t('popover.geminiReset.lastConfirmed', { time: fmtDayTime(confirmedAt, lang) })} />
       )}
-      {view.state === 'confirmed_recent' && confirmedAt != null && confirmedAt > quota.ts && (
-        <span className="pop-reset-tip-line">{t('popover.geminiReset.staleReading')}</span>
-      )}
+      {view.state === 'confirmed_recent' && <span className="pop-reset-tip-line">{t('popover.geminiReset.staleReading')}</span>}
       {!read && <span className="pop-reset-tip-meta">{t('popover.geminiReset.personalQuota')}</span>}
       {confirmed && confirmedAt != null && showNotice && <PreviousGeminiReset event={confirmed} at={confirmedAt} />}
       {data.stale && <span className="pop-reset-tip-meta">{t('popover.geminiReset.stale')}</span>}

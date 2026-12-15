@@ -202,7 +202,8 @@ function mockCodexReset(req: IncomingMessage, url: URL, now: number, tz: string)
     };
   }
   const targetAt = now + 3 * 3_600_000;
-  const lastResetAt = kind === 'confirmed_recent' ? now - 45 * 60_000 : now - 26 * 3_600_000;
+  // A recent reset lands after the sample limit reading (5 minutes ago), so the tray still shows it.
+  const lastResetAt = kind === 'confirmed_recent' ? now - 4 * 60_000 : now - 26 * 3_600_000;
   return {
     enabled: true,
     state: kind,

@@ -1001,9 +1001,6 @@ body.popover-route { background: transparent; overflow: hidden; }
 /* A reset that is rolling out or has landed is good news that needs nothing done: secondary ink, not green,
    so the only colors in the panel are the ones that ask for attention. */
 .pop-reset-status.good { color: var(--ink-2); }
-.pop-reset-status.muted { color: var(--ink-3); }
-.pop-reset-status.muted .pop-reset-btn { text-decoration-color: transparent; }
-.pop-reset-status.muted .pop-reset-btn:hover { text-decoration-color: var(--ink-3); }
 .pop-reset-tip { max-width: min(308px, calc(100vw - 16px)); }
 .pop-reset-tip-body { display: flex; flex-direction: column; gap: 4px; }
 .pop-reset-tip-title { display: block; font-weight: 600; color: var(--ink); }
