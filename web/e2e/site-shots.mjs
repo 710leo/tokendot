@@ -135,6 +135,12 @@ try {
     await crop(lang, 'limits-history', `[...document.querySelectorAll('[data-block="limits"] :is(.block-head, .quota-summary), [data-block="limits"] .chart svg > *')]`);
     await style('');
 
+    // What 1% of weekly quota buys, from the same page: the table by model and the chart by quota cycle.
+    await viewport(...WINDOW, { scale: SCALE });
+    await until(`!!document.querySelector('[data-testid="yield-table"] tbody tr') && !!document.querySelector('[data-block="limit-yield"] .chart svg') && ${idle}`, `limit yield (${lang})`);
+    await tall(await fit('[data-block="limit-yield"]'));
+    await crop(lang, 'limit-yield', kids('[data-block="limit-yield"]'));
+
     // Speed: the turn time chart and the table by model.
     await viewport(...WINDOW, { scale: SCALE });
     await go('#/?section=speed');
