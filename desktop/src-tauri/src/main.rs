@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
-use tauri::webview::{cookie::SameSite, Cookie, PageLoadEvent, PageLoadPayload};
+use tauri::webview::{cookie::SameSite, Cookie, DownloadEvent, PageLoadEvent, PageLoadPayload};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, LogicalSize, Manager, PhysicalPosition, RunEvent, Url, Webview, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 
@@ -147,6 +147,7 @@ fn create_main(app: &AppHandle) -> tauri::Result<()> {
     set_loading(MAIN, true);
     let win = WebviewWindowBuilder::new(app, MAIN, local_page())
         .on_page_load(page_loaded)
+        .on_download(on_download)
         .title("TokenDot")
         .inner_size(1180.0, 780.0)
         .min_inner_size(880.0, 560.0)
@@ -193,6 +194,46 @@ fn create_panel(app: &AppHandle) -> tauri::Result<()> {
         }
     });
     Ok(())
+}
+
+/// The file name of each download let through, until it ends.
+static DOWNLOADS: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
+
+/// Saving a share image. The main window's page draws a PNG and clicks a
+/// download link to a blob: URL of its own; nothing else may download. The
+/// webview saves it in the Downloads folder under the page's file name,
+/// numbered when the name is taken, and the page hears how it went as a
+/// `tokendot:download` event whose detail is { url, ok, name }.
+fn on_download(webview: Webview, event: DownloadEvent<'_>) -> bool {
+    let port = webview.state::<Arc<Core>>().port();
+    match event {
+        DownloadEvent::Requested { url, destination } => {
+            let png = destination.extension().is_some_and(|e| e.eq_ignore_ascii_case("png"));
+            if !png || from_core(&webview).is_err() || !is_core_blob(&url, port) {
+                return false;
+            }
+            let name = destination.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            DOWNLOADS.lock().unwrap().push((url.to_string(), name));
+            true
+        }
+        DownloadEvent::Finished { url, success, .. } => {
+            let name = {
+                let mut list = DOWNLOADS.lock().unwrap();
+                list.iter().position(|(u, _)| u == url.as_str()).map(|i| list.remove(i).1)
+            };
+            let detail = serde_json::json!({ "url": url.as_str(), "ok": success, "name": name });
+            if webview.url().is_ok_and(|u| is_core_url(&u, port)) {
+                let _ = webview.eval(format!("window.dispatchEvent(new CustomEvent('tokendot:download', {{ detail: {detail} }}))"));
+            }
+            true
+        }
+        _ => false,
+    }
+}
+
+/// A blob: URL made by the running core's page: blob:http://127.0.0.1:<port>/<uuid>.
+fn is_core_blob(url: &Url, port: Option<u16>) -> bool {
+    url.scheme() == "blob" && Url::parse(url.path()).is_ok_and(|inner| is_core_url(&inner, port))
 }
 
 /// Closing a window only hides it; the app lives in the tray until Quit.
@@ -710,6 +751,18 @@ mod tests {
         assert!(!is_core_url(&Url::parse("http://localhost:5000/").unwrap(), Some(5000)));
         assert!(!is_core_url(&Url::parse("https://127.0.0.1:5000/").unwrap(), Some(5000)));
         assert!(!is_core_url(&Url::parse("tauri://localhost/index.html").unwrap(), Some(5000)));
+    }
+
+    #[test]
+    fn core_blob() {
+        let ok = Url::parse("blob:http://127.0.0.1:5000/0f3c2a9e-7d1b-4b8e-9a51-2c6f0e4d8b17").unwrap();
+        assert!(is_core_blob(&ok, Some(5000)));
+        assert!(!is_core_blob(&ok, Some(5001)));
+        assert!(!is_core_blob(&ok, None));
+        assert!(!is_core_blob(&Url::parse("blob:http://localhost:5000/x").unwrap(), Some(5000)));
+        assert!(!is_core_blob(&Url::parse("blob:https://example.com/x").unwrap(), Some(5000)));
+        assert!(!is_core_blob(&Url::parse("http://127.0.0.1:5000/api/v1/export").unwrap(), Some(5000)));
+        assert!(!is_core_blob(&Url::parse("data:image/png;base64,AAAA").unwrap(), Some(5000)));
     }
 
     #[test]

@@ -450,6 +450,22 @@ table.upload-bins td { font-variant-numeric: tabular-nums; }
 .link-btn.show-all { margin: 8px 0 0; }
 .tip-note { margin-top: 2px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .line-legend { justify-content: flex-start; margin-top: 8px; }
+/* Added: a modal preview of a share image, with Save and Copy. The body fills the dialog, so a click on the dialog itself is on the backdrop. */
+.share-dialog {
+  width: min(760px, calc(100vw - 48px)); max-height: calc(100vh - 48px); padding: 0;
+  border: 1px solid var(--line-strong); border-radius: 8px; background: var(--raised); box-shadow: var(--overlay-shadow); color: var(--ink);
+}
+.share-dialog::backdrop { background: var(--backdrop); }
+.share-body { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px 16px; }
+.share-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.share-head h2 { font-size: 14px; font-weight: 600; }
+.share-close { width: 26px; padding: 0; font-size: 18px; line-height: 1; }
+.share-preview { overflow: auto; max-height: calc(100vh - 180px); border: 1px solid var(--line); border-radius: 6px; background: var(--well); }
+.share-preview img { display: block; width: 100%; height: auto; }
+.share-wait { aspect-ratio: 1200 / 760; background: var(--skeleton); }
+.share-actions { display: flex; align-items: center; gap: 8px; }
+.share-status { flex: 1; min-width: 0; margin: 0; font-size: 12px; color: var(--ink-2); }
+.share-actions .btn { height: 28px; padding: 0 12px; }
 /* Shares of a whole as one line of dots, under a stacked chart. */
 .share-line { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 8px; font-size: 12px; color: var(--ink-2); }
 .share-line span { display: inline-flex; align-items: center; gap: 6px; }

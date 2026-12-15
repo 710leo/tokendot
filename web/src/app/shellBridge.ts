@@ -19,6 +19,20 @@ export interface ShellUpdate {
   error: string | null;
 }
 
+/**
+ * The detail of the `tokendot:download` event the shell sends the main
+ * window when a download it let through ends. It lets only PNG images the
+ * core's page made (blob: URLs of its own) and saves them to the Downloads
+ * folder.
+ */
+export interface ShellDownload {
+  /** The blob: URL that was downloaded. */
+  url: string;
+  ok: boolean;
+  /** The file name in the Downloads folder, which the webview may have numbered to keep it unique. */
+  name: string | null;
+}
+
 export interface ShellBridge {
   /** Shows the main window; with a hash such as "#/?section=quality", on that page. */
   open(hash?: string): void;

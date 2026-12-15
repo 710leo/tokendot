@@ -1,16 +1,20 @@
+import { useState } from 'react';
 import { useI18n } from '../../app/i18n';
 import { useResource } from '../../app/useResource';
 import { Chart, type ChartSeries } from '../../charts/Chart';
 import { Block } from '../../components/Block';
 import { Dot, Segmented } from '../../components/controls';
+import { ShareImageDialog } from '../../components/ShareImage';
 import { TableSkeleton } from '../../components/Skeleton';
 import { apiGet, type Params } from '../../lib/api';
-import { YIELD_MODEL_SHARE, YIELD_SEGMENT_PERCENT, type Agent, type LimitYield, type LimitYieldRow } from '../../lib/api-types';
-import { DASH, fmtDay, fmtDayTime, fmtInt, fmtTok, fmtTokTick, fmtUSD, fmtUSDTick } from '../../lib/format';
+import { YIELD_MODEL_SHARE, YIELD_SEGMENT_PERCENT, type Agent, type LimitYield, type LimitYieldRow, type LimitYieldWindow } from '../../lib/api-types';
+import { DASH, fmtDay, fmtDayTime, fmtFullDay, fmtInt, fmtTok, fmtTokTick, fmtUSD, fmtUSDTick, type Lang, type Translate } from '../../lib/format';
 import { YIELD_MEASURES, type YieldMeasure } from '../../lib/hash';
+import { dayKey } from '../../lib/time';
 import { EmptyState } from '../EmptyState';
 import { colorsFor } from './colors';
 import { StatBlock } from './StatBlock';
+import { columnValue, drawYieldImage, imageColumns, imageRows, pageTheme, type YieldImageSpec } from './yieldImage';
 
 const WEEKLY_WINDOW_MINUTES = 7 * 24 * 60;
 /** Below this many segments a row's medians are shown muted: one or two segments are not much to go by. */
@@ -19,6 +23,42 @@ const FEW_SEGMENTS = 3;
 const MAX_LINES = 6;
 
 const measureOf = (r: LimitYieldRow, m: YieldMeasure) => (m === 'tokens' ? r.tokens : m === 'uncached' ? r.uncached : r.cost_usd);
+
+/** The table's rows: each agent's models, most segments first. */
+const rowsOf = (windows: LimitYieldWindow[]) => windows.flatMap(w => w.models.map(r => ({ ...r, agent: w.agent })));
+
+/** What the share image shows: the models ranked by the chosen measure, which gets a bar. */
+function imageSpec(rows: (LimitYieldRow & { agent: Agent })[], measure: YieldMeasure, from: number, to: number, t: Translate, lang: Lang): YieldImageSpec {
+  const color = colorsFor('model', rows.map(r => r.model));
+  const cols = imageColumns(measure);
+  const fmtCol = (v: number | null, c: string) => (c === 'cost' ? fmtUSD(v) : fmtTok(v));
+  const shown = imageRows(rows, measure);
+  const few = shown.some(r => r.segments < FEW_SEGMENTS);
+  const end = Math.min(to, Date.now()) - 1;
+  const sameYear = new Date(from).getFullYear() === new Date(end).getFullYear();
+  return {
+    title: t('stats.yield.title'),
+    period: t('usage.rangeSub', { from: sameYear ? fmtDay(from, lang) : fmtFullDay(from, lang), to: fmtFullDay(end, lang) }),
+    sub: t('stats.yield.imageSub', { share: Math.round(YIELD_MODEL_SHARE * 100) }),
+    heads: [t('group.model'), ...cols.map(c => t('stats.yield.' + c))],
+    rows: shown.map(r => {
+      const primary = columnValue(r, cols[0]!);
+      return {
+        model: r.model,
+        agent: r.agent,
+        meta: t('stats.yield.imageMeta', { agent: t('agent.' + r.agent), segments: t('stats.yield.segmentCount', { n: r.segments, count: fmtInt(r.segments) }) }),
+        color: color(r.model),
+        values: cols.map(c => fmtCol(columnValue(r, c), c)),
+        primary,
+        week: primary == null ? null : t('stats.yield.imageWeek', { week: fmtCol(primary * 100, cols[0]!) }),
+        few: r.segments < FEW_SEGMENTS,
+      };
+    }),
+    note: t('stats.yield.imageNote') + (few ? ' ' + t('stats.yield.imageFew', { n: FEW_SEGMENTS }) : ''),
+    slogan: t('share.slogan'),
+    site: 'tokendot.app',
+  };
+}
 
 /** At most eight x labels, counted back from the latest cycle. */
 function cycleTicks(n: number): number[] {
@@ -47,6 +87,8 @@ export function LimitYieldBlock({ from, to, agent, ignored, measure, onMeasure }
   );
   const pct = YIELD_SEGMENT_PERCENT;
   const share = Math.round(YIELD_MODEL_SHARE * 100);
+  const [sharing, setSharing] = useState(false);
+  const shareRows = res.data ? rowsOf(res.data.windows) : [];
 
   return (
     <StatBlock
@@ -55,18 +97,34 @@ export function LimitYieldBlock({ from, to, agent, ignored, measure, onMeasure }
       wide
       note={t('stats.yield.note', { pct, share })}
       tools={
-        <Segmented
-          label={t('stats.yield.measure')}
-          value={measure}
-          onChange={onMeasure}
-          options={YIELD_MEASURES.map(m => ({ value: m, label: t('stats.yield.' + m) }))}
-        />
+        <>
+          <Segmented
+            label={t('stats.yield.measure')}
+            value={measure}
+            onChange={onMeasure}
+            options={YIELD_MEASURES.map(m => ({ value: m, label: t('stats.yield.' + m) }))}
+          />
+          {shareRows.length > 0 && (
+            <button type="button" className="btn" onClick={() => setSharing(true)} aria-haspopup="dialog" data-testid="yield-share">
+              {t('share.button')}
+            </button>
+          )}
+        </>
       }
     >
+      {sharing && shareRows.length > 0 && (
+        <ShareImageDialog
+          title={t('share.title')}
+          alt={t('stats.yield.imageAlt', { title: t('stats.yield.title'), models: imageRows(shareRows, measure).map(r => r.model).join(', ') })}
+          fileName={`tokendot-quota-${dayKey(Date.now())}.png`}
+          draw={() => drawYieldImage(imageSpec(shareRows, measure, from, to, t, lang), pageTheme())}
+          onClose={() => setSharing(false)}
+        />
+      )}
       <Block res={res} what={t('block.limitYield')} skeleton={<TableSkeleton rows={4} cols={6} />} minHeight={200}>
         {({ windows }) => {
           if (!windows.length) return <EmptyState>{t('stats.yield.none', { pct })}</EmptyState>;
-          const rows = windows.flatMap(w => w.models.map(r => ({ ...r, agent: w.agent })));
+          const rows = rowsOf(windows);
           const color = colorsFor('model', rows.map(r => r.model));
           const agentName = (a: Agent) => t('agent.' + a);
           const notes = windows.flatMap(w => [
