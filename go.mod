@@ -1,6 +1,6 @@
 module github.com/710leo/tokendot
 
-go 1.26.0
+go 1.26.12
 
 require (
 	github.com/fsnotify/fsnotify v1.10.1
