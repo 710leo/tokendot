@@ -152,7 +152,7 @@ const BAR_X = NUM_RIGHT + 16;
 const BAR_W = 220;
 const OTHER_RIGHTS = [885, 1011, W - PAD];
 
-function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+export function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
   const q = Math.min(r, w / 2, h / 2);
   ctx.beginPath();
   ctx.moveTo(x + q, y);
@@ -164,7 +164,7 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
 }
 
 /** The agent's mark in a size × size box at (x, y), as AgentLogo draws it. */
-function drawMark(ctx: CanvasRenderingContext2D, agent: Agent, x: number, y: number, size: number, ink: string) {
+export function drawMark(ctx: CanvasRenderingContext2D, agent: Agent, x: number, y: number, size: number, ink: string) {
   const paths: [string, string | CanvasGradient][] =
     agent === 'codex' ? [[OPENAI, ink]]
     : agent === 'claude-code' ? [[CLAUDE, '#d97757']]

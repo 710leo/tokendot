@@ -1,10 +1,10 @@
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import { useI18n } from '../../app/i18n';
 import { useResource } from '../../app/useResource';
 import { Chart, type ChartSeries } from '../../charts/Chart';
 import { Block } from '../../components/Block';
 import { Dot, Segmented } from '../../components/controls';
-import { ShareImageDialog } from '../../components/ShareImage';
+import { ShareImageDialog, ShareOption, ShareOptions, SharePick } from '../../components/ShareImage';
 import { TableSkeleton } from '../../components/Skeleton';
 import { apiGet, type Params } from '../../lib/api';
 import { YIELD_MODEL_SHARE, YIELD_SEGMENT_PERCENT, type Agent, type LimitYield, type LimitYieldRow, type LimitYieldWindow } from '../../lib/api-types';
@@ -12,6 +12,7 @@ import { DASH, fmtDay, fmtDayTime, fmtFullDay, fmtInt, fmtTok, fmtTokTick, fmtUS
 import { YIELD_MEASURES, type YieldMeasure } from '../../lib/hash';
 import { dayKey } from '../../lib/time';
 import { EmptyState } from '../EmptyState';
+import { AgentLogo } from '../popover/AgentLogo';
 import { colorsFor } from './colors';
 import { StatBlock } from './StatBlock';
 import { columnValue, defaultPick, drawYieldImage, IMAGE_MAX_ROWS, imageColumns, imageRows, pageTheme, rankRows, rowKey, type YieldImageSpec } from './yieldImage';
@@ -66,11 +67,11 @@ function imageSpec(shown: AgentRow[], measure: YieldMeasure, from: number, to: n
  * The share dialog of the block, with a pill per model above the preview: the
  * image lists the models ticked, from one up to IMAGE_MAX_ROWS of them. It
  * opens with the first IMAGE_MAX_ROWS by the chosen measure ticked. A model
- * name two agents report gets its agent in the pill.
+ * name two agents report gets its agent in the pill, and each pill shows the
+ * agent's mark, as the image's row does.
  */
 function YieldShareDialog({ rows, measure, from, to, onClose }: { rows: AgentRow[]; measure: YieldMeasure; from: number; to: number; onClose: () => void }) {
   const { t, lang } = useI18n();
-  const labelId = useId();
   const ranked = rankRows(rows, measure);
   const [picked, setPicked] = useState(() => defaultPick(ranked));
   const shown = imageRows(ranked, picked);
@@ -93,24 +94,20 @@ function YieldShareDialog({ rows, measure, from, to, onClose }: { rows: AgentRow
       onClose={onClose}
     >
       {ranked.length > 1 && (
-        <div className="share-picks" role="group" aria-labelledby={labelId} data-testid="share-picks">
-          <span id={labelId} className="share-picks-label">
-            {t('stats.yield.imagePick')}
-          </span>
-          {ranked.map(r => {
-            const key = rowKey(r);
-            const on = picked.has(key);
-            // The last model ticked stays; once the image is full, the rest wait.
-            const locked = on ? picked.size === 1 : full;
-            return (
-              <label key={key} className={'share-pick' + (on ? ' on' : '')} aria-disabled={locked || undefined}>
-                <input type="checkbox" checked={on} disabled={locked} onChange={() => toggle(key)} />
-                {shared(r) ? t('stats.yield.imagePickShared', { model: r.model, agent: t('agent.' + r.agent) }) : r.model}
-              </label>
-            );
-          })}
-          {ranked.length > IMAGE_MAX_ROWS && <span className="share-picks-note">{t('stats.yield.imagePickMax', { n: IMAGE_MAX_ROWS })}</span>}
-        </div>
+        <ShareOptions>
+          <ShareOption label={t('share.models')} testId="share-picks" note={ranked.length > IMAGE_MAX_ROWS && t('share.pickMax', { n: IMAGE_MAX_ROWS })}>
+            {ranked.map(r => {
+              const key = rowKey(r);
+              const on = picked.has(key);
+              // The last model ticked stays; once the image is full, the rest wait.
+              return (
+                <SharePick key={key} on={on} locked={on ? picked.size === 1 : full} onChange={() => toggle(key)} mark={<AgentLogo agent={r.agent} />}>
+                  {shared(r) ? t('stats.yield.imagePickShared', { model: r.model, agent: t('agent.' + r.agent) }) : r.model}
+                </SharePick>
+              );
+            })}
+          </ShareOption>
+        </ShareOptions>
       )}
     </ShareImageDialog>
   );

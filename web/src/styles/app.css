@@ -460,24 +460,40 @@ table.upload-bins td { font-variant-numeric: tabular-nums; }
 .share-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .share-head h2 { font-size: 14px; font-weight: 600; }
 .share-close { width: 26px; padding: 0; font-size: 18px; line-height: 1; }
-.share-picks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.share-picks-label { margin-right: 4px; font-size: 12px; color: var(--ink-2); }
+/* The options: a column of names, each row's controls wrapping beside its name, as high as the segmented control. A pill is its checkbox: filled when the thing is in the image, outlined when not, with the image's mark for the thing (a model's color, an agent's logo), hollow or grey when left out. */
+.share-opts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 10px 16px; align-items: start; }
+.share-opt-label { font-size: 12px; line-height: 26px; color: var(--ink-2); white-space: nowrap; }
+.share-opt { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.share-opt-note { display: flex; flex-wrap: wrap; gap: 2px 12px; flex-basis: 100%; margin: 2px 0 0; font-size: 12px; color: var(--ink-3); }
 .share-pick {
-  display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px 0 6px;
-  border: 1px solid var(--line-strong); border-radius: 12px; font-size: 12px; color: var(--ink-3); white-space: nowrap; cursor: pointer;
+  position: relative; display: inline-flex; align-items: center; gap: 6px; height: 26px; max-width: 100%; padding: 0 11px 0 9px;
+  border: 1px solid var(--line-strong); border-radius: 13px; font-size: 12px; color: var(--ink-2); white-space: nowrap; cursor: pointer;
 }
-.share-pick:hover { background: var(--hover); }
-.share-pick.on { border-color: var(--ctl-border); background: var(--selected); color: var(--ink); }
+.share-pick-name { overflow: hidden; text-overflow: ellipsis; }
+.share-pick:hover { background: var(--hover); color: var(--ink); }
+.share-pick.on { border-color: transparent; background: var(--selected); color: var(--ink); }
+.share-pick input { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; pointer-events: none; }
+.share-pick:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 1px; }
 .share-pick[aria-disabled="true"] { cursor: default; }
-.share-pick[aria-disabled="true"]:not(.on) { opacity: 0.5; }
-.share-pick input { margin: 0; accent-color: var(--ink); }
-.share-picks-note { font-size: 12px; color: var(--ink-3); }
+.share-pick[aria-disabled="true"]:not(.on) { opacity: 0.45; }
+.share-pick[aria-disabled="true"]:hover { background: none; }
+.share-pick.on[aria-disabled="true"]:hover { background: var(--selected); }
+.share-pick-dot { box-shadow: inset 0 0 0 1.5px var(--ctl-border); }
+.share-pick.on .share-pick-dot { box-shadow: none; }
+.share-pick .lim-agent-logo { margin: 0; vertical-align: 0; flex: none; }
+.share-pick:not(.on) .lim-agent-logo { filter: grayscale(1); opacity: 0.5; }
 .share-preview { overflow: auto; max-height: calc(100vh - 240px); border: 1px solid var(--line); border-radius: 6px; background: var(--well); }
 .share-preview img { display: block; width: 100%; height: auto; }
 .share-wait { aspect-ratio: 1200 / 760; background: var(--skeleton); }
 .share-actions { display: flex; align-items: center; gap: 8px; }
 .share-status { flex: 1; min-width: 0; margin: 0; font-size: 12px; color: var(--ink-2); }
 .share-actions .btn { height: 28px; padding: 0 12px; }
+/* Added: a 3:4 image is shown whole. The dialog is as wide as the image at the height the window leaves for it. While the next image is made, the last one is dimmed. */
+.share-dialog.portrait { --share-h: min(calc(100vh - 230px), 760px); width: max(320px, calc(var(--share-h) * 0.75 + 34px)); }
+.share-dialog.portrait .share-preview { overflow: hidden; max-height: none; }
+.share-dialog.portrait .share-wait { aspect-ratio: 3 / 4; }
+.share-preview[aria-busy="true"] img { opacity: 0.6; }
+.share-error { margin: 0; font-size: 12px; color: var(--bad-text); }
 /* Shares of a whole as one line of dots, under a stacked chart. */
 .share-line { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 8px; font-size: 12px; color: var(--ink-2); }
 .share-line span { display: inline-flex; align-items: center; gap: 6px; }
@@ -964,16 +980,24 @@ body.popover-route { background: transparent; overflow: hidden; }
 .pop-unit { margin-left: 6px; font-size: 13px; font-weight: 400; letter-spacing: 0; color: var(--ink-2); }
 .pop-cost-v { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pop-empty { margin-top: 8px; }
+/* Added: Open, then Share in the corner, both quiet until the top is hovered. Open's hidden label
+   takes no width, so the two icons sit together; hovering the top opens it to the left, and neither
+   icon moves. Share is its icon alone. */
+.pop-acts { display: flex; align-items: center; gap: 2px; margin-right: -6px; }
+.pop-acts .pop-item.pop-open { margin-right: 0; }
 .pop-item.pop-open {
-  gap: 3px; height: 22px; margin: -2px -6px -2px 0;
+  height: 22px; margin: -2px -6px -2px 0;
   color: var(--ink-3);
   transition: color 120ms, background-color 120ms;
 }
 .pop-open svg { flex: none; opacity: 0.72; transition: opacity 120ms; }
-.pop-open-label { opacity: 0; transform: translateX(4px); transition: opacity 140ms ease, transform 140ms ease; }
+.pop-open-label {
+  max-width: 0; overflow: hidden; opacity: 0; transform: translateX(4px);
+  transition: max-width 160ms ease, margin-right 160ms ease, opacity 140ms ease, transform 140ms ease;
+}
 .pop-top:hover .pop-open, .pop-open:focus-visible { color: var(--ink-2); }
 .pop-top:hover .pop-open svg, .pop-open:focus-visible svg { opacity: 1; }
-.pop-top:hover .pop-open-label, .pop-open:focus-visible .pop-open-label { opacity: 1; transform: none; }
+.pop-top:hover .pop-open-label, .pop-open:focus-visible .pop-open-label { max-width: 12em; margin-right: 3px; opacity: 1; transform: none; }
 .pop-top:hover .pop-open:hover { background: var(--hover); color: var(--ink); }
 .pop-h { font-size: 12px; color: var(--ink-3); margin-bottom: 6px; }
 /* Added: today's tokens as one strip split by model, 2px canvas gaps between the parts. */

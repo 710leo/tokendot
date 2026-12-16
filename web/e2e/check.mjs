@@ -158,9 +158,9 @@ try {
   });
   // A hash-only navigation keeps the document; reload so the injected script runs.
   await c.send('Page.reload');
-  await waitFor(`document.querySelectorAll('.pop-item').length === 2`);
+  await waitFor(`document.querySelectorAll('.pop-item').length === 3`);
   await ev(`[...document.querySelectorAll('.pop-item')].forEach(b=>b.click())`);
-  check('托盘菜单行调用壳的方法（只有打开和退出）', JSON.stringify(await ev('window.__calls')) === '["open","quit"]', JSON.stringify(await ev('window.__calls')));
+  check('托盘菜单行调用壳的方法（打开、分享今天和退出）', JSON.stringify(await ev('window.__calls')) === '["open","open:#/?range=today&share=today","quit"]', JSON.stringify(await ev('window.__calls')));
   await c.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
 
   // ---- new checks ----

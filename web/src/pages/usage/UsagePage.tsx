@@ -159,6 +159,12 @@ function UsageView({ state, update, span }: { state: HashState; update: Update; 
         <div className="head">
           <h1 tabIndex={-1}>{t('nav.usage')}</h1>
           <div className="tools">
+            {/* Today's image is the tray panel's: all of today, so it is offered only when the page shows that. */}
+            {state.range === 'today' && !filtered && !scopeEmpty && summary.data && (
+              <button type="button" className="btn" onClick={() => update({ share: 'today' })} aria-haspopup="dialog" title={t('share.today.hint')} data-testid="usage-share">
+                {t('share.button')}
+              </button>
+            )}
             <RangePicker
               range={state.range}
               from={state.from}

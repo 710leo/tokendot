@@ -7,6 +7,7 @@ import { UsagePage } from '../pages/usage/UsagePage';
 import { FindingsPage } from '../pages/findings/FindingsPage';
 import { ReportPage } from '../pages/report/ReportPage';
 import { SettingsPage } from '../pages/settings/SettingsPage';
+import { TodayShareDialog } from '../pages/share/TodayShareDialog';
 import { newCount } from '../lib/findings';
 import { FindingsProvider, useFindings } from './findings';
 import { useI18n } from './i18n';
@@ -56,6 +57,8 @@ export function Shell({ state, update }: { state: HashState; update: Update }) {
           {page === 'status' && <StatusPage />}
         </main>
       </div>
+      {/* Over any page: the tray panel's Share opens it here, where the image can be saved. */}
+      {state.share === 'today' && <TodayShareDialog onClose={() => update({ share: '' })} />}
     </FindingsProvider>
   );
 }

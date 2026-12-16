@@ -26,6 +26,8 @@ export type TableView = 'total' | 'time';
 export type LimitView = 'period' | 'cumulative';
 /** What the chart of what 1% of weekly quota bought draws: all tokens, tokens without cache reads, or the API-equivalent cost. */
 export type YieldMeasure = 'tokens' | 'uncached' | 'cost';
+/** A share dialog the main window opens over its page, such as the tray panel's Share asks for. */
+export type Share = '' | 'today';
 
 export interface HashState {
   page: Page;
@@ -64,6 +66,8 @@ export interface HashState {
   block: string;
   /** The finding whose card to scroll to on the findings page; "" for none. */
   finding: string;
+  /** The share dialog open over the page: "today" for today's usage; "" for none. */
+  share: Share;
 }
 
 export const DEFAULTS: HashState = {
@@ -91,6 +95,7 @@ export const DEFAULTS: HashState = {
   report: '',
   block: '',
   finding: '',
+  share: '',
 };
 
 export const PAGES: readonly Page[] = ['usage', 'sessions', 'findings', 'report', 'settings', 'status', 'popover'];
@@ -106,10 +111,11 @@ export const ORIGINS: readonly Origin[] = ['human', 'automation', 'subagent', 't
 export const TABLE_VIEWS: readonly TableView[] = ['total', 'time'];
 export const LIMIT_VIEWS: readonly LimitView[] = ['period', 'cumulative'];
 export const YIELD_MEASURES: readonly YieldMeasure[] = ['tokens', 'uncached', 'cost'];
+export const SHARES: readonly Share[] = ['today'];
 
 const PARAM_KEYS = [
   'range', 'from', 'to', 'section', 'unit', 'group', 'by', 'stat', 'agent', 'origin', 'model', 'project', 'view', 'day', 'slot', 'session', 'turn', 'span', 'report',
-  'block', 'finding', 'limitView', 'yieldMeasure',
+  'block', 'finding', 'limitView', 'yieldMeasure', 'share',
 ] as const;
 
 /**
@@ -177,6 +183,7 @@ export function decodeHash(hash: string): HashState {
     report: p.get('report') ?? '',
     block: /^[a-z][a-z-]*$/.test(p.get('block') ?? '') ? p.get('block')! : '',
     finding: /^[a-z_]+$/.test(p.get('finding') ?? '') ? p.get('finding')! : '',
+    share: pick<Share>(SHARES, p.get('share'), ''),
   };
 }
 

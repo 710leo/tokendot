@@ -9,16 +9,17 @@ import { Dot, Hint } from '../../components/controls';
 import { LinesSkeleton } from '../../components/Skeleton';
 import { apiGet } from '../../lib/api';
 import type { CodexResetForecast, GeminiResetEvent, GeminiResetStatus, RateLimitRow, Today } from '../../lib/api-types';
-import { OTHER, OTHER_KEY, slotColor, slotsFor } from '../../lib/colors';
 import { countdown, countdownShort, fmtDayTime, fmtTime, fmtTok, fmtTokIn, fmtUSD, windowName, windowShort } from '../../lib/format';
 import { tokensOf } from '../../lib/metrics';
 import { timeZone } from '../../lib/time';
+import { SHARE_TODAY_HASH } from '../share/todayCard';
 import { AgentLogo } from './AgentLogo';
 import { codexResetView, type CodexResetView } from './codexReset';
 import { geminiResetView, type GeminiResetView } from './geminiReset';
 import { hasClaudeCode } from './limits';
 import { panelTargetHeight } from './panelSize';
 import { pickResetHost, type ResetTone } from './resetReminder';
+import { limitsOf, limitState, todayRows } from './todayRows';
 
 /**
  * The tray panel: today's usage at a glance, like a
@@ -69,6 +70,7 @@ export function PopoverPage() {
                 geminiReset={geminiReset.data}
                 geminiView={geminiView}
                 onOpen={sh ? () => sh.open() : undefined}
+                onShare={sh ? () => sh.open(SHARE_TODAY_HASH) : undefined}
               />
             )}
           </Block>
@@ -96,10 +98,6 @@ export function PopoverPage() {
       <i className="pop-thumb" ref={thumb} hidden aria-hidden="true" />
     </main>
   );
-}
-
-function limitsOf(d: Today | undefined, agent: string): RateLimitRow[] {
-  return d ? d.rate_limits.filter(r => r.agent === agent).sort((a, b) => a.window_minutes - b.window_minutes) : [];
 }
 
 /** Gap between the thumb and the panel's top and bottom edges, and its shortest length, in px. */
@@ -195,9 +193,6 @@ function usePanelFrame(resizePanel?: (height: number) => void | Promise<void>) {
   return { scroller, body, thumb };
 }
 
-/** Rows shown before the rest fold into "other": the panel is a glance, not a table. */
-const MAX_MODELS = 5;
-
 interface TodayViewProps {
   d: Today;
   codex: RateLimitRow[];
@@ -209,37 +204,15 @@ interface TodayViewProps {
   geminiReset: GeminiResetStatus | undefined;
   geminiView: GeminiResetView | null;
   onOpen?: () => void;
+  onShare?: () => void;
 }
 
-function TodayView({ d, codex, gemini, codexResetHost, codexReset, codexView, geminiResetHost, geminiReset, geminiView, onOpen }: TodayViewProps) {
+function TodayView({ d, codex, gemini, codexResetHost, codexReset, codexView, geminiResetHost, geminiReset, geminiView, onOpen, onShare }: TodayViewProps) {
   const { t } = useI18n();
   const { status } = useLive();
   // Tokens lead and cost follows: what was used matters more than its API price.
   const tokens = tokensOf(d.totals.tokens);
-  // A row without tokens (error-only models such as "unknown") says nothing.
-  const models = d.by_model.filter(m => tokensOf(m.tokens) > 0).sort((a, b) => tokensOf(b.tokens) - tokensOf(a.tokens));
-  const shown = models.slice(0, MAX_MODELS);
-  const rest = models.slice(MAX_MODELS);
-  const slots = slotsFor('model', shown.map(m => m.key));
-  const rows = shown.map(m => ({
-    key: m.key,
-    name: m.name,
-    cost: m.cost_usd,
-    tokens: tokensOf(m.tokens),
-    noPrice: m.unpriced_requests > 0 && m.cost_usd === 0,
-    color: slotColor(slots.get(m.key)),
-    members: undefined as string | undefined,
-  }));
-  if (rest.length)
-    rows.push({
-      key: OTHER_KEY,
-      name: t('group.other'),
-      cost: rest.reduce((a, m) => a + m.cost_usd, 0),
-      tokens: rest.reduce((a, m) => a + tokensOf(m.tokens), 0),
-      noPrice: false,
-      color: slotColor(OTHER),
-      members: rest.map(m => m.name).join(', '),
-    });
+  const rows = todayRows(d, t('group.other'));
   const claude = limitsOf(d, 'claude-code');
   const kimi = limitsOf(d, 'kimi-code');
   const geminiHostRow = gemini.find(r => r.name === geminiResetHost);
@@ -252,11 +225,24 @@ function TodayView({ d, codex, gemini, codexResetHost, codexReset, codexView, ge
         <div className="pop-top">
           <div className="pop-head-top">
             <div className="pop-when">{t('popover.todayAt', { time: fmtTime(d.now) })}</div>
-            {onOpen && (
-              <button type="button" className="pop-item pop-open" onClick={onOpen}>
-                <span className="pop-open-label">{t('popover.open')}</span>
-                <OpenIcon />
-              </button>
+            {(onOpen || onShare) && (
+              <div className="pop-acts">
+                {onOpen && (
+                  <button type="button" className="pop-item pop-open" onClick={onOpen}>
+                    <span className="pop-open-label">{t('popover.open')}</span>
+                    <OpenIcon />
+                  </button>
+                )}
+                {/* Sharing is for a day with something to show. The main window makes the image:
+                    the panel hides when it loses focus, and only the main window may save files.
+                    In the corner, after Open, and without a label of its own: Open's label opens
+                    to the left, so neither icon moves under the pointer. */}
+                {onShare && rows.length > 0 && (
+                  <button type="button" className="pop-item pop-open pop-share" onClick={onShare} aria-label={t('share.button')} title={t('share.today.hint')} data-testid="today-share">
+                    <ShareIcon />
+                  </button>
+                )}
+              </div>
             )}
           </div>
           <div className="pop-head-main">
@@ -360,15 +346,12 @@ function LimitGroup({ agent, rows, now, note }: { agent: string; rows: RateLimit
  */
 function LimitRow({ agent, r, now }: { agent: string; r: RateLimitRow; now: number }) {
   const { t } = useI18n();
-  const reset = r.resets_at > 0 && r.resets_at <= now;
-  const pct = reset ? 0 : Math.max(0, Math.min(100, r.used_percent));
+  // Near the end of a window the bar takes the status colors; the percentage beside it says the same in words.
+  const { reset, pct, level, until } = limitState(r, now);
   const used = reset ? t('popover.limitReset') : t('popover.used', { pct: Math.round(r.used_percent) });
-  const until = r.resets_at - now;
   const left = until > 0 ? countdown(until, t) : '';
   const full = t('popover.limitOf', { agent, window: windowName(r.window_minutes, t) });
   const label = [full, used, left && t('popover.resetsIn', { span: left })].filter(Boolean).join(' · ');
-  // Near the end of a window the bar takes the status colors; the percentage beside it says the same in words.
-  const level = reset ? '' : pct >= LIMIT_CRITICAL ? 'critical' : pct >= LIMIT_WARN ? 'warn' : '';
   return (
     <div className={reset ? 'limit reset' : 'limit'} data-agent={r.agent} data-name={r.name} title={label}>
       <span className="limit-win">
@@ -560,6 +543,14 @@ function ResetBadge({ id, state, source, text, shown, tone, label, openSource, t
   );
 }
 
+function ShareIcon() {
+  return (
+    <svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true">
+      <path d="M6 7.5V1.5M3.75 3.75 6 1.5l2.25 2.25M4 5.5H2.5v5h7v-5H8" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 function OpenIcon() {
   return (
     <svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true">
@@ -567,8 +558,4 @@ function OpenIcon() {
     </svg>
   );
 }
-
-/** Used shares at which a limit's bar turns to warning, then critical. */
-const LIMIT_WARN = 80;
-const LIMIT_CRITICAL = 95;
 
