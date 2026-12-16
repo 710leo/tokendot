@@ -101,6 +101,12 @@ macOS 12 以降が必要です。Apple シリコンと Intel のどちらにも�
 2. ディスクイメージを開き、TokenDot を「アプリケーション」にドラッグします。
 3. TokenDot を開きます。メニューバーに今日のトークン数が表示されます。クリックするとトレイパネルが開き、右クリックすると **TokenDot を開く** と **終了** が表示されます。
 
+手順 1 と 2 の代わりに [Homebrew](https://brew.sh) でもインストールできます。
+
+```sh
+brew install --cask 710leo/tap/tokendot
+```
+
 ### Windows
 
 Windows 10 以降が必要です。x64 と ARM64 のどちらにも対応しています。
@@ -239,6 +245,8 @@ TokenDot のデータベースに保存するのは、トークン数、コス�
    rm -rf ~/Library/WebKit/com.tokendot.desktop ~/Library/Caches/com.tokendot.desktop
    rm -f ~/Library/Preferences/com.tokendot.desktop.plist
    ```
+
+Homebrew でインストールした場合は、`brew uninstall --zap --cask tokendot` で 3 つの手順をまとめて行えます。
 
 </details>
 

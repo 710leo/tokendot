@@ -101,6 +101,12 @@ Requires macOS 12 or later, on Apple silicon or Intel.
 2. Open the disk image and drag TokenDot to Applications.
 3. Open TokenDot. It appears in the menu bar with today's token count. Click it for the tray panel; right-click it for **Open TokenDot** and **Quit**.
 
+Or install it with [Homebrew](https://brew.sh), in place of steps 1 and 2:
+
+```sh
+brew install --cask 710leo/tap/tokendot
+```
+
 ### Windows
 
 Requires Windows 10 or later, on x64 or ARM64.
@@ -239,6 +245,8 @@ The summaries go through the command line you pick in Settings (`codex` by defau
    rm -rf ~/Library/WebKit/com.tokendot.desktop ~/Library/Caches/com.tokendot.desktop
    rm -f ~/Library/Preferences/com.tokendot.desktop.plist
    ```
+
+If you installed it with Homebrew, `brew uninstall --zap --cask tokendot` does all three steps.
 
 </details>
 

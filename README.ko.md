@@ -101,6 +101,12 @@ macOS 12 이상이 필요하며, Apple silicon과 Intel을 모두 지원합니�
 2. 디스크 이미지를 열고 TokenDot을 응용 프로그램 폴더로 드래그합니다.
 3. TokenDot을 엽니다. 메뉴 막대에 오늘의 토큰 수가 나타납니다. 클릭하면 트레이 패널이 열리고, 오른쪽 클릭하면 **TokenDot 열기**와 **종료**가 나옵니다.
 
+1, 2단계 대신 [Homebrew](https://brew.sh)로 설치할 수도 있습니다.
+
+```sh
+brew install --cask 710leo/tap/tokendot
+```
+
 ### Windows
 
 Windows 10 이상이 필요하며, x64와 ARM64를 모두 지원합니다.
@@ -239,6 +245,8 @@ TokenDot의 데이터베이스에는 숫자가 저장됩니다. 토큰 수, 비�
    rm -rf ~/Library/WebKit/com.tokendot.desktop ~/Library/Caches/com.tokendot.desktop
    rm -f ~/Library/Preferences/com.tokendot.desktop.plist
    ```
+
+Homebrew로 설치했다면 `brew uninstall --zap --cask tokendot` 명령으로 세 단계를 한 번에 처리할 수 있습니다.
 
 </details>
 

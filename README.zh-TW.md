@@ -101,6 +101,12 @@ TokenDot 只讀這些檔案，不修改，也不裝 hook。想讓它支援別的
 2. 開啟磁碟映像檔，把 TokenDot 拖進「應用程式」。
 3. 開啟 TokenDot，選單列會出現今天的 Token 數。點一下開啟系統匣面板，按右鍵則有 **開啟 TokenDot** 和 **結束**。
 
+也可以用 [Homebrew](https://brew.sh) 安裝，取代第 1、2 步：
+
+```sh
+brew install --cask 710leo/tap/tokendot
+```
+
 ### Windows
 
 需要 Windows 10 或更新版本，x64 和 ARM64 都支援。
@@ -239,6 +245,8 @@ TokenDot 的資料庫裡存的是數字：Token 數、費用、耗時和錯誤�
    rm -rf ~/Library/WebKit/com.tokendot.desktop ~/Library/Caches/com.tokendot.desktop
    rm -f ~/Library/Preferences/com.tokendot.desktop.plist
    ```
+
+用 Homebrew 安裝的話，執行 `brew uninstall --zap --cask tokendot` 就能完成這三步。
 
 </details>
 
