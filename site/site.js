@@ -5,7 +5,8 @@
 // 3. closes the header's menus (language, and the WeChat QR code on the Simplified Chinese
 //    pages) on a click outside them or on Escape,
 // 4. plays the silent tour while it is on screen, and
-// 5. plays the film in a dialog instead of opening the file.
+// 5. plays the film in a dialog instead of opening the file, and
+// 6. shows the copy button next to the Homebrew command.
 (() => {
   'use strict';
 
@@ -189,9 +190,34 @@
     if (location.hash === '#film') open();
   }
 
+  // The clipboard is only there on https and localhost. If writing fails, the command is selected
+  // instead, so the visitor is one keystroke from copying it.
+  function copyCommands() {
+    if (!navigator.clipboard || !window.isSecureContext) return;
+    for (const btn of document.querySelectorAll('.cmd-copy')) {
+      const box = btn.closest('.cmd');
+      const code = box.querySelector('code');
+      const status = box.querySelector('[role="status"]');
+      let timer;
+      btn.hidden = false;
+      btn.addEventListener('click', () => {
+        navigator.clipboard.writeText(code.textContent).then(() => {
+          btn.classList.add('done');
+          status.textContent = btn.dataset.copied;
+          clearTimeout(timer);
+          timer = setTimeout(() => {
+            btn.classList.remove('done');
+            status.textContent = '';
+          }, 1600);
+        }, () => getSelection().selectAllChildren(code));
+      });
+    }
+  }
+
   adaptDownloads();
   tickTray();
   closeMenus();
   playTour();
   filmDialog();
+  copyCommands();
 })();

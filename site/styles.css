@@ -318,16 +318,48 @@ td code, th code { font-size: 13px; }
 .get-sub { margin-top: 12px; font-size: 18px; color: var(--ink-2); }
 .get .actions { justify-content: center; margin-top: 28px; }
 .os-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 48px; }
-.os-card { padding: 18px 20px 20px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--raised); }
+/* Changed 2026-12-16, after Magpie's cards: a card is the system, its files and one short hint, so the
+   three stay low. The files, here and in the row below, are plain links that underline on hover; the other ways to install sit in
+   the row under the cards. */
+.os-card { padding: 16px 20px 18px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--raised); }
 .os-card.current { border-color: var(--ink-3); }
 .os-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.os-card h3 { font-size: 17px; }
+.os-card h3 { font-size: 16px; }
 .os-card .req { font-size: 13px; color: var(--ink-2); text-align: right; }
-.os-files { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 10px; font-size: 15px; font-weight: 600; }
-.os-hint { margin-top: 10px; font-size: 13px; line-height: 1.6; color: var(--ink-2); }
-.install-notes { max-width: 62ch; margin: 40px auto 0; padding: 0; list-style: none; text-align: center; font-size: 14px; color: var(--ink-2); }
-.install-notes:is(:lang(zh), :lang(ja), :lang(ko)) { max-width: 40em; }
+.os-files { display: flex; flex-wrap: wrap; gap: 4px 28px; margin-top: 8px; font-size: 15px; font-weight: 500; }
+.os-files a, .os-pkgs a { text-decoration: none; }
+.os-files a:hover, .os-pkgs a:hover { text-decoration: underline; }
+.os-hint { margin-top: 8px; font-size: 13px; line-height: 1.55; color: var(--ink-2); }
+/* Added 2026-12-16: the other ways to install, Homebrew and the Linux packages, in one centered row under
+   the cards; each label goes above its content when the row is narrow. The Homebrew command sits in a
+   well with a copy button (site.js shows it; without the script a click selects the whole command), breaks
+   only at its spaces, and the button turns into a check for a moment after a copy. */
+.os-more { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 12px 48px; margin-top: 24px; font-size: 14px; }
+.os-more-item { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 12px; min-width: 0; }
+.os-more-label { font-size: 13px; color: var(--ink-2); white-space: nowrap; }
+.os-pkgs { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; font-weight: 500; }
+.os-pkg { color: var(--ink-2); font-weight: 400; }
+.os-pkg:not(:first-child) { margin-left: 8px; }
+.cmd { display: flex; align-items: center; gap: 4px; min-width: 0; padding: 2px 2px 2px 12px; border-radius: 6px; background: var(--well); }
+.cmd code {
+  min-width: 0; padding: 3px 0; border-radius: 0; background: none;
+  font-size: 12.5px; line-height: 1.55; color: var(--ink); overflow-wrap: normal;
+  -webkit-user-select: all; user-select: all;
+}
+.cmd-copy {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: 28px; height: 28px; padding: 0; border: 0; border-radius: 4px;
+  background: none; color: var(--ink-3); cursor: pointer;
+}
+.cmd-copy[hidden], .cmd-copy .i-done, .cmd-copy.done .i-copy { display: none; }
+.cmd-copy.done .i-done { display: block; }
+.cmd-copy:hover { background: var(--selected); color: var(--ink); }
+.cmd-copy.done { color: var(--ink); }
+/* Changed 2026-12-17: as wide as the cards above, so each note is one line on a desktop; balanced when it has to wrap, and a link never breaks. */
+.install-notes { margin: 40px auto 0; padding: 0; list-style: none; text-align: center; font-size: 14px; color: var(--ink-2); }
+.install-notes li { text-wrap: balance; }
 .install-notes li + li { margin-top: 8px; }
+.install-notes a { white-space: nowrap; }
 
 /* Footer. Added: a hairline on top, like the sections above it. Changed 2026-12-13: the brand on the left and
    two short link columns on the right, like the header's nav (ink-2, no underline); below a hairline, the

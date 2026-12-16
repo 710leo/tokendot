@@ -17,7 +17,7 @@
 <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="../assets/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
-<link rel="stylesheet" href="../styles.css?v=8906fcc9">
+<link rel="stylesheet" href="../styles.css?v=dda9dd50">
 <script src="../analytics.js" async></script>
 <script src="../site.js" defer></script>
 <meta property="og:type" content="website">
@@ -171,7 +171,7 @@
         <div class="feature">
           <div class="feature-text">
             <h3>Token 和費用，依模型、專案拆開看</h3>
-            <p>費用依 API 價格估算。除了模型和專案，還能依 agent 和來源（人工對話、自動化、子代理）拆開。TokenDot 自己保留一份歷史紀錄，agent 的舊 Session 檔案被清掉以後，圖表裡的資料還在。</p>
+            <p>費用依 API 價格估算，不是方案或帳單實際收取的金額。除了模型和專案，還能依 agent 和來源（人工對話、自動化、子代理）拆開。TokenDot 自己保留一份歷史紀錄，agent 的舊 Session 檔案被清掉以後，圖表裡的資料還在。</p>
           </div>
           <figure class="shot"><img src="../assets/shots/zh-hant/stats.webp" width="1576" height="1194" loading="lazy" decoding="async" alt="30 天內依模型的每日 Token，以及圖下的表格：各模型的費用、Token 佔比、請求數和錯誤數"></figure>
         </div>
@@ -234,7 +234,7 @@
             <p>系統匣面板列出 5 小時額度和每週額度各用了多少、還有多久重置，支援 Codex、Claude Code、Antigravity 裡的 Gemini 和 Kimi Code。每週額度每天消耗了多少，統計頁有歷史曲線。</p>
             <h3>有提前重置的消息，打開面板就能看到</h3>
             <p>Codex 和 Gemini 有時會替所有使用者提前重置額度，面板裡叫「全域重置」。有預告或已經重置時，系統匣面板會在對應額度上方標出來，剩下的額度要省著用還是放開用，心裡有個底。</p>
-            <p class="note">Claude Code 額度需要設定一步，Kimi Code 額度預設關閉。重置資料來自追蹤這些公告的社群網站 codex-reset.com 和 NextReset。</p>
+            <p class="note">Claude Code 額度需要設定一步，Kimi Code 額度預設關閉。重置資料來自追蹤這些公告的社群網站 <a class="nobr" href="https://codex-reset.com/" rel="noopener">codex-reset.com</a> 和 <a class="nobr" href="https://nextreset.org/" rel="noopener">NextReset</a>，不是 OpenAI 或 Google 的官方排程。</p>
           </div>
           <div class="shot-pair">
             <figure class="shot shot-tray"><img src="../assets/shots/zh-hant/limits.webp?v=4f6812ba" width="680" height="368" loading="lazy" decoding="async" alt="系統匣面板裡的方案額度：Codex 和 Claude Code 的 5 小時額度和每週額度，各附重置時間和已用比例，Codex 那一列右側是重置預告"></figure>
@@ -318,7 +318,7 @@
             <p class="req">12 或更新版本</p>
           </div>
           <p class="os-files"><a data-file="dmg" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-universal.dmg"><span class="vh">下載 </span>.dmg</a></p>
-          <p class="os-hint">Apple 晶片和 Intel 晶片通用。開啟後把 TokenDot 拖進「應用程式」，應用程式已簽署並通過 Apple 公證。</p>
+          <p class="os-hint">Apple 晶片和 Intel 晶片通用，已簽署並通過 Apple 公證。</p>
         </div>
         <div class="os-card" data-os="win">
           <div class="os-card-head">
@@ -326,7 +326,7 @@
             <p class="req">10 或更新版本</p>
           </div>
           <p class="os-files"><a data-file="exe" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-windows-x64-setup.exe"><span class="vh">下載 </span>x64</a><a data-file="exe-arm64" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-windows-arm64-setup.exe"><span class="vh">下載 </span>ARM64</a></p>
-          <p class="os-hint">安裝程式還沒有程式碼簽章，如果 SmartScreen 攔截，點 <strong>其他資訊</strong>，再點 <strong>仍要執行</strong>。</p>
+          <p class="os-hint">還沒有程式碼簽章，SmartScreen 攔截時點 <strong>其他資訊</strong>，再點 <strong>仍要執行</strong>。</p>
         </div>
         <div class="os-card" data-os="linux">
           <div class="os-card-head">
@@ -334,7 +334,17 @@
             <p class="req">glibc 2.35 以上</p>
           </div>
           <p class="os-files"><a data-file="appimage" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-linux-x86_64.AppImage"><span class="vh">下載 </span>x86_64</a><a data-file="appimage-arm64" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-linux-aarch64.AppImage"><span class="vh">下載 </span>ARM64</a></p>
-          <p class="os-hint">下載的是 AppImage，用 <code>chmod +x</code> 加上執行權限後直接執行。也有 .deb 套件（<a data-file="deb" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-linux-amd64.deb"><span class="vh">.deb </span>x86_64</a>、<a data-file="deb-arm64" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-linux-arm64.deb"><span class="vh">.deb </span>ARM64</a>）和 .rpm 套件（<a data-file="rpm" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-linux-x86_64.rpm"><span class="vh">.rpm </span>x86_64</a>、<a data-file="rpm-arm64" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-linux-aarch64.rpm"><span class="vh">.rpm </span>ARM64</a>）。Linux 沒有系統匣面板，點系統匣圖示會跳出選單。</p>
+          <p class="os-hint">下載的是 AppImage，用 <code>chmod +x</code> 加上執行權限後直接執行。</p>
+        </div>
+      </div>
+      <div class="os-more">
+        <div class="os-more-item">
+          <p class="os-more-label">Homebrew</p>
+          <div class="cmd"><code>brew install --cask 710leo/tap/tokendot</code><button class="cmd-copy" type="button" hidden aria-label="複製指令" title="複製指令" data-copied="已複製"><svg class="i-copy" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5V4A1.5 1.5 0 0 0 9 2.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 4 10.5h1.5"/></svg><svg class="i-done" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg></button><span class="vh" role="status"></span></div>
+        </div>
+        <div class="os-more-item">
+          <p class="os-more-label">Linux 套件</p>
+          <p class="os-pkgs"><span class="os-pkg">.deb</span><a data-file="deb" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-linux-amd64.deb"><span class="vh">.deb </span>x86_64</a><a data-file="deb-arm64" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-linux-arm64.deb"><span class="vh">.deb </span>ARM64</a><span class="os-pkg">.rpm</span><a data-file="rpm" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-linux-x86_64.rpm"><span class="vh">.rpm </span>x86_64</a><a data-file="rpm-arm64" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-linux-aarch64.rpm"><span class="vh">.rpm </span>ARM64</a></p>
         </div>
       </div>
       <ul class="install-notes">
@@ -384,7 +394,7 @@
       </nav>
     </div>
     <div class="foot-legal">
-      <p class="disclaimer">TokenDot 是獨立專案，與 Anthropic、OpenAI、Google、Moonshot AI、DeepSeek 和 OpenCode 的開發者沒有關聯，也未獲得它們的認可或贊助。Claude Code、Codex、Antigravity、Gemini、Kimi Code、OpenCode 和 DeepSeek Harness 是各自所有者的名稱或商標，這裡只用來說明 TokenDot 讀取哪些工具的資料。費用是依 API 公開價格估算的，不等於你的方案或帳單實際收取的金額。DeepSeek 的模型在它平日尖峰時段以外按半價計算；中國法定節假日 DeepSeek 也按半價收費，TokenDot 按一般日期計算。全域重置提醒的資料來自 <a href="https://codex-reset.com/" rel="noopener">codex-reset.com</a> 和 <a href="https://nextreset.org/" rel="noopener">NextReset</a>，它們是獨立的社群網站，不是官方排程。</p>
+      <p class="disclaimer">TokenDot 是獨立專案，與 Anthropic、OpenAI、Google、Moonshot AI、DeepSeek 和 OpenCode 的開發者沒有關聯，也未獲得它們的認可或贊助。Claude Code、Codex、Antigravity、Gemini、Kimi Code、OpenCode 和 DeepSeek Harness 是各自所有者的名稱或商標，這裡只用來說明 TokenDot 讀取哪些工具的資料。</p>
       <div class="foot-bar">
         <p>© 2026 The TokenDot Authors · <a href="https://github.com/710leo/tokendot/blob/main/LICENSE" rel="noopener">Apache 2.0</a> · <a href="https://x.com/yeninglab" rel="noopener">@yeninglab</a></p>
         <p class="foot-lang"><a href="../" lang="en" hreflang="en">English</a><a href="../zh/" lang="zh-Hans" hreflang="zh-Hans">简体中文</a><span aria-current="true">繁體中文</span><a href="../ja/" lang="ja" hreflang="ja">日本語</a><a href="../ko/" lang="ko" hreflang="ko">한국어</a></p>

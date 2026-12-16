@@ -17,7 +17,7 @@
 <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="../assets/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
-<link rel="stylesheet" href="../styles.css?v=8906fcc9">
+<link rel="stylesheet" href="../styles.css?v=dda9dd50">
 <script src="../analytics.js" async></script>
 <script src="../site.js" defer></script>
 <meta property="og:type" content="website">
@@ -171,7 +171,7 @@
         <div class="feature">
           <div class="feature-text">
             <h3>トークンがどこに使われ、いくらになるか</h3>
-            <p>トークンと API 価格での推定コストを、エージェント、モデル、プロジェクト、起動元（対話での利用、自動化、サブエージェント）別に表示します。TokenDot は独自に履歴を保持するため、グラフは、エージェント自身のセッションファイルに残っている期間より前までさかのぼれます。</p>
+            <p>トークンと API 価格での推定コストを、エージェント、モデル、プロジェクト、起動元（対話での利用、自動化、サブエージェント）別に表示します。コストはプランや請求書で実際に請求される金額ではありません。TokenDot は独自に履歴を保持するため、グラフは、エージェント自身のセッションファイルに残っている期間より前までさかのぼれます。</p>
           </div>
           <figure class="shot"><img src="../assets/shots/ja/stats.webp" width="1610" height="1194" loading="lazy" decoding="async" alt="30 日間のモデル別の日ごとのトークンと、グラフの下の表：各モデルのコスト、トークンの比率、リクエスト数、エラー数"></figure>
         </div>
@@ -234,7 +234,7 @@
             <p>Codex、Claude Code、Antigravity 経由の Gemini、Kimi Code の 5 時間制限と週間制限を、それぞれのリセット時刻とともにトレイパネルに表示します。統計ページには日ごとの履歴が残ります。</p>
             <h3>使用制限が早めにリセットされるときは知らせます</h3>
             <p>Codex や Gemini の使用制限の一斉リセットが告知されたときや実施されたときは、トレイパネルのその使用制限の上に表示されるので、残りを温存するか使い切るかを判断できます。</p>
-            <p class="note">Claude Code の使用制限には設定が 1 つ必要で、Kimi Code の使用制限は既定でオフです。リセットのデータは、告知を追跡しているコミュニティサイトの codex-reset.com と NextReset から取得します。</p>
+            <p class="note">Claude Code の使用制限には設定が 1 つ必要で、Kimi Code の使用制限は既定でオフです。リセットのデータは、告知を追跡しているコミュニティサイトの <a class="nobr" href="https://codex-reset.com/" rel="noopener">codex-reset.com</a> と <a class="nobr" href="https://nextreset.org/" rel="noopener">NextReset</a> から取得します。OpenAI や Google の公式スケジュールではありません。</p>
           </div>
           <div class="shot-pair">
             <figure class="shot shot-tray"><img src="../assets/shots/ja/limits.webp?v=a44ac1ed" width="680" height="368" loading="lazy" decoding="async" alt="トレイパネルのプランの使用制限：Codex と Claude Code の 5 時間制限と週間制限、それぞれのリセット時刻と使用率、Codex の行の末尾には告知された Codex のリセット"></figure>
@@ -318,7 +318,7 @@
             <p class="req">12 以降</p>
           </div>
           <p class="os-files"><a data-file="dmg" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-universal.dmg"><span class="vh">ダウンロード </span>.dmg</a></p>
-          <p class="os-hint">Apple シリコンと Intel に対応しています。開いて TokenDot を「アプリケーション」にドラッグしてください。アプリは署名済みで、Apple の公証も受けています。</p>
+          <p class="os-hint">Apple シリコンと Intel に対応。署名済みで、Apple の公証も受けています。</p>
         </div>
         <div class="os-card" data-os="win">
           <div class="os-card-head">
@@ -326,7 +326,7 @@
             <p class="req">10 以降</p>
           </div>
           <p class="os-files"><a data-file="exe" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-windows-x64-setup.exe"><span class="vh">ダウンロード </span>x64</a><a data-file="exe-arm64" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-windows-arm64-setup.exe"><span class="vh">ダウンロード </span>ARM64</a></p>
-          <p class="os-hint">インストーラーはまだコード署名されていません。SmartScreen の警告が出た場合は、<strong>詳細情報</strong> をクリックし、続けて <strong>実行</strong> をクリックしてください。</p>
+          <p class="os-hint">まだコード署名されていません。SmartScreen の警告が出たら <strong>詳細情報</strong>、<strong>実行</strong> の順にクリックしてください。</p>
         </div>
         <div class="os-card" data-os="linux">
           <div class="os-card-head">
@@ -334,12 +334,22 @@
             <p class="req">glibc 2.35 以降</p>
           </div>
           <p class="os-files"><a data-file="appimage" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-linux-x86_64.AppImage"><span class="vh">ダウンロード </span>x86_64</a><a data-file="appimage-arm64" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-linux-aarch64.AppImage"><span class="vh">ダウンロード </span>ARM64</a></p>
-          <p class="os-hint">AppImage です。<code>chmod +x</code> で実行権限を付けて実行してください。.deb パッケージ（<a data-file="deb" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-linux-amd64.deb"><span class="vh">.deb </span>x86_64</a>、<a data-file="deb-arm64" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-linux-arm64.deb"><span class="vh">.deb </span>ARM64</a>）と .rpm パッケージ（<a data-file="rpm" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-linux-x86_64.rpm"><span class="vh">.rpm </span>x86_64</a>、<a data-file="rpm-arm64" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-linux-aarch64.rpm"><span class="vh">.rpm </span>ARM64</a>）もあります。Linux にはトレイパネルがなく、トレイアイコンをクリックするとメニューが開きます。</p>
+          <p class="os-hint">AppImage です。<code>chmod +x</code> で実行権限を付けて実行してください。</p>
+        </div>
+      </div>
+      <div class="os-more">
+        <div class="os-more-item">
+          <p class="os-more-label">Homebrew</p>
+          <div class="cmd"><code>brew install --cask 710leo/tap/tokendot</code><button class="cmd-copy" type="button" hidden aria-label="コマンドをコピー" title="コマンドをコピー" data-copied="コピーしました"><svg class="i-copy" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5V4A1.5 1.5 0 0 0 9 2.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 4 10.5h1.5"/></svg><svg class="i-done" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg></button><span class="vh" role="status"></span></div>
+        </div>
+        <div class="os-more-item">
+          <p class="os-more-label">Linux パッケージ</p>
+          <p class="os-pkgs"><span class="os-pkg">.deb</span><a data-file="deb" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-linux-amd64.deb"><span class="vh">.deb </span>x86_64</a><a data-file="deb-arm64" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-linux-arm64.deb"><span class="vh">.deb </span>ARM64</a><span class="os-pkg">.rpm</span><a data-file="rpm" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-linux-x86_64.rpm"><span class="vh">.rpm </span>x86_64</a><a data-file="rpm-arm64" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-linux-aarch64.rpm"><span class="vh">.rpm </span>ARM64</a></p>
         </div>
       </div>
       <ul class="install-notes">
         <li>初回起動時、TokenDot はディスク上にすでにあるセッションファイルを読み込みます。通常は数秒で終わります。</li>
-        <li>Claude Code のプランの使用制限には、もう 1 つ手順が必要です。ステータスラインで小さなファイルを保存させます。この変更は Claude Code に任せられます。<a href="https://github.com/710leo/tokendot/blob/main/README.ja.md#claude-code-のプランの使用制限" rel="noopener">設定方法</a></li>
+        <li>Claude Code のプランの使用制限には、ステータスラインで小さなファイルを保存させる必要があります。この変更は Claude Code に任せられます。<a href="https://github.com/710leo/tokendot/blob/main/README.ja.md#claude-code-のプランの使用制限" rel="noopener">設定方法</a></li>
         <li><a href="https://github.com/710leo/tokendot/blob/main/README.ja.md#インストール" rel="noopener">OS ごとのインストール手順</a> · <a href="https://github.com/710leo/tokendot/blob/main/README.ja.md#ソースからビルド" rel="noopener">ソースからビルド</a></li>
       </ul>
     </div>
@@ -384,7 +394,7 @@
       </nav>
     </div>
     <div class="foot-legal">
-      <p class="disclaimer">TokenDot は独立したプロジェクトです。Anthropic、OpenAI、Google、Moonshot AI、DeepSeek、OpenCode の開発元とは提携しておらず、これらの企業による承認や支援も受けていません。Claude Code、Codex、Antigravity、Gemini、Kimi Code、OpenCode、DeepSeek Harness は各所有者の名称または商標であり、ここでは TokenDot がどのツールのデータを読むかを示すためだけに使っています。コストは API の公開価格に基づく推定値であり、プランや請求書で実際に請求される金額ではありません。DeepSeek のモデルは、平日のピーク時間帯以外は DeepSeek の半額で計算します。DeepSeek は中国の祝日も半額ですが、TokenDot は通常の日として計算します。一斉リセットのお知らせは、独立したコミュニティサイトである <a href="https://codex-reset.com/" rel="noopener">codex-reset.com</a> と <a href="https://nextreset.org/" rel="noopener">NextReset</a> のデータに基づいており、公式のスケジュールではありません。</p>
+      <p class="disclaimer">TokenDot は独立したプロジェクトです。Anthropic、OpenAI、Google、Moonshot AI、DeepSeek、OpenCode の開発元とは提携しておらず、これらの企業による承認や支援も受けていません。Claude Code、Codex、Antigravity、Gemini、Kimi Code、OpenCode、DeepSeek Harness は各所有者の名称または商標であり、ここでは TokenDot がどのツールのデータを読むかを示すためだけに使っています。</p>
       <div class="foot-bar">
         <p>© 2026 The TokenDot Authors · <a href="https://github.com/710leo/tokendot/blob/main/LICENSE" rel="noopener">Apache 2.0</a> · <a href="https://x.com/yeninglab" rel="noopener">@yeninglab</a></p>
         <p class="foot-lang"><a href="../" lang="en" hreflang="en">English</a><a href="../zh/" lang="zh-Hans" hreflang="zh-Hans">简体中文</a><a href="../zh-hant/" lang="zh-Hant" hreflang="zh-Hant">繁體中文</a><span aria-current="true">日本語</span><a href="../ko/" lang="ko" hreflang="ko">한국어</a></p>

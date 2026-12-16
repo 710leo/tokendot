@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TokenDot：プライバシー</title>
-<meta name="description" content="TokenDot が何を読み、マシンに何を保存し、いつインターネットに接続するのか。そして、このウェブサイトが何を収集するのか。">
+<meta name="description" content="TokenDot が何を読み、マシンに何を保存し、いつインターネットに接続するのか。">
 <link rel="canonical" href="https://tokendot.app/ja/privacy/">
 <link rel="alternate" hreflang="en" href="https://tokendot.app/privacy/">
 <link rel="alternate" hreflang="zh-Hans" href="https://tokendot.app/zh/privacy/">
@@ -17,7 +17,7 @@
 <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="../../assets/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="../../assets/apple-touch-icon.png">
-<link rel="stylesheet" href="../../styles.css?v=8906fcc9">
+<link rel="stylesheet" href="../../styles.css?v=dda9dd50">
 <script src="../../analytics.js" async></script>
 </head>
 <body>
@@ -46,8 +46,8 @@
   <div class="doc-head">
     <div class="wrap">
       <h1>プライバシー</h1>
-      <p class="lede">TokenDot は手元のマシン上で動きます。アカウント登録は不要で、セッションのテキストがマシンの外に出るのは、モデル分析をオンにした場合だけです。このページでは、アプリが何を読み、何を保存し、何を送信するのか、そしてこのウェブサイトが何を収集するのかを説明します。</p>
-      <p class="note">最終更新：2026 年 12 月 14 日。質問は <a href="https://github.com/710leo/tokendot/discussions" rel="noopener">Discussions</a> へどうぞ。</p>
+      <p class="lede">TokenDot は手元のマシン上で動きます。アカウント登録は不要で、セッションのテキストがマシンの外に出るのは、モデル分析をオンにした場合だけです。このページでは、アプリが何を読み、何を保存し、何を送信するのかを説明します。</p>
+      <p class="note">最終更新：2026 年 12 月 16 日。質問は <a href="https://github.com/710leo/tokendot/discussions" rel="noopener">Discussions</a> へどうぞ。</p>
     </div>
   </div>
 
@@ -112,23 +112,6 @@
       </div>
     </div>
   </section>
-
-  <section class="section" id="website" aria-labelledby="website-title">
-    <div class="wrap">
-      <h2 id="website-title">このウェブサイト</h2>
-      <div class="blocks">
-        <div class="block">
-          <h3>収集するもの</h3>
-          <p>このサイトは Google アナリティクス 4 でアクセスを計測しています。各ページは Google のタグを読み込み、新しい訪問と再訪問を区別するために tokendot.app に 2 つの Cookie（<code>_ga</code> と <code>_ga_Z8RD47N3V9</code>）を設定します。Google に送られるのは、ページの URL、参照元のページ、ブラウザー、デバイスと画面サイズ、Google が IP アドレスから推定するおおよその地域、ページをどこまでスクロールしたか、ほかのサイトへのリンク（ダウンロードを含む）のクリックです。Google シグナルと広告機能はオフにしています。これらの Cookie に結びついたデータは、種類に応じて 2〜14 か月で Google アナリティクスから削除され、レポートには集計値だけが残ります。データは <a href="https://policies.google.com/privacy?hl=ja" rel="noopener">Google プライバシー ポリシー</a>に従って扱われます。ブラウザーで Google アナリティクスをブロックすれば（広告ブロッカーや Google の<a href="https://tools.google.com/dlpage/gaoptout?hl=ja" rel="noopener">オプトアウト アドオン</a>）、何も送信されず、サイトはそのまま使えます。</p>
-          <p>サイト自身のスクリプトはブラウザーの中だけで動き、適切なダウンロードを選ぶためにお使いの OS を判定し、サンプルのトレイパネルの数値を動かします。</p>
-        </div>
-        <div class="block">
-          <h3>ホスティングとダウンロード</h3>
-          <p>このサイトは Cloudflare Pages で配信しており、各リクエストは <a href="https://www.cloudflare.com/privacypolicy/" rel="noopener">Cloudflare のプライバシーポリシー</a>に基づいて処理されます。ダウンロードと、ソースコード、Discussions、Issues へのリンクは GitHub に移動し、<a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement" rel="noopener">GitHub のプライバシーステートメント</a>が適用されます。</p>
-        </div>
-      </div>
-    </div>
-  </section>
 </main>
 
 <footer class="site-foot">
@@ -159,7 +142,7 @@
       </nav>
     </div>
     <div class="foot-legal">
-      <p class="disclaimer">TokenDot は独立したプロジェクトです。Anthropic、OpenAI、Google、Moonshot AI、DeepSeek、OpenCode の開発元とは提携しておらず、これらの企業による承認や支援も受けていません。Claude Code、Codex、Antigravity、Gemini、Kimi Code、OpenCode、DeepSeek Harness は各所有者の名称または商標であり、ここでは TokenDot がどのツールのデータを読むかを示すためだけに使っています。コストは API の公開価格に基づく推定値であり、プランや請求書で実際に請求される金額ではありません。DeepSeek のモデルは、平日のピーク時間帯以外は DeepSeek の半額で計算します。DeepSeek は中国の祝日も半額ですが、TokenDot は通常の日として計算します。一斉リセットのお知らせは、独立したコミュニティサイトである <a href="https://codex-reset.com/" rel="noopener">codex-reset.com</a> と <a href="https://nextreset.org/" rel="noopener">NextReset</a> のデータに基づいており、公式のスケジュールではありません。</p>
+      <p class="disclaimer">TokenDot は独立したプロジェクトです。Anthropic、OpenAI、Google、Moonshot AI、DeepSeek、OpenCode の開発元とは提携しておらず、これらの企業による承認や支援も受けていません。Claude Code、Codex、Antigravity、Gemini、Kimi Code、OpenCode、DeepSeek Harness は各所有者の名称または商標であり、ここでは TokenDot がどのツールのデータを読むかを示すためだけに使っています。</p>
       <div class="foot-bar">
         <p>© 2026 The TokenDot Authors · <a href="https://github.com/710leo/tokendot/blob/main/LICENSE" rel="noopener">Apache 2.0</a> · <a href="https://x.com/yeninglab" rel="noopener">@yeninglab</a></p>
         <p class="foot-lang"><a href="../../privacy/" lang="en" hreflang="en">English</a><a href="../../zh/privacy/" lang="zh-Hans" hreflang="zh-Hans">简体中文</a><a href="../../zh-hant/privacy/" lang="zh-Hant" hreflang="zh-Hant">繁體中文</a><span aria-current="true">日本語</span><a href="../../ko/privacy/" lang="ko" hreflang="ko">한국어</a></p>

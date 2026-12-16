@@ -17,7 +17,7 @@
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="assets/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
-<link rel="stylesheet" href="styles.css?v=8906fcc9">
+<link rel="stylesheet" href="styles.css?v=dda9dd50">
 <script src="analytics.js" async></script>
 <script src="site.js" defer></script>
 <meta property="og:type" content="website">
@@ -171,7 +171,7 @@
         <div class="feature">
           <div class="feature-text">
             <h3>Where your tokens go, and what they would cost</h3>
-            <p>Tokens and estimated cost at API prices, by agent, model, project and origin (interactive use, automation, subagents). TokenDot keeps its own history, so the charts go back further than the agents' own session files.</p>
+            <p>Tokens and estimated cost at API prices, by agent, model, project and origin (interactive use, automation, subagents). The cost is not what your plan or invoice charges. TokenDot keeps its own history, so the charts go back further than the agents' own session files.</p>
           </div>
           <figure class="shot"><img src="assets/shots/en/stats.webp" width="1576" height="1194" loading="lazy" decoding="async" alt="Tokens per day by model over 30 days, and the table under the chart with each model's cost, share of tokens, requests and errors"></figure>
         </div>
@@ -234,7 +234,7 @@
             <p>The 5-hour and weekly limits for Codex, Claude Code, Gemini through Antigravity, and Kimi Code, each with its reset time, in the tray panel. The Stats page keeps a daily history.</p>
             <h3>A note when limits are reset early</h3>
             <p>When a global reset of Codex or Gemini limits is announced or has landed, the tray panel says so above those limits, so you know whether to save what is left or use it.</p>
-            <p class="note">Claude Code limits need one setup step, and Kimi Code limits are off by default. Reset data comes from codex-reset.com and NextReset, community sites that track the announcements.</p>
+            <p class="note">Claude Code limits need one setup step, and Kimi Code limits are off by default. Reset notes come from <a class="nobr" href="https://codex-reset.com/" rel="noopener">codex-reset.com</a> and <a class="nobr" href="https://nextreset.org/" rel="noopener">NextReset</a>, community sites that track the announcements, not from OpenAI or Google.</p>
           </div>
           <div class="shot-pair">
             <figure class="shot shot-tray"><img src="assets/shots/en/limits.webp?v=d6ddaf90" width="680" height="368" loading="lazy" decoding="async" alt="Plan limits in the tray panel: the Codex and Claude Code 5-hour and weekly limits, each with its reset time and the share used, and an announced Codex reset at the end of the Codex line"></figure>
@@ -318,7 +318,7 @@
             <p class="req">12 or later</p>
           </div>
           <p class="os-files"><a data-file="dmg" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-universal.dmg"><span class="vh">Download </span>.dmg</a></p>
-          <p class="os-hint">For Apple silicon and Intel. Open it and drag TokenDot to Applications; the app is signed and notarized.</p>
+          <p class="os-hint">For Apple silicon and Intel, signed and notarized.</p>
         </div>
         <div class="os-card" data-os="win">
           <div class="os-card-head">
@@ -326,7 +326,7 @@
             <p class="req">10 or later</p>
           </div>
           <p class="os-files"><a data-file="exe" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-windows-x64-setup.exe"><span class="vh">Download </span>x64</a><a data-file="exe-arm64" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-windows-arm64-setup.exe"><span class="vh">Download </span>ARM64</a></p>
-          <p class="os-hint">The installers are not code-signed yet: if SmartScreen warns, click <strong>More info</strong>, then <strong>Run anyway</strong>.</p>
+          <p class="os-hint">Not code-signed yet: if SmartScreen warns, click <strong>More info</strong>, then <strong>Run anyway</strong>.</p>
         </div>
         <div class="os-card" data-os="linux">
           <div class="os-card-head">
@@ -334,12 +334,22 @@
             <p class="req">glibc 2.35 or later</p>
           </div>
           <p class="os-files"><a data-file="appimage" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-linux-x86_64.AppImage"><span class="vh">Download </span>x86_64</a><a data-file="appimage-arm64" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-linux-aarch64.AppImage"><span class="vh">Download </span>ARM64</a></p>
-          <p class="os-hint">An AppImage: make it executable with <code>chmod +x</code>, then run it. Also as a .deb (<a data-file="deb" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-linux-amd64.deb"><span class="vh">.deb </span>x86_64</a>, <a data-file="deb-arm64" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-linux-arm64.deb"><span class="vh">.deb </span>ARM64</a>) or .rpm (<a data-file="rpm" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-linux-x86_64.rpm"><span class="vh">.rpm </span>x86_64</a>, <a data-file="rpm-arm64" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-linux-aarch64.rpm"><span class="vh">.rpm </span>ARM64</a>) package. Linux has no tray panel: the tray icon opens a menu.</p>
+          <p class="os-hint">An AppImage: make it executable with <code>chmod +x</code>, then run it.</p>
+        </div>
+      </div>
+      <div class="os-more">
+        <div class="os-more-item">
+          <p class="os-more-label">Homebrew</p>
+          <div class="cmd"><code>brew install --cask 710leo/tap/tokendot</code><button class="cmd-copy" type="button" hidden aria-label="Copy the command" title="Copy the command" data-copied="Copied"><svg class="i-copy" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5V4A1.5 1.5 0 0 0 9 2.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 4 10.5h1.5"/></svg><svg class="i-done" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg></button><span class="vh" role="status"></span></div>
+        </div>
+        <div class="os-more-item">
+          <p class="os-more-label">Linux packages</p>
+          <p class="os-pkgs"><span class="os-pkg">.deb</span><a data-file="deb" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-linux-amd64.deb"><span class="vh">.deb </span>x86_64</a><a data-file="deb-arm64" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-linux-arm64.deb"><span class="vh">.deb </span>ARM64</a><span class="os-pkg">.rpm</span><a data-file="rpm" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-linux-x86_64.rpm"><span class="vh">.rpm </span>x86_64</a><a data-file="rpm-arm64" href="https://github.com/710leo/tokendot/releases/download/v0.1.0/TokenDot-0.1.0-linux-aarch64.rpm"><span class="vh">.rpm </span>ARM64</a></p>
         </div>
       </div>
       <ul class="install-notes">
         <li>On first launch TokenDot reads the session files already on disk, which usually takes a few seconds.</li>
-        <li>Claude Code plan limits need one more step: its status line has to save a small file. Claude Code can make the change for you. <a href="https://github.com/710leo/tokendot#claude-code-plan-limits" rel="noopener">How to set it up</a></li>
+        <li>Claude Code plan limits need its status line to save a small file. Claude Code can make the change for you. <a href="https://github.com/710leo/tokendot#claude-code-plan-limits" rel="noopener">How to set it up</a></li>
         <li><a href="https://github.com/710leo/tokendot#install" rel="noopener">Install steps for each system</a> · <a href="https://github.com/710leo/tokendot#build-from-source" rel="noopener">Build from source</a></li>
       </ul>
     </div>
@@ -384,7 +394,7 @@
       </nav>
     </div>
     <div class="foot-legal">
-      <p class="disclaimer">TokenDot is an independent project. It is not affiliated with, endorsed by or sponsored by Anthropic, OpenAI, Google, Moonshot AI, DeepSeek or the makers of OpenCode. Claude Code, Codex, Antigravity, Gemini, Kimi Code, OpenCode and DeepSeek Harness are names or trademarks of their owners, used here only to say which tools TokenDot reads. Costs are estimates at API list prices, not what your plan or invoice charges. DeepSeek models get DeepSeek's half price outside its weekday peak hours; Chinese public holidays, which DeepSeek also bills at half price, are priced as ordinary days. The global reset reminders come from <a href="https://codex-reset.com/" rel="noopener">codex-reset.com</a> and <a href="https://nextreset.org/" rel="noopener">NextReset</a>, independent community sites; they are not official schedules.</p>
+      <p class="disclaimer">TokenDot is an independent project. It is not affiliated with, endorsed by or sponsored by Anthropic, OpenAI, Google, Moonshot AI, DeepSeek or the makers of OpenCode. Claude Code, Codex, Antigravity, Gemini, Kimi Code, OpenCode and DeepSeek Harness are names or trademarks of their owners, used here only to say which tools TokenDot reads.</p>
       <div class="foot-bar">
         <p>© 2026 The TokenDot Authors · <a href="https://github.com/710leo/tokendot/blob/main/LICENSE" rel="noopener">Apache 2.0</a> · <a href="https://x.com/yeninglab" rel="noopener">@yeninglab</a></p>
         <p class="foot-lang"><span aria-current="true">English</span><a href="./zh/" lang="zh-Hans" hreflang="zh-Hans">简体中文</a><a href="./zh-hant/" lang="zh-Hant" hreflang="zh-Hant">繁體中文</a><a href="./ja/" lang="ja" hreflang="ja">日本語</a><a href="./ko/" lang="ko" hreflang="ko">한국어</a></p>
