@@ -22,7 +22,7 @@ node e2e/site-shots.mjs /tmp/tokendot-site-shots ../site/assets/shots
 
 The first argument is where the PNGs go; with the second, each one is also converted with `cwebp` (which must be on `PATH`) and the script reports any WebP over 180 KB. A third argument such as `ja,ko` takes only those languages. The sample sessions are written in Chinese and English; in the other languages the mock shows its Chinese in that language (`web/mock/samples/`). The sample data follows the clock, so the times in the shots are the time the script ran.
 
-Each shot is a crop of the blocks its feature row talks about, without the app's sidebar or page header, so that it shows at close to actual size in the 715 px image column. The script prints every image's size in pixels; when one changes, update the `width` and `height` of its `<img>` in every page.
+Each shot is a crop of the blocks its feature row talks about, without the app's sidebar or page header, so that it shows at close to actual size in the 715 px image column. The script prints every image's size in pixels; when one changes, update the `width` and `height` of its `<img>` in every page. The READMEs open with each language's `limit-yield.webp` from here.
 
 The tour videos and their posters are converted from the README's animations:
 

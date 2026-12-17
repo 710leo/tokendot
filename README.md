@@ -14,13 +14,13 @@ English | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [�
 
 </div>
 
-See where your tokens go, which model is slow, and where turns fail or get interrupted, across Claude Code, Codex, Antigravity, Kimi Code, OpenCode and DeepSeek Harness. TokenDot points out habits that waste tokens, and keeps plan limits and reset reminders in your menu bar or system tray. It is for you if you use these agents every day, especially on a subscription plan, and a token total is not enough.
+See how many tokens 1% of your weekly limit buys with each model, and whether it buys less than it did in the last cycle. TokenDot also shows where your tokens go, which model is slow, and where turns fail or get interrupted, across Claude Code, Codex, Antigravity, Kimi Code, OpenCode and DeepSeek Harness. It is for you if you use these agents every day, especially on a subscription plan.
 
 TokenDot only reads the session files those agents already write on your machine, so there is nothing to put between you and them: no proxy, no hooks, no wrapper commands, no API keys. It needs no account.
 
-![A 30-second tour: tokens per day by model, cost, turn time by model, interrupted turns and errors, a session's turns and tool calls, findings, and the tray panel](docs/images/demo.gif)
+![What 1% of weekly quota buys, on the Stats page: each model's total tokens, tokens without cache reads, output and cost per 1% of the weekly limit, and a chart across quota cycles](site/assets/shots/en/limit-yield.webp)
 
-<sub>The animation and screenshots use the built-in sample data.</sub>
+<sub>The screenshots and the animation use the built-in sample data.</sub>
 
 ▶ [Watch the 1-minute film](https://tokendot.app/#film), with sound.
 
@@ -34,7 +34,19 @@ TokenDot is a desktop app for macOS, Windows and Linux:
 
 ## What it shows
 
+- **What 1% of a weekly limit buys.** For each model, the tokens and the cost at API prices that 1% of the weekly limit bought, compared from one quota cycle to the next: the picture at the top. Codex writes its limits to its session files, so past cycles are there as soon as you install. Claude Code needs [one setup step](#claude-code-plan-limits), and its history starts from then. Only usage on this machine counts, so if the account is also used on other machines or on the web, the numbers come out low. If you often switch models, there may be too few samples to go by. **Share** turns the table into an image: tick the models to include, then save or copy it.
+
+- **Plan limits.** How close you are to the 5-hour and weekly limits, with history, for Codex, Claude Code, Gemini through Antigravity, and Kimi Code; [Supported agents](#supported-agents) says what each needs. A note appears when a global reset of Codex or Gemini limits is announced or has landed, so you know whether to save what is left or use it.
+
 - **Usage and cost.** Where your tokens go: by agent, model, project and origin (interactive use, automation, subagents), with estimated cost at API prices. TokenDot keeps its own history, so charts go back further than the agents' session files.
+
+- **Findings.** Rules flag habits that cost tokens or cause rework, such as using the most expensive model for turns that only read files. Each finding names its sessions and tracks a number for weeks, so you can see whether a change helped.
+
+  ![The Findings page: a prompt cache rebuilt after an idle gap, and a top-tier model used for read-only turns](docs/images/findings.png)
+
+- **Sessions.** What happened inside a session: its turns, requests and tool calls on one timeline. Prompts and replies are read from the agent's own file when you open it, and are not stored.
+
+- **Insights** (optional, off by default). What slows you down, and what to try instead. Each suggestion cites its sessions, and the next report checks whether it helped. Generating a report sends summaries of your last 7 days of sessions to the provider of the `claude` or `codex` command line you pick: see [Your data](#your-data).
 
 - **Speed.** Which model is slow, and since when: turn time, model request time, tool call time and time to first token, as P50 and P90 over time.
 
@@ -42,17 +54,7 @@ TokenDot is a desktop app for macOS, Windows and Linux:
 
 - **Quality.** Where things went wrong: interrupted turns, API errors and tool failures, each linked back to the session it happened in.
 
-- **Plan limits.** How close you are to the 5-hour and weekly limits, with history, for Codex, Claude Code, Gemini through Antigravity, and Kimi Code; [Supported agents](#supported-agents) says what each needs. A note appears when a global reset of Codex or Gemini limits is announced or has landed, so you know whether to save what is left or use it.
-
-- **What 1% of a weekly limit buys.** For each model, the tokens and the cost at API prices that 1% of the weekly limit bought, and how that changes from one quota cycle to the next. It shows which model gets more out of the same plan, and whether 1% buys less than it did in the last cycle. Only usage recorded on this machine counts, so if the account is also used on other machines or on the web, the numbers come out low. **Share** turns the table into an image: tick the models to include, then save or copy it.
-
-- **Sessions.** What happened inside a session: its turns, requests and tool calls on one timeline. Prompts and replies are read from the agent's own file when you open it, and are not stored.
-
-- **Findings.** Rules flag habits that cost tokens or cause rework, such as using the most expensive model for turns that only read files. Each finding names its sessions and tracks a number for weeks, so you can see whether a change helped.
-
-  ![The Findings page: a prompt cache rebuilt after an idle gap, and a top-tier model used for read-only turns](docs/images/findings.png)
-
-- **Insights** (optional, off by default). What slows you down, and what to try instead. Each suggestion cites its sessions, and the next report checks whether it helped. Generating a report sends summaries of your last 7 days of sessions to the provider of the `claude` or `codex` command line you pick: see [Your data](#your-data).
+![A 30-second tour: tokens per day by model, cost, turn time by model, interrupted turns and errors, a session's turns and tool calls, findings, and the tray panel](docs/images/demo.gif)
 
 ## Tray panel
 
@@ -178,14 +180,13 @@ The limits appear in the tray panel after Claude Code next refreshes its status 
 
 ## How it compares
 
-Two popular open source tools cover parts of this. TokenDot supports six agents today and goes further into each one.
+These popular open source tools overlap with TokenDot in part. TokenDot supports six coding agents today, and focuses on how far your limits go, what is slow and what went wrong.
 
-| | [ccusage](https://github.com/ryoppippi/ccusage) | [CodexBar](https://github.com/steipete/CodexBar) | TokenDot |
-| --- | --- | --- | --- |
-| Form | Command line tool | Menu bar app for macOS and Linux | Desktop app for macOS, Windows and Linux |
-| Covers | About 20 coding agents | About 100 AI providers | 6 coding agents |
-| Shows | Tokens and cost by day, week, month or session, with JSON output | Plan limits and reset times | Tokens, cost, speed, errors, plan limits, sessions and findings |
-| Gets data from | Local files | Logins you already have: OAuth, API keys, browser cookies, command line tools | Local session files |
+| | [ccusage](https://github.com/ccusage/ccusage) | [CodexBar](https://github.com/steipete/CodexBar) | [Token Monitor](https://github.com/Javis603/token-monitor) | TokenDot |
+| --- | --- | --- | --- | --- |
+| Form | Command line tool | Menu bar app for macOS and Linux | Desktop app for macOS, Windows and Linux | Desktop app for macOS, Windows and Linux |
+| Shows | Tokens and cost by day, week, month or session, with JSON output | Plan limits, reset times, credits and spend | Tokens, cost, plan limits and sessions, synced across devices | What 1% of a weekly limit buys, tokens and cost, speed over time, interruptions and errors, plan limits, sessions and findings |
+| Gets data from | Local files | Logins you already have: OAuth, API keys, browser cookies, command line tools | Local files; logins or API keys for plan limits | Local session files; `agy` for Gemini limits, and your existing login for Kimi Code limits (off by default) |
 
 The comparison is based on each project's README in December 2026.
 

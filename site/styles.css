@@ -304,10 +304,10 @@ td code, th code { font-size: 13px; }
 
 /* Compare */
 .compare { margin-top: 40px; }
-.compare table { min-width: 720px; }
-.compare tbody th { width: 16%; font-size: 13px; color: var(--ink-2); }
+.compare table { min-width: 860px; }
+.compare tbody th { width: 12%; font-size: 13px; color: var(--ink-2); }
 .compare thead th { font-size: 14px; font-weight: 600; color: var(--ink); }
-.compare tbody td { width: 28%; }
+.compare tbody td { width: 22%; }
 .after { max-width: 62ch; margin-top: 28px; color: var(--ink-2); }
 .after:is(:lang(zh), :lang(ja), :lang(ko)) { max-width: 34em; }
 

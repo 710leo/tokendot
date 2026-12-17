@@ -14,13 +14,13 @@
 
 </div>
 
-Claude Code、Codex、Antigravity、Kimi Code、OpenCode 和 DeepSeek Harness 把 Token 花在了哪里、哪个模型变慢了、哪里中断和报错，TokenDot 都记了下来，还会找出多花 Token 的用法。套餐额度和重置提醒就在菜单栏或系统托盘里。如果你每天都在用这些 coding agent（尤其是用订阅套餐的），只看 Token 总数应该已经不太够了，TokenDot 可以提供更多的可观测性数据。
+1% 周额度能用多少 Token、哪个模型更抗用、这个周期是不是比上个周期少，TokenDot 按模型算给你看。Token 花在了哪里、哪个模型变慢了、哪里中断和报错，它也都记了下来。支持 Claude Code、Codex、Antigravity、Kimi Code、OpenCode 和 DeepSeek Harness，适合每天都在用它们的人，尤其是用订阅套餐的。
 
 TokenDot 对 coding agent 无侵入：只读它们已经写在你电脑上的会话文件，不加代理、不装 hook、不包装命令，不需要 API Key，也不用注册账号。
 
-![30 秒演示：每天各模型的 Token、费用、各模型的回合耗时、中断和错误、一个会话里的回合和工具调用、发现，以及托盘面板](docs/images/demo-zh.gif)
+![统计页的“1% 周额度能用多少”：每个模型每 1% 周额度的 Token 合计、不含缓存读、输出和费用，下面是按额度周期的走势](site/assets/shots/zh/limit-yield.webp)
 
-<sub>动图和截图用的都是内置的样例数据。</sub>
+<sub>截图和动图用的都是内置的样例数据。</sub>
 
 ▶ [观看 1 分钟介绍视频](https://tokendot.app/zh/#film)（有声音）。
 
@@ -34,7 +34,19 @@ TokenDot 是桌面应用，支持 macOS、Windows 和 Linux：
 
 ## 能看到什么
 
+- **1% 周额度能用多少**：按模型算出 1% 周额度能用多少 Token、按 API 价格折算值多少钱，再按额度周期对比，就是最上面那张图。Codex 的额度记在会话文件里，装好就能看到以前的周期；Claude Code 要[先设置一步](#claude-code-额度)，从那时开始记。只算本机的用量，同一账号还在别的设备或网页版用的话，数字会偏低；经常混用模型时，可能凑不够样本。点右上角的 **分享** 可以把这张表做成图片，先勾选要放进图里的模型，再保存或复制。
+
+- **套餐额度**：5 小时额度和周额度各用了多少，还有历史曲线可看。支持 Codex、Claude Code、Antigravity 里的 Gemini 和 Kimi Code，各自要不要设置见[支持的 coding agent](#支持的-coding-agent)。Codex 和 Gemini 有时会给所有用户提前重置额度（界面里叫“全局重置”），有预告或已经重置时，托盘面板会提示，方便你决定剩下的额度是省着用还是放开用。
+
 - **用量和费用**：Token 都花在了哪里。可以按 coding agent、模型、项目和来源（人工对话、自动化、子代理）拆开看，费用按 API 价格估算。TokenDot 自己存一份历史，coding agent 的旧会话文件被清理以后，图表里的数据还在。
+
+- **发现**：内置的规则会找出费 Token 或容易返工的用法，比如只读文件的回合也在用最贵的模型。每条发现都会列出相关的会话，之后几周持续跟踪一个指标，改了以后有没有效果，看走势就知道。
+
+  ![发现页：空闲一段时间后重建提示缓存，以及只读回合用了最高档的模型](docs/images/findings.png)
+
+- **会话**：一个会话里发生了什么。回合、请求和工具调用排在一条时间线上。提示和回复只在你打开会话时才从 coding agent 自己的文件里读，TokenDot 不保存。
+
+- **洞察**（可选，默认关闭）：哪些做法在拖慢进度，可以怎么改。每条建议都附会话里的依据，下一期报告会回头检查有没有改善。报告由你选的 `claude` 或 `codex` 命令行来写，生成时最近 7 天会话的摘要会发给这个命令行的服务商，详见[你的数据](#你的数据)。
 
 - **速度**：哪个模型变慢了，是从哪天开始的。回合耗时、模型请求耗时、工具调用耗时和首 Token 时间，都能看 P50 和 P90 的走势。
 
@@ -42,17 +54,7 @@ TokenDot 是桌面应用，支持 macOS、Windows 和 Linux：
 
 - **质量**：哪里出了问题。被打断的回合、API 错误和工具失败都有统计，每一项都能点进出问题的那个会话。
 
-- **套餐额度**：5 小时额度和周额度各用了多少，还有历史曲线可看。支持 Codex、Claude Code、Antigravity 里的 Gemini 和 Kimi Code，各自要不要设置见[支持的 coding agent](#支持的-coding-agent)。Codex 和 Gemini 有时会给所有用户提前重置额度（界面里叫“全局重置”），有预告或已经重置时，托盘面板会提示，方便你决定剩下的额度是省着用还是放开用。
-
-- **1% 周额度能用多少**：按模型算出 1% 周额度能用多少 Token、按 API 价格折算值多少钱，并按额度周期画出走势。同样的套餐哪个模型更抗用，这个周期的 1% 能用的是不是比上个周期少，都能看出来。只算本机记录到的用量，同一账号在别的设备或网页版也在用的话，数字会偏低。点右上角的 **分享** 可以把这张表做成图片，先勾选要放进图里的模型，再保存或复制。
-
-- **会话**：一个会话里发生了什么。回合、请求和工具调用排在一条时间线上。提示和回复只在你打开会话时才从 coding agent 自己的文件里读，TokenDot 不保存。
-
-- **发现**：内置的规则会找出费 Token 或容易返工的用法，比如只读文件的回合也在用最贵的模型。每条发现都会列出相关的会话，之后几周持续跟踪一个指标，改了以后有没有效果，看走势就知道。
-
-  ![发现页：空闲一段时间后重建提示缓存，以及只读回合用了最高档的模型](docs/images/findings.png)
-
-- **洞察**（可选，默认关闭）：哪些做法在拖慢进度，可以怎么改。每条建议都附会话里的依据，下一期报告会回头检查有没有改善。报告由你选的 `claude` 或 `codex` 命令行来写，生成时最近 7 天会话的摘要会发给这个命令行的服务商，详见[你的数据](#你的数据)。
+![30 秒演示：每天各模型的 Token、费用、各模型的回合耗时、中断和错误、一个会话里的回合和工具调用、发现，以及托盘面板](docs/images/demo-zh.gif)
 
 ## 托盘面板
 
@@ -178,14 +180,13 @@ Claude Code 下次刷新状态栏之后，托盘面板里就能看到额度了�
 
 ## 和同类工具的区别
 
-有两个常用的开源工具覆盖了其中一部分。TokenDot 目前支持六个 coding agent，每个都看得更细。
+这几个常用的开源工具和 TokenDot 有一部分功能重合。TokenDot 目前支持六种 coding agent，侧重额度能用多少、哪里变慢、哪里出错。
 
-| | [ccusage](https://github.com/ryoppippi/ccusage) | [CodexBar](https://github.com/steipete/CodexBar) | TokenDot |
-| --- | --- | --- | --- |
-| 形态 | 命令行工具 | macOS 和 Linux 的菜单栏应用 | macOS、Windows 和 Linux 的桌面应用 |
-| 覆盖 | 约 20 种 coding agent | 约 100 个 AI 服务 | 6 个 coding agent |
-| 能看什么 | 按天、周、月或会话的 Token 和费用，支持 JSON 输出 | 套餐额度和重置时间 | Token、费用、速度、错误、套餐额度、会话和发现 |
-| 数据来源 | 本地文件 | 你已有的登录：OAuth、API Key、浏览器 Cookie、命令行工具 | 本地会话文件 |
+| | [ccusage](https://github.com/ccusage/ccusage) | [CodexBar](https://github.com/steipete/CodexBar) | [Token Monitor](https://github.com/Javis603/token-monitor) | TokenDot |
+| --- | --- | --- | --- | --- |
+| 形态 | 命令行工具 | macOS 和 Linux 的菜单栏应用 | macOS、Windows 和 Linux 的桌面应用 | macOS、Windows 和 Linux 的桌面应用 |
+| 能看什么 | 按天、周、月或会话的 Token 和费用，支持 JSON 输出 | 套餐额度、重置时间、余额和费用 | Token、费用、套餐额度和会话，支持多设备同步 | 1% 周额度能用多少、Token 和费用、耗时走势、中断和报错、套餐额度、会话和发现 |
+| 数据来源 | 本地文件 | 你已有的登录：OAuth、API Key、浏览器 Cookie、命令行工具 | 本地文件；额度用各服务的登录或 API Key | 本地会话文件；Gemini 额度通过 `agy`，Kimi Code 额度用已有的登录（默认关闭） |
 
 以上对比依据的是 2026 年 12 月各项目的 README。
 

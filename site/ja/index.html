@@ -17,7 +17,7 @@
 <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="../assets/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
-<link rel="stylesheet" href="../styles.css?v=dda9dd50">
+<link rel="stylesheet" href="../styles.css?v=5bd02be6">
 <script src="../analytics.js" async></script>
 <script src="../site.js" defer></script>
 <meta property="og:type" content="website">
@@ -69,7 +69,7 @@
     <a class="brand" href="#top"><span class="brand-dot" aria-hidden="true"></span>TokenDot</a>
     <nav aria-label="ページ内">
       <ul class="nav">
-        <li><a href="#features">表示できること</a></li>
+        <li><a href="#limits">表示できること</a></li>
         <li><a href="#data">データの扱い</a></li>
         <li><a href="#compare">比較</a></li>
         <li><a href="#install">インストール</a></li>
@@ -98,7 +98,7 @@
     <div class="wrap">
       <div class="hero-text">
         <h1><span class="nobr">コーディング</span><span class="nobr">エージェントを</span><span class="nobr">レントゲンで見る</span></h1>
-        <p class="hero-sub">Claude Code、Codex、Antigravity、Kimi Code、OpenCode、DeepSeek Harness で、トークンがどこに使われているか、どのモデルが遅いか、どこでターンが失敗したり中断されたりしたかがわかります。TokenDot はトークンを無駄にする習慣を指摘し、プランの使用制限とリセットのお知らせをメニューバーに表示します。</p>
+        <p class="hero-sub">週間制限の 1% でどれだけのトークンを使えるか、どのモデルが長く使えるか、今の周期が前の周期より少なくなっていないかを、TokenDot がモデルごとに示します。トークンがどこに使われているか、どのモデルが遅くなったか、どこで中断やエラーが起きたかもわかります。Claude Code、Codex、Antigravity、Kimi Code、OpenCode、DeepSeek Harness に対応しています。</p>
         <div class="actions">
           <a class="btn btn-primary btn-lg" href="#install" data-download data-label-mac="macOS 版をダウンロード" data-label-win="Windows 版をダウンロード" data-label-linux="Linux 版をダウンロード">ダウンロード</a>
           <a class="btn btn-secondary btn-lg" href="https://github.com/710leo/tokendot" rel="noopener">GitHub で見る</a>
@@ -164,70 +164,18 @@
     </figure>
   </div>
 
-  <section class="section" id="features" aria-labelledby="features-title">
-    <div class="wrap">
-      <h2 id="features-title">使用量だけでなく、速度と品質もわかります</h2>
-      <div class="features">
-        <div class="feature">
-          <div class="feature-text">
-            <h3>トークンがどこに使われ、いくらになるか</h3>
-            <p>トークンと API 価格での推定コストを、エージェント、モデル、プロジェクト、起動元（対話での利用、自動化、サブエージェント）別に表示します。コストはプランや請求書で実際に請求される金額ではありません。TokenDot は独自に履歴を保持するため、グラフは、エージェント自身のセッションファイルに残っている期間より前までさかのぼれます。</p>
-          </div>
-          <figure class="shot"><img src="../assets/shots/ja/stats.webp" width="1610" height="1194" loading="lazy" decoding="async" alt="30 日間のモデル別の日ごとのトークンと、グラフの下の表：各モデルのコスト、トークンの比率、リクエスト数、エラー数"></figure>
-        </div>
-        <div class="feature">
-          <div class="feature-text">
-            <h3>どのモデルが、いつから遅くなったか</h3>
-            <p>ターン時間、モデルリクエストの時間、ツール呼び出しの時間、初回トークンまでの時間を、P50 と P90 で、時系列とモデル別に表示します。</p>
-          </div>
-          <figure class="shot"><img src="../assets/shots/ja/speed.webp" width="1576" height="1222" loading="lazy" decoding="async" alt="30 日間のモデル別ターン時間 P50 と、各モデルの P50、前日からの変化、P90、ターン数の表"></figure>
-        </div>
-        <div class="feature">
-          <div class="feature-text">
-            <h3>どこでターンが中断され、ツールが失敗したか</h3>
-            <p>中断されたターン、API エラー、ツールの失敗を、それぞれ発生したセッションへのリンク付きで表示します。</p>
-          </div>
-          <figure class="shot"><img src="../assets/shots/ja/quality.webp" width="1576" height="1132" loading="lazy" decoding="async" alt="30 日間の中断されたターンの比率と、その横に、ツール別・エラーの種類別の日ごとのエラーとそれぞれの件数"></figure>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <section class="section" id="findings" aria-labelledby="findings-title">
-    <div class="wrap">
-      <h2 id="findings-title">何を変えればよいかを教えてくれます</h2>
-      <div class="features">
-        <div class="feature">
-          <div class="feature-text">
-            <h3>どの習慣がトークンを無駄にしているか</h3>
-            <p>トークンを無駄にしたり手戻りを生んだりする習慣を、ルールで指摘します。たとえば、ファイルを読むだけのターンに最も高価なモデルを使っている場合です。各指摘は根拠となるセッションを示し、その後の数週間にわたって 1 つの数値を追跡するので、変えたことが効いたかどうかがわかります。</p>
-          </div>
-          <figure class="shot"><img src="../assets/shots/ja/findings.webp" width="1576" height="1252" loading="lazy" decoding="async" alt="2 つの指摘。間が空いた後に再構築されたプロンプトキャッシュと、読み取り専用のターンに使われた最上位モデルで、それぞれに根拠、発生箇所、対策、週ごとの推移がある"></figure>
-        </div>
-        <div class="feature">
-          <div class="feature-text">
-            <h3>何が作業を遅くしていて、代わりに何を試せばよいか</h3>
-            <p>インサイトのレポートでは、手元の claude か codex のコマンドラインが直近 7 日間のセッションの要約（既定ではすべて。サンプルにすることもできます）を読み、知っておきたい 3 つのことと提案を書きます。要約はそのコマンドラインのプロバイダーに送られます。各提案は根拠となるセッションを示し、次のレポートで効果があったかを確認します。</p>
-            <p>プロンプト設計やコンテキスト管理から品質意識や自律性まで、8 つの観点それぞれに、評価、前回と比べた数値、読んだセッション 1 件ごとのドットが付きます。</p>
-            <p class="note">任意の機能で、既定ではオフです。数値は TokenDot がマシン上で計算し、モデルは判断だけを書きます。</p>
-          </div>
-          <figure class="shot"><img src="../assets/shots/ja/insights.webp" width="1576" height="1440" loading="lazy" decoding="async" alt="インサイトページ：今回知っておきたい 3 つのこと、それぞれ指標で再確認される 3 つの提案、自律性のレベル、読んだセッションごとのドットが付いた「プロンプト設計」の観点"></figure>
-        </div>
-        <div class="feature">
-          <div class="feature-text">
-            <h3>セッションの中で何が起きたか</h3>
-            <p>各セッションのターン、モデルリクエスト、ツール呼び出しを 1 本のタイムラインに並べます。プロンプトと返答は、セッションを開いたときにエージェント自身のファイルから読み込み、保存しません。</p>
-          </div>
-          <figure class="shot"><img src="../assets/shots/ja/session.webp" width="1576" height="956" loading="lazy" decoding="async" alt="1 つのターンのモデルリクエストとツール呼び出しを同じ時間軸に並べ、その横に、選んだリクエストのコスト、トークン、返答を表示"></figure>
-        </div>
-      </div>
-    </div>
-  </section>
-
   <section class="section" id="limits" aria-labelledby="limits-title">
     <div class="wrap">
-      <h2 id="limits-title">プランの使用制限とリセットのお知らせは、メニューバーで確認できます</h2>
+      <h2 id="limits-title">同じプランで、この周期にどれだけ使えるか</h2>
       <div class="features">
+        <div class="feature">
+          <div class="feature-text">
+            <h3>週間制限 1% で使えるトークンとコスト</h3>
+            <p>週間制限の 1% でどれだけのトークンを使えたか、API 価格でいくら分になるかをモデルごとに計算し、使用制限の周期どうしで比べます。Codex は使用制限をセッションファイルに記録しているので、インストールしてすぐに過去の周期も見られます。Claude Code は設定が 1 つ必要で、記録はその時点から始まります。右上の「共有」で表を画像にできます。</p>
+            <p class="note">数えるのはこのマシンでの使用量だけです。同じアカウントをほかのマシンや Web 版でも使っていると、数値は実際より小さくなります。モデルを頻繁に切り替えていると、サンプルが足りないことがあります。</p>
+          </div>
+          <figure class="shot"><img src="../assets/shots/ja/limit-yield.webp?v=cfc13ea9" width="1576" height="1236" loading="lazy" decoding="async" alt="統計ページの「週間制限 1% で使える量」：モデルごとの、週間制限 1% あたりのトークン合計、キャッシュ読み取りを除いたトークン、出力、コストの表と、使用制限の周期ごとのトークン合計の推移"></figure>
+        </div>
         <div class="feature">
           <div class="feature-text">
             <h3>どれだけ使ったか、いつリセットされるか</h3>
@@ -241,13 +189,64 @@
             <figure class="shot shot-history"><img src="../assets/shots/ja/limits-history.webp" width="708" height="638" loading="lazy" decoding="async" alt="統計ページの週間制限の使用量：30 日間に Claude Code と Codex が毎日使った週間制限の割合"></figure>
           </div>
         </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="usage" aria-labelledby="usage-title">
+    <div class="wrap">
+      <h2 id="usage-title">トークンがどこに使われ、どの習慣が無駄を生んでいるか</h2>
+      <div class="features">
         <div class="feature">
           <div class="feature-text">
-            <h3>週間制限 1% で使えるトークンとコスト</h3>
-            <p>統計ページでは、週間制限の 1% でどれだけのトークンを使えたか、API 価格でいくら分になるかをモデルごとに出し、使用制限の周期ごとの推移も表示します。同じプランでどのモデルが長く使えるか、今の周期の 1% が前の周期より少なくなっていないかがわかります。右上の「共有」で表を画像にでき、載せるモデルを選んでから保存またはコピーします。</p>
-            <p class="note">数えるのはこのマシンで記録された使用量だけです。同じアカウントをほかのマシンや Web 版でも使っていると、数値は実際より小さくなります。</p>
+            <h3>モデル別、プロジェクト別のトークンとコスト</h3>
+            <p>トークンと API 価格での推定コストを、エージェント、モデル、プロジェクト、起動元（対話での利用、自動化、サブエージェント）別に表示します。コストはプランや請求書で実際に請求される金額ではありません。TokenDot は独自に履歴を保持するため、グラフは、エージェント自身のセッションファイルに残っている期間より前までさかのぼれます。</p>
           </div>
-          <figure class="shot"><img src="../assets/shots/ja/limit-yield.webp?v=cfc13ea9" width="1576" height="1236" loading="lazy" decoding="async" alt="統計ページの「週間制限 1% で使える量」：モデルごとの、週間制限 1% あたりのトークン合計、キャッシュ読み取りを除いたトークン、出力、コストの表と、使用制限の周期ごとのトークン合計の推移"></figure>
+          <figure class="shot"><img src="../assets/shots/ja/stats.webp" width="1610" height="1194" loading="lazy" decoding="async" alt="30 日間のモデル別の日ごとのトークンと、グラフの下の表：各モデルのコスト、トークンの比率、リクエスト数、エラー数"></figure>
+        </div>
+        <div class="feature">
+          <div class="feature-text">
+            <h3>どの習慣がトークンを無駄にしているか</h3>
+            <p>トークンを無駄にしたり手戻りを生んだりする習慣を、ルールで指摘します。たとえば、ファイルを読むだけのターンに最も高価なモデルを使っている場合です。各指摘は根拠となるセッションを示し、その後の数週間にわたって 1 つの数値を追跡するので、変えたことが効いたかどうかがわかります。</p>
+          </div>
+          <figure class="shot"><img src="../assets/shots/ja/findings.webp" width="1576" height="1252" loading="lazy" decoding="async" alt="2 つの指摘。間が空いた後に再構築されたプロンプトキャッシュと、読み取り専用のターンに使われた最上位モデルで、それぞれに根拠、発生箇所、対策、週ごとの推移がある"></figure>
+        </div>
+        <div class="feature">
+          <div class="feature-text">
+            <h3>セッションの中で何が起きたか</h3>
+            <p>各セッションのターン、モデルリクエスト、ツール呼び出しを 1 本のタイムラインに並べます。プロンプトと返答は、セッションを開いたときにエージェント自身のファイルから読み込み、保存しません。</p>
+          </div>
+          <figure class="shot"><img src="../assets/shots/ja/session.webp" width="1576" height="956" loading="lazy" decoding="async" alt="1 つのターンのモデルリクエストとツール呼び出しを同じ時間軸に並べ、その横に、選んだリクエストのコスト、トークン、返答を表示"></figure>
+        </div>
+        <div class="feature">
+          <div class="feature-text">
+            <h3>何が作業を遅くしていて、代わりに何を試せばよいか</h3>
+            <p>インサイトのレポートでは、手元の claude か codex のコマンドラインが直近 7 日間のセッションの要約（既定ではすべて。サンプルにすることもできます）を読み、知っておきたい 3 つのことと提案を書きます。各提案は根拠となるセッションを示し、次のレポートで効果があったかを確認します。</p>
+            <p class="note">任意の機能で、既定ではオフです。要約はそのコマンドラインのプロバイダーに送られます。数値は TokenDot がマシン上で計算し、モデルは判断だけを書きます。</p>
+          </div>
+          <figure class="shot"><img src="../assets/shots/ja/insights.webp" width="1576" height="1440" loading="lazy" decoding="async" alt="インサイトページ：今回知っておきたい 3 つのこと、それぞれ指標で再確認される 3 つの提案、自律性のレベル、読んだセッションごとのドットが付いた「プロンプト設計」の観点"></figure>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="speed" aria-labelledby="speed-title">
+    <div class="wrap">
+      <h2 id="speed-title">どのモデルが遅くなり、どこで問題が起きたか</h2>
+      <div class="features">
+        <div class="feature">
+          <div class="feature-text">
+            <h3>モデルがいつから遅くなったか</h3>
+            <p>ターン時間、モデルリクエストの時間、ツール呼び出しの時間、初回トークンまでの時間を、P50 と P90 で、時系列とモデル別に表示します。</p>
+          </div>
+          <figure class="shot"><img src="../assets/shots/ja/speed.webp" width="1576" height="1222" loading="lazy" decoding="async" alt="30 日間のモデル別ターン時間 P50 と、各モデルの P50、前日からの変化、P90、ターン数の表"></figure>
+        </div>
+        <div class="feature">
+          <div class="feature-text">
+            <h3>どこでターンが中断され、ツールが失敗したか</h3>
+            <p>中断されたターン、API エラー、ツールの失敗を、それぞれ発生したセッションへのリンク付きで表示します。</p>
+          </div>
+          <figure class="shot"><img src="../assets/shots/ja/quality.webp" width="1576" height="1132" loading="lazy" decoding="async" alt="30 日間の中断されたターンの比率と、その横に、ツール別・エラーの種類別の日ごとのエラーとそれぞれの件数"></figure>
         </div>
       </div>
     </div>
@@ -281,18 +280,17 @@
 
   <section class="section" id="compare" aria-labelledby="compare-title">
     <div class="wrap">
-      <h2 id="compare-title">ccusage や CodexBar との違い</h2>
-      <p class="lede">よく使われているオープンソースのツール 2 つが、この一部をカバーしています。TokenDot が現在対応しているのは 6 つのエージェントですが、それぞれをより深く見られます。</p>
+      <h2 id="compare-title">ccusage、CodexBar、Token Monitor との違い</h2>
+      <p class="lede">よく使われているこれらのオープンソースのツールは、TokenDot と機能が一部重なります。TokenDot が現在対応しているのは 6 つのコーディングエージェントで、使用制限でどれだけ使えるか、何が遅いか、どこで問題が起きたかに重点を置いています。</p>
       <div class="table-scroll compare">
         <table>
           <thead>
-            <tr><td></td><th scope="col"><a href="https://github.com/ryoppippi/ccusage" rel="noopener">ccusage</a></th><th scope="col"><a href="https://github.com/steipete/CodexBar" rel="noopener">CodexBar</a></th><th scope="col">TokenDot</th></tr>
+            <tr><td></td><th scope="col"><a href="https://github.com/ccusage/ccusage" rel="noopener">ccusage</a></th><th scope="col"><a href="https://github.com/steipete/CodexBar" rel="noopener">CodexBar</a></th><th scope="col"><a href="https://github.com/Javis603/token-monitor" rel="noopener">Token Monitor</a></th><th scope="col">TokenDot</th></tr>
           </thead>
           <tbody>
-            <tr><th scope="row">形態</th><td>コマンドラインツール</td><td>macOS と Linux 向けのメニューバーアプリ</td><td>macOS、Windows、Linux 向けのデスクトップアプリ</td></tr>
-            <tr><th scope="row">対象</th><td>約 20 種類のコーディングエージェント</td><td>約 100 の AI プロバイダー</td><td>6 つのコーディングエージェント</td></tr>
-            <tr><th scope="row">表示内容</th><td>日、週、月、セッションごとのトークンとコスト、JSON 出力</td><td>プランの使用制限とリセット時刻</td><td>トークン、コスト、速度、エラー、プランの使用制限、セッション、指摘</td></tr>
-            <tr><th scope="row">データの取得元</th><td>ローカルファイル</td><td>既存のログイン：OAuth、API キー、ブラウザーの Cookie、コマンドラインツール</td><td>ローカルのセッションファイル</td></tr>
+            <tr><th scope="row">形態</th><td>コマンドラインツール</td><td>macOS と Linux 向けのメニューバーアプリ</td><td>macOS、Windows、Linux 向けのデスクトップアプリ</td><td>macOS、Windows、Linux 向けのデスクトップアプリ</td></tr>
+            <tr><th scope="row">表示内容</th><td>日、週、月、セッションごとのトークンとコスト、JSON 出力</td><td>プランの使用制限、リセット時刻、残高、支出</td><td>トークン、コスト、プランの使用制限、セッション。複数デバイスで同期</td><td>週間制限 1% で使える量、トークンとコスト、速度の推移、中断とエラー、プランの使用制限、セッション、指摘</td></tr>
+            <tr><th scope="row">データの取得元</th><td>ローカルファイル</td><td>既存のログイン：OAuth、API キー、ブラウザーの Cookie、コマンドラインツール</td><td>ローカルファイル。使用制限は各サービスのログインか API キー</td><td>ローカルのセッションファイル。Gemini の使用制限は <code>agy</code> 経由、Kimi Code の使用制限は既存のログイン（既定でオフ）</td></tr>
           </tbody>
         </table>
       </div>

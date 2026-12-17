@@ -14,13 +14,13 @@
 
 </div>
 
-Claude Code、Codex、Antigravity、Kimi Code、OpenCode 和 DeepSeek Harness 把 Token 花在了哪裡、哪個模型變慢了、哪裡中斷和出錯，TokenDot 都記了下來，還會找出多花 Token 的用法。方案額度和重置提醒就在選單列或系統匣裡。如果你每天都在用這些 coding agent（尤其是用訂閱方案的），只看 Token 總數應該已經不太夠了，TokenDot 可以提供更多的可觀測性資料。
+1% 週額度能用多少 Token、哪個模型比較耐用、這個週期是不是比上個週期少，TokenDot 依模型算給你看。Token 花在了哪裡、哪個模型變慢了、哪裡中斷和出錯，它也都記了下來。支援 Claude Code、Codex、Antigravity、Kimi Code、OpenCode 和 DeepSeek Harness，適合每天都在用它們的人，尤其是用訂閱方案的。
 
 TokenDot 不介入 coding agent 的運作：只讀它們已經寫在你電腦上的 Session 檔案，不加代理、不裝 hook、不包裝指令，不需要 API 金鑰，也不用註冊帳號。
 
-![30 秒示範：每天各模型的 Token、費用、各模型的回合耗時、中斷和錯誤、一個 Session 裡的回合和工具呼叫、發現，以及系統匣面板](docs/images/demo-zh-hant.gif)
+![統計頁的「1% 週額度能用多少」：每個模型每 1% 週額度的 Token 合計、不含快取讀取、輸出和費用，下面是依額度週期的走勢](site/assets/shots/zh-hant/limit-yield.webp)
 
-<sub>動畫和截圖用的都是內建的範例資料。</sub>
+<sub>截圖和動畫用的都是內建的範例資料。</sub>
 
 ▶ [觀看 1 分鐘介紹影片](https://tokendot.app/zh-hant/#film)（英文，有聲音）。
 
@@ -34,7 +34,19 @@ TokenDot 是桌面應用程式，支援 macOS、Windows 和 Linux：
 
 ## 能看到什麼
 
+- **1% 週額度能用多少**：依模型算出 1% 週額度能用多少 Token、依 API 價格折算值多少錢，再依額度週期比較，就是最上面那張圖。Codex 的額度記在 Session 檔案裡，裝好就能看到以前的週期；Claude Code 要[先設定一步](#claude-code-額度)，從那時開始記。只算本機的用量，同一帳號還在其他裝置或網頁版使用的話，數字會偏低；經常混用模型時，可能湊不夠樣本。點右上角的 **分享** 可以把這張表做成圖片，先勾選要放進圖裡的模型，再儲存或複製。
+
+- **方案額度**：5 小時額度和每週額度各用了多少，還有歷史曲線可看。支援 Codex、Claude Code、Antigravity 裡的 Gemini 和 Kimi Code，各自要不要設定見[支援的 coding agent](#支援的-coding-agent)。Codex 和 Gemini 有時會替所有使用者提前重置額度（介面裡叫「全域重置」），有預告或已經重置時，系統匣面板會提示，方便你決定剩下的額度要省著用還是放開用。
+
 - **用量和費用**：Token 都花在哪裡。可以依 coding agent、模型、專案和來源（人工對話、自動化、子代理）拆開看，費用依 API 價格估算。TokenDot 自己保留一份歷史紀錄，coding agent 的舊 Session 檔案被清掉以後，圖表裡的資料還在。
+
+- **發現**：內建的規則會找出浪費 Token 或容易重工的用法，例如只讀檔案的回合也在用最貴的模型。每條發現都會列出相關的 Session，之後幾週持續追蹤一個指標，改了之後有沒有效果，看走勢就知道。
+
+  ![發現頁：閒置一段時間後重建提示快取，以及唯讀回合用了最高階的模型](docs/images/findings.png)
+
+- **Session**：一個 Session 裡發生了什麼。回合、請求和工具呼叫排在同一條時間軸上。提示和回覆只在你開啟 Session 時才從 coding agent 自己的檔案裡讀取，TokenDot 不會儲存。
+
+- **洞察**（選用，預設關閉）：哪些做法在拖慢進度、可以怎麼改。每條建議都附上 Session 裡的依據，下一期報告會回頭檢查有沒有改善。報告由你選的 `claude` 或 `codex` 命令列工具來寫，產生時最近 7 天 Session 的摘要會傳送給這個工具的服務供應商，詳見[你的資料](#你的資料)。
 
 - **速度**：哪個模型變慢了，是從哪天開始的。回合耗時、模型請求耗時、工具呼叫耗時和首 Token 時間，都能看 P50 和 P90 的走勢。
 
@@ -42,17 +54,7 @@ TokenDot 是桌面應用程式，支援 macOS、Windows 和 Linux：
 
 - **品質**：哪裡出了問題。被中斷的回合、API 錯誤和工具失敗都有統計，每一項都能點進出問題的那個 Session。
 
-- **方案額度**：5 小時額度和每週額度各用了多少，還有歷史曲線可看。支援 Codex、Claude Code、Antigravity 裡的 Gemini 和 Kimi Code，各自要不要設定見[支援的 coding agent](#支援的-coding-agent)。Codex 和 Gemini 有時會替所有使用者提前重置額度（介面裡叫「全域重置」），有預告或已經重置時，系統匣面板會提示，方便你決定剩下的額度要省著用還是放開用。
-
-- **1% 週額度能用多少**：依模型算出 1% 週額度能用多少 Token、依 API 價格折算值多少錢，並依額度週期畫出走勢。同樣的方案哪個模型比較耐用，這個週期的 1% 能用的是不是比上個週期少，都看得出來。只算本機記錄到的用量，同一帳號在其他裝置或網頁版也在用的話，數字會偏低。點右上角的 **分享** 可以把這張表做成圖片，先勾選要放進圖裡的模型，再儲存或複製。
-
-- **Session**：一個 Session 裡發生了什麼。回合、請求和工具呼叫排在同一條時間軸上。提示和回覆只在你開啟 Session 時才從 coding agent 自己的檔案裡讀取，TokenDot 不會儲存。
-
-- **發現**：內建的規則會找出浪費 Token 或容易重工的用法，例如只讀檔案的回合也在用最貴的模型。每條發現都會列出相關的 Session，之後幾週持續追蹤一個指標，改了之後有沒有效果，看走勢就知道。
-
-  ![發現頁：閒置一段時間後重建提示快取，以及唯讀回合用了最高階的模型](docs/images/findings.png)
-
-- **洞察**（選用，預設關閉）：哪些做法在拖慢進度、可以怎麼改。每條建議都附上 Session 裡的依據，下一期報告會回頭檢查有沒有改善。報告由你選的 `claude` 或 `codex` 命令列工具來寫，產生時最近 7 天 Session 的摘要會傳送給這個工具的服務供應商，詳見[你的資料](#你的資料)。
+![30 秒示範：每天各模型的 Token、費用、各模型的回合耗時、中斷和錯誤、一個 Session 裡的回合和工具呼叫、發現，以及系統匣面板](docs/images/demo-zh-hant.gif)
 
 ## 系統匣面板
 
@@ -178,14 +180,13 @@ Claude Code 下次重新整理狀態列之後，系統匣面板裡就能看到�
 
 ## 和同類工具的區別
 
-有兩個常用的開源工具涵蓋了其中一部分。TokenDot 目前支援六個 coding agent，每個都看得更細。
+這幾個常用的開源工具和 TokenDot 有一部分功能重疊。TokenDot 目前支援六種 coding agent，著重在額度能用多少、哪裡變慢、哪裡出錯。
 
-| | [ccusage](https://github.com/ryoppippi/ccusage) | [CodexBar](https://github.com/steipete/CodexBar) | TokenDot |
-| --- | --- | --- | --- |
-| 形式 | 命令列工具 | macOS 和 Linux 的選單列應用程式 | macOS、Windows 和 Linux 的桌面應用程式 |
-| 涵蓋 | 約 20 種 coding agent | 約 100 個 AI 服務 | 6 個 coding agent |
-| 能看什麼 | 依天、週、月或 Session 的 Token 和費用，支援 JSON 輸出 | 方案額度和重置時間 | Token、費用、速度、錯誤、方案額度、Session 和發現 |
-| 資料來源 | 本機檔案 | 你已有的登入方式：OAuth、API 金鑰、瀏覽器 Cookie、命令列工具 | 本機 Session 檔案 |
+| | [ccusage](https://github.com/ccusage/ccusage) | [CodexBar](https://github.com/steipete/CodexBar) | [Token Monitor](https://github.com/Javis603/token-monitor) | TokenDot |
+| --- | --- | --- | --- | --- |
+| 形式 | 命令列工具 | macOS 和 Linux 的選單列應用程式 | macOS、Windows 和 Linux 的桌面應用程式 | macOS、Windows 和 Linux 的桌面應用程式 |
+| 能看什麼 | 依天、週、月或 Session 的 Token 和費用，支援 JSON 輸出 | 方案額度、重置時間、餘額和費用 | Token、費用、方案額度和 Session，支援多裝置同步 | 1% 週額度能用多少、Token 和費用、耗時走勢、中斷和出錯、方案額度、Session 和發現 |
+| 資料來源 | 本機檔案 | 你已有的登入方式：OAuth、API 金鑰、瀏覽器 Cookie、命令列工具 | 本機檔案；額度用各服務的登入或 API 金鑰 | 本機 Session 檔案；Gemini 額度透過 `agy`，Kimi Code 額度用已有的登入（預設關閉） |
 
 以上比較依據的是 2026 年 12 月各專案的 README。
 
