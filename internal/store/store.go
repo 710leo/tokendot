@@ -75,6 +75,13 @@ const derivedVersion = 1
 
 const hourMS = int64(time.Hour / time.Millisecond)
 
+// readConns sizes the reader pool. Pure-Go SQLite is bound by CPU, so
+// beyond a few queries at once they mostly take turns on the cores: a
+// statistics page's burst of requests costs about a quarter more CPU on 8
+// connections than on 4, for a small gain in time. No query holds a
+// connection while waiting for another, so a small pool cannot deadlock.
+const readConns = 4
+
 // Store is the SQLite-backed implementation of API.
 type Store struct {
 	// w has a single connection; every write goes through it under wmu, so
@@ -106,13 +113,22 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	}
 	// mode=ro makes the reader pool read-only at the file level, so even a
 	// detector that turned query_only off could not write through Reader.
-	r, err := openDB(path, "mode=ro", "_pragma=query_only(1)")
+	//
+	// mmap_size: a connection's page cache holds a few megabytes, far less
+	// than the requests table, so without a map every statistics query reads
+	// its pages again with pread, and the interface sends a page's queries
+	// at once, whose reads then contend in the kernel. The map shares the
+	// operating system's file cache between connections instead; the value is
+	// SQLite's ceiling, which it caps silently anyway. A map is unsafe only
+	// when the file shrinks under it, and nothing shrinks it: there is no
+	// VACUUM.
+	r, err := openDB(path, "mode=ro", "_pragma=query_only(1)", "_pragma=mmap_size(2147418112)")
 	if err != nil {
 		w.Close()
 		return nil, err
 	}
-	r.SetMaxOpenConns(8)
-	r.SetMaxIdleConns(8)
+	r.SetMaxOpenConns(readConns)
+	r.SetMaxIdleConns(readConns)
 	if err := r.PingContext(ctx); err != nil {
 		w.Close()
 		r.Close()

@@ -88,6 +88,15 @@ func TestOpenPragmasAndSchema(t *testing.T) {
 			t.Fatalf("temp_store=%d", temp)
 		}
 	}
+	// Readers map the file, so parallel queries share the file cache rather
+	// than each reading pages with pread. A build without mmap reports 0.
+	var mmap int64
+	if err := s.r.QueryRowContext(ctx, "PRAGMA mmap_size").Scan(&mmap); err != nil {
+		t.Fatal(err)
+	}
+	if mmap < 1<<30 {
+		t.Fatalf("reader mmap_size=%d", mmap)
+	}
 	// The reader pool must refuse writes.
 	if _, err := s.r.ExecContext(ctx, "INSERT INTO settings VALUES('x','y')"); err == nil {
 		t.Fatal("reader accepted a write")
