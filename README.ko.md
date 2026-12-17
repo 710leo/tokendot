@@ -291,7 +291,7 @@ make desktop
 
 질문과 아이디어는 [Discussions](https://github.com/710leo/tokendot/discussions)에, 버그는 [Issues](https://github.com/710leo/tokendot/issues)에 남겨 주세요. 숫자가 이상해 보이면 **설정 → 데이터**의 상태 페이지에서 각 에이전트에서 읽은 내용을 볼 수 있으니, 보고할 때 함께 알려 주시면 도움이 됩니다. 보안 문제는 [SECURITY.md](SECURITY.md)에 설명된 방법으로 비공개로 알려 주세요.
 
-TokenDot은 당분간 풀 리퀘스트를 받지 않습니다. 버그 제보와 아이디어는 Issues와 Discussions에서 언제든 환영합니다.
+버그 수정이나 문서 개선을 위한 풀 리퀘스트는 언제든 환영합니다. 새 기능, UI 변경, 다른 에이전트 지원은 코드를 작성하기 전에 Issues나 Discussions에서 먼저 방향을 논의해 주세요.
 
 ## 면책 조항
 

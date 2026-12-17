@@ -291,7 +291,7 @@ The result is in `desktop/src-tauri/target/release/bundle/`: an app and a disk i
 
 Questions and ideas go in [Discussions](https://github.com/710leo/tokendot/discussions), bugs in [Issues](https://github.com/710leo/tokendot/issues). If a number looks wrong, the status page under **Settings → Data** shows what was read from each agent, which helps when reporting it. Report security problems privately, as described in [SECURITY.md](SECURITY.md).
 
-TokenDot does not accept pull requests for now. Bug reports and ideas are welcome as issues and discussions.
+Pull requests for bug fixes and documentation are welcome. For new features, interface changes or support for another agent, please open an issue or start a discussion first so we can agree on the direction before you write the code.
 
 ## Disclaimer
 

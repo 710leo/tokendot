@@ -291,7 +291,7 @@ make desktop
 
 问题和想法请发到 [Discussions](https://github.com/710leo/tokendot/discussions)，bug 请提 [Issues](https://github.com/710leo/tokendot/issues)。如果觉得哪个数字不对，可以看看 **设置 → 数据** 里的状态页，上面有从每个 coding agent 读到了什么，反馈时附上会很有帮助。安全问题请按 [SECURITY.md](SECURITY.md) 里的方式私下报告。
 
-TokenDot 暂时不接受 Pull Request。发现 bug 或者有想法，欢迎提 Issue 或到 Discussions 里聊。
+欢迎提交修复 bug 和改进文档的 Pull Request。如果是新功能、界面改动或支持新的 coding agent，请先提 Issue 或到 Discussions 里聊清楚方向再动手。
 
 ## 声明
 

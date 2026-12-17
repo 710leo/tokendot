@@ -291,7 +291,7 @@ make desktop
 
 質問やアイデアは [Discussions](https://github.com/710leo/tokendot/discussions) へ、バグは [Issues](https://github.com/710leo/tokendot/issues) へお寄せください。数値がおかしいと思ったら、**設定 → データ** のステータスページで各エージェントから読み取った内容を確認できます。報告の際に添えていただけると助かります。セキュリティの問題は、[SECURITY.md](SECURITY.md) に書かれた方法で非公開で報告してください。
 
-TokenDot は現在、プルリクエストを受け付けていません。バグ報告やアイデアは、Issues や Discussions で歓迎します。
+バグ修正やドキュメント改善のプルリクエストは歓迎します。新機能、UI の変更、別のエージェントへの対応については、コードを書き始める前に Issues や Discussions で方向性をご相談ください。
 
 ## 免責事項
 
