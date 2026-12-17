@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { API_BASE, apiGet, ApiFailure } from '../lib/api';
 import type { IngestEvent, InsightRun, Status } from '../lib/api-types';
+import { REFRESH_MS, RefreshPacer } from './pacer';
 
 interface Live {
   status: Status | null;
@@ -10,60 +11,53 @@ interface Live {
   reloadStatus: () => void;
   /** The latest model-analysis run pushed on the `insight` event, if any arrived. */
   insightRun: InsightRun | null;
+  /** Counts a request that follows the tick, so the next tick waits for it and for longer the slower it was. */
+  track: <T>(p: Promise<T>) => Promise<T>;
 }
 
-const Ctx = createContext<Live>({ status: null, statusError: null, tick: 0, reloadStatus: () => {}, insightRun: null });
-
-/** At most one refetch per this interval, however often `changed` arrives. */
-export const REFRESH_MS = 5000;
+const Ctx = createContext<Live>({ status: null, statusError: null, tick: 0, reloadStatus: () => {}, insightRun: null, track: p => p });
 
 export function LiveProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<Status | null>(null);
   const [statusError, setStatusError] = useState<ApiFailure | null>(null);
   const [tick, setTick] = useState(0);
   const [insightRun, setInsightRun] = useState<InsightRun | null>(null);
-  const lastBump = useRef(0);
-  const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
   // A change arrived while the page was hidden and has not been fetched yet.
   const missed = useRef(false);
+  const due = useRef(() => {});
+  const [pacer] = useState(() => new RefreshPacer(() => due.current()));
 
   const loadStatus = useCallback(() => {
-    apiGet<Status>('/status').then(
+    pacer.track(apiGet<Status>('/status')).then(
       s => {
         setStatus(s);
         setStatusError(null);
       },
       (e: unknown) => setStatusError(e instanceof ApiFailure ? e : new ApiFailure(0, 'unknown', String(e))),
     );
-  }, []);
+  }, [pacer]);
 
   const refresh = useCallback(() => {
-    if (pending.current) clearTimeout(pending.current);
-    pending.current = null;
+    pacer.start();
     missed.current = false;
-    lastBump.current = Date.now();
     setTick(n => n + 1);
     loadStatus();
-  }, [loadStatus]);
+  }, [pacer, loadStatus]);
 
-  // Throttle: the first change refetches at once, later ones within the
-  // window collapse into one trailing refetch. A hidden page (the tray panel
-  // between clicks, the main window closed to the tray) only notes the
-  // change; the desktop app keeps both loaded, and refetching for nobody
-  // costs the core a query burst every few seconds.
-  const bump = useCallback(() => {
-    if (document.hidden) {
-      missed.current = true;
-      return;
-    }
-    if (pending.current) return;
-    const wait = Math.max(0, lastBump.current + REFRESH_MS - Date.now());
-    pending.current = setTimeout(() => {
-      pending.current = null;
+  // The pacer decides when a change is refetched (see RefreshPacer). A hidden
+  // page (the tray panel between clicks, the main window closed to the tray)
+  // only notes the change; the desktop app keeps both loaded, and refetching
+  // for nobody costs the core a query burst every few seconds.
+  useEffect(() => {
+    due.current = () => {
       if (document.hidden) missed.current = true;
       else refresh();
-    }, wait);
+    };
   }, [refresh]);
+  const bump = useCallback(() => {
+    if (document.hidden) missed.current = true;
+    else pacer.change();
+  }, [pacer]);
 
   useEffect(() => {
     loadStatus();
@@ -117,7 +111,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
     // change missed meanwhile triggers it.
     const onVisibility = () => {
       if (document.hidden) return;
-      if (missed.current || Date.now() - lastBump.current >= REFRESH_MS) refresh();
+      if (missed.current || Date.now() - pacer.lastStart() >= REFRESH_MS) refresh();
     };
     open();
     window.addEventListener('pagehide', close);
@@ -128,12 +122,11 @@ export function LiveProvider({ children }: { children: ReactNode }) {
       window.removeEventListener('pageshow', onShow);
       document.removeEventListener('visibilitychange', onVisibility);
       close();
-      if (pending.current) clearTimeout(pending.current);
-      pending.current = null;
+      pacer.cancel();
     };
-  }, [loadStatus, bump, refresh]);
+  }, [pacer, loadStatus, bump, refresh]);
 
-  return <Ctx.Provider value={{ status, statusError, tick, reloadStatus: loadStatus, insightRun }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ status, statusError, tick, reloadStatus: loadStatus, insightRun, track: pacer.track }}>{children}</Ctx.Provider>;
 }
 
 export function useLive(): Live {

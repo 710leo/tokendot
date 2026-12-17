@@ -37,10 +37,11 @@ export interface Resource<T> {
  * changed, dims the block, since its data is about to be replaced.
  */
 export function useResource<T>(key: string | null, load: (signal: AbortSignal) => Promise<T>, opts?: { live?: boolean }): Resource<T> {
-  const live = useLive().tick;
+  const { tick: live, track } = useLive();
   // A resource that changes only with its key (text read from a session
-  // file, which is slow to read) ignores the live tick.
-  const tick = opts?.live === false ? 0 : live;
+  // file, which is slow to read) ignores the live tick and does not hold it.
+  const follows = opts?.live !== false;
+  const tick = follows ? live : 0;
   const [data, setData] = useState<T | undefined>(undefined);
   const [error, setError] = useState<ApiFailure | null>(null);
   const [loading, setLoading] = useState(key != null);
@@ -58,7 +59,8 @@ export function useResource<T>(key: string | null, load: (signal: AbortSignal) =
     const ac = new AbortController();
     const silent = view != null && shown.current?.view === view;
     if (!silent) setLoading(true);
-    loader.current(ac.signal).then(
+    const pending = loader.current(ac.signal);
+    (follows ? track(pending) : pending).then(
       d => {
         if (ac.signal.aborted) return;
         const json = JSON.stringify(d);
