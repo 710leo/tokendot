@@ -17,7 +17,7 @@
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="assets/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
-<link rel="stylesheet" href="styles.css?v=7486b420">
+<link rel="stylesheet" href="styles.css?v=1571ec94">
 <script src="analytics.js" async></script>
 <script src="site.js" defer></script>
 <meta property="og:type" content="website">
@@ -182,6 +182,7 @@
             <h3>What 1% of your weekly limit buys</h3>
             <p>For each model, TokenDot works out the tokens and the cost at API prices that 1% of the weekly limit bought, and compares them from one quota cycle to the next. Codex writes its limits to its session files, so past cycles are there as soon as you install. Claude Code needs one setup step, and its history starts from then. The Share button turns the table into an image.</p>
             <p class="note">Only usage on this machine counts, so if the account is also used on other machines or on the web, the numbers come out low. If you often switch models, there may be too few samples to go by.</p>
+            <p><a href="guides/codex-usage-history/">Check Codex usage history across quota cycles</a></p>
           </div>
           <figure class="shot"><img src="assets/shots/en/limit-yield.webp?v=ed504445" width="1576" height="1236" loading="lazy" decoding="async" alt="What 1% of weekly quota buys, on the Stats page: a table of each model’s total tokens, tokens without cache reads, output and cost per 1% of the weekly limit, and a chart of total tokens per 1% across quota cycles"></figure>
         </div>
@@ -247,6 +248,7 @@
           <div class="feature-text">
             <h3>Time to first token and generation speed</h3>
             <p>Compare the median and P90 times for turns, model requests and tool calls. When Claude Code takes longer to respond, check the time to first token and generation speed by request size.</p>
+            <p><a href="guides/claude-code-slow/">Diagnose slow Claude Code requests</a></p>
           </div>
           <figure class="shot"><img src="assets/shots/en/speed.webp" width="1576" height="1222" loading="lazy" decoding="async" alt="Turn time P50 by model over 30 days, and a table of each model's P50, its change from the day before, P90 and number of turns"></figure>
         </div>
@@ -264,7 +266,7 @@
   <section class="section" id="data" aria-labelledby="data-title">
     <div class="wrap">
       <h2 id="data-title">It only reads files your agents already write</h2>
-      <p class="lede">There is no proxy, hook or wrapper command to install, and no API key to hand over. TokenDot needs no account. Usage stats are computed on your machine, and session text leaves it only if you turn on model analysis; the <a href="privacy/">privacy page</a> has the details.</p>
+      <p class="lede">There is no proxy, hook or wrapper command to install, and no API key to hand over. TokenDot needs no account. Usage stats are computed on your machine, and session text leaves it only if you turn on model analysis; the <a href="privacy/">privacy page</a> has the details. <a href="guides/#agents">Plan limit sources and setup by agent</a></p>
       <div class="blocks">
         <div class="block block-wide">
           <h3>What it reads</h3>
@@ -297,13 +299,13 @@
             <tr><td></td><th scope="col"><a href="https://github.com/ccusage/ccusage" rel="noopener">ccusage</a></th><th scope="col"><a href="https://github.com/steipete/CodexBar" rel="noopener">CodexBar</a></th><th scope="col"><a href="https://github.com/Javis603/token-monitor" rel="noopener">Token Monitor</a></th><th scope="col">TokenDot</th></tr>
           </thead>
           <tbody>
-            <tr><th scope="row">Form</th><td>Command line tool</td><td>Menu bar app for macOS and Linux</td><td>Desktop app for macOS, Windows and Linux</td><td>Desktop app for macOS, Windows and Linux</td></tr>
+            <tr><th scope="row">Form</th><td>Command line tool</td><td>Menu bar app for macOS, Linux desktop app and CLI</td><td>Desktop app for macOS, Windows and Linux</td><td>Desktop app for macOS, Windows and Linux</td></tr>
             <tr><th scope="row">Shows</th><td>Tokens and cost by day, week, month or session, with JSON output</td><td>Plan limits, reset times, credits and spend</td><td>Tokens, cost, plan limits and sessions, synced across devices</td><td>What 1% of a weekly limit buys, tokens and cost, speed over time, interruptions and errors, plan limits, sessions and findings</td></tr>
             <tr><th scope="row">Gets data from</th><td>Local files</td><td>Logins you already have: OAuth, API keys, browser cookies, command line tools</td><td>Local files; logins or API keys for plan limits</td><td>Local session files; <code>agy</code> for Gemini limits, and your existing login for Kimi Code limits (off by default)</td></tr>
           </tbody>
         </table>
       </div>
-      <p class="after">The comparison is based on each project's README in December 2026.</p>
+      <p class="after">The comparison is based on each project's README in December 2026. <a href="guides/codexbar-vs-ccusage/">Compare CodexBar, ccusage and TokenDot by workflow</a></p>
     </div>
   </section>
 
@@ -384,6 +386,7 @@
         <div>
           <h2 class="foot-h">Product</h2>
           <ul>
+            <li><a href="guides/">Guides</a></li>
             <li><a href="#usage">Token usage</a></li>
             <li><a href="#speed">Speed and errors</a></li>
             <li><a href="#install">Download</a></li>

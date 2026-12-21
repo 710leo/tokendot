@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CodexBar vs ccusage vs TokenDot | Desktop and CLI options</title>
+<meta name="description" content="Compare open-source tools for Claude Code and Codex. Check Windows tray support, CLI reports, quota sources and local session analysis before you choose.">
+<link rel="canonical" href="https://tokendot.app/guides/codexbar-vs-ccusage/">
+<link rel="alternate" hreflang="en" href="https://tokendot.app/guides/codexbar-vs-ccusage/">
+<link rel="alternate" hreflang="zh-Hans" href="https://tokendot.app/zh/guides/codexbar-vs-ccusage/">
+<link rel="alternate" hreflang="x-default" href="https://tokendot.app/guides/codexbar-vs-ccusage/">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#faf9f5">
+<link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../../assets/apple-touch-icon.png">
+<link rel="stylesheet" href="../../styles.css?v=1571ec94">
+<link rel="stylesheet" href="../../guides.css?v=f5c275bf">
+<script src="../../analytics.js" async></script>
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="TokenDot">
+<meta property="og:locale" content="en_US">
+<meta property="og:locale:alternate" content="zh_CN">
+<meta property="og:url" content="https://tokendot.app/guides/codexbar-vs-ccusage/">
+<meta property="og:title" content="CodexBar vs ccusage vs TokenDot | Desktop and CLI options">
+<meta property="og:description" content="Compare open-source tools for Claude Code and Codex. Check Windows tray support, CLI reports, quota sources and local session analysis before you choose.">
+<meta property="og:image" content="https://tokendot.app/assets/og-en.png?v=dbcdc873">
+<meta property="og:image:alt" content="TokenDot tray panel with sample data">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="CodexBar vs ccusage vs TokenDot | Desktop and CLI options">
+<meta name="twitter:description" content="Compare open-source tools for Claude Code and Codex. Check Windows tray support, CLI reports, quota sources and local session analysis before you choose.">
+<meta name="twitter:image" content="https://tokendot.app/assets/og-en.png?v=dbcdc873">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "TokenDot",
+          "item": "https://tokendot.app/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Guides",
+          "item": "https://tokendot.app/guides/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "Comparison",
+          "item": "https://tokendot.app/guides/codexbar-vs-ccusage/"
+        }
+      ]
+    },
+    {
+      "@type": "BlogPosting",
+      "headline": "CodexBar, ccusage or TokenDot?",
+      "description": "Compare open-source tools for Claude Code and Codex. Check Windows tray support, CLI reports, quota sources and local session analysis before you choose.",
+      "inLanguage": "en",
+      "mainEntityOfPage": "https://tokendot.app/guides/codexbar-vs-ccusage/",
+      "image": "https://tokendot.app/assets/og-en.png?v=dbcdc873",
+      "datePublished": "2026-12-22",
+      "author": {
+        "@type": "Organization",
+        "name": "TokenDot",
+        "url": "https://tokendot.app/"
+      }
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand" href="../../"><span class="brand-dot" aria-hidden="true"></span>TokenDot</a>
+    <div class="head-end">
+      <a class="guide-language" href="../../zh/guides/codexbar-vs-ccusage/" lang="zh-Hans" hreflang="zh-Hans">简体中文</a>
+      <a class="btn btn-primary" href="../../#install">Download</a>
+    </div>
+  </div>
+</header>
+<main>
+  <article class="wrap guide">
+    <nav class="guide-path" aria-label="Breadcrumb"><a href="../../">TokenDot</a> <span aria-hidden="true">/</span> <a href="../">Guides</a> <span aria-hidden="true">/</span> <span aria-current="page">Comparison</span></nav>
+    <h1>CodexBar, ccusage or TokenDot?</h1>
+    <p class="intro">CodexBar puts provider limits and resets in a desktop panel. For daily or per-session reports in a terminal, ccusage offers JSON output. TokenDot adds a Windows tray panel and a desktop timeline for tracing slow requests and tool calls.</p>
+    <div class="guide-meta">
+      <span><a href="https://github.com/710leo/tokendot" rel="noopener">TokenDot</a> · v0.1.1</span>
+      <time datetime="2026-12-22">22 December 2026</time>
+    </div>
+
+    <section id="comparison">
+      <h2>Choose by workflow</h2>
+      <p>The TokenDot maintainers compiled this comparison from the project documentation linked below. It covers the workflows described here, without ranking performance.</p>
+      <div class="table-scroll" role="region" aria-label="Tool comparison" tabindex="0">
+        <table class="wide-table">
+          <thead><tr><th scope="col">Tool</th><th scope="col">Typical workflow</th><th scope="col">Data source</th></tr></thead>
+          <tbody>
+            <tr><th scope="row"><a href="https://github.com/steipete/CodexBar/blob/69bd26dd97440ce8e365a22f41d3681479c57de5/README.md" rel="noopener">CodexBar</a></th><td data-label="Typical workflow">macOS menu bar, Linux desktop or CLI. Check provider windows, credits, costs and resets.</td><td data-label="Data source">Depending on the provider and settings, OAuth, CLI, browser sessions, API keys or local files.</td></tr>
+            <tr><th scope="row"><a href="https://github.com/ccusage/ccusage/blob/1d5e8a8c5b27160a1cbe1e4e4e16aa8524424411/README.md" rel="noopener">ccusage</a></th><td data-label="Typical workflow">Run daily, weekly or session reports across agents and export JSON for scripts.</td><td data-label="Data source">Reads local usage records from supported agents. Can estimate cost at API prices.</td></tr>
+            <tr><th scope="row"><a href="https://github.com/710leo/tokendot/tree/v0.1.1" rel="noopener">TokenDot</a></th><td data-label="Typical workflow">Compare quota cycles and inspect delays, failures and session timelines on macOS, Windows or Linux.</td><td data-label="Data source">Local files for usage. Codex history comes from logs. Claude Code limits require setup. Gemini and Kimi have separate lookups.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>These are documented examples. Check each project’s current docs for additional features.</p>
+    </section>
+
+    <section id="windows">
+      <h2>A CodexBar alternative for Windows</h2>
+      <p>The upstream CodexBar docs list macOS and Linux desktop apps. To check Claude Code and Codex limits from the Windows taskbar, you can use the TokenDot system tray panel.</p>
+      <ol>
+        <li>Pick the x64 or ARM64 Windows installer in <a href="../../#install">Downloads</a>.</li>
+        <li>Launch TokenDot in the Windows account that runs Codex. Left-click the tray icon to see recorded limits.</li>
+        <li>To add Claude Code limits, follow the <a href="https://github.com/710leo/tokendot/blob/v0.1.1/README.md#claude-code-plan-limits" rel="noopener">status line instructions</a>. Preserve any existing status line command. History starts once readings are saved.</li>
+      </ol>
+      <p>For terminal reports alone, you can skip a desktop install. If you run agents inside WSL, first check where their session files are actually written.</p>
+    </section>
+
+    <section id="reports">
+      <h2>Usage reports vs. weekly allowance</h2>
+      <p>With ccusage installed, <code>ccusage codex weekly</code> summarizes Codex usage by week. Use <code>ccusage daily --json</code> to pipe a daily report into a script.</p>
+      <p>To compare output per percentage point, you also need plan readings for the same period. A token count or API cost estimate alone cannot tell you how a subscription was metered.</p>
+    </section>
+
+    <section id="sources">
+      <h2>Versions and sources</h2>
+      <p>These links pin the documentation used for this comparison.</p>
+      <ul><li><a href="https://github.com/steipete/CodexBar/blob/69bd26dd97440ce8e365a22f41d3681479c57de5/README.md" rel="noopener">CodexBar · 69bd26d</a></li><li><a href="https://github.com/ccusage/ccusage/blob/1d5e8a8c5b27160a1cbe1e4e4e16aa8524424411/README.md" rel="noopener">ccusage · 1d5e8a8</a></li><li><a href="https://github.com/710leo/tokendot/blob/v0.1.1/README.md" rel="noopener">TokenDot · v0.1.1</a></li></ul>
+    </section>
+
+    <section id="related">
+      <h2>Related guides</h2>
+      <ul class="reading-list">
+        <li><a href="../codex-usage-history/">Compare two weeks of Codex usage</a><p>See how resets, cache reads and multiple devices affect output per 1% of your weekly limit.</p></li>
+        <li><a href="../claude-code-slow/">Where is Claude Code spending time?</a><p>Check first-token latency, generation speed and tool runtime. Reproduce a timing study with public fixtures.</p></li>
+      </ul>
+    </section>
+
+    <div class="guide-links">
+      <a class="btn btn-primary" href="../../#install">Download TokenDot</a>
+      <a href="https://github.com/710leo/tokendot/discussions" rel="noopener">Ask a question</a>
+    </div>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap guide-bottom">
+    <span>© 2026 The TokenDot Authors</span>
+    <a href="../../">Home</a>
+    <a href="../">Guides</a>
+    <a href="../../privacy/">Privacy</a>
+    <a href="https://github.com/710leo/tokendot" rel="noopener">GitHub</a>
+  </div>
+</footer>
+</body>
+</html>

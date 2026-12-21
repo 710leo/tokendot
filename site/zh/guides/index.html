@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TokenDot 使用指南 | 支持范围、额度来源与隐私</title>
+<meta name="description" content="了解 TokenDot 如何在本机统计 Claude Code 与 Codex 用量。查看各工具的额度来源、系统要求和数据范围，按步骤排查额度与速度问题。">
+<link rel="canonical" href="https://tokendot.app/zh/guides/">
+<link rel="alternate" hreflang="en" href="https://tokendot.app/guides/">
+<link rel="alternate" hreflang="zh-Hans" href="https://tokendot.app/zh/guides/">
+<link rel="alternate" hreflang="x-default" href="https://tokendot.app/guides/">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#faf9f5">
+<link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../../assets/apple-touch-icon.png">
+<link rel="stylesheet" href="../../styles.css?v=1571ec94">
+<link rel="stylesheet" href="../../guides.css?v=f5c275bf">
+<script src="../../analytics.js" async></script>
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="TokenDot">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:locale:alternate" content="en_US">
+<meta property="og:url" content="https://tokendot.app/zh/guides/">
+<meta property="og:title" content="TokenDot 使用指南 | 支持范围、额度来源与隐私">
+<meta property="og:description" content="了解 TokenDot 如何在本机统计 Claude Code 与 Codex 用量。查看各工具的额度来源、系统要求和数据范围，按步骤排查额度与速度问题。">
+<meta property="og:image" content="https://tokendot.app/assets/og-zh.png?v=0ee682d2">
+<meta property="og:image:alt" content="TokenDot 托盘面板，内含样例数据">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="TokenDot 使用指南 | 支持范围、额度来源与隐私">
+<meta name="twitter:description" content="了解 TokenDot 如何在本机统计 Claude Code 与 Codex 用量。查看各工具的额度来源、系统要求和数据范围，按步骤排查额度与速度问题。">
+<meta name="twitter:image" content="https://tokendot.app/assets/og-zh.png?v=0ee682d2">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "TokenDot",
+          "item": "https://tokendot.app/zh/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "使用指南",
+          "item": "https://tokendot.app/zh/guides/"
+        }
+      ]
+    },
+    {
+      "@type": "CollectionPage",
+      "name": "TokenDot 使用指南",
+      "description": "了解 TokenDot 如何在本机统计 Claude Code 与 Codex 用量。查看各工具的额度来源、系统要求和数据范围，按步骤排查额度与速度问题。",
+      "inLanguage": "zh-Hans",
+      "url": "https://tokendot.app/zh/guides/",
+      "hasPart": [
+        {
+          "@type": "WebPage",
+          "name": "怎么看 Codex 历史额度和每周用量",
+          "url": "https://tokendot.app/zh/guides/codex-usage-history/"
+        },
+        {
+          "@type": "WebPage",
+          "name": "Claude Code 慢在哪一步？",
+          "url": "https://tokendot.app/zh/guides/claude-code-slow/"
+        },
+        {
+          "@type": "WebPage",
+          "name": "CodexBar、ccusage 和 TokenDot 怎么选",
+          "url": "https://tokendot.app/zh/guides/codexbar-vs-ccusage/"
+        }
+      ]
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand" href="../"><span class="brand-dot" aria-hidden="true"></span>TokenDot</a>
+    <div class="head-end">
+      <a class="guide-language" href="../../guides/" lang="en" hreflang="en">English</a>
+      <a class="btn btn-primary" href="../#install">下载</a>
+    </div>
+  </div>
+</header>
+<main>
+  <article class="wrap guide">
+    <nav class="guide-path" aria-label="面包屑导航"><a href="../">TokenDot</a> <span aria-hidden="true">/</span> 使用指南</nav>
+    <h1>TokenDot 使用指南</h1>
+    <p class="intro">TokenDot 是一款免费开源的桌面应用。在同一台电脑上使用 Claude Code 和 Codex 时，可以把两者的 Token 用量、估算费用和响应时间放在一起看，也可以按模型比较每 1% 周额度能用多少 Token。</p>
+    <div class="guide-meta">
+      <span><a href="https://github.com/710leo/tokendot" rel="noopener">TokenDot</a> · v0.1.1</span>
+      <time datetime="2026-12-22">2026 年 12 月 22 日</time>
+    </div>
+
+    <section id="guides">
+      <h2>从你遇到的问题开始</h2>
+      <ul class="reading-list">
+        <li><a href="./codex-usage-history/">怎么看 Codex 历史额度和每周用量</a><p>按重置周期比较每 1% 周额度的输出，核对提前重置、缓存读取和多端使用。</p></li>
+        <li><a href="./claude-code-slow/">Claude Code 慢在哪一步？</a><p>拆分首 Token 等待、生成速度和工具执行时间，用公开样本复算计时覆盖率。</p></li>
+        <li><a href="./codexbar-vs-ccusage/">CodexBar、ccusage 和 TokenDot 怎么选</a><p>对照 Windows 托盘、命令行报表、额度来源和会话分析。</p></li>
+      </ul>
+    </section>
+
+    <section id="agents">
+      <h2>哪些工具能看历史额度</h2>
+      <p>六种工具都可以从本地记录统计用量。额度历史取决于工具是否留下额度读数。</p>
+      <div class="table-scroll" role="region" aria-label="额度来源" tabindex="0">
+        <table>
+          <thead><tr><th scope="col">工具</th><th scope="col">额度来源和设置</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Codex</th><td>本地会话里已有的额度读数可以回看。若历史文件缺少读数，对应周期会缺失。</td></tr>
+            <tr><th scope="row">Claude Code</th><td>用<a href="https://github.com/710leo/tokendot/blob/v0.1.1/README.zh-CN.md#claude-code-额度" rel="noopener">状态栏设置</a>保存额度读数，从设置时开始积累历史。无需为普通 Token 统计做这一步。</td></tr>
+            <tr><th scope="row">Antigravity</th><td>通过本机已登录的 agy 命令读取 Gemini 额度。</td></tr>
+            <tr><th scope="row">Kimi Code</th><td>默认关闭。开启后会用已有的 Kimi Code 登录向 Kimi 查询。</td></tr>
+            <tr><th scope="row">OpenCode 2+</th><td>支持本机用量，暂不显示套餐额度。</td></tr>
+            <tr><th scope="row">DeepSeek Harness</th><td>支持本机用量，暂不显示套餐额度。</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>使用第三方 API 或中转服务时，能看到多少数据取决于本地记录。按 API 单价折算的费用不能替代账单。</p>
+    </section>
+
+    <section id="platforms">
+      <h2>Windows、macOS 和 Linux 上的区别</h2>
+      <p>Windows 10 及以上支持系统托盘面板。macOS 12 及以上还可以在菜单栏显示当天的 Token 数。Linux 使用主窗口和托盘菜单，没有弹出面板，AppImage 需要 glibc 2.35 及以上。</p>
+      <p>在<a href="../#install">下载区</a>选择系统和处理器架构。TokenDot 使用 <a href="https://github.com/710leo/tokendot/blob/main/LICENSE" rel="noopener">Apache 2.0 许可证</a>，无需注册 TokenDot 账号或购买软件订阅。</p>
+    </section>
+
+    <section id="privacy">
+      <h2>本机保存什么，什么时候联网</h2>
+      <p>基础统计只读 agent 已经写下的会话文件或数据库，无需 API Key 或代理。TokenDot 在本机保留数字、会话标题和路径。打开会话时才按需读取对话。</p>
+      <p>额度查询、重置提醒和应用更新等可能联网。可选的模型分析默认关闭，生成报告时会把会话摘要交给你选择的服务商，报告里可能保留短摘录。详见<a href="../privacy/">应用隐私说明</a>。</p>
+    </section>
+
+    <div class="guide-links">
+      <a class="btn btn-primary" href="../#install">下载 TokenDot</a>
+      <a href="https://github.com/710leo/tokendot/discussions" rel="noopener">提问或反馈</a>
+    </div>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap guide-bottom">
+    <span>© 2026 The TokenDot Authors</span>
+    <a href="../">产品首页</a>
+    <a href="./">使用指南</a>
+    <a href="../privacy/">隐私说明</a>
+    <a href="https://github.com/710leo/tokendot" rel="noopener">GitHub</a>
+  </div>
+</footer>
+</body>
+</html>

@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TokenDot guides | Supported agents, limits and privacy</title>
+<meta name="description" content="Find out what TokenDot tracks for each coding agent, how to set up plan limits, and where your data goes. Includes guides to usage history and slow requests.">
+<link rel="canonical" href="https://tokendot.app/guides/">
+<link rel="alternate" hreflang="en" href="https://tokendot.app/guides/">
+<link rel="alternate" hreflang="zh-Hans" href="https://tokendot.app/zh/guides/">
+<link rel="alternate" hreflang="x-default" href="https://tokendot.app/guides/">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#faf9f5">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
+<link rel="stylesheet" href="../styles.css?v=1571ec94">
+<link rel="stylesheet" href="../guides.css?v=f5c275bf">
+<script src="../analytics.js" async></script>
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="TokenDot">
+<meta property="og:locale" content="en_US">
+<meta property="og:locale:alternate" content="zh_CN">
+<meta property="og:url" content="https://tokendot.app/guides/">
+<meta property="og:title" content="TokenDot guides | Supported agents, limits and privacy">
+<meta property="og:description" content="Find out what TokenDot tracks for each coding agent, how to set up plan limits, and where your data goes. Includes guides to usage history and slow requests.">
+<meta property="og:image" content="https://tokendot.app/assets/og-en.png?v=dbcdc873">
+<meta property="og:image:alt" content="TokenDot tray panel with sample data">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="TokenDot guides | Supported agents, limits and privacy">
+<meta name="twitter:description" content="Find out what TokenDot tracks for each coding agent, how to set up plan limits, and where your data goes. Includes guides to usage history and slow requests.">
+<meta name="twitter:image" content="https://tokendot.app/assets/og-en.png?v=dbcdc873">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "TokenDot",
+          "item": "https://tokendot.app/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Guides",
+          "item": "https://tokendot.app/guides/"
+        }
+      ]
+    },
+    {
+      "@type": "CollectionPage",
+      "name": "TokenDot guides",
+      "description": "Find out what TokenDot tracks for each coding agent, how to set up plan limits, and where your data goes. Includes guides to usage history and slow requests.",
+      "inLanguage": "en",
+      "url": "https://tokendot.app/guides/",
+      "hasPart": [
+        {
+          "@type": "WebPage",
+          "name": "Compare two weeks of Codex usage",
+          "url": "https://tokendot.app/guides/codex-usage-history/"
+        },
+        {
+          "@type": "WebPage",
+          "name": "Where is Claude Code spending time?",
+          "url": "https://tokendot.app/guides/claude-code-slow/"
+        },
+        {
+          "@type": "WebPage",
+          "name": "CodexBar, ccusage or TokenDot?",
+          "url": "https://tokendot.app/guides/codexbar-vs-ccusage/"
+        }
+      ]
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand" href="../"><span class="brand-dot" aria-hidden="true"></span>TokenDot</a>
+    <div class="head-end">
+      <a class="guide-language" href="../zh/guides/" lang="zh-Hans" hreflang="zh-Hans">简体中文</a>
+      <a class="btn btn-primary" href="../#install">Download</a>
+    </div>
+  </div>
+</header>
+<main>
+  <article class="wrap guide">
+    <nav class="guide-path" aria-label="Breadcrumb"><a href="../">TokenDot</a> <span aria-hidden="true">/</span> Guides</nav>
+    <h1>TokenDot guides</h1>
+    <p class="intro">TokenDot is a free, open-source desktop app for tracking Claude Code and Codex on the same computer. Compare token usage, estimated costs and response times, or see how many tokens each model delivers per 1% of your weekly limit.</p>
+    <div class="guide-meta">
+      <span><a href="https://github.com/710leo/tokendot" rel="noopener">TokenDot</a> · v0.1.1</span>
+      <time datetime="2026-12-22">22 December 2026</time>
+    </div>
+
+    <section id="guides">
+      <h2>Start with a task</h2>
+      <ul class="reading-list">
+        <li><a href="./codex-usage-history/">Compare two weeks of Codex usage</a><p>See how resets, cache reads and multiple devices affect output per 1% of your weekly limit.</p></li>
+        <li><a href="./claude-code-slow/">Where is Claude Code spending time?</a><p>Check first-token latency, generation speed and tool runtime. Reproduce a timing study with public fixtures.</p></li>
+        <li><a href="./codexbar-vs-ccusage/">CodexBar, ccusage or TokenDot?</a><p>Compare Windows tray support, terminal reports, limit sources and session analysis.</p></li>
+      </ul>
+    </section>
+
+    <section id="agents">
+      <h2>Which agents report plan limits?</h2>
+      <p>TokenDot reads usage from local records for all six agents. Plan history depends on whether the agent provides limit readings.</p>
+      <div class="table-scroll" role="region" aria-label="Plan limit sources" tabindex="0">
+        <table>
+          <thead><tr><th scope="col">Agent</th><th scope="col">Where limits come from and what to set up</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Codex</th><td>Existing readings in local session files are available on first launch. Cycles without readings cannot be reconstructed.</td></tr>
+            <tr><th scope="row">Claude Code</th><td>Use the <a href="https://github.com/710leo/tokendot/blob/v0.1.1/README.md#claude-code-plan-limits" rel="noopener">status line setup</a> to save limit readings going forward. Token usage works without this step.</td></tr>
+            <tr><th scope="row">Antigravity</th><td>Gemini limits come from the locally installed agy command using its existing login.</td></tr>
+            <tr><th scope="row">Kimi Code</th><td>Off by default. When enabled, TokenDot checks with Kimi using your existing Kimi Code login.</td></tr>
+            <tr><th scope="row">OpenCode 2+</th><td>Local usage only. No plan limits.</td></tr>
+            <tr><th scope="row">DeepSeek Harness</th><td>Local usage only. No plan limits.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>With an API or a third-party gateway, coverage depends on what the agent records. API price estimates can differ from your actual bill.</p>
+    </section>
+
+    <section id="platforms">
+      <h2>Desktop platforms</h2>
+      <p>On Windows 10 and later, TokenDot shows limits in the system tray. On macOS 12 and later, the menu bar can also show today’s token count. Linux has the main window and a tray menu without a popover. The AppImage requires glibc 2.35 or later.</p>
+      <p>Choose your build on the <a href="../#install">download page</a>. TokenDot uses the <a href="https://github.com/710leo/tokendot/blob/main/LICENSE" rel="noopener">Apache 2.0 license</a> and requires no TokenDot account or subscription.</p>
+    </section>
+
+    <section id="privacy">
+      <h2>Local data and network access</h2>
+      <p>Usage tracking reads existing session files or databases without a proxy or API key. TokenDot stores counts, titles and paths locally. It reads conversation text on demand when you open a session.</p>
+      <p>Limit checks, reset alerts and app updates can use the network. Optional model analysis is off by default. Generating a report sends session summaries to your selected provider, and reports may retain short excerpts. See <a href="../privacy/">app privacy details</a>.</p>
+    </section>
+
+    <div class="guide-links">
+      <a class="btn btn-primary" href="../#install">Download TokenDot</a>
+      <a href="https://github.com/710leo/tokendot/discussions" rel="noopener">Ask a question</a>
+    </div>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap guide-bottom">
+    <span>© 2026 The TokenDot Authors</span>
+    <a href="../">Home</a>
+    <a href="./">Guides</a>
+    <a href="../privacy/">Privacy</a>
+    <a href="https://github.com/710leo/tokendot" rel="noopener">GitHub</a>
+  </div>
+</footer>
+</body>
+</html>

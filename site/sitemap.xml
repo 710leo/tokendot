@@ -90,4 +90,52 @@
     <xhtml:link rel="alternate" hreflang="ko" href="https://tokendot.app/ko/privacy/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://tokendot.app/privacy/"/>
   </url>
+  <url>
+    <loc>https://tokendot.app/guides/claude-code-slow/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://tokendot.app/guides/claude-code-slow/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://tokendot.app/zh/guides/claude-code-slow/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://tokendot.app/guides/claude-code-slow/"/>
+  </url>
+  <url>
+    <loc>https://tokendot.app/guides/codex-usage-history/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://tokendot.app/guides/codex-usage-history/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://tokendot.app/zh/guides/codex-usage-history/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://tokendot.app/guides/codex-usage-history/"/>
+  </url>
+  <url>
+    <loc>https://tokendot.app/guides/codexbar-vs-ccusage/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://tokendot.app/guides/codexbar-vs-ccusage/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://tokendot.app/zh/guides/codexbar-vs-ccusage/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://tokendot.app/guides/codexbar-vs-ccusage/"/>
+  </url>
+  <url>
+    <loc>https://tokendot.app/guides/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://tokendot.app/guides/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://tokendot.app/zh/guides/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://tokendot.app/guides/"/>
+  </url>
+  <url>
+    <loc>https://tokendot.app/zh/guides/claude-code-slow/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://tokendot.app/guides/claude-code-slow/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://tokendot.app/zh/guides/claude-code-slow/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://tokendot.app/guides/claude-code-slow/"/>
+  </url>
+  <url>
+    <loc>https://tokendot.app/zh/guides/codex-usage-history/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://tokendot.app/guides/codex-usage-history/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://tokendot.app/zh/guides/codex-usage-history/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://tokendot.app/guides/codex-usage-history/"/>
+  </url>
+  <url>
+    <loc>https://tokendot.app/zh/guides/codexbar-vs-ccusage/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://tokendot.app/guides/codexbar-vs-ccusage/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://tokendot.app/zh/guides/codexbar-vs-ccusage/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://tokendot.app/guides/codexbar-vs-ccusage/"/>
+  </url>
+  <url>
+    <loc>https://tokendot.app/zh/guides/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://tokendot.app/guides/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://tokendot.app/zh/guides/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://tokendot.app/guides/"/>
+  </url>
 </urlset>

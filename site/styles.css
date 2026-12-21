@@ -418,3 +418,11 @@ td code, th code { font-size: 13px; }
   .foot-nav { flex-wrap: wrap; gap: 24px 32px; }
   .head-end .btn { margin-left: 4px; padding: 0 14px; }
 }
+/* Added: keep the language menu, community link and download button on one line at 320px. */
+@media (max-width: 379px) {
+  .hero h1 { font-size: 10.5vw; }
+  .site-head .wrap { padding-inline: 12px; gap: 4px; }
+  .site-head .brand { gap: 5px; font-size: 14px; }
+  .head-end { gap: 0; }
+  .head-end .btn { margin-left: 0; padding: 0 8px; font-size: 13px; }
+}

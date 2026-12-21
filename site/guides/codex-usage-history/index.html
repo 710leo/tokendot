@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How to check Codex usage history and weekly limits | TokenDot</title>
+<meta name="description" content="Read Codex usage history from local sessions, compare output per 1% of your weekly limit and spot misleading changes caused by resets or shared accounts.">
+<link rel="canonical" href="https://tokendot.app/guides/codex-usage-history/">
+<link rel="alternate" hreflang="en" href="https://tokendot.app/guides/codex-usage-history/">
+<link rel="alternate" hreflang="zh-Hans" href="https://tokendot.app/zh/guides/codex-usage-history/">
+<link rel="alternate" hreflang="x-default" href="https://tokendot.app/guides/codex-usage-history/">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#faf9f5">
+<link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../../assets/apple-touch-icon.png">
+<link rel="stylesheet" href="../../styles.css?v=1571ec94">
+<link rel="stylesheet" href="../../guides.css?v=f5c275bf">
+<script src="../../analytics.js" async></script>
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="TokenDot">
+<meta property="og:locale" content="en_US">
+<meta property="og:locale:alternate" content="zh_CN">
+<meta property="og:url" content="https://tokendot.app/guides/codex-usage-history/">
+<meta property="og:title" content="How to check Codex usage history and weekly limits | TokenDot">
+<meta property="og:description" content="Read Codex usage history from local sessions, compare output per 1% of your weekly limit and spot misleading changes caused by resets or shared accounts.">
+<meta property="og:image" content="https://tokendot.app/assets/og-en.png?v=dbcdc873">
+<meta property="og:image:alt" content="TokenDot tray panel with sample data">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="How to check Codex usage history and weekly limits | TokenDot">
+<meta name="twitter:description" content="Read Codex usage history from local sessions, compare output per 1% of your weekly limit and spot misleading changes caused by resets or shared accounts.">
+<meta name="twitter:image" content="https://tokendot.app/assets/og-en.png?v=dbcdc873">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "TokenDot",
+          "item": "https://tokendot.app/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Guides",
+          "item": "https://tokendot.app/guides/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "Usage history",
+          "item": "https://tokendot.app/guides/codex-usage-history/"
+        }
+      ]
+    },
+    {
+      "@type": "BlogPosting",
+      "headline": "Compare two weeks of Codex usage",
+      "description": "Read Codex usage history from local sessions, compare output per 1% of your weekly limit and spot misleading changes caused by resets or shared accounts.",
+      "inLanguage": "en",
+      "mainEntityOfPage": "https://tokendot.app/guides/codex-usage-history/",
+      "image": "https://tokendot.app/assets/og-en.png?v=dbcdc873",
+      "datePublished": "2026-12-22",
+      "author": {
+        "@type": "Organization",
+        "name": "TokenDot",
+        "url": "https://tokendot.app/"
+      }
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand" href="../../"><span class="brand-dot" aria-hidden="true"></span>TokenDot</a>
+    <div class="head-end">
+      <a class="guide-language" href="../../zh/guides/codex-usage-history/" lang="zh-Hans" hreflang="zh-Hans">简体中文</a>
+      <a class="btn btn-primary" href="../../#install">Download</a>
+    </div>
+  </div>
+</header>
+<main>
+  <article class="wrap guide">
+    <nav class="guide-path" aria-label="Breadcrumb"><a href="../../">TokenDot</a> <span aria-hidden="true">/</span> <a href="../">Guides</a> <span aria-hidden="true">/</span> <span aria-current="page">Usage history</span></nav>
+    <h1>Compare two weeks of Codex usage</h1>
+    <p class="intro">To investigate a weekly limit that seems to drain faster, pick the same plan and model across two complete reset cycles. Compare output tokens per percentage point of weekly usage. Total tokens alone also reflect how much work you did and how often context was read from cache.</p>
+    <div class="guide-meta">
+      <span><a href="https://github.com/710leo/tokendot" rel="noopener">TokenDot</a> · v0.1.1</span>
+      <time datetime="2026-12-22">22 December 2026</time>
+    </div>
+
+    <section id="history">
+      <h2>Find the history on your machine</h2>
+      <p>For current account usage, start with <a href="https://help.openai.com/en/articles/20001478-reviewing-work-and-codex-usage-and-using-personal-analytics-in-chatgpt-desktop" rel="noopener">OpenAI’s usage guide</a>. TokenDot analyzes the local side of that activity.</p>
+      <ol>
+        <li>Open TokenDot on the machine where you use Codex. Check <code>~/.codex/sessions/</code> or your custom <code>CODEX_HOME</code> if sessions are missing.</li>
+        <li>Select Codex. In <strong>Stats → Usage → What 1% of weekly quota buys</strong>, choose a range containing two complete cycles.</li>
+        <li>Compare output and tokens excluding cache reads for the same model. Check sample counts. Token totals cannot recover missing quota readings.</li>
+      </ol>
+      <figure>
+        <img src="../../assets/shots/en/limit-yield.webp?v=ed504445" width="1576" height="1236" loading="lazy" decoding="async" alt="What 1% of weekly quota buys, on the Stats page: a table of each model’s total tokens, tokens without cache reads, output and cost per 1% of the weekly limit, and a chart of total tokens per 1% across quota cycles">
+        <figcaption>Sample data. The table compares models and the chart compares quota cycles.</figcaption>
+      </figure>
+    </section>
+
+    <section id="example">
+      <h2>What one percentage point buys</h2>
+      <p>These are illustrative segments. Assume the same model accounts for at least 90% of local tokens in each segment and no segment crosses a reset.</p>
+      <div class="table-scroll" role="region" aria-label="Output per percentage point" tabindex="0">
+        <table>
+          <thead><tr><th scope="col">Limit used</th><th scope="col">Model output</th><th scope="col">Output per 1%</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">10% → 15%</th><td>50,000</td><td>10,000</td></tr>
+            <tr><th scope="row">15% → 21%</th><td>48,000</td><td>8,000</td></tr>
+            <tr><th scope="row">21% → 26%</th><td>60,000</td><td>12,000</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="result">The second segment used six percentage points, so 48,000 ÷ 6 = 8,000. The median of the three results is <strong>10,000 output tokens per 1%</strong>.</p>
+      <p>Readings use whole percentages. TokenDot finds the first reading at least five percentage points higher, then uses the actual difference. It skips mixed segments with no dominant model. See the <a href="https://github.com/710leo/tokendot/blob/v0.1.1/internal/store/contract.go#L846-L865" rel="noopener">thresholds</a> and <a href="https://github.com/710leo/tokendot/blob/v0.1.1/internal/store/limits.go#L375-L476" rel="noopener">calculation</a>.</p>
+    </section>
+
+    <section id="fast-drain">
+      <h2>Why a weekly limit can appear to drain faster</h2>
+      <ol>
+        <li><strong>Short cycles.</strong> An early reset can truncate a comparison. Line up the reset boundaries and keep complete windows.</li>
+        <li><strong>Other clients.</strong> Usage elsewhere on a shared allowance can move the account meter without adding tokens to this machine. The local estimate then skews low.</li>
+        <li><strong>Different work.</strong> Compare cache reads and output. Reusing a long context can change total tokens much more than it changes output.</li>
+      </ol>
+      <p>Even a drop in output may reflect different tasks or reasoning effort. Local logs cannot establish a change in provider billing.</p>
+    </section>
+
+    <section id="related">
+      <h2>Related guides</h2>
+      <ul class="reading-list">
+        <li><a href="../claude-code-slow/">Where is Claude Code spending time?</a><p>Check first-token latency, generation speed and tool runtime. Reproduce a timing study with public fixtures.</p></li>
+        <li><a href="../codexbar-vs-ccusage/">CodexBar, ccusage or TokenDot?</a><p>Compare Windows tray support, terminal reports, limit sources and session analysis.</p></li>
+      </ul>
+    </section>
+
+    <div class="guide-links">
+      <a class="btn btn-primary" href="../../#install">Download TokenDot</a>
+      <a href="https://github.com/710leo/tokendot/discussions" rel="noopener">Ask a question</a>
+    </div>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap guide-bottom">
+    <span>© 2026 The TokenDot Authors</span>
+    <a href="../../">Home</a>
+    <a href="../">Guides</a>
+    <a href="../../privacy/">Privacy</a>
+    <a href="https://github.com/710leo/tokendot" rel="noopener">GitHub</a>
+  </div>
+</footer>
+</body>
+</html>

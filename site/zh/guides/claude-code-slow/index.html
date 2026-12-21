@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Claude Code 响应慢，怎么排查首 Token 等待和生成速度 | TokenDot</title>
+<meta name="description" content="分开检查首 Token 等待、生成速度和工具调用时间。用公开样本复算计时覆盖率，再用 TokenDot 定位自己的慢请求。">
+<link rel="canonical" href="https://tokendot.app/zh/guides/claude-code-slow/">
+<link rel="alternate" hreflang="en" href="https://tokendot.app/guides/claude-code-slow/">
+<link rel="alternate" hreflang="zh-Hans" href="https://tokendot.app/zh/guides/claude-code-slow/">
+<link rel="alternate" hreflang="x-default" href="https://tokendot.app/guides/claude-code-slow/">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#faf9f5">
+<link rel="icon" href="../../../assets/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../../../assets/apple-touch-icon.png">
+<link rel="stylesheet" href="../../../styles.css?v=1571ec94">
+<link rel="stylesheet" href="../../../guides.css?v=f5c275bf">
+<script src="../../../analytics.js" async></script>
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="TokenDot">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:locale:alternate" content="en_US">
+<meta property="og:url" content="https://tokendot.app/zh/guides/claude-code-slow/">
+<meta property="og:title" content="Claude Code 响应慢，怎么排查首 Token 等待和生成速度 | TokenDot">
+<meta property="og:description" content="分开检查首 Token 等待、生成速度和工具调用时间。用公开样本复算计时覆盖率，再用 TokenDot 定位自己的慢请求。">
+<meta property="og:image" content="https://tokendot.app/assets/og-zh.png?v=0ee682d2">
+<meta property="og:image:alt" content="TokenDot 托盘面板，内含样例数据">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Claude Code 响应慢，怎么排查首 Token 等待和生成速度 | TokenDot">
+<meta name="twitter:description" content="分开检查首 Token 等待、生成速度和工具调用时间。用公开样本复算计时覆盖率，再用 TokenDot 定位自己的慢请求。">
+<meta name="twitter:image" content="https://tokendot.app/assets/og-zh.png?v=0ee682d2">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "TokenDot",
+          "item": "https://tokendot.app/zh/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "使用指南",
+          "item": "https://tokendot.app/zh/guides/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "速度分析",
+          "item": "https://tokendot.app/zh/guides/claude-code-slow/"
+        }
+      ]
+    },
+    {
+      "@type": "BlogPosting",
+      "headline": "Claude Code 慢在哪一步？",
+      "description": "分开检查首 Token 等待、生成速度和工具调用时间。用公开样本复算计时覆盖率，再用 TokenDot 定位自己的慢请求。",
+      "inLanguage": "zh-Hans",
+      "mainEntityOfPage": "https://tokendot.app/zh/guides/claude-code-slow/",
+      "image": "https://tokendot.app/assets/og-zh.png?v=0ee682d2",
+      "datePublished": "2026-12-22",
+      "author": {
+        "@type": "Organization",
+        "name": "TokenDot",
+        "url": "https://tokendot.app/"
+      }
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand" href="../../"><span class="brand-dot" aria-hidden="true"></span>TokenDot</a>
+    <div class="head-end">
+      <a class="guide-language" href="../../../guides/claude-code-slow/" lang="en" hreflang="en">English</a>
+      <a class="btn btn-primary" href="../../#install">下载</a>
+    </div>
+  </div>
+</header>
+<main>
+  <article class="wrap guide">
+    <nav class="guide-path" aria-label="面包屑导航"><a href="../../">TokenDot</a> <span aria-hidden="true">/</span> <a href="../">使用指南</a> <span aria-hidden="true">/</span> <span aria-current="page">速度分析</span></nav>
+    <h1>Claude Code 慢在哪一步？</h1>
+    <p class="intro">如果 Claude Code 开始输出后速度正常，先看首 Token 等待时间。如果它已经输出了几段内容又停住，先检查正在运行的命令。每秒生成多少 Token 只描述了其中一段时间。</p>
+    <div class="guide-meta">
+      <span><a href="https://github.com/710leo/tokendot" rel="noopener">TokenDot</a> · v0.1.1</span>
+      <time datetime="2026-12-22">2026 年 12 月 22 日</time>
+    </div>
+
+    <section id="diagnosis">
+      <h2>三种不同的等待</h2>
+      <div class="table-scroll" role="region" aria-label="耗时排查" tabindex="0">
+        <table>
+          <thead><tr><th scope="col">现象</th><th scope="col">下一步怎么查</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">开始前等很久</th><td>在同一时段、同一模型和思考强度下，比较大请求与小请求的首 Token 时间。两组都慢时，还要考虑服务端负载或网络波动。</td></tr>
+            <tr><th scope="row">生成过程慢</th><td>比较同模型较长响应的生成速度。思考也计入生成，屏幕上正文出现的速度与它可能不同。</td></tr>
+            <tr><th scope="row">输出后停住</th><td>查看会话时间线里的工具调用。一条跑了几分钟的测试命令，可能比所有模型请求加起来还久。</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <figure>
+        <img src="../../../assets/shots/zh/speed.webp?v=757f27f3" width="1576" height="1222" loading="lazy" decoding="async" alt="30 天内各模型的回合耗时 P50，以及各模型的 P50、与前一天相比的变化、P90 和回合数">
+        <figcaption>内置样例展示不同模型的回合耗时走势。回合可以包含多次模型请求和工具调用。</figcaption>
+      </figure>
+    </section>
+
+    <section id="requests">
+      <h2>按请求大小复查 Claude Code</h2>
+      <ol>
+        <li>打开 TokenDot，选择 Claude Code，进入<strong>统计 → 效率 → 上传耗时</strong>。选择一个包含慢请求的时间段。</li>
+        <li>对照请求体大小、首 Token 时间和生成速度。悬停在数字上查看该格的样本数。旧版日志没有请求大小时，无法补算。</li>
+        <li>查看「多等最多的会话」，确认大请求是否集中在带图的长会话。尝试只截相关区域，再用相似任务复查。</li>
+      </ol>
+      <p>这里的大小是客户端构造的 JSON 字节数。上下文越长，传输和服务端处理都可能增加。两组中位数的差不能直接用来计算带宽。</p>
+    </section>
+
+    <section id="sample">
+      <h2>复算一次计时覆盖率</h2>
+      <p>我们检查了 TokenDot 0.1.1 公开测试集中全部 7 份已脱敏的 Claude Code 文件。以普通消息请求为分母，不计顾问请求和错误记录。</p>
+      <p class="result">其中 <strong>76.1%</strong> 能推算首 Token 时间，<strong>67.7%</strong> 能计算生成速度。这两项在同一张表中使用的样本数也可能不同。</p>
+      <p>首块是带时长的思考内容时，<a href="https://github.com/710leo/tokendot/blob/v0.1.1/internal/adapter/claudecode/parse.go#L759-L765" rel="noopener">解析器</a>用记录时刻减去思考时长来估算首 Token 时刻。计算生成速度还要求首 Token 之后有正的时间间隔、输出至少 200 Token。<a href="https://github.com/710leo/tokendot/blob/v0.1.1/internal/adapter/claudecode/parse.go#L893-L906" rel="noopener">计算公式</a>为（输出 Token − 1）÷ 首 Token 后的秒数。</p>
+    </section>
+
+    <section id="cache">
+      <h2>按 Token 和按请求看缓存，结果不同</h2>
+      <p>在这批样本里，缓存读取占输入侧 Token 的 <strong>95.9%</strong>。分母是未缓存输入、缓存写入和缓存读取之和，不含输出。长上下文的一次读取就可能贡献大量 Token。</p>
+      <p>「上传耗时」表按请求分组。它把未缓存输入和缓存写入之和小于 3,000 Token 的请求归入近似命中组。小型新请求也可能满足条件。95.9% 不能理解为命中请求的比例。详见<a href="https://github.com/710leo/tokendot/blob/v0.1.1/internal/store/upload.go#L95-L113" rel="noopener">分组条件</a>。</p>
+    </section>
+
+    <section id="reproduce">
+      <h2>用公开数据复算</h2>
+      <p>在 <a href="https://github.com/710leo/tokendot/tree/v0.1.1" rel="noopener">TokenDot v0.1.1</a> 源码根目录用 Python 3 运行下列代码。只读取<a href="https://github.com/710leo/tokendot/blob/v0.1.1/testdata/expected.json" rel="noopener">公开测试摘要</a>，无需访问个人会话。测试集用于核对解析器，不能代表普通用户的使用分布或服务商性能。</p>
+      <pre><code>import json
+from pathlib import Path
+
+data = json.loads(Path('testdata/expected.json').read_text())
+cc = [r for r in data.values() if r['agent'] == 'claude-code']
+n = sum(r['requests']['message'] for r in cc)
+for k in ('requests_with_ttft', 'requests_with_gen'):
+    print(k, f'{sum(r[k] for r in cc) / n:.1%}')
+usage = [u for r in cc for u in r['tokens'].values()]
+reads = sum(u['cache_read'] for u in usage)
+inputs = sum(u['input'] + u['cache_write'] for u in usage)
+print('cache read share', f'{reads / (inputs + reads):.1%}')</code></pre>
+      <p>需要复核摘要时可查看<a href="https://github.com/710leo/tokendot/blob/v0.1.1/tools/fixtures/expected.py" rel="noopener">独立参考实现</a>。</p>
+    </section>
+
+    <section id="related">
+      <h2>继续阅读</h2>
+      <ul class="reading-list">
+        <li><a href="../codex-usage-history/">怎么看 Codex 历史额度和每周用量</a><p>按重置周期比较每 1% 周额度的输出，核对提前重置、缓存读取和多端使用。</p></li>
+        <li><a href="../codexbar-vs-ccusage/">CodexBar、ccusage 和 TokenDot 怎么选</a><p>对照 Windows 托盘、命令行报表、额度来源和会话分析。</p></li>
+      </ul>
+    </section>
+
+    <div class="guide-links">
+      <a class="btn btn-primary" href="../../#install">下载 TokenDot</a>
+      <a href="https://github.com/710leo/tokendot/discussions" rel="noopener">提问或反馈</a>
+    </div>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap guide-bottom">
+    <span>© 2026 The TokenDot Authors</span>
+    <a href="../../">产品首页</a>
+    <a href="../">使用指南</a>
+    <a href="../../privacy/">隐私说明</a>
+    <a href="https://github.com/710leo/tokendot" rel="noopener">GitHub</a>
+  </div>
+</footer>
+</body>
+</html>

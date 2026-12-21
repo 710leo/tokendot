@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Why is Claude Code slow? First token vs. generation | TokenDot</title>
+<meta name="description" content="Separate time to first token, generation speed and tool runtime. Reproduce a timing coverage check, then trace slow Claude Code requests in your local sessions.">
+<link rel="canonical" href="https://tokendot.app/guides/claude-code-slow/">
+<link rel="alternate" hreflang="en" href="https://tokendot.app/guides/claude-code-slow/">
+<link rel="alternate" hreflang="zh-Hans" href="https://tokendot.app/zh/guides/claude-code-slow/">
+<link rel="alternate" hreflang="x-default" href="https://tokendot.app/guides/claude-code-slow/">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#faf9f5">
+<link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../../assets/apple-touch-icon.png">
+<link rel="stylesheet" href="../../styles.css?v=1571ec94">
+<link rel="stylesheet" href="../../guides.css?v=f5c275bf">
+<script src="../../analytics.js" async></script>
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="TokenDot">
+<meta property="og:locale" content="en_US">
+<meta property="og:locale:alternate" content="zh_CN">
+<meta property="og:url" content="https://tokendot.app/guides/claude-code-slow/">
+<meta property="og:title" content="Why is Claude Code slow? First token vs. generation | TokenDot">
+<meta property="og:description" content="Separate time to first token, generation speed and tool runtime. Reproduce a timing coverage check, then trace slow Claude Code requests in your local sessions.">
+<meta property="og:image" content="https://tokendot.app/assets/og-en.png?v=dbcdc873">
+<meta property="og:image:alt" content="TokenDot tray panel with sample data">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Why is Claude Code slow? First token vs. generation | TokenDot">
+<meta name="twitter:description" content="Separate time to first token, generation speed and tool runtime. Reproduce a timing coverage check, then trace slow Claude Code requests in your local sessions.">
+<meta name="twitter:image" content="https://tokendot.app/assets/og-en.png?v=dbcdc873">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "TokenDot",
+          "item": "https://tokendot.app/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Guides",
+          "item": "https://tokendot.app/guides/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "Speed",
+          "item": "https://tokendot.app/guides/claude-code-slow/"
+        }
+      ]
+    },
+    {
+      "@type": "BlogPosting",
+      "headline": "Where is Claude Code spending time?",
+      "description": "Separate time to first token, generation speed and tool runtime. Reproduce a timing coverage check, then trace slow Claude Code requests in your local sessions.",
+      "inLanguage": "en",
+      "mainEntityOfPage": "https://tokendot.app/guides/claude-code-slow/",
+      "image": "https://tokendot.app/assets/og-en.png?v=dbcdc873",
+      "datePublished": "2026-12-22",
+      "author": {
+        "@type": "Organization",
+        "name": "TokenDot",
+        "url": "https://tokendot.app/"
+      }
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand" href="../../"><span class="brand-dot" aria-hidden="true"></span>TokenDot</a>
+    <div class="head-end">
+      <a class="guide-language" href="../../zh/guides/claude-code-slow/" lang="zh-Hans" hreflang="zh-Hans">简体中文</a>
+      <a class="btn btn-primary" href="../../#install">Download</a>
+    </div>
+  </div>
+</header>
+<main>
+  <article class="wrap guide">
+    <nav class="guide-path" aria-label="Breadcrumb"><a href="../../">TokenDot</a> <span aria-hidden="true">/</span> <a href="../">Guides</a> <span aria-hidden="true">/</span> <span aria-current="page">Speed</span></nav>
+    <h1>Where is Claude Code spending time?</h1>
+    <p class="intro">If Claude Code feels fast once it gets going, start with time to first token. If it pauses after a few lines, check which command is running. Tokens per second covers only part of a turn.</p>
+    <div class="guide-meta">
+      <span><a href="https://github.com/710leo/tokendot" rel="noopener">TokenDot</a> · v0.1.1</span>
+      <time datetime="2026-12-22">22 December 2026</time>
+    </div>
+
+    <section id="diagnosis">
+      <h2>Three places a turn can stall</h2>
+      <div class="table-scroll" role="region" aria-label="Latency checks" tabindex="0">
+        <table>
+          <thead><tr><th scope="col">Symptom</th><th scope="col">What to check next</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Slow start</th><td>Compare time to first token for small and large requests at similar times, with the same model and effort. If both groups slow down, check service load and network conditions too.</td></tr>
+            <tr><th scope="row">Slow generation</th><td>Compare longer responses from the same model. Generation includes thinking, so visible text can arrive at a different rate.</td></tr>
+            <tr><th scope="row">Pauses after output</th><td>Open the session timeline and inspect tool calls. One long test run may take longer than all model requests combined.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <figure>
+        <img src="../../assets/shots/en/speed.webp?v=1b9ef1de" width="1576" height="1222" loading="lazy" decoding="async" alt="Turn time P50 by model over 30 days, and a table of each model's P50, its change from the day before, P90 and number of turns">
+        <figcaption>Sample data showing turn duration by model. A turn can span multiple requests and tool calls.</figcaption>
+      </figure>
+    </section>
+
+    <section id="requests">
+      <h2>Check Claude Code by request size</h2>
+      <ol>
+        <li>In TokenDot, select Claude Code and open <strong>Stats → Speed → Upload time</strong>. Choose a period when you saw the delay.</li>
+        <li>Compare the payload size groups. Hover over a measurement for its sample count. Older logs without request sizes cannot be grouped.</li>
+        <li>Inspect sessions with the most extra wait. If screenshots account for much of the payload, crop the next screenshot to the relevant area and compare similar tasks.</li>
+      </ol>
+      <p>Size is measured in bytes of client-side JSON. Longer contexts can add both transfer and server processing time. A difference between group medians cannot establish your upload bandwidth.</p>
+    </section>
+
+    <section id="sample">
+      <h2>How many requests can we time?</h2>
+      <p>We checked all seven redacted Claude Code files in the TokenDot 0.1.1 public test set. The denominator is message requests, excluding advisor requests and error records.</p>
+      <p class="result">We could estimate time to first token for <strong>76.1%</strong> of message requests and generation speed for <strong>67.7%</strong>. The two columns can describe different subsets of the same log.</p>
+      <p>When a response begins with a timed thinking block, the <a href="https://github.com/710leo/tokendot/blob/v0.1.1/internal/adapter/claudecode/parse.go#L759-L765" rel="noopener">parser</a> subtracts thinking duration from its timestamp to estimate when the first token arrived. The <a href="https://github.com/710leo/tokendot/blob/v0.1.1/internal/adapter/claudecode/parse.go#L893-L906" rel="noopener">rate calculation</a> also requires at least 200 output tokens and positive time after the first token. It divides output tokens minus one by those remaining seconds.</p>
+    </section>
+
+    <section id="cache">
+      <h2>Cache reads and request counts use different units</h2>
+      <p>Cache reads made up <strong>95.9%</strong> of input-side tokens in these files. The denominator adds uncached input, cache writes and cache reads. One long context can account for many of those tokens.</p>
+      <p>The upload table instead groups requests. Its <a href="https://github.com/710leo/tokendot/blob/v0.1.1/internal/store/upload.go#L95-L113" rel="noopener">cache hit proxy</a> selects requests with fewer than 3,000 uncached input and cache-write tokens combined. Small new prompts can qualify too. The 95.9% share tells us nothing conclusive about the percentage of requests that hit the cache.</p>
+    </section>
+
+    <section id="reproduce">
+      <h2>Reproduce the figures</h2>
+      <p>Run this with Python 3 from the root of <a href="https://github.com/710leo/tokendot/tree/v0.1.1" rel="noopener">TokenDot v0.1.1</a>. It reads only the <a href="https://github.com/710leo/tokendot/blob/v0.1.1/testdata/expected.json" rel="noopener">public test summary</a>. These files test a parser. They cannot establish typical latency or provider performance.</p>
+      <pre><code>import json
+from pathlib import Path
+
+data = json.loads(Path('testdata/expected.json').read_text())
+cc = [r for r in data.values() if r['agent'] == 'claude-code']
+n = sum(r['requests']['message'] for r in cc)
+for k in ('requests_with_ttft', 'requests_with_gen'):
+    print(k, f'{sum(r[k] for r in cc) / n:.1%}')
+usage = [u for r in cc for u in r['tokens'].values()]
+reads = sum(u['cache_read'] for u in usage)
+inputs = sum(u['input'] + u['cache_write'] for u in usage)
+print('cache read share', f'{reads / (inputs + reads):.1%}')</code></pre>
+      <p>See the <a href="https://github.com/710leo/tokendot/blob/v0.1.1/tools/fixtures/expected.py" rel="noopener">independent reference implementation</a> for how the summary was built.</p>
+    </section>
+
+    <section id="related">
+      <h2>Related guides</h2>
+      <ul class="reading-list">
+        <li><a href="../codex-usage-history/">Compare two weeks of Codex usage</a><p>See how resets, cache reads and multiple devices affect output per 1% of your weekly limit.</p></li>
+        <li><a href="../codexbar-vs-ccusage/">CodexBar, ccusage or TokenDot?</a><p>Compare Windows tray support, terminal reports, limit sources and session analysis.</p></li>
+      </ul>
+    </section>
+
+    <div class="guide-links">
+      <a class="btn btn-primary" href="../../#install">Download TokenDot</a>
+      <a href="https://github.com/710leo/tokendot/discussions" rel="noopener">Ask a question</a>
+    </div>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap guide-bottom">
+    <span>© 2026 The TokenDot Authors</span>
+    <a href="../../">Home</a>
+    <a href="../">Guides</a>
+    <a href="../../privacy/">Privacy</a>
+    <a href="https://github.com/710leo/tokendot" rel="noopener">GitHub</a>
+  </div>
+</footer>
+</body>
+</html>

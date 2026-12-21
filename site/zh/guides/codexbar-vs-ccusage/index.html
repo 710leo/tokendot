@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CodexBar、ccusage 与 TokenDot 对比 | Windows 托盘与用量统计</title>
+<meta name="description" content="按实际任务对比三个开源工具，了解 Windows 托盘、Claude Code 额度配置、Codex 历史、命令行报表和本地隐私的区别。">
+<link rel="canonical" href="https://tokendot.app/zh/guides/codexbar-vs-ccusage/">
+<link rel="alternate" hreflang="en" href="https://tokendot.app/guides/codexbar-vs-ccusage/">
+<link rel="alternate" hreflang="zh-Hans" href="https://tokendot.app/zh/guides/codexbar-vs-ccusage/">
+<link rel="alternate" hreflang="x-default" href="https://tokendot.app/guides/codexbar-vs-ccusage/">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#faf9f5">
+<link rel="icon" href="../../../assets/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../../../assets/apple-touch-icon.png">
+<link rel="stylesheet" href="../../../styles.css?v=1571ec94">
+<link rel="stylesheet" href="../../../guides.css?v=f5c275bf">
+<script src="../../../analytics.js" async></script>
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="TokenDot">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:locale:alternate" content="en_US">
+<meta property="og:url" content="https://tokendot.app/zh/guides/codexbar-vs-ccusage/">
+<meta property="og:title" content="CodexBar、ccusage 与 TokenDot 对比 | Windows 托盘与用量统计">
+<meta property="og:description" content="按实际任务对比三个开源工具，了解 Windows 托盘、Claude Code 额度配置、Codex 历史、命令行报表和本地隐私的区别。">
+<meta property="og:image" content="https://tokendot.app/assets/og-zh.png?v=0ee682d2">
+<meta property="og:image:alt" content="TokenDot 托盘面板，内含样例数据">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="CodexBar、ccusage 与 TokenDot 对比 | Windows 托盘与用量统计">
+<meta name="twitter:description" content="按实际任务对比三个开源工具，了解 Windows 托盘、Claude Code 额度配置、Codex 历史、命令行报表和本地隐私的区别。">
+<meta name="twitter:image" content="https://tokendot.app/assets/og-zh.png?v=0ee682d2">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "TokenDot",
+          "item": "https://tokendot.app/zh/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "使用指南",
+          "item": "https://tokendot.app/zh/guides/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "工具对比",
+          "item": "https://tokendot.app/zh/guides/codexbar-vs-ccusage/"
+        }
+      ]
+    },
+    {
+      "@type": "BlogPosting",
+      "headline": "CodexBar、ccusage 和 TokenDot 怎么选",
+      "description": "按实际任务对比三个开源工具，了解 Windows 托盘、Claude Code 额度配置、Codex 历史、命令行报表和本地隐私的区别。",
+      "inLanguage": "zh-Hans",
+      "mainEntityOfPage": "https://tokendot.app/zh/guides/codexbar-vs-ccusage/",
+      "image": "https://tokendot.app/assets/og-zh.png?v=0ee682d2",
+      "datePublished": "2026-12-22",
+      "author": {
+        "@type": "Organization",
+        "name": "TokenDot",
+        "url": "https://tokendot.app/"
+      }
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand" href="../../"><span class="brand-dot" aria-hidden="true"></span>TokenDot</a>
+    <div class="head-end">
+      <a class="guide-language" href="../../../guides/codexbar-vs-ccusage/" lang="en" hreflang="en">English</a>
+      <a class="btn btn-primary" href="../../#install">下载</a>
+    </div>
+  </div>
+</header>
+<main>
+  <article class="wrap guide">
+    <nav class="guide-path" aria-label="面包屑导航"><a href="../../">TokenDot</a> <span aria-hidden="true">/</span> <a href="../">使用指南</a> <span aria-hidden="true">/</span> <span aria-current="page">工具对比</span></nav>
+    <h1>CodexBar、ccusage 和 TokenDot 怎么选</h1>
+    <p class="intro">看多家服务的剩余额度和重置时间，可以从 CodexBar 的桌面面板开始。要在终端生成用量报表，ccusage 支持按天或会话输出 JSON。需要 Windows 托盘，或想从一次慢请求追到工具调用，TokenDot 提供桌面时间线。</p>
+    <div class="guide-meta">
+      <span><a href="https://github.com/710leo/tokendot" rel="noopener">TokenDot</a> · v0.1.1</span>
+      <time datetime="2026-12-22">2026 年 12 月 22 日</time>
+    </div>
+
+    <section id="comparison">
+      <h2>按使用场景对比</h2>
+      <p>本文由 TokenDot 项目维护者根据下方链接的公开文档整理。只比较列出的使用路径，没有对三个产品做性能排名。</p>
+      <div class="table-scroll" role="region" aria-label="三款工具对比" tabindex="0">
+        <table class="wide-table">
+          <thead><tr><th scope="col">工具</th><th scope="col">常用场景</th><th scope="col">数据来自哪里</th></tr></thead>
+          <tbody>
+            <tr><th scope="row"><a href="https://github.com/steipete/CodexBar/blob/69bd26dd97440ce8e365a22f41d3681479c57de5/README.md" rel="noopener">CodexBar</a></th><td data-label="常用场景">macOS 菜单栏、Linux 桌面或 CLI。查看各服务的额度窗口、余额、费用和重置时间。</td><td data-label="数据来自哪里">依服务和配置使用 OAuth、CLI、浏览器登录、API Key 或本地文件。</td></tr>
+            <tr><th scope="row"><a href="https://github.com/ccusage/ccusage/blob/1d5e8a8c5b27160a1cbe1e4e4e16aa8524424411/README.md" rel="noopener">ccusage</a></th><td data-label="常用场景">在终端汇总多种 agent 的日报、周报或会话报表，导出 JSON 接入脚本。</td><td data-label="数据来自哪里">从支持的 agent 在本机留下的使用记录中统计。费用可以按 API 价格估算。</td></tr>
+            <tr><th scope="row"><a href="https://github.com/710leo/tokendot/tree/v0.1.1" rel="noopener">TokenDot</a></th><td data-label="常用场景">在 macOS、Windows 或 Linux 桌面比较模型和周期，查看耗时、失败和会话时间线。</td><td data-label="数据来自哪里">基础统计读本地文件。Codex 读历史额度，Claude Code 额度需设置状态栏；Gemini 和 Kimi 另有查询。</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>表中列出的是有文档依据的用法。产品更新较快，未列出的功能请以各项目当前文档为准。</p>
+    </section>
+
+    <section id="windows">
+      <h2>在 Windows 上找 CodexBar 替代工具</h2>
+      <p>CodexBar 官方文档列出的桌面端是 macOS 和 Linux。想在 Windows 任务栏查看 Claude Code 和 Codex 额度，可以用 TokenDot 的系统托盘面板。</p>
+      <ol>
+        <li>在<a href="../../#install">下载区</a>选择与处理器匹配的 Windows x64 或 ARM64 安装包。</li>
+        <li>在使用 Codex 的 Windows 账户下启动 TokenDot。左键点击系统托盘图标查看本机已记录的额度。</li>
+        <li>需要 Claude Code 额度时，按<a href="https://github.com/710leo/tokendot/blob/v0.1.1/README.zh-CN.md#claude-code-额度" rel="noopener">状态栏说明</a>保存读数。已有状态栏时保留原有命令。额度历史从配置后开始。</li>
+      </ol>
+      <p>如果只需要命令行报表，可以跳过桌面安装。Windows 上使用 WSL 时，先确认会话实际写在哪个环境里。</p>
+    </section>
+
+    <section id="reports">
+      <h2>ccusage 的用量报表能回答什么</h2>
+      <p>已安装 ccusage 时，运行 <code>ccusage codex weekly</code> 可汇总 Codex 周用量。<code>ccusage daily --json</code> 适合把日报传给脚本。</p>
+      <p>如果问题是「这周每消耗一个百分点，能产生多少输出」，还需要同一时段的套餐额度读数。把 Token 数或 API 估算费用直接当成订阅扣费会误导判断。</p>
+    </section>
+
+    <section id="sources">
+      <h2>版本与资料来源</h2>
+      <p>下方链接固定到核对版本，便于复查当时的支持范围。</p>
+      <ul><li><a href="https://github.com/steipete/CodexBar/blob/69bd26dd97440ce8e365a22f41d3681479c57de5/README.md" rel="noopener">CodexBar · 69bd26d</a></li><li><a href="https://github.com/ccusage/ccusage/blob/1d5e8a8c5b27160a1cbe1e4e4e16aa8524424411/README.md" rel="noopener">ccusage · 1d5e8a8</a></li><li><a href="https://github.com/710leo/tokendot/blob/v0.1.1/README.zh-CN.md" rel="noopener">TokenDot · v0.1.1</a></li></ul>
+    </section>
+
+    <section id="related">
+      <h2>继续阅读</h2>
+      <ul class="reading-list">
+        <li><a href="../codex-usage-history/">怎么看 Codex 历史额度和每周用量</a><p>按重置周期比较每 1% 周额度的输出，核对提前重置、缓存读取和多端使用。</p></li>
+        <li><a href="../claude-code-slow/">Claude Code 慢在哪一步？</a><p>拆分首 Token 等待、生成速度和工具执行时间，用公开样本复算计时覆盖率。</p></li>
+      </ul>
+    </section>
+
+    <div class="guide-links">
+      <a class="btn btn-primary" href="../../#install">下载 TokenDot</a>
+      <a href="https://github.com/710leo/tokendot/discussions" rel="noopener">提问或反馈</a>
+    </div>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap guide-bottom">
+    <span>© 2026 The TokenDot Authors</span>
+    <a href="../../">产品首页</a>
+    <a href="../">使用指南</a>
+    <a href="../../privacy/">隐私说明</a>
+    <a href="https://github.com/710leo/tokendot" rel="noopener">GitHub</a>
+  </div>
+</footer>
+</body>
+</html>

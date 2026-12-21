@@ -17,7 +17,7 @@
 <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="../assets/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
-<link rel="stylesheet" href="../styles.css?v=7486b420">
+<link rel="stylesheet" href="../styles.css?v=1571ec94">
 <script src="../analytics.js" async></script>
 <script src="../site.js" defer></script>
 <meta property="og:type" content="website">
@@ -177,6 +177,7 @@
             <h3>1% 周额度能用的 Token 和对应的 API 费用</h3>
             <p>按模型算出 1% 周额度能用多少 Token、按 API 价格折算值多少钱，再按额度周期对比。Codex 的额度记在会话文件里，装好就能看到以前的周期；Claude Code 要先设置一步，从那时开始记。点右上角的“分享”可以把这张表做成图片。</p>
             <p class="note">只算本机的用量，同一账号还在别的设备或网页版用的话，数字会偏低；经常混用模型时，可能凑不够样本。</p>
+            <p><a href="guides/codex-usage-history/">如何查看 Codex 历史额度和比较周用量</a></p>
           </div>
           <figure class="shot"><img src="../assets/shots/zh/limit-yield.webp?v=e1cfd0c7" width="1576" height="1200" loading="lazy" decoding="async" alt="统计页的“1% 周额度能用多少”：每个模型每 1% 周额度的 Token 合计、不含缓存读、输出和费用，下面是按额度周期的 Token 合计走势"></figure>
         </div>
@@ -242,6 +243,7 @@
           <div class="feature-text">
             <h3>首 Token 等待时间和生成速度</h3>
             <p>按模型查看回合、模型请求和工具调用耗时的中位数与 P90。Claude Code 响应变慢时，还能按请求体大小对比首 Token 等待时间和生成速度。</p>
+            <p><a href="guides/claude-code-slow/">排查 Claude Code 的首 Token 延迟</a></p>
           </div>
           <figure class="shot"><img src="../assets/shots/zh/speed.webp" width="1576" height="1222" loading="lazy" decoding="async" alt="30 天内各模型的回合耗时 P50，以及各模型的 P50、与前一天相比的变化、P90 和回合数"></figure>
         </div>
@@ -259,7 +261,7 @@
   <section class="section" id="data" aria-labelledby="data-title">
     <div class="wrap">
       <h2 id="data-title">只读 coding agents 已经写下的文件</h2>
-      <p class="lede">不加代理、不装 hook、不包装命令，也不需要 API Key。TokenDot 不用注册账号，统计在本机完成；除非你开启模型分析，会话内容不会离开你的电脑，详见<a href="privacy/">隐私说明</a>。</p>
+      <p class="lede">不加代理、不装 hook、不包装命令，也不需要 API Key。TokenDot 不用注册账号，统计在本机完成；除非你开启模型分析，会话内容不会离开你的电脑，详见<a href="privacy/">隐私说明</a>。 <a href="guides/#agents">各工具的额度来源与设置</a></p>
       <div class="blocks">
         <div class="block block-wide">
           <h3>读什么</h3>
@@ -292,13 +294,13 @@
             <tr><td></td><th scope="col"><a href="https://github.com/ccusage/ccusage" rel="noopener">ccusage</a></th><th scope="col"><a href="https://github.com/steipete/CodexBar" rel="noopener">CodexBar</a></th><th scope="col"><a href="https://github.com/Javis603/token-monitor" rel="noopener">Token Monitor</a></th><th scope="col">TokenDot</th></tr>
           </thead>
           <tbody>
-            <tr><th scope="row">形态</th><td>命令行工具</td><td>macOS 和 Linux 的菜单栏应用</td><td>macOS、Windows 和 Linux 的桌面应用</td><td>macOS、Windows 和 Linux 的桌面应用</td></tr>
+            <tr><th scope="row">形态</th><td>命令行工具</td><td>macOS 菜单栏应用、Linux 桌面应用和命令行工具</td><td>macOS、Windows 和 Linux 的桌面应用</td><td>macOS、Windows 和 Linux 的桌面应用</td></tr>
             <tr><th scope="row">能看什么</th><td>按天、周、月或会话的 Token 和费用，支持 JSON 输出</td><td>套餐额度、重置时间、余额和费用</td><td>Token、费用、套餐额度和会话，支持多设备同步</td><td>1% 周额度能用多少、Token 和费用、耗时走势、中断和报错、套餐额度、会话和发现</td></tr>
             <tr><th scope="row">数据来源</th><td>本地文件</td><td>你已有的登录：OAuth、API Key、浏览器 Cookie、命令行工具</td><td>本地文件；额度用各服务的登录或 API Key</td><td>本地会话文件；Gemini 额度通过 <code>agy</code>，Kimi Code 额度用已有的登录（默认关闭）</td></tr>
           </tbody>
         </table>
       </div>
-      <p class="after">以上对比依据的是 2026 年 12 月各项目的 README。</p>
+      <p class="after">以上对比依据的是 2026 年 12 月各项目的 README。 <a href="guides/codexbar-vs-ccusage/">按场景对比 CodexBar、ccusage 与 TokenDot</a></p>
     </div>
   </section>
 
@@ -379,6 +381,7 @@
         <div>
           <h2 class="foot-h">产品</h2>
           <ul>
+            <li><a href="guides/">使用指南</a></li>
             <li><a href="#usage">Token 用量</a></li>
             <li><a href="#speed">速度和报错</a></li>
             <li><a href="#install">下载</a></li>
