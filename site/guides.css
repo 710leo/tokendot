@@ -1,6 +1,7 @@
 /* Added: reading layout for the product reference and guides. */
-.guide { max-width: calc(800px + 2 * var(--pad)); padding-block: 48px 76px; overflow-wrap: anywhere; }
-.guide-path, .guide-meta, .guide-links, .guide-bottom { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; }
+.guide, .guide-bottom { max-width: calc(800px + 2 * var(--pad)); }
+.guide { padding-block: 48px 76px; overflow-wrap: anywhere; }
+.guide-path, .guide-meta, .guide-links, .guide-bottom, .guide-bottom nav { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; }
 .guide-path, .guide-meta, .guide-bottom { font-size: 14px; color: var(--ink-2); }
 .guide-path { gap: 8px; }
 .guide h1 { margin-top: 28px; font-size: clamp(32px, 5vw, 50px); line-height: 1.16; text-wrap: balance; }
@@ -28,9 +29,14 @@
 .reading-list li:last-child { border: 0; padding-bottom: 0; }
 .reading-list p { margin-top: 6px; color: var(--ink-2); }
 .guide-links { margin-top: 32px; }
+.guide-footer { padding-block: 20px; }
 .guide-bottom { justify-content: space-between; }
+.guide-bottom nav { gap: 0 clamp(12px, 4vw, 24px); }
+.guide-bottom a { display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; white-space: nowrap; }
+.guide-bottom a:hover, .guide-bottom a:focus-visible { color: var(--ink); text-decoration: underline; }
 @media (max-width: 600px) {
   .guide { padding-block: 28px 48px; }
+  .guide-bottom { flex-direction: column; align-items: flex-start; gap: 4px; }
   .guide section { margin-top: 28px; padding-top: 24px; }
   .guide th:not(:last-child), .guide td:not(:last-child) { padding-right: 10px; }
   .guide table { font-size: 14px; }
