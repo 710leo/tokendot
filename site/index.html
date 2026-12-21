@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TokenDot: X-ray your coding agents</title>
-<meta name="description" content="A free, open source menu bar app that shows tokens, cost, speed, errors and plan limits for Claude Code, Codex, Antigravity, Kimi Code, OpenCode and DeepSeek Harness. It only reads local session files.">
+<title>Claude Code &amp; Codex Token Usage Tracker | TokenDot</title>
+<meta name="description" content="Track Claude Code and Codex token usage, weekly limits and response times. Compare models locally with a free, open-source app for macOS, Windows and Linux.">
 <link rel="canonical" href="https://tokendot.app/">
 <link rel="alternate" hreflang="en" href="https://tokendot.app/">
 <link rel="alternate" hreflang="zh-Hans" href="https://tokendot.app/zh/">
@@ -17,13 +17,13 @@
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="assets/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
-<link rel="stylesheet" href="styles.css?v=5bd02be6">
+<link rel="stylesheet" href="styles.css?v=7486b420">
 <script src="analytics.js" async></script>
 <script src="site.js" defer></script>
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="TokenDot">
-<meta property="og:title" content="TokenDot: X-ray your coding agents">
-<meta property="og:description" content="A free, open source menu bar app that shows tokens, cost, speed, errors and plan limits for Claude Code, Codex, Antigravity, Kimi Code, OpenCode and DeepSeek Harness. It only reads local session files.">
+<meta property="og:title" content="Claude Code &amp; Codex Token Usage Tracker | TokenDot">
+<meta property="og:description" content="Track Claude Code and Codex token usage, weekly limits and response times. Compare models locally with a free, open-source app for macOS, Windows and Linux.">
 <meta property="og:url" content="https://tokendot.app/">
 <meta property="og:locale" content="en_US">
 <meta property="og:locale:alternate" content="zh_CN">
@@ -35,15 +35,16 @@
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="TokenDot: X-ray your coding agents. The tray panel with today's tokens and cost, tokens by model, and plan limits.">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="TokenDot: X-ray your coding agents">
-<meta name="twitter:description" content="A free, open source menu bar app that shows tokens, cost, speed, errors and plan limits for Claude Code, Codex, Antigravity, Kimi Code, OpenCode and DeepSeek Harness. It only reads local session files.">
+<meta name="twitter:title" content="Claude Code &amp; Codex Token Usage Tracker | TokenDot">
+<meta name="twitter:description" content="Track Claude Code and Codex token usage, weekly limits and response times. Compare models locally with a free, open-source app for macOS, Windows and Linux.">
 <meta name="twitter:image" content="https://tokendot.app/assets/og-en.png?v=dbcdc873">
+<meta name="twitter:image:alt" content="TokenDot: X-ray your coding agents. The tray panel with today's tokens and cost, tokens by model, and plan limits.">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
   "name": "TokenDot",
-  "description": "A free, open source menu bar app that shows tokens, cost, speed, errors and plan limits for Claude Code, Codex, Antigravity, Kimi Code, OpenCode and DeepSeek Harness. It only reads local session files.",
+  "description": "Track Claude Code and Codex token usage, weekly limits and response times. Compare models locally with a free, open-source app for macOS, Windows and Linux.",
   "url": "https://tokendot.app/",
   "image": "https://tokendot.app/assets/og-en.png?v=dbcdc873",
   "inLanguage": "en",
@@ -62,8 +63,16 @@
   "sameAs": ["https://github.com/710leo/tokendot"]
 }
 </script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebSite",
+  "name": "TokenDot",
+  "url": "https://tokendot.app/"
+}
+</script>
 </head>
-<body>
+<body id="top">
 <header class="site-head">
   <div class="wrap">
     <a class="brand" href="#top"><span class="brand-dot" aria-hidden="true"></span>TokenDot</a>
@@ -98,7 +107,7 @@
     <div class="wrap">
       <div class="hero-text">
         <h1>X-ray your coding agents.</h1>
-        <p class="hero-sub">See how many tokens 1% of your weekly limit buys with each model, and whether it buys less than it did in the last cycle. TokenDot also shows where your tokens go, which model is slow, and where turns fail or get interrupted, across Claude Code, Codex, Antigravity, Kimi Code, OpenCode and DeepSeek Harness.</p>
+        <p class="hero-sub">See how many tokens you get per 1% of your weekly limit in Claude Code and Codex, and whether that changed since the last cycle. TokenDot breaks down usage by model and project and helps you trace slow requests and errors. It also supports Antigravity, Kimi Code, OpenCode and DeepSeek Harness.</p>
         <div class="actions">
           <a class="btn btn-primary btn-lg" href="#install" data-download data-label-mac="Download for macOS" data-label-win="Download for Windows" data-label-linux="Download for Linux">Download</a>
           <a class="btn btn-secondary btn-lg" href="https://github.com/710leo/tokendot" rel="noopener">View on GitHub</a>
@@ -107,7 +116,7 @@
         <p class="fine">Free and open source. It only reads session files on your machine. For macOS 12 or later, Windows 10 or later and Linux: <a class="nobr" href="#install">all downloads</a>.</p>
       </div>
       <div class="hero-visual">
-        <div class="tray" role="img" aria-label="The tray panel with sample data: 66.5M tokens today at a cost of $73.33, and the Codex and Claude Code plan limits.">
+        <div class="tray" data-nosnippet role="img" aria-label="The tray panel with sample data: 66.5M tokens today at a cost of $73.33, and the Codex and Claude Code plan limits.">
           <div aria-hidden="true">
             <div class="menubar">
               <span class="mb-glyph mb-ring"></span>
@@ -178,7 +187,7 @@
         </div>
         <div class="feature">
           <div class="feature-text">
-            <h3>How much is used, and when it resets</h3>
+            <h3>5-hour and weekly limits, with reset times</h3>
             <p>The 5-hour and weekly limits for Codex, Claude Code, Gemini through Antigravity, and Kimi Code, each with its reset time, in the tray panel. The Stats page keeps a daily history.</p>
             <h3>A note when limits are reset early</h3>
             <p>When a global reset of Codex or Gemini limits is announced or has landed, the tray panel says so above those limits, so you know whether to save what is left or use it.</p>
@@ -199,7 +208,7 @@
       <div class="features">
         <div class="feature">
           <div class="feature-text">
-            <h3>Tokens and cost, by model and by project</h3>
+            <h3>Token usage and estimated cost by model and project</h3>
             <p>Tokens and estimated cost at API prices, by agent, model, project and origin (interactive use, automation, subagents). The cost is not what your plan or invoice charges. TokenDot keeps its own history, so the charts go back further than the agents' own session files.</p>
           </div>
           <figure class="shot"><img src="assets/shots/en/stats.webp" width="1576" height="1194" loading="lazy" decoding="async" alt="Tokens per day by model over 30 days, and the table under the chart with each model's cost, share of tokens, requests and errors"></figure>
@@ -236,8 +245,8 @@
       <div class="features">
         <div class="feature">
           <div class="feature-text">
-            <h3>When a model started to slow down</h3>
-            <p>Turn time, model request time, tool call time and time to first token, as P50 and P90, over time and by model.</p>
+            <h3>Time to first token and generation speed</h3>
+            <p>Compare the median and P90 times for turns, model requests and tool calls. When Claude Code takes longer to respond, check the time to first token and generation speed by request size.</p>
           </div>
           <figure class="shot"><img src="assets/shots/en/speed.webp" width="1576" height="1222" loading="lazy" decoding="async" alt="Turn time P50 by model over 30 days, and a table of each model's P50, its change from the day before, P90 and number of turns"></figure>
         </div>
@@ -375,6 +384,8 @@
         <div>
           <h2 class="foot-h">Product</h2>
           <ul>
+            <li><a href="#usage">Token usage</a></li>
+            <li><a href="#speed">Speed and errors</a></li>
             <li><a href="#install">Download</a></li>
             <li><a href="https://github.com/710leo/tokendot/releases" rel="noopener">Releases</a></li>
             <li><a href="privacy/">Privacy</a></li>

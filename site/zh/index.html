@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TokenDot：给 coding agents 拍张 X 光</title>
-<meta name="description" content="TokenDot 是免费开源的桌面应用，统计 Claude Code、Codex、Antigravity、Kimi Code、OpenCode 和 DeepSeek Harness 的 Token、费用、速度、错误和套餐额度。只读本地会话文件，不加代理，不需要 API Key 和账号。">
+<title>Claude Code 和 Codex 的 Token 用量统计与额度监控 | TokenDot</title>
+<meta name="description" content="按模型对比 Claude Code 和 Codex 每 1% 周额度能用多少 Token，查看各项目的用量、估算费用和响应速度。TokenDot 在本机分析会话记录，免费开源，支持 macOS、Windows 和 Linux。">
 <link rel="canonical" href="https://tokendot.app/zh/">
 <link rel="alternate" hreflang="en" href="https://tokendot.app/">
 <link rel="alternate" hreflang="zh-Hans" href="https://tokendot.app/zh/">
@@ -17,13 +17,13 @@
 <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="../assets/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
-<link rel="stylesheet" href="../styles.css?v=5bd02be6">
+<link rel="stylesheet" href="../styles.css?v=7486b420">
 <script src="../analytics.js" async></script>
 <script src="../site.js" defer></script>
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="TokenDot">
-<meta property="og:title" content="TokenDot：给 coding agents 拍张 X 光">
-<meta property="og:description" content="TokenDot 是免费开源的桌面应用，统计 Claude Code、Codex、Antigravity、Kimi Code、OpenCode 和 DeepSeek Harness 的 Token、费用、速度、错误和套餐额度。只读本地会话文件，不加代理，不需要 API Key 和账号。">
+<meta property="og:title" content="Claude Code 和 Codex 的 Token 用量统计与额度监控 | TokenDot">
+<meta property="og:description" content="按模型对比 Claude Code 和 Codex 每 1% 周额度能用多少 Token，查看各项目的用量、估算费用和响应速度。TokenDot 在本机分析会话记录，免费开源，支持 macOS、Windows 和 Linux。">
 <meta property="og:url" content="https://tokendot.app/zh/">
 <meta property="og:locale" content="zh_CN">
 <meta property="og:locale:alternate" content="en_US">
@@ -35,15 +35,16 @@
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="TokenDot：给 coding agents 拍张 X 光。托盘面板显示今天的 Token 和费用、按模型的 Token，以及套餐额度。">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="TokenDot：给 coding agents 拍张 X 光">
-<meta name="twitter:description" content="TokenDot 是免费开源的桌面应用，统计 Claude Code、Codex、Antigravity、Kimi Code、OpenCode 和 DeepSeek Harness 的 Token、费用、速度、错误和套餐额度。只读本地会话文件，不加代理，不需要 API Key 和账号。">
+<meta name="twitter:title" content="Claude Code 和 Codex 的 Token 用量统计与额度监控 | TokenDot">
+<meta name="twitter:description" content="按模型对比 Claude Code 和 Codex 每 1% 周额度能用多少 Token，查看各项目的用量、估算费用和响应速度。TokenDot 在本机分析会话记录，免费开源，支持 macOS、Windows 和 Linux。">
 <meta name="twitter:image" content="https://tokendot.app/assets/og-zh.png?v=0ee682d2">
+<meta name="twitter:image:alt" content="TokenDot：给 coding agents 拍张 X 光。托盘面板显示今天的 Token 和费用、按模型的 Token，以及套餐额度。">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
   "name": "TokenDot",
-  "description": "TokenDot 是免费开源的桌面应用，统计 Claude Code、Codex、Antigravity、Kimi Code、OpenCode 和 DeepSeek Harness 的 Token、费用、速度、错误和套餐额度。只读本地会话文件，不加代理，不需要 API Key 和账号。",
+  "description": "按模型对比 Claude Code 和 Codex 每 1% 周额度能用多少 Token，查看各项目的用量、估算费用和响应速度。TokenDot 在本机分析会话记录，免费开源，支持 macOS、Windows 和 Linux。",
   "url": "https://tokendot.app/zh/",
   "image": "https://tokendot.app/assets/og-zh.png?v=0ee682d2",
   "inLanguage": "zh-Hans",
@@ -63,7 +64,7 @@
 }
 </script>
 </head>
-<body>
+<body id="top">
 <header class="site-head">
   <div class="wrap">
     <a class="brand" href="#top"><span class="brand-dot" aria-hidden="true"></span>TokenDot</a>
@@ -101,7 +102,7 @@
     <div class="wrap">
       <div class="hero-text">
         <h1><span class="nobr">给 coding agents</span> <span class="nobr">拍张 X 光</span></h1>
-        <p class="hero-sub">1% 周额度能用多少 Token、哪个模型更抗用、这个周期是不是比上个周期少，TokenDot 按模型算给你看。Token 花在了哪里、哪个模型变慢了、哪里中断和报错，它也都记了下来。支持 Claude Code、Codex、Antigravity、Kimi Code、OpenCode 和 DeepSeek Harness。</p>
+        <p class="hero-sub">TokenDot 按模型统计 Claude Code 和 Codex 每 1% 周额度能用多少 Token，和上个周期比有没有变少。还能查看各项目的 Token 用量，排查请求慢在哪一步、哪些会话出了错。也支持 Antigravity、Kimi Code、OpenCode 和 DeepSeek Harness。</p>
         <div class="actions">
           <a class="btn btn-primary btn-lg" href="#install" data-download data-label-mac="下载 macOS 版" data-label-win="下载 Windows 版" data-label-linux="下载 Linux 版">下载</a>
           <a class="btn btn-secondary btn-lg" href="https://github.com/710leo/tokendot" rel="noopener">在 GitHub 查看</a>
@@ -110,7 +111,7 @@
         <p class="fine">免费开源，只读本机的会话文件。支持 macOS 12 及以上、Windows 10 及以上和 Linux，<a class="nobr" href="#install">查看全部安装包</a>。</p>
       </div>
       <div class="hero-visual">
-        <div class="tray" role="img" aria-label="托盘面板，样例数据：今天 66.5M Token，费用 $73.33，以及 Codex 和 Claude Code 的额度。">
+        <div class="tray" data-nosnippet role="img" aria-label="托盘面板，样例数据：今天 66.5M Token，费用 $73.33，以及 Codex 和 Claude Code 的额度。">
           <div aria-hidden="true">
             <div class="menubar">
               <span class="mb-glyph mb-ring"></span>
@@ -181,7 +182,7 @@
         </div>
         <div class="feature">
           <div class="feature-text">
-            <h3>额度用量和重置时间</h3>
+            <h3>5 小时额度、周额度和重置时间</h3>
             <p>托盘面板列出 5 小时额度和周额度各用了多少、还有多久重置，支持 Codex、Claude Code、Antigravity 里的 Gemini 和 Kimi Code。周额度每天消耗了多少，统计页有历史曲线。</p>
             <h3>有提前重置的消息，打开面板就能看到</h3>
             <p>Codex 和 Gemini 有时会给所有用户提前重置额度，面板里叫“全局重置”。有预告或已经重置时，托盘面板会在对应额度上方标出来，剩下的额度该省着用还是放开用，心里有个数。</p>
@@ -202,7 +203,7 @@
       <div class="features">
         <div class="feature">
           <div class="feature-text">
-            <h3>Token 和费用，按模型、项目拆开看</h3>
+            <h3>按模型和项目统计 Token 用量和估算费用</h3>
             <p>费用按 API 价格估算，不是套餐或账单实际收取的金额。除了模型和项目，还能按 agent 和来源（人工对话、自动化、子代理）拆。TokenDot 自己存一份历史，agent 的旧会话文件被清理以后，图表里的数据还在。</p>
           </div>
           <figure class="shot"><img src="../assets/shots/zh/stats.webp" width="1576" height="1194" loading="lazy" decoding="async" alt="30 天内按模型的每日 Token，以及图下的表：各模型的费用、Token 占比、请求数和错误数"></figure>
@@ -239,8 +240,8 @@
       <div class="features">
         <div class="feature">
           <div class="feature-text">
-            <h3>模型从哪天开始变慢</h3>
-            <p>回合、模型请求、工具调用各花了多久，首 Token 等了多久，都按模型画出 P50 和 P90 的走势。</p>
+            <h3>首 Token 等待时间和生成速度</h3>
+            <p>按模型查看回合、模型请求和工具调用耗时的中位数与 P90。Claude Code 响应变慢时，还能按请求体大小对比首 Token 等待时间和生成速度。</p>
           </div>
           <figure class="shot"><img src="../assets/shots/zh/speed.webp" width="1576" height="1222" loading="lazy" decoding="async" alt="30 天内各模型的回合耗时 P50，以及各模型的 P50、与前一天相比的变化、P90 和回合数"></figure>
         </div>
@@ -378,6 +379,8 @@
         <div>
           <h2 class="foot-h">产品</h2>
           <ul>
+            <li><a href="#usage">Token 用量</a></li>
+            <li><a href="#speed">速度和报错</a></li>
             <li><a href="#install">下载</a></li>
             <li><a href="https://github.com/710leo/tokendot/releases" rel="noopener">版本发布</a></li>
             <li><a href="privacy/">隐私</a></li>

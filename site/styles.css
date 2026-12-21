@@ -415,5 +415,6 @@ td code, th code { font-size: 13px; }
 /* Added: narrow phones. Tighter header spacing, so the Japanese ダウンロード still fits at 360px. */
 @media (max-width: 420px) {
   .site-head .wrap { gap: 12px; }
+  .foot-nav { flex-wrap: wrap; gap: 24px 32px; }
   .head-end .btn { margin-left: 4px; padding: 0 14px; }
 }

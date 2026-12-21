@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TokenDot：コーディングエージェントをレントゲンで見る</title>
-<meta name="description" content="Claude Code、Codex、Antigravity、Kimi Code、OpenCode、DeepSeek Harness のトークン、コスト、速度、エラー、プランの使用制限を表示する、無料でオープンソースのメニューバーアプリです。読むのはローカルのセッションファイルだけです。">
+<title>Claude Code と Codex のトークン使用量と利用上限を確認 | TokenDot</title>
+<meta name="description" content="Claude Code と Codex の週間上限の 1% で使えるトークン数をモデル別に比較。プロジェクトごとの使用量、推定コスト、応答速度を手元の PC で確認できます。macOS、Windows、Linux 対応の無料オープンソースアプリです。">
 <link rel="canonical" href="https://tokendot.app/ja/">
 <link rel="alternate" hreflang="en" href="https://tokendot.app/">
 <link rel="alternate" hreflang="zh-Hans" href="https://tokendot.app/zh/">
@@ -17,13 +17,13 @@
 <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="../assets/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
-<link rel="stylesheet" href="../styles.css?v=5bd02be6">
+<link rel="stylesheet" href="../styles.css?v=7486b420">
 <script src="../analytics.js" async></script>
 <script src="../site.js" defer></script>
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="TokenDot">
-<meta property="og:title" content="TokenDot：コーディングエージェントをレントゲンで見る">
-<meta property="og:description" content="Claude Code、Codex、Antigravity、Kimi Code、OpenCode、DeepSeek Harness のトークン、コスト、速度、エラー、プランの使用制限を表示する、無料でオープンソースのメニューバーアプリです。読むのはローカルのセッションファイルだけです。">
+<meta property="og:title" content="Claude Code と Codex のトークン使用量と利用上限を確認 | TokenDot">
+<meta property="og:description" content="Claude Code と Codex の週間上限の 1% で使えるトークン数をモデル別に比較。プロジェクトごとの使用量、推定コスト、応答速度を手元の PC で確認できます。macOS、Windows、Linux 対応の無料オープンソースアプリです。">
 <meta property="og:url" content="https://tokendot.app/ja/">
 <meta property="og:locale" content="ja_JP">
 <meta property="og:locale:alternate" content="en_US">
@@ -35,15 +35,16 @@
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="TokenDot：コーディングエージェントをレントゲンで見る。今日のトークンとコスト、モデル別のトークン、プランの使用制限を表示するトレイパネル。">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="TokenDot：コーディングエージェントをレントゲンで見る">
-<meta name="twitter:description" content="Claude Code、Codex、Antigravity、Kimi Code、OpenCode、DeepSeek Harness のトークン、コスト、速度、エラー、プランの使用制限を表示する、無料でオープンソースのメニューバーアプリです。読むのはローカルのセッションファイルだけです。">
+<meta name="twitter:title" content="Claude Code と Codex のトークン使用量と利用上限を確認 | TokenDot">
+<meta name="twitter:description" content="Claude Code と Codex の週間上限の 1% で使えるトークン数をモデル別に比較。プロジェクトごとの使用量、推定コスト、応答速度を手元の PC で確認できます。macOS、Windows、Linux 対応の無料オープンソースアプリです。">
 <meta name="twitter:image" content="https://tokendot.app/assets/og-ja.png?v=9e370c72">
+<meta name="twitter:image:alt" content="TokenDot：コーディングエージェントをレントゲンで見る。今日のトークンとコスト、モデル別のトークン、プランの使用制限を表示するトレイパネル。">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
   "name": "TokenDot",
-  "description": "Claude Code、Codex、Antigravity、Kimi Code、OpenCode、DeepSeek Harness のトークン、コスト、速度、エラー、プランの使用制限を表示する、無料でオープンソースのメニューバーアプリです。読むのはローカルのセッションファイルだけです。",
+  "description": "Claude Code と Codex の週間上限の 1% で使えるトークン数をモデル別に比較。プロジェクトごとの使用量、推定コスト、応答速度を手元の PC で確認できます。macOS、Windows、Linux 対応の無料オープンソースアプリです。",
   "url": "https://tokendot.app/ja/",
   "image": "https://tokendot.app/assets/og-ja.png?v=9e370c72",
   "inLanguage": "ja",
@@ -63,7 +64,7 @@
 }
 </script>
 </head>
-<body>
+<body id="top">
 <header class="site-head">
   <div class="wrap">
     <a class="brand" href="#top"><span class="brand-dot" aria-hidden="true"></span>TokenDot</a>
@@ -98,7 +99,7 @@
     <div class="wrap">
       <div class="hero-text">
         <h1><span class="nobr">コーディング</span><span class="nobr">エージェントを</span><span class="nobr">レントゲンで見る</span></h1>
-        <p class="hero-sub">週間制限の 1% でどれだけのトークンを使えるか、どのモデルが長く使えるか、今の周期が前の周期より少なくなっていないかを、TokenDot がモデルごとに示します。トークンがどこに使われているか、どのモデルが遅くなったか、どこで中断やエラーが起きたかもわかります。Claude Code、Codex、Antigravity、Kimi Code、OpenCode、DeepSeek Harness に対応しています。</p>
+        <p class="hero-sub">Claude Code と Codex の週間上限の 1% で使えるトークン数が前の週と比べて減っていないか、モデルごとに確認できます。プロジェクト別の使用量や、応答の遅れやエラーが発生した箇所もわかります。Antigravity、Kimi Code、OpenCode、DeepSeek Harness にも対応しています。</p>
         <div class="actions">
           <a class="btn btn-primary btn-lg" href="#install" data-download data-label-mac="macOS 版をダウンロード" data-label-win="Windows 版をダウンロード" data-label-linux="Linux 版をダウンロード">ダウンロード</a>
           <a class="btn btn-secondary btn-lg" href="https://github.com/710leo/tokendot" rel="noopener">GitHub で見る</a>
@@ -107,7 +108,7 @@
         <p class="fine">無料のオープンソースで、読むのはマシン上のセッションファイルだけです。macOS 12 以降、Windows 10 以降、Linux に対応しています。<a class="nobr" href="#install">ダウンロード一覧</a></p>
       </div>
       <div class="hero-visual">
-        <div class="tray" role="img" aria-label="サンプルデータのトレイパネル：今日のトークンは 66.5M、コストは $73.33。Codex と Claude Code のプランの使用制限。">
+        <div class="tray" data-nosnippet role="img" aria-label="サンプルデータのトレイパネル：今日のトークンは 66.5M、コストは $73.33。Codex と Claude Code のプランの使用制限。">
           <div aria-hidden="true">
             <div class="menubar">
               <span class="mb-glyph mb-ring"></span>
@@ -178,7 +179,7 @@
         </div>
         <div class="feature">
           <div class="feature-text">
-            <h3>どれだけ使ったか、いつリセットされるか</h3>
+            <h3>5 時間ごとの上限と週間上限、リセット時刻</h3>
             <p>Codex、Claude Code、Antigravity 経由の Gemini、Kimi Code の 5 時間制限と週間制限を、それぞれのリセット時刻とともにトレイパネルに表示します。統計ページには日ごとの履歴が残ります。</p>
             <h3>使用制限が早めにリセットされるときは知らせます</h3>
             <p>Codex や Gemini の使用制限の一斉リセットが告知されたときや実施されたときは、トレイパネルのその使用制限の上に表示されるので、残りを温存するか使い切るかを判断できます。</p>
@@ -199,7 +200,7 @@
       <div class="features">
         <div class="feature">
           <div class="feature-text">
-            <h3>モデル別、プロジェクト別のトークンとコスト</h3>
+            <h3>モデル別・プロジェクト別のトークン使用量と推定コスト</h3>
             <p>トークンと API 価格での推定コストを、エージェント、モデル、プロジェクト、起動元（対話での利用、自動化、サブエージェント）別に表示します。コストはプランや請求書で実際に請求される金額ではありません。TokenDot は独自に履歴を保持するため、グラフは、エージェント自身のセッションファイルに残っている期間より前までさかのぼれます。</p>
           </div>
           <figure class="shot"><img src="../assets/shots/ja/stats.webp" width="1610" height="1194" loading="lazy" decoding="async" alt="30 日間のモデル別の日ごとのトークンと、グラフの下の表：各モデルのコスト、トークンの比率、リクエスト数、エラー数"></figure>
@@ -236,8 +237,8 @@
       <div class="features">
         <div class="feature">
           <div class="feature-text">
-            <h3>モデルがいつから遅くなったか</h3>
-            <p>ターン時間、モデルリクエストの時間、ツール呼び出しの時間、初回トークンまでの時間を、P50 と P90 で、時系列とモデル別に表示します。</p>
+            <h3>最初のトークンまでの待ち時間と生成速度</h3>
+            <p>ターン、モデルへのリクエスト、ツール呼び出しにかかった時間の中央値と P90 をモデル別に表示します。Claude Code の応答が遅いときは、リクエストのサイズ別に最初のトークンまでの待ち時間と生成速度を比較できます。</p>
           </div>
           <figure class="shot"><img src="../assets/shots/ja/speed.webp" width="1576" height="1222" loading="lazy" decoding="async" alt="30 日間のモデル別ターン時間 P50 と、各モデルの P50、前日からの変化、P90、ターン数の表"></figure>
         </div>
@@ -375,6 +376,8 @@
         <div>
           <h2 class="foot-h">製品</h2>
           <ul>
+            <li><a href="#usage">トークン使用量</a></li>
+            <li><a href="#speed">速度とエラー</a></li>
             <li><a href="#install">ダウンロード</a></li>
             <li><a href="https://github.com/710leo/tokendot/releases" rel="noopener">リリース</a></li>
             <li><a href="privacy/">プライバシー</a></li>
