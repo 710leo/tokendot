@@ -1099,7 +1099,7 @@ body.popover-route { background: transparent; overflow: hidden; }
 .pop-new .update-banner-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pop-new .meter { width: 56px; }
 /* Added: the update banner of the tray panel and the sidebar. The dot is a clay mark beside the
-   text, never the text; the action is a small button, and the version opens its release page. */
+   text, never the text; the action is a small button, and both open the update review. */
 .update-banner { display: flex; align-items: center; gap: 8px; font-size: 12px; }
 .update-banner-text { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .update-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--clay); }
@@ -1133,3 +1133,27 @@ body.popover-route { background: transparent; overflow: hidden; }
 pre.pop-err-text { max-height: 220px; overflow-y: auto; }
 .pop-err-detail .pop-h { margin: 6px 0 0; }
 .pop-err-none, .pop-note { margin-top: 4px; font-size: 12px; color: var(--ink-3); }
+
+/* Added: the update review in the main window. Keep both decisions visible
+   while the release notes scroll, including with larger system fonts. */
+.update-dialog {
+  width: min(480px, calc(100vw - 48px)); padding: 0; color: var(--ink); background: var(--raised);
+  border: 1px solid var(--line-strong); border-radius: 8px; box-shadow: var(--overlay-shadow);
+}
+.update-dialog::backdrop { background: var(--backdrop); }
+.update-body { display: flex; flex-direction: column; max-height: calc(100vh - 50px); overflow-wrap: anywhere; }
+.update-heading, .update-actions { display: flex; gap: 8px; padding: 16px 20px; }
+.update-heading { align-items: flex-start; justify-content: space-between; padding-bottom: 0; }
+.update-heading h2 { margin: 0; font-size: 17px; font-weight: 600; outline: none; }
+.update-current, .update-hint { font-size: 12px; color: var(--ink-2); }
+.update-current { margin-top: 2px; font-variant-numeric: tabular-nums; }
+.update-close { flex: none; width: 26px; padding: 0; font-size: 18px; line-height: 1; }
+.update-notes { padding: 18px 20px; overflow-y: auto; font-size: 13px; line-height: 1.6; }
+.update-notes h3 { margin: 0; font-size: 13px; font-weight: 600; }
+.update-notes p, .update-notes ul { margin: 8px 0 0; }
+.update-notes ul { padding-left: 18px; list-style: disc; }
+.update-notes li + li { margin-top: 6px; }
+.update-notes .update-log { margin: 12px 0 0; }
+.update-hint { padding: 12px 20px 0; border-top: 1px solid var(--line); max-height: 24vh; overflow: auto; }
+.update-actions { justify-content: flex-end; flex-wrap: wrap; }
+.update-actions .btn { height: 30px; padding: 0 14px; }

@@ -13,6 +13,7 @@
 //   ?gemini_reset_state=quiet|rolling_out|applied|confirmed_recent|expired_unconfirmed|unavailable
 //                       Gemini global reset, announced by default once quota has loaded; applied is a
 //                       rollout that the refreshed weekly quota shows has reached the account
+//   ?update_notes=missing|unavailable|changed   with update_state=available
 //   ?update_state=available|unknown   the update check; up to date by default, so no notice shows
 //   ?kimi_url=custom|http   Kimi Code's base_url points at another HTTPS host, or at plain HTTP
 // Test control, GET /__mock/control:
@@ -30,8 +31,8 @@ import { addDays, startOfDay, validZone } from './tz';
 import { findingsResult, resetFindings, setFindingState } from './findings';
 import { cancelRun, confirmConsent, deleteInsightData, insightPreview, insightStatus, reportById, reportList, resetInsight, startRun, type InsightMode } from './insight';
 import { getSettings, priceList, putPrice, putSettings, overrides, refreshPrices, resetSettings, settings } from './settings';
-import { sampleReplacer } from './english';
-import type { CodexResetForecast, GeminiResetEvent, GeminiResetStatus, InsightRun, KimiQuotaSource, RateLimitRow, UpdateStatus } from '../src/lib/api-types';
+import { sampleReplacer, translateSample } from './english';
+import type { CodexResetForecast, GeminiResetEvent, GeminiResetStatus, InsightRun, KimiQuotaSource, RateLimitRow, UpdateNotes, UpdateStatus } from '../src/lib/api-types';
 import { isLang, LANGS } from '../src/lib/format';
 
 type Mode = 'normal' | 'backfill' | 'empty' | 'unauthorized' | 'recent' | 'no-claude-limits';
@@ -104,12 +105,12 @@ function pushInsight(r: InsightRun): void {
   for (const c of clients) sse(c.res, 'insight', r);
 }
 
-function send(res: ServerResponse, code: number, body: unknown): void {
+function send(res: ServerResponse, code: number, body: unknown, translate = true): void {
   res.statusCode = code;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store');
   // With the language set to another one, the sample's Chinese text is given in that language too.
-  res.end(JSON.stringify(body, sampleReplacer(settings.get('language') ?? '')));
+  res.end(JSON.stringify(body, translate ? sampleReplacer(settings.get('language') ?? '') : undefined));
 }
 
 function fail(res: ServerResponse, code: number, errCode: string, message: string): void {
@@ -279,6 +280,21 @@ function mockUpdate(req: IncomingMessage, url: URL, now: number): UpdateStatus {
   return { state: 'current', current, checked_at, auto_download };
 }
 
+function mockUpdateNotes(req: IncomingMessage, url: URL, now: number): UpdateNotes {
+  const update = mockUpdate(req, url, now);
+  const version = url.searchParams.get('version') ?? '';
+  if (update.state === 'disabled') return { version, state: 'disabled' };
+  if (version !== update.latest) return { version, state: 'changed' };
+  const state = resetState(req, url, 'update_notes');
+  if (state === 'unavailable' || state === 'missing' || state === 'changed') return { version, state };
+  const lines = [
+    '在统计页比较不同模型消耗 1% 周额度能用多少 Token。',
+    '将模型对比结果保存或复制为图片。',
+    '修复了 Codex 重置时间略有变化时，单日用量显示偏高的问题。',
+  ];
+  return { version, state: 'ok', highlights: Object.fromEntries(LANGS.map(lang => [lang, lines.map(s => translateSample(s, lang))])) };
+}
+
 function handle(req: IncomingMessage, res: ServerResponse, next: Connect.NextFunction): void {
   if (!(req as { logged?: boolean }).logged) {
     (req as { logged?: boolean }).logged = true;
@@ -372,6 +388,8 @@ function handle(req: IncomingMessage, res: ServerResponse, next: Connect.NextFun
       return send(res, 200, mockCodexReset(req, url, now, tz));
     case '/gemini/reset-status':
       return send(res, 200, mockGeminiReset(req, url, now));
+    case '/update/notes':
+      return send(res, 200, mockUpdateNotes(req, url, now), false);
     case '/update':
       return send(res, 200, mockUpdate(req, url, now));
     case '/usage/summary': {

@@ -6,12 +6,15 @@
 //       Fails unless <file.sig> is a valid signature of <file> by the update key.
 //   node update-manifest.mjs files <version>
 //       Prints the names of the update files and their signatures, one a line.
+//   node update-manifest.mjs notes <version> en|zh
+//       Prints the bullets for one language of a new release draft.
 //   node update-manifest.mjs manifest <version> <tag> <owner/repo> <dir>
 //       Prints latest.json, from the signatures in <dir>.
 //
 // The update key is the public key in src-tauri/tauri.conf.json, the one the
 // app checks updates against. Signatures are minisign signatures, as
 // `tauri signer sign` writes them, base64-encoded.
+import { draftBullets, readHighlights } from './release-notes.mjs';
 import { createHash, createPublicKey, verify } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
@@ -71,6 +74,12 @@ function signature(path, pub, name) {
 
 const [command, ...args] = process.argv.slice(2);
 switch (command) {
+  case 'notes': {
+    const [version, lang] = args;
+    if (!version || !['en', 'zh'].includes(lang)) fail('Usage: update-manifest.mjs notes <version> en|zh');
+    console.log(draftBullets(readHighlights(version), lang));
+    break;
+  }
   case 'verify': {
     const [file, sigPath] = args;
     if (!file || !sigPath) fail('Usage: update-manifest.mjs verify <file> <file.sig>');
@@ -103,6 +112,7 @@ switch (command) {
     }
     const manifest = {
       version,
+      highlights: readHighlights(version),
       notes: `https://github.com/${repo}/releases/tag/${encodeURIComponent(tag)}`,
       pub_date: new Date().toISOString().replace(/\.\d+Z$/, 'Z'),
       platforms: entries,
@@ -111,5 +121,5 @@ switch (command) {
     break;
   }
   default:
-    fail('Usage: update-manifest.mjs verify|files|manifest ...');
+    fail('Usage: update-manifest.mjs verify|files|notes|manifest ...');
 }

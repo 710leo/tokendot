@@ -82,7 +82,9 @@ if (location.protocol === "http:" && location.hostname === "127.0.0.1") {
       resizePanel: (height) => call("resize_panel", { height }),
       syncPrefs: (lang, broadcast = false) => call("sync_prefs", { lang, broadcast: !!broadcast }),
       updateState: (offer) => call("update_state", { offer: offer || null }),
-      startUpdate: (install) => call("start_update", { install: !!install }),
+      startUpdate: (action, expectedVersion) => call("start_update", { action, expectedVersion }),
+      reviewUpdate: () => call("review_update"),
+      takeUpdateReview: () => call("take_update_review"),
       quit: () => call("quit"),
     }),
   });
@@ -104,6 +106,8 @@ fn main() {
             resize_panel,
             sync_prefs,
             update::update_state,
+            review_update,
+            take_update_review,
             update::start_update
         ])
         .setup(|app| {
@@ -242,6 +246,10 @@ fn hide_on_close(win: &WebviewWindow) {
     win.on_window_event(move |event| {
         if let WindowEvent::CloseRequested { api, .. } = event {
             api.prevent_close();
+            if w.label() == MAIN {
+                REVIEW_PENDING.store(false, SeqCst);
+                let _ = w.eval("window.dispatchEvent(new Event('tokendot:close-review'))");
+            }
             let _ = w.hide();
         }
     });
@@ -312,7 +320,7 @@ fn create_tray(app: &AppHandle) -> tauri::Result<()> {
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
             "open" => show_main(app),
-            "update" => update::tray_clicked(app),
+            "update" => request_update_review(app),
             "quit" => app.exit(0),
             _ => {}
         })
@@ -385,6 +393,32 @@ fn place_panel(panel: &WebviewWindow, icon: tauri::Rect) {
     let x = x.min(left + area.size.width as f64 - w).max(left);
     let y = y.min(top + area.size.height as f64 - h).max(top);
     let _ = panel.set_position(PhysicalPosition::new(x, y));
+}
+
+// A menu click can arrive before the main page has attached its listener.
+// The event wakes a mounted page. An initializing page consumes the same flag
+// on mount, without navigating away from the user's current page.
+static REVIEW_PENDING: AtomicBool = AtomicBool::new(false);
+
+fn request_update_review(app: &AppHandle) {
+    REVIEW_PENDING.store(true, SeqCst);
+    show_main(app);
+    if let Some(win) = app.get_webview_window(MAIN) {
+        let _ = win.eval("window.dispatchEvent(new Event('tokendot:review-update'))");
+    }
+}
+
+#[tauri::command]
+fn review_update(webview: Webview) -> Result<(), String> {
+    from_core(&webview)?;
+    request_update_review(webview.app_handle());
+    Ok(())
+}
+
+#[tauri::command]
+fn take_update_review(webview: Webview) -> Result<bool, String> {
+    from_core(&webview)?;
+    Ok(REVIEW_PENDING.swap(false, SeqCst))
 }
 
 fn show_main(app: &AppHandle) {

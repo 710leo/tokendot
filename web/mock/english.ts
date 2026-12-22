@@ -11,6 +11,10 @@ const LONG_ITEMS = 9;
 const LONG_ZH = '第 {n} 条：这里是一段很长的需求说明，用来展示长消息默认折叠、点开后看到全文的效果。';
 
 const PAIRS: [string, string][] = [
+  // Release highlights.
+  ['在统计页比较不同模型消耗 1% 周额度能用多少 Token。', 'Compare how many tokens each model delivers per 1% of your weekly limit.'],
+  ['将模型对比结果保存或复制为图片。', 'Save or copy the comparison as an image.'],
+  ['修复了 Codex 重置时间略有变化时，单日用量显示偏高的问题。', 'Fixed inflated daily usage when the Codex reset time shifts slightly.'],
   // Session titles (data.ts TASKS).
   ['修复分页接口返回越界', 'Fix the out-of-range last page in the pagination API'],
   ['给告警规则加批量导入', 'Add bulk import to alert rules'],

@@ -186,6 +186,7 @@ func openCore(ctx context.Context, dataDir string, log *slog.Logger) (*core, err
 		Current: version,
 		// TOKENDOT_UPDATE_FEED points the check at a local feed, for testing.
 		Feed:      os.Getenv("TOKENDOT_UPDATE_FEED"),
+		Manifest:  os.Getenv("TOKENDOT_UPDATER_ENDPOINT"),
 		NoFeed:    update.DoNotTrack(os.Getenv("DO_NOT_TRACK")),
 		CachePath: filepath.Join(c.dataDir, update.CacheFilename),
 		UserAgent: userAgent,

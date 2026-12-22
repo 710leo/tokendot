@@ -218,7 +218,8 @@ Collection, charts and findings run on your machine. TokenDot connects to the in
 | Kimi Code limits | Off by default. Once on, when you open the tray panel or refresh them. | `api.kimi.com`, or the HTTPS `base_url` in Kimi Code's config once you confirm it, with your Kimi Code login |
 | Price list | Only when you click **Update built-in prices** under **Settings → Prices** | LiteLLM's price file on GitHub |
 | Update check | When you open the tray panel or the main window, at most once a day. On by default; turn it off under **Settings → General**. | `api.tokendot.app`, to see whether a newer version is out, or `api.github.com` when that can't be reached. With the environment variable `DO_NOT_TRACK=1`, TokenDot asks GitHub directly and isn't counted. |
-| Update download | When you click **Update**. With **Download updates automatically** on under **Settings → General** (off by default), also as soon as a newer version is found. | `github.com`, for the new version's installer and update manifest. No usage, session or account data is sent. |
+| Release notes | When you click **Review update**, unless the notes are already available. | `github.com`, to read the update manifest for that version. No installer is downloaded by this action. |
+| Update download | When you click **Update now**. With **Download updates automatically** on under **Settings → General** (off by default), also as soon as a newer version is found. | `github.com`, for the new version's installer and update manifest. No usage, session or account data is sent. |
 | Model analysis | Off by default. Once on, only when you click **Generate report**. | OpenAI or Anthropic, through the `codex` or `claude` command you pick, with its login |
 
 <details>

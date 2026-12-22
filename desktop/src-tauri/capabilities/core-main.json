@@ -5,5 +5,5 @@
   "local": false,
   "remote": { "urls": ["http://127.0.0.1:*"] },
   "windows": ["main"],
-  "permissions": ["allow-open-external", "allow-sync-prefs", "allow-update-state", "allow-start-update"]
+  "permissions": ["allow-open-external", "allow-sync-prefs", "allow-update-state", "allow-take-update-review", "allow-start-update"]
 }

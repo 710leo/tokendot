@@ -1,7 +1,7 @@
 // Package update tells whether a newer TokenDot release exists. It asks only
 // when the interface asks, at most once a day (an hour after a failure), and
 // keeps the answer in a small file in the data directory so a restart does not
-// ask again. It downloads nothing else.
+// ask again. Release notes are fetched separately, only on demand.
 //
 // It asks TokenDot's update feed first, which answers with GitHub's latest
 // release and counts the checks by version, system and architecture. When the
@@ -81,6 +81,8 @@ func Unknown(current string) Status { return Status{State: StateUnknown, Current
 type Options struct {
 	// Current is the running version as built.
 	Current string
+	// Manifest overrides the tagged release manifest for local tests.
+	Manifest string
 	// Feed, Endpoint and Page are asked in this order until one answers.
 	Feed     string
 	Endpoint string
@@ -108,6 +110,7 @@ type Client struct {
 	mu       sync.Mutex
 	rec      record
 	inflight chan struct{}
+	notes    *notesRequest
 }
 
 // record is the cache file.

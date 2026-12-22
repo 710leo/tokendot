@@ -50,7 +50,7 @@
     <div class="wrap">
       <h1>隐私说明</h1>
       <p class="lede">TokenDot 在你的电脑上运行，不用注册账号。除非你开启模型分析，会话内容不会离开你的电脑。下面说应用读什么、存什么、什么时候联网。</p>
-      <p class="note">更新于 2026 年 12 月 16 日。有问题可以到 <a href="https://github.com/710leo/tokendot/discussions" rel="noopener">Discussions</a> 提。</p>
+      <p class="note">更新于 2026 年 12 月 23 日。有问题可以到 <a href="https://github.com/710leo/tokendot/discussions" rel="noopener">Discussions</a> 提。</p>
     </div>
   </div>
 
@@ -106,7 +106,8 @@
                 <tr><td>Kimi Code 额度</td><td data-label="什么时候">默认关闭。打开后，在打开托盘面板或手动刷新时</td><td data-label="连到哪里"><code>api.kimi.com</code>，或 Kimi Code 配置里的 HTTPS <code>base_url</code>（需要你先确认），使用你的 Kimi Code 登录</td></tr>
                 <tr><td>价格表</td><td data-label="什么时候">只在你点击 <strong>设置 → 价格表</strong> 里的 <strong>更新内置价格</strong> 时</td><td data-label="连到哪里">GitHub 上 LiteLLM 的价格文件</td></tr>
                 <tr><td>检查更新</td><td data-label="什么时候">打开托盘面板或主窗口时，每天最多一次。默认开启，可以在 <strong>设置 → 通用</strong> 里关闭。</td><td data-label="连到哪里"><code>api.tokendot.app</code>，检查是否需要更新版本；连不上时改问 <code>api.github.com</code>。设置环境变量 <code>DO_NOT_TRACK=1</code> 时直接问 GitHub，不计数。</td></tr>
-                <tr><td>下载更新</td><td data-label="什么时候">你点 <strong>更新</strong> 时。在 <strong>设置 → 通用</strong> 里打开 <strong>自动下载更新</strong>（默认关闭）后，发现新版本时也会自动下载。</td><td data-label="连到哪里"><code>github.com</code>，下载新版本的安装包和更新清单，不发送用量、会话或账号信息。</td></tr>
+                <tr><td>更新说明</td><td data-label="什么时候">点 <strong>查看更新</strong> 时，已有摘要则无需请求。</td><td data-label="连到哪里"><code>github.com</code>，读取对应版本的更新清单。查看说明不会触发安装包下载。</td></tr>
+                <tr><td>下载更新</td><td data-label="什么时候">你点 <strong>立即更新</strong> 时。在 <strong>设置 → 通用</strong> 里打开 <strong>自动下载更新</strong>（默认关闭）后，发现新版本时也会自动下载。</td><td data-label="连到哪里"><code>github.com</code>，下载新版本的安装包和更新清单，不发送用量、会话或账号信息。</td></tr>
                 <tr><td>模型分析</td><td data-label="什么时候">默认关闭。开启后，只在你点 <strong>生成报告</strong> 时。这是唯一会发送会话内容的功能：发送最近 7 天 Claude Code 和 Codex 会话的摘要，默认全部，也可以抽样 4 到 30 个。设置页会列出这些会话，任何一个的摘要都可以原样查看。生成第一份报告前会请你确认接收方，命令行变了或范围扩大时会再问一次。</td><td data-label="连到哪里">OpenAI 或 Anthropic，通过你选的 <code>codex</code> 或 <code>claude</code> 命令，使用它的登录。Claude Code 的会话可能发给 OpenAI，Codex 的会话也可能发给 Anthropic。</td></tr>
               </tbody>
             </table>

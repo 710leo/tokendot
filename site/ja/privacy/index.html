@@ -47,7 +47,7 @@
     <div class="wrap">
       <h1>プライバシー</h1>
       <p class="lede">TokenDot は手元のマシン上で動きます。アカウント登録は不要で、セッションのテキストがマシンの外に出るのは、モデル分析をオンにした場合だけです。このページでは、アプリが何を読み、何を保存し、何を送信するのかを説明します。</p>
-      <p class="note">最終更新：2026 年 12 月 16 日。質問は <a href="https://github.com/710leo/tokendot/discussions" rel="noopener">Discussions</a> へどうぞ。</p>
+      <p class="note">最終更新：2026 年 12 月 23 日。質問は <a href="https://github.com/710leo/tokendot/discussions" rel="noopener">Discussions</a> へどうぞ。</p>
     </div>
   </div>
 
@@ -103,7 +103,8 @@
                 <tr><td>Kimi Code の使用制限</td><td data-label="タイミング">既定でオフ。オンにすると、トレイパネルを開いたとき、または使用制限を再取得したとき。</td><td data-label="接続先"><code>api.kimi.com</code>、または確認済みの場合は Kimi Code の設定にある HTTPS の <code>base_url</code>（Kimi Code のログインを使用）</td></tr>
                 <tr><td>価格表</td><td data-label="タイミング"><strong>設定 → 価格</strong> で <strong>組み込み価格を更新</strong> をクリックしたときだけ</td><td data-label="接続先">GitHub 上の LiteLLM の価格ファイル</td></tr>
                 <tr><td>アップデートの確認</td><td data-label="タイミング">トレイパネルかメインウィンドウを開いたとき（1 日 1 回まで）。既定でオンで、<strong>設定 → 一般</strong> でオフにできます。</td><td data-label="接続先"><code>api.tokendot.app</code>（新しいバージョンがあるかを確認。つながらないときは <code>api.github.com</code>）。環境変数 <code>DO_NOT_TRACK=1</code> を設定すると GitHub に直接問い合わせ、カウントされません。</td></tr>
-                <tr><td>アップデートのダウンロード</td><td data-label="タイミング"><strong>アップデート</strong> をクリックしたとき。<strong>設定 → 一般</strong> で <strong>アップデートを自動でダウンロード</strong>（既定でオフ）をオンにすると、新しいバージョンが見つかった時点でも自動でダウンロードします。</td><td data-label="接続先"><code>github.com</code>（新しいバージョンのインストーラーと更新マニフェストをダウンロード。使用量、セッション、アカウントの情報は送信しません）</td></tr>
+                <tr><td>更新情報</td><td data-label="タイミング"><strong>更新内容を確認</strong> を押したとき。取得済みの場合は通信しません。</td><td data-label="接続先"><code>github.com</code> から該当バージョンのマニフェストを取得します。内容の確認だけではインストーラーはダウンロードされません。</td></tr>
+                <tr><td>アップデートのダウンロード</td><td data-label="タイミング"><strong>今すぐ更新</strong> をクリックしたとき。<strong>設定 → 一般</strong> で <strong>アップデートを自動でダウンロード</strong>（既定でオフ）をオンにすると、新しいバージョンが見つかった時点でも自動でダウンロードします。</td><td data-label="接続先"><code>github.com</code>（新しいバージョンのインストーラーと更新マニフェストをダウンロード。使用量、セッション、アカウントの情報は送信しません）</td></tr>
                 <tr><td>モデル分析</td><td data-label="タイミング">既定でオフ。オンにすると、<strong>レポートを作成</strong> をクリックしたときだけ。セッションのテキストを送信する機能はこれだけで、直近 7 日間の Claude Code と Codex のセッションの要約を送ります。既定ではすべてで、4～30 件のサンプルにすることもできます。設定にはこれらのセッションが一覧され、どの要約も送信されるとおりに表示できます。最初のレポートの前に送信先の確認を求め、コマンドラインが変わったときや範囲が広がったときにも、もう一度確認を求めます。</td><td data-label="接続先">OpenAI か Anthropic（選んだ <code>codex</code> か <code>claude</code> のコマンドを通じて、そのログインを使用）。Claude Code のセッションが OpenAI に、Codex のセッションが Anthropic に送られることもあります。</td></tr>
               </tbody>
             </table>

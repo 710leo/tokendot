@@ -17,6 +17,9 @@ export interface ShellUpdate {
   /** From 0 to 1 while downloading, when the size is known. */
   progress: number | null;
   error: string | null;
+  stage?: 'download' | 'install' | 'changed' | null;
+  manual?: boolean;
+  highlights?: Record<string, string[]> | null;
 }
 
 /**
@@ -44,8 +47,10 @@ export interface ShellBridge {
   syncPrefs?(lang: Lang, broadcast?: boolean): void | Promise<void>;
   /** Tells the shell the newer version the core found (null for none) and returns the shell's side of the update. Changes arrive as `tokendot:update` events. */
   updateState?(offer: string | null): Promise<ShellUpdate>;
-  /** Downloads the newer version; with install, installs it and restarts once the download is verified. */
-  startUpdate?(install: boolean): Promise<void>;
+  /** A panel request opens the main window. Only the main window can consume it or confirm. */
+  reviewUpdate?(): Promise<void>;
+  takeUpdateReview?(): Promise<boolean>;
+  startUpdate?(action: 'download' | 'install' | 'restart', expectedVersion: string): Promise<void>;
   quit(): void;
 }
 

@@ -20,7 +20,7 @@ export function App() {
   if (unauthorized) return <Unauthorized />;
   return (
     <LiveProvider>
-      <UpdateProvider>{state.page === 'popover' ? <PopoverPage /> : <Shell state={state} update={update} />}</UpdateProvider>
+      <UpdateProvider panel={state.page === 'popover'}>{state.page === 'popover' ? <PopoverPage /> : <Shell state={state} update={update} />}</UpdateProvider>
     </LiveProvider>
   );
 }

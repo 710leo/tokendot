@@ -2,15 +2,19 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { apiGet } from '../lib/api';
 import type { UpdateStatus } from '../lib/api-types';
 import { useI18n } from './i18n';
-import { openExternalUrl, shell, type ShellUpdate } from './shellBridge';
+import { shell, type ShellUpdate } from './shellBridge';
+import { UpdateDialog } from './UpdateDialog';
+import { downloadLabel, newRelease, updateView, type UpdateView } from './updateView';
+import type { Translate } from '../lib/format';
 import { useResource, type Resource } from './useResource';
+
+export { newRelease, updateView, type UpdateView } from './updateView';
 
 interface UpdateContext {
   res: Resource<UpdateStatus>;
   /** The desktop shell's side of an in-app update; null in a plain browser or before the shell answered. */
   shellUpdate: ShellUpdate | null;
-  /** Downloads the newer version; with install, installs it and restarts once the download is verified. */
-  start: (install: boolean) => void;
+  review: () => void;
 }
 
 const Ctx = createContext<UpdateContext | null>(null);
@@ -25,10 +29,10 @@ const Ctx = createContext<UpdateContext | null>(null);
  *
  * In the desktop app it also tells the shell what the core found, which puts
  * the update in the tray menu, and follows the shell's download. The shell
- * downloads nothing unless asked: on a click, or with the "download updates
+ * downloads nothing unless asked: on confirmation, or with the "download updates
  * automatically" setting on, which the core reports as auto_download.
  */
-export function UpdateProvider({ children }: { children: ReactNode }) {
+export function UpdateProvider({ children, panel }: { children: ReactNode; panel: boolean }) {
   const shown = useShown();
   const res = useResource<UpdateStatus>(shown ? 'update' : null, s => apiGet('/update', undefined, s));
   const [shellUpdate, setShellUpdate] = useState<ShellUpdate | null>(null);
@@ -60,14 +64,52 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
 
   const auto = res.data?.auto_download === true;
   useEffect(() => {
-    if (offer && auto && shellUpdate?.supported && shellUpdate.state === 'idle') void shell()?.startUpdate?.(false);
+    if (offer && auto && shellUpdate?.supported && shellUpdate.state === 'idle') {
+      // Both windows can see the same offer. The shell accepts only the first request.
+      void shell()?.startUpdate?.('download', offer).catch(() => {});
+    }
   }, [offer, auto, shellUpdate?.supported, shellUpdate?.state]);
 
-  const start = useCallback((install: boolean) => {
-    void shell()?.startUpdate?.(install);
-  }, []);
-  const value = useMemo(() => ({ res, shellUpdate, start }), [res, shellUpdate, start]);
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+  const [requested, setRequested] = useState(false);
+  const review = useCallback(() => {
+    const sh = shell();
+    if (panel && sh?.reviewUpdate) void sh.reviewUpdate();
+    else setRequested(true);
+  }, [panel]);
+  useEffect(() => {
+    if (panel) return;
+    const take = shell()?.takeUpdateReview;
+    if (!take) return;
+    let closed = 0;
+    const consume = () => {
+      const generation = closed;
+      void take().then(pending => {
+        if (pending && generation === closed) setRequested(true);
+      }, () => {});
+    };
+    const dismiss = () => { closed++; setRequested(false); };
+    window.addEventListener('tokendot:review-update', consume);
+    window.addEventListener('tokendot:close-review', dismiss);
+    consume();
+    return () => {
+      window.removeEventListener('tokendot:review-update', consume);
+      window.removeEventListener('tokendot:close-review', dismiss);
+    };
+  }, [panel]);
+  useEffect(() => {
+    if (answered && !offer) setRequested(false);
+  }, [answered, offer]);
+
+  const value = useMemo(() => ({ res, shellUpdate, review }), [res, shellUpdate, review]);
+  const v = updateView(res.data, shellUpdate);
+  return (
+    <Ctx.Provider value={value}>
+      {children}
+      {requested && v && res.data && (
+        <UpdateDialog view={v} current={res.data.current} status={shellUpdate} onClose={() => setRequested(false)} />
+      )}
+    </Ctx.Provider>
+  );
 }
 
 function useUpdateContext(): UpdateContext {
@@ -80,181 +122,61 @@ export function useUpdate(): Resource<UpdateStatus> {
   return useUpdateContext().res;
 }
 
-/** The newer release to point at, when there is one. */
-export function newRelease(u: UpdateStatus | undefined): { version: string; url: string } | null {
-  return u?.state === 'available' && u.latest && u.url ? { version: u.latest, url: u.url } : null;
-}
-
-/** What to show about a newer release, given the shell's side of the update. */
-export type UpdateView =
-  /** This install cannot update itself, or there is no shell: link to the release page. */
-  | { kind: 'link'; version: string; url: string }
-  /** It can: the release page and an Update button. */
-  | { kind: 'update'; version: string; url: string }
-  | { kind: 'downloading'; version: string; url: string; progress: number | null }
-  /** Downloaded without a click: Restart to update. */
-  | { kind: 'ready'; version: string; url: string }
-  | { kind: 'installing'; version: string; url: string }
-  | { kind: 'failed'; version: string; url: string; error: string };
-
-export function updateView(u: UpdateStatus | undefined, s: ShellUpdate | null): UpdateView | null {
-  const r = newRelease(u);
-  if (!r) return null;
-  if (!s?.supported) return { kind: 'link', ...r };
-  const version = s.version ?? r.version;
-  switch (s.state) {
-    case 'downloading':
-      return { kind: 'downloading', version, url: r.url, progress: s.progress };
-    case 'ready':
-      return { kind: 'ready', version, url: r.url };
-    case 'installing':
-      return { kind: 'installing', version, url: r.url };
-    case 'failed':
-      return { kind: 'failed', version: r.version, url: r.url, error: s.error ?? '' };
-    default:
-      return { kind: 'update', ...r };
+function notice(v: UpdateView, t: Translate) {
+  const version = v.version;
+  switch (v.kind) {
+    case 'downloading': return downloadLabel(v, t);
+    case 'installing': return t('update.installing', { version });
+    case 'ready': return t('update.ready', { version });
+    case 'failed': return t('update.failedShort', { version });
+    default: return t('update.available', { version });
   }
 }
 
-/**
- * A newer release at the top of the tray panel (`pop-new`) and of the
- * sidebar (`side-new`), where it is seen on opening: what is new or how far
- * the download is, and the one action it needs. The version opens its release
- * page. A failed download offers the release page; the settings say why.
- */
+function canReview(v: UpdateView, s: ShellUpdate | null) {
+  return v.kind !== 'installing' && !(v.kind === 'downloading' && s?.manual);
+}
+
+/** The panel and sidebar keep the same compact progress display during install. */
 export function UpdateBanner({ className }: { className: string }) {
   const { t } = useI18n();
-  const { res, shellUpdate, start } = useUpdateContext();
+  const { res, shellUpdate, review } = useUpdateContext();
   const v = updateView(res.data, shellUpdate);
   if (!v) return null;
-  const open = () => openExternalUrl(v.url);
-  const available = t('update.available', { version: v.version });
-  let label: ReactNode;
-  let action: ReactNode = null;
-  let progress: number | null = null;
-  switch (v.kind) {
-    case 'link':
-    case 'failed':
-      label = <span className="update-banner-label">{available}</span>;
-      action = (
-        <button type="button" className="btn small" data-testid="update-notice" onClick={open}>
-          {t('update.releasePage')}
-        </button>
-      );
-      break;
-    case 'update':
-      label = (
-        <button type="button" className="update-banner-label update-banner-link" data-testid="update-notice" title={t('update.releasePage')} onClick={open}>
-          {available}
-        </button>
-      );
-      action = (
-        <button type="button" className="btn small" data-testid="update-start" onClick={() => start(true)}>
-          {t('update.install')}
-        </button>
-      );
-      break;
-    case 'downloading':
-      progress = v.progress;
-      label = (
-        <span className="update-banner-label" data-testid="update-progress" role="status">
-          {v.progress == null ? t('update.downloading', { version: v.version }) : t('update.downloadingPct', { version: v.version, pct: Math.floor(v.progress * 100) })}
-        </span>
-      );
-      break;
-    case 'ready':
-      label = <span className="update-banner-label">{t('update.ready', { version: v.version })}</span>;
-      action = (
-        <button type="button" className="btn small" data-testid="update-restart" onClick={() => start(true)}>
-          {t('update.restart')}
-        </button>
-      );
-      break;
-    case 'installing':
-      label = (
-        <span className="update-banner-label" role="status">
-          {t('update.installing', { version: v.version })}
-        </span>
-      );
-      break;
-  }
+  const label = notice(v, t);
+  const active = canReview(v, shellUpdate);
   return (
     <div className={'update-banner ' + className} data-testid="update-banner">
       <span className="update-banner-text">
         <i className="update-dot" aria-hidden="true" />
-        {label}
+        {active ? (
+          <button type="button" className="update-banner-label update-banner-link" data-testid="update-notice" onClick={review}>
+            {label}
+          </button>
+        ) : (
+          <span className="update-banner-label" data-testid="update-progress" role="status">{label}</span>
+        )}
       </span>
-      {progress != null && (
-        <span className="meter" aria-hidden="true">
-          <i style={{ width: progress * 100 + '%' }} />
-        </span>
+      {v.kind === 'downloading' && v.progress != null && (
+        <span className="meter" aria-hidden="true"><i style={{ width: v.progress * 100 + '%' }} /></span>
       )}
-      {action}
+      {active && <button type="button" className="btn small" data-testid="update-review" onClick={review}>{t('update.review')}</button>}
     </div>
   );
 }
 
-/**
- * The settings' line about a newer release, in the style of their links: the
- * release page, the Update button or the download's progress, and why a
- * download failed.
- */
 export function UpdateNotice({ linkClass }: { linkClass: string }) {
   const { t } = useI18n();
-  const { res, shellUpdate, start } = useUpdateContext();
+  const { res, shellUpdate, review } = useUpdateContext();
   const v = updateView(res.data, shellUpdate);
   if (!v) return null;
-  const releaseLink = (
-    <button type="button" className={linkClass} data-testid="update-notice" onClick={() => openExternalUrl(v.url)}>
-      {t('update.available', { version: v.version })}
+  const label = notice(v, t);
+  if (!canReview(v, shellUpdate)) return <span role="status">{label}</span>;
+  return (
+    <button type="button" className={linkClass} data-testid="update-notice" onClick={review}>
+      {label} · {t('update.review')}
     </button>
   );
-  switch (v.kind) {
-    case 'link':
-      return releaseLink;
-    case 'update':
-      return (
-        <span className="update-notice">
-          {releaseLink}
-          {' · '}
-          <button type="button" className={linkClass} data-testid="update-start" onClick={() => start(true)}>
-            {t('update.install')}
-          </button>
-        </span>
-      );
-    case 'downloading':
-      return (
-        <span className="update-notice" data-testid="update-progress" role="status">
-          {v.progress == null ? t('update.downloading', { version: v.version }) : t('update.downloadingPct', { version: v.version, pct: Math.floor(v.progress * 100) })}
-        </span>
-      );
-    case 'ready':
-      return (
-        <span className="update-notice">
-          {t('update.ready', { version: v.version })}
-          {' · '}
-          <button type="button" className={linkClass} data-testid="update-restart" onClick={() => start(true)}>
-            {t('update.restart')}
-          </button>
-        </span>
-      );
-    case 'installing':
-      return (
-        <span className="update-notice" role="status">
-          {t('update.installing', { version: v.version })}
-        </span>
-      );
-    case 'failed':
-      return (
-        <span className="update-notice" data-testid="update-failed">
-          {t('update.failed', { version: v.version, error: v.error })}
-          {' · '}
-          <button type="button" className={linkClass} onClick={() => openExternalUrl(v.url)}>
-            {t('update.releasePage')}
-          </button>
-        </span>
-      );
-  }
 }
 
 /** Whether the page has been visible at least once. */

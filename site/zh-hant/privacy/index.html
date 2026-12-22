@@ -47,7 +47,7 @@
     <div class="wrap">
       <h1>隱私說明</h1>
       <p class="lede">TokenDot 在你的電腦上執行，不用註冊帳號。除非你開啟模型分析，Session 內容不會離開你的電腦。下面說應用程式讀取什麼、存什麼、什麼時候連網。</p>
-      <p class="note">更新於 2026 年 12 月 16 日。有問題可以到 <a href="https://github.com/710leo/tokendot/discussions" rel="noopener">Discussions</a> 提出。</p>
+      <p class="note">更新於 2026 年 12 月 23 日。有問題可以到 <a href="https://github.com/710leo/tokendot/discussions" rel="noopener">Discussions</a> 提出。</p>
     </div>
   </div>
 
@@ -103,7 +103,8 @@
                 <tr><td>Kimi Code 額度</td><td data-label="什麼時候">預設關閉。開啟後，在開啟系統匣面板或手動重新整理時</td><td data-label="連到哪裡"><code>api.kimi.com</code>，或 Kimi Code 設定檔裡的 HTTPS <code>base_url</code>（需要你先確認），使用你的 Kimi Code 登入身分</td></tr>
                 <tr><td>價格表</td><td data-label="什麼時候">只在你點 <strong>設定 → 價格表</strong> 裡的 <strong>更新內建價格</strong> 時</td><td data-label="連到哪裡">GitHub 上 LiteLLM 的價格檔案</td></tr>
                 <tr><td>檢查更新</td><td data-label="什麼時候">開啟系統匣面板或主視窗時，每天最多一次。預設開啟，可以在 <strong>設定 → 一般</strong> 裡關閉。</td><td data-label="連到哪裡"><code>api.tokendot.app</code>，檢查是否需要更新版本；連不上時改問 <code>api.github.com</code>。設定環境變數 <code>DO_NOT_TRACK=1</code> 時直接問 GitHub，不計數。</td></tr>
-                <tr><td>下載更新</td><td data-label="什麼時候">你點 <strong>更新</strong> 時。在 <strong>設定 → 一般</strong> 裡開啟 <strong>自動下載更新</strong>（預設關閉）後，發現新版本時也會自動下載。</td><td data-label="連到哪裡"><code>github.com</code>，下載新版本的安裝程式和更新清單，不傳送用量、Session 或帳號資訊。</td></tr>
+                <tr><td>更新說明</td><td data-label="什麼時候">按 <strong>查看更新</strong> 時，已有摘要就不必再連線。</td><td data-label="連到哪裡"><code>github.com</code>，讀取該版本的更新清單。查看說明不會觸發安裝程式下載。</td></tr>
+                <tr><td>下載更新</td><td data-label="什麼時候">你點 <strong>立即更新</strong> 時。在 <strong>設定 → 一般</strong> 裡開啟 <strong>自動下載更新</strong>（預設關閉）後，發現新版本時也會自動下載。</td><td data-label="連到哪裡"><code>github.com</code>，下載新版本的安裝程式和更新清單，不傳送用量、Session 或帳號資訊。</td></tr>
                 <tr><td>模型分析</td><td data-label="什麼時候">預設關閉。開啟後，只在你點 <strong>產生報告</strong> 時。這是唯一會傳送 Session 內容的功能：傳送最近 7 天 Claude Code 和 Codex Session 的摘要，預設全部，也可以抽樣 4 到 30 個。設定頁會列出這些 Session，任何一個的摘要都可以原封不動地查看。產生第一份報告前會請你確認接收方，命令列工具變了或範圍擴大時會再問一次。</td><td data-label="連到哪裡">OpenAI 或 Anthropic，透過你選的 <code>codex</code> 或 <code>claude</code> 指令，使用它的登入身分。Claude Code 的 Session 可能傳給 OpenAI，Codex 的 Session 也可能傳給 Anthropic。</td></tr>
               </tbody>
             </table>

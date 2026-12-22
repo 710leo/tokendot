@@ -96,6 +96,7 @@ func runServe(args []string) error {
 		CodexResetForecast: c.codexReset.Get,
 		GeminiResetStatus:  c.geminiReset.Get,
 		UpdateStatus:       c.update.Get,
+		UpdateNotes:        c.update.Notes,
 		Statusline:         c.statusline,
 		Logger:             log,
 	})

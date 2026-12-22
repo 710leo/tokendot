@@ -56,3 +56,25 @@ func TestUpdateEndpoint(t *testing.T) {
 		t.Fatalf("downloads on: %+v", got)
 	}
 }
+
+func TestUpdateNotesEndpoint(t *testing.T) {
+	const path = "/api/v1/update/notes?version=1.2.4"
+	deps := testDeps(newFakeStore())
+	deps.UpdateStatus = func(context.Context) update.Status {
+		t.Fatal("preview must not trigger a check")
+		return update.Status{}
+	}
+	calls := 0
+	deps.UpdateNotes = func(_ context.Context, v string) update.Notes {
+		calls++
+		return update.Notes{Version: v, State: update.NotesOK, Highlights: map[string][]string{"en": {"New"}}}
+	}
+	h := New(deps)
+	if got := decode[update.Notes](t, get(h, path)); got.Version != "1.2.4" || got.State != "ok" || got.Highlights["en"][0] != "New" {
+		t.Fatal(got)
+	}
+	serve(h, request(http.MethodPut, "/api/v1/settings", strings.NewReader(`{"update_check":"false"}`)))
+	if got := decode[update.Notes](t, get(h, path)); got.State != "disabled" || calls != 1 {
+		t.Fatal(got, calls)
+	}
+}

@@ -43,6 +43,7 @@ dmg-upload: ## add the image from `make dmg TAG=...` to the draft GitHub release
 test: ## run the Go and web tests
 	go vet ./...
 	go test ./...
+	node --test desktop/scripts/release-notes.test.mjs
 	cd web && pnpm typecheck && pnpm test
 
 .PHONY: fixtures

@@ -905,6 +905,13 @@ export interface GeminiResetStatus {
   last_confirmed?: GeminiResetEvent;
 }
 
+/** GET /update/notes: only the text for the offered release, never installer URLs. */
+export interface UpdateNotes {
+  version: string;
+  state: 'ok' | 'missing' | 'unavailable' | 'changed' | 'disabled';
+  highlights?: Record<string, string[]>;
+}
+
 /** GET /update: whether a newer TokenDot release exists (update.Status). */
 export interface UpdateStatus {
   state: 'available' | 'current' | 'unknown' | 'disabled';

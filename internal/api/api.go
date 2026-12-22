@@ -64,6 +64,7 @@ type Deps struct {
 	// check is due. It runs only while the update_check setting is on; nil
 	// makes GET /update report "unknown".
 	UpdateStatus func(ctx context.Context) update.Status
+	UpdateNotes  func(ctx context.Context, version string) update.Notes
 	// Findings is the detection engine. Nil makes the findings endpoints
 	// return 501.
 	Findings Findings
@@ -173,6 +174,7 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("GET /api/v1/codex/reset-forecast", s.codexResetForecast)
 	mux.HandleFunc("GET /api/v1/gemini/reset-status", s.geminiResetStatus)
 	mux.HandleFunc("GET /api/v1/update", s.updateStatus)
+	mux.HandleFunc("GET /api/v1/update/notes", s.updateNotes)
 	mux.HandleFunc("GET /api/v1/usage/spans", s.spans)
 	mux.HandleFunc("GET /api/v1/usage/spans/series", s.spanSeries)
 	mux.HandleFunc("GET /api/v1/spans", s.turnSpans)

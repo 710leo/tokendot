@@ -2,16 +2,13 @@
 //!
 //! The core finds out whether a newer release exists, and the interface passes
 //! that on with `update_state`, which answers with what the shell is doing.
-//! Nothing is downloaded until the interface asks with `start_update`: when the
-//! user clicks Update, or when the "download updates automatically" setting is
-//! on. After a click the update is installed as soon as its download is
-//! verified, and the app restarts. An automatic download waits for "Restart to
-//! update", or is installed when the app quits.
+//! The panel and tray can open a review in the main window. Only the main
+//! window can confirm a specific version. Background downloads wait for
+//! confirmation to restart, or install on quit.
 //!
 //! Only the installs the release publishes an update for can update
 //! themselves: the macOS app, the Windows setup and the Linux AppImage. A .deb
-//! or .rpm install would need the administrator password, so it only points to
-//! the release page.
+//! or .rpm install can preview the notes and open the release page.
 
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -23,29 +20,27 @@ use tauri_plugin_updater::{Update, Updater, UpdaterExt};
 
 use crate::core::Core;
 
-/// Where the tray menu sends an install that cannot update itself.
-pub const RELEASE_PAGE: &str = "https://github.com/710leo/tokendot/releases/latest";
-
 #[derive(Clone, Debug, PartialEq)]
 enum Phase {
     Idle,
     Downloading { version: String, got: u64, total: Option<u64> },
     Ready { version: String },
     Installing { version: String },
-    Failed { error: String },
+    Failed { version: String, stage: &'static str, error: String },
 }
 
 struct State {
     /// The newer version the core found, as the interface last reported it.
     offer: Option<String>,
     phase: Phase,
-    /// Install as soon as the download is verified: the user clicked Update.
-    install: bool,
+    /// Only the text of the active manifest is passed to the webviews.
+    highlights: Value,
+    manual: bool,
     /// The downloaded and verified update, waiting to be installed.
     ready: Option<(Update, Vec<u8>)>,
 }
 
-static STATE: LazyLock<Mutex<State>> = LazyLock::new(|| Mutex::new(State { offer: None, phase: Phase::Idle, install: false, ready: None }));
+static STATE: LazyLock<Mutex<State>> = LazyLock::new(|| Mutex::new(State { offer: None, phase: Phase::Idle, highlights: Value::Null, manual: false, ready: None }));
 
 fn state() -> MutexGuard<'static, State> {
     STATE.lock().unwrap_or_else(|e| e.into_inner())
@@ -68,17 +63,21 @@ fn valid_version(v: &str) -> bool {
 /// when the size is known.
 fn snapshot() -> Value {
     let s = state();
-    let (name, version, progress, error) = match &s.phase {
+    let (name, version, progress, failure) = match &s.phase {
         Phase::Idle => ("idle", None, None, None),
         Phase::Downloading { version, got, total } => {
             let progress = total.filter(|t| *t > 0).map(|t| (*got as f64 / t as f64).min(1.0));
-            ("downloading", Some(version.clone()), progress, None)
+            ("downloading", Some(version), progress, None)
         }
-        Phase::Ready { version } => ("ready", Some(version.clone()), None, None),
-        Phase::Installing { version } => ("installing", Some(version.clone()), None, None),
-        Phase::Failed { error } => ("failed", None, None, Some(error.clone())),
+        Phase::Ready { version } => ("ready", Some(version), None, None),
+        Phase::Installing { version } => ("installing", Some(version), None, None),
+        Phase::Failed { version, stage, error } => ("failed", Some(version), None, Some((stage, error))),
     };
-    json!({ "supported": supported(), "state": name, "version": version, "progress": progress, "error": error })
+    json!({
+        "supported": supported(), "state": name, "version": version, "progress": progress,
+        "error": failure.map(|f| f.1), "stage": failure.map(|f| f.0),
+        "manual": s.manual, "highlights": s.highlights,
+    })
 }
 
 /// Tells both windows what changed, and redraws the tray menu when the step
@@ -101,6 +100,11 @@ pub fn update_state(webview: Webview, offer: Option<String>) -> Result<Value, St
     let changed = {
         let mut s = state();
         let changed = s.offer != offer;
+        if changed && matches!(s.phase, Phase::Failed { .. }) {
+            s.phase = Phase::Idle;
+            s.highlights = Value::Null;
+            s.manual = false;
+        }
         s.offer = offer;
         changed
     };
@@ -110,73 +114,76 @@ pub fn update_state(webview: Webview, offer: Option<String>) -> Result<Value, St
     Ok(snapshot())
 }
 
-/// Downloads the newer version, and with `install` installs it and restarts
-/// once the download is verified. Called again while downloading, `install`
-/// still takes effect; after an automatic download, it installs right away.
-#[tauri::command]
-pub fn start_update(webview: Webview, install: bool) -> Result<(), String> {
-    crate::from_core(&webview)?;
-    start(webview.app_handle(), install)
+// An old confirmation must never turn a background download into an install.
+fn allowed(phase: &Phase, offer: Option<&str>, action: &str, expected: &str, main: bool) -> bool {
+    match (phase, action) {
+        (Phase::Idle, "download") => offer == Some(expected),
+        (Phase::Idle, "install") => main && offer == Some(expected),
+        (Phase::Ready { version }, "restart") => main && offer.is_some() && version == expected,
+        _ => false,
+    }
 }
 
-pub fn start(app: &AppHandle, install: bool) -> Result<(), String> {
+#[tauri::command]
+pub fn start_update(webview: Webview, action: String, expected_version: String) -> Result<(), String> {
+    crate::from_core(&webview)?;
     if !supported() {
         return Err("this install cannot update itself".into());
     }
+    let app = webview.app_handle().clone();
     let mut s = state();
-    let Some(version) = s.offer.clone() else {
-        return Err("no newer version".into());
-    };
-    match s.phase {
-        Phase::Installing { .. } => return Ok(()),
-        Phase::Downloading { .. } => {
-            s.install |= install;
-            return Ok(());
-        }
-        Phase::Ready { .. } => {
-            drop(s);
-            if install {
-                install_now(app.clone());
-            }
-            return Ok(());
-        }
-        Phase::Idle | Phase::Failed { .. } => {}
+    if !allowed(&s.phase, s.offer.as_deref(), &action, &expected_version, webview.label() == crate::MAIN) {
+        return Err("update state changed".into());
     }
-    s.phase = Phase::Downloading { version, got: 0, total: None };
-    s.install = install;
+    if action == "restart" {
+        let (update, bytes) = s.ready.take().ok_or("no downloaded update")?;
+        s.phase = Phase::Installing { version: expected_version };
+        drop(s);
+        install_now(app, update, bytes);
+        return Ok(());
+    }
+
+    let manual = action == "install";
+    s.phase = Phase::Downloading { version: expected_version.clone(), got: 0, total: None };
+    s.manual = manual;
+    s.highlights = Value::Null;
     drop(s);
-    changed(app, true);
-    let app = app.clone();
+    changed(&app, true);
     tauri::async_runtime::spawn(async move {
-        let result = fetch(&app).await;
-        let install = {
-            let mut s = state();
-            match result {
-                Ok((update, bytes)) => {
-                    s.phase = Phase::Ready { version: update.version.clone() };
-                    s.ready = Some((update, bytes));
-                    s.install
-                }
-                Err(error) => {
-                    eprintln!("[shell] cannot download the update: {error}");
-                    s.phase = Phase::Failed { error };
-                    false
+        let expected = manual.then_some(expected_version.as_str());
+        match fetch(&app, expected).await {
+            Ok((update, bytes)) if manual => {
+                state().phase = Phase::Installing { version: update.version.clone() };
+                install_now(app, update, bytes);
+                return;
+            }
+            Ok((update, bytes)) => {
+                let mut s = state();
+                s.phase = Phase::Ready { version: update.version.clone() };
+                s.ready = Some((update, bytes));
+            }
+            Err((stage, error)) => {
+                eprintln!("[shell] update {stage}: {error}");
+                let mut s = state();
+                if let Phase::Downloading { version, .. } = &s.phase {
+                    s.phase = Phase::Failed { version: version.clone(), stage, error };
                 }
             }
-        };
-        changed(&app, true);
-        if install {
-            install_now(app);
         }
+        changed(&app, true);
     });
     Ok(())
 }
 
-fn updater(app: &AppHandle) -> Result<Updater, String> {
+fn updater(app: &AppHandle, expected: Option<&str>) -> Result<Updater, String> {
     let mut builder = app.updater_builder();
-    // Points the updater at a test manifest; it must still be https.
-    if let Some(url) = std::env::var("TOKENDOT_UPDATER_ENDPOINT").ok().filter(|u| !u.is_empty()) {
-        let url = Url::parse(&url).map_err(|e| format!("TOKENDOT_UPDATER_ENDPOINT: {e}"))?;
+    // Pin a manual installation to the tag the user reviewed. The test
+    // endpoint can override it, but its manifest must still match.
+    let endpoint = std::env::var("TOKENDOT_UPDATER_ENDPOINT").ok().filter(|u| !u.is_empty()).or_else(|| {
+        expected.map(|v| format!("https://github.com/710leo/tokendot/releases/download/v{v}/latest.json"))
+    });
+    if let Some(url) = endpoint {
+        let url = Url::parse(&url).map_err(|e| e.to_string())?;
         builder = builder.endpoints(vec![url]).map_err(|e| e.to_string())?;
     }
     // Windows runs the installer and exits the app without an Exit event.
@@ -184,13 +191,43 @@ fn updater(app: &AppHandle) -> Result<Updater, String> {
     builder.on_before_exit(move || core.stop()).build().map_err(|e| e.to_string())
 }
 
-/// Reads the update manifest and downloads this platform's update, whose
-/// signature the plugin checks against the public key in tauri.conf.json.
-async fn fetch(app: &AppHandle) -> Result<(Update, Vec<u8>), String> {
-    let update = updater(app)?.check().await.map_err(|e| e.to_string())?.ok_or("the update manifest has no newer version")?;
-    if let Phase::Downloading { version, .. } = &mut state().phase {
-        version.clone_from(&update.version);
+fn highlights(raw: &Value) -> Value {
+    let mut result = json!({});
+    for lang in crate::LANGS {
+        if let Some(lines) = raw[lang].as_array() {
+            if (1..=5).contains(&lines.len()) && lines.iter().all(|v| v.as_str().is_some_and(|s| {
+                !s.trim().is_empty() && s.chars().count() <= 160 && !s.contains(['\n', '\r'])
+            })) {
+                result[lang] = raw[lang].clone();
+            }
+        }
     }
+    if result.to_string().len() > 16 * 1024 {
+        return json!({});
+    }
+    result
+}
+
+fn matches_review(expected: Option<&str>, actual: &str) -> bool {
+    valid_version(actual) && expected.is_none_or(|v| v == actual)
+}
+
+/// Check the version before downloading any installer bytes. The plugin
+/// verifies the download against the public key in tauri.conf.json.
+async fn fetch(app: &AppHandle, expected: Option<&str>) -> Result<(Update, Vec<u8>), (&'static str, String)> {
+    let update = updater(app, expected).map_err(|e| ("download", e))?.check().await
+        .map_err(|e| ("download", e.to_string()))?.ok_or(("changed", "no newer version".into()))?;
+    if !matches_review(expected, &update.version) {
+        return Err(("changed", "the manifest version changed".into()));
+    }
+    {
+        let mut s = state();
+        if let Phase::Downloading { version, .. } = &mut s.phase {
+            version.clone_from(&update.version);
+        }
+        s.highlights = highlights(&update.raw_json["highlights"]);
+    }
+    changed(app, true);
     let mut shown = Instant::now();
     let bytes = update
         .download(
@@ -207,22 +244,13 @@ async fn fetch(app: &AppHandle) -> Result<(Update, Vec<u8>), String> {
             || {},
         )
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| ("download", e.to_string()))?;
     Ok((update, bytes))
 }
 
 /// Stops the core, installs the downloaded update and restarts. On Windows the
 /// installer closes the app and opens the new version itself.
-fn install_now(app: AppHandle) {
-    let ready = {
-        let mut s = state();
-        let ready = s.ready.take();
-        if let Some((update, _)) = &ready {
-            s.phase = Phase::Installing { version: update.version.clone() };
-        }
-        ready
-    };
-    let Some((update, bytes)) = ready else { return };
+fn install_now(app: AppHandle, update: Update, bytes: Vec<u8>) {
     changed(&app, true);
     // Installing blocks (it unpacks the app), so not on the main thread.
     std::thread::spawn(move || {
@@ -232,7 +260,7 @@ fn install_now(app: AppHandle) {
             Ok(()) => app.restart(),
             Err(e) => {
                 eprintln!("[shell] cannot install the update: {e}");
-                state().phase = Phase::Failed { error: e.to_string() };
+                state().phase = Phase::Failed { version: update.version.clone(), stage: "install", error: e.to_string() };
                 core.resume();
                 crate::start_core(&app);
                 changed(&app, true);
@@ -253,69 +281,44 @@ pub fn install_on_exit() {
     }
 }
 
-/// The tray menu's update item, between Open and Quit: its text, and whether
-/// it can be clicked. None while there is no newer version.
+/// The menu opens the same review as the sidebar, including for downloads
+/// that are already ready to install. Never install directly from this menu.
 pub fn tray_item(lang: &str) -> Option<(String, bool)> {
     let s = state();
     let offer = s.offer.as_deref()?;
-    Some(match (&s.phase, supported()) {
-        (_, false) | (Phase::Failed { .. }, true) => (tray_text(lang, Text::Available, offer), true),
-        (Phase::Idle, true) => (tray_text(lang, Text::UpdateTo, offer), true),
-        (Phase::Downloading { version, .. }, true) => (tray_text(lang, Text::Downloading, version), false),
-        (Phase::Ready { version }, true) => (tray_text(lang, Text::RestartTo, version), true),
-        (Phase::Installing { version }, true) => (tray_text(lang, Text::Installing, version), false),
+    Some(match &s.phase {
+        Phase::Installing { version } => (tray_text(lang, Text::Installing, version), false),
+        Phase::Downloading { version, .. } if s.manual => (tray_text(lang, Text::Downloading, version), false),
+        Phase::Downloading { version, .. } | Phase::Ready { version } | Phase::Failed { version, .. } =>
+            (tray_text(lang, Text::Review, version), true),
+        Phase::Idle => (tray_text(lang, Text::Review, offer), true),
     })
-}
-
-/// A click on the tray menu's update item: update, or open the release page
-/// when this install cannot update itself or its download failed.
-pub fn tray_clicked(app: &AppHandle) {
-    let open_page = !supported() || matches!(state().phase, Phase::Failed { .. });
-    if open_page {
-        if let Err(e) = crate::launch_browser(RELEASE_PAGE) {
-            eprintln!("[shell] cannot open the release page: {e}");
-        }
-    } else if let Err(e) = start(app, true) {
-        eprintln!("[shell] cannot update: {e}");
-    }
 }
 
 #[derive(Clone, Copy)]
 enum Text {
-    Available,
-    UpdateTo,
+    Review,
     Downloading,
-    RestartTo,
     Installing,
 }
 
 fn tray_text(lang: &str, text: Text, v: &str) -> String {
     use Text::*;
     match (lang, text) {
-        ("zh", Available) => format!("新版本 {v} 已发布…"),
-        ("zh", UpdateTo) => format!("更新到 {v}"),
+        ("zh", Review) => format!("查看 {v} 更新…"),
         ("zh", Downloading) => format!("正在下载 {v}…"),
-        ("zh", RestartTo) => format!("重启以更新到 {v}"),
         ("zh", Installing) => format!("正在安装 {v}…"),
-        ("zh-Hant", Available) => format!("新版本 {v} 已推出…"),
-        ("zh-Hant", UpdateTo) => format!("更新至 {v}"),
+        ("zh-Hant", Review) => format!("查看 {v} 更新…"),
         ("zh-Hant", Downloading) => format!("正在下載 {v}…"),
-        ("zh-Hant", RestartTo) => format!("重新啟動以更新至 {v}"),
         ("zh-Hant", Installing) => format!("正在安裝 {v}…"),
-        ("ja", Available) => format!("バージョン {v} が利用可能です…"),
-        ("ja", UpdateTo) => format!("{v} にアップデート"),
+        ("ja", Review) => format!("{v} の更新内容を確認…"),
         ("ja", Downloading) => format!("{v} をダウンロード中…"),
-        ("ja", RestartTo) => format!("再起動して {v} にアップデート"),
         ("ja", Installing) => format!("{v} をインストール中…"),
-        ("ko", Available) => format!("새 버전 {v} 사용 가능…"),
-        ("ko", UpdateTo) => format!("{v}(으)로 업데이트"),
+        ("ko", Review) => format!("{v} 업데이트 보기…"),
         ("ko", Downloading) => format!("{v} 다운로드 중…"),
-        ("ko", RestartTo) => format!("다시 시작하여 {v}(으)로 업데이트"),
         ("ko", Installing) => format!("{v} 설치 중…"),
-        (_, Available) => format!("Version {v} is available…"),
-        (_, UpdateTo) => format!("Update to {v}"),
+        (_, Review) => format!("Review update {v}…"),
         (_, Downloading) => format!("Downloading {v}…"),
-        (_, RestartTo) => format!("Restart to update to {v}"),
         (_, Installing) => format!("Installing {v}…"),
     }
 }
@@ -335,9 +338,44 @@ mod tests {
     }
 
     #[test]
+    fn only_the_main_window_can_confirm_the_exact_offer() {
+        let offer = Some("1.1.0");
+        assert!(allowed(&Phase::Idle, offer, "download", "1.1.0", false));
+        assert!(allowed(&Phase::Idle, offer, "install", "1.1.0", true));
+        assert!(!allowed(&Phase::Idle, offer, "install", "1.1.0", false));
+        assert!(!allowed(&Phase::Idle, offer, "install", "1.2.0", true));
+        assert!(!allowed(&Phase::Idle, None, "install", "1.1.0", true));
+        assert!(!matches_review(offer, "1.2.0"));
+        assert!(matches_review(offer, "1.1.0"));
+        assert!(matches_review(None, "1.2.0"));
+    }
+
+    #[test]
+    fn a_stale_click_cannot_upgrade_an_automatic_download_to_an_install() {
+        let offer = Some("1.1.0");
+        let downloading = Phase::Downloading { version: "1.1.0".into(), got: 1, total: None };
+        let ready = Phase::Ready { version: "1.2.0".into() };
+        for action in ["install", "download", "restart"] {
+            assert!(!allowed(&downloading, offer, action, "1.1.0", true));
+            assert!(!allowed(&ready, offer, action, "1.1.0", true));
+        }
+        assert!(!allowed(&ready, offer, "restart", "1.2.0", false));
+        assert!(!allowed(&ready, None, "restart", "1.2.0", true));
+        assert!(allowed(&ready, offer, "restart", "1.2.0", true));
+        assert!(!allowed(&Phase::Installing { version: "1.2.0".into() }, offer, "restart", "1.2.0", true));
+    }
+
+    #[test]
+    fn only_bounded_text_is_forwarded() {
+        let raw = json!({"en":["one"], "zh": [" "], "ja":[123], "ko":["a".repeat(161)], "other":["other"]});
+        assert_eq!(highlights(&raw), json!({"en":["one"]}));
+        assert_eq!(highlights(&Value::Null), json!({}));
+    }
+
+    #[test]
     fn tray_texts_are_in_every_language() {
         for lang in crate::LANGS {
-            for text in [Text::Available, Text::UpdateTo, Text::Downloading, Text::RestartTo, Text::Installing] {
+            for text in [Text::Review, Text::Downloading, Text::Installing] {
                 let s = tray_text(lang, text, "9.8.7");
                 assert!(s.contains("9.8.7"), "{lang}: {s}");
                 if lang != "en" {

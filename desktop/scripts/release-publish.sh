@@ -63,7 +63,7 @@ notes() {
   cat <<EOF
 ## What's changed
 
-- (Fill this in before publishing.)
+$(node "$scripts/update-manifest.mjs" notes "$v" en)
 
 ## Download
 
@@ -90,7 +90,7 @@ The macOS image is signed and notarized by Apple. The Windows installers are not
 
 ## 更新内容
 
-- （发布前填写。）
+$(node "$scripts/update-manifest.mjs" notes "$v" zh)
 
 ## 下载
 
