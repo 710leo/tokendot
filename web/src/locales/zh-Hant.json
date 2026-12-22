@@ -981,7 +981,7 @@
   "stats.upload.mbps": "約 {n} Mbps",
   "stats.upload.mbpsAbove": "{n} Mbps 以上",
   "stats.upload.miss": "首 Token（未命中）",
-  "stats.upload.naAgent": "只有 Claude Code 會記錄請求主體大小，Agent 選 Claude Code 或不篩選才能看上傳耗時。",
+  "stats.upload.naAgent": "目前僅支援 Claude Code，其他 Agent 的 Session 紀錄不足以準確還原請求主體大小。",
   "stats.upload.naNoBody": "這段時間的紀錄裡沒有請求主體大小，較早版本的 Claude Code 不寫請求紀錄。",
   "stats.upload.noPoint": "每個時段的 {big} 以上請求都不到 {n} 次，畫不出折線。",
   "stats.upload.noSessions": "沒有多等的 Session。",

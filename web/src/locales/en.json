@@ -981,7 +981,7 @@
   "stats.upload.mbps": "about {n} Mbps",
   "stats.upload.mbpsAbove": "over {n} Mbps",
   "stats.upload.miss": "First token (cache miss)",
-  "stats.upload.naAgent": "Only Claude Code records request body sizes. Filter to Claude Code, or to no agent, to see the upload time.",
+  "stats.upload.naAgent": "Only Claude Code is currently supported. Other agents’ session logs lack the details needed to calculate request body sizes accurately.",
   "stats.upload.naNoBody": "No request in this period has a body size. Earlier versions of Claude Code do not write request records.",
   "stats.upload.noPoint": "No slot has {n} or more requests of {big} or more, so there is no line to draw.",
   "stats.upload.noSessions": "No session waited extra.",

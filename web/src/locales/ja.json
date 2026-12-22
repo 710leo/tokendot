@@ -981,7 +981,7 @@
   "stats.upload.mbps": "約 {n} Mbps",
   "stats.upload.mbpsAbove": "{n} Mbps 超",
   "stats.upload.miss": "初回トークン（キャッシュミス）",
-  "stats.upload.naAgent": "リクエストボディのサイズを記録するのは Claude Code だけです。アップロード時間を見るには、Claude Code で絞り込むか、エージェントの絞り込みを外してください。",
+  "stats.upload.naAgent": "現在は Claude Code のみ対応しています。他のエージェントのセッションログからは、リクエストボディのサイズを正確に算出できません。",
   "stats.upload.naNoBody": "この期間のリクエストにはボディのサイズがありません。古いバージョンの Claude Code は、リクエストの記録を書き出しません。",
   "stats.upload.noPoint": "{big} 以上のリクエストが {n} 件以上ある時間帯がないため、折れ線を描けません。",
   "stats.upload.noSessions": "余分に待ったセッションはありません。",

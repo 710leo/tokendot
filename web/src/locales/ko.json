@@ -981,7 +981,7 @@
   "stats.upload.mbps": "약 {n} Mbps",
   "stats.upload.mbpsAbove": "{n} Mbps 초과",
   "stats.upload.miss": "첫 토큰(캐시 미스)",
-  "stats.upload.naAgent": "요청 본문 크기는 Claude Code만 기록합니다. 업로드 시간을 보려면 Claude Code로 필터링하거나 에이전트 필터를 해제하세요.",
+  "stats.upload.naAgent": "현재 Claude Code만 지원합니다. 다른 에이전트의 세션 기록만으로는 요청 본문 크기를 정확히 계산할 수 없습니다.",
   "stats.upload.naNoBody": "이 기간의 요청에는 본문 크기가 없습니다. 이전 버전의 Claude Code는 요청 기록을 남기지 않습니다.",
   "stats.upload.noPoint": "{big} 이상 요청이 {n}회 이상인 시간대가 없어 선을 그릴 수 없습니다.",
   "stats.upload.noSessions": "추가로 기다린 세션이 없습니다.",

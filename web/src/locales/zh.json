@@ -981,7 +981,7 @@
   "stats.upload.mbps": "约 {n} Mbps",
   "stats.upload.mbpsAbove": "{n} Mbps 以上",
   "stats.upload.miss": "首 Token（未命中）",
-  "stats.upload.naAgent": "只有 Claude Code 会记录请求体大小，Agent 选 Claude Code 或不筛选才能看上传耗时。",
+  "stats.upload.naAgent": "目前仅支持 Claude Code，其他 Agent 的会话记录不足以准确还原请求体大小。",
   "stats.upload.naNoBody": "这段时间的记录里没有请求体大小，较早版本的 Claude Code 不写请求记录。",
   "stats.upload.noPoint": "每个时段的 {big} 以上请求都不到 {n} 次，画不出折线。",
   "stats.upload.noSessions": "没有多等的会话。",
