@@ -13,7 +13,7 @@ const Ctx = createContext<Resource<FindingsResult> | null>(null);
  */
 export function FindingsProvider({ children }: { children: ReactNode }) {
   const tz = timeZone();
-  const res = useResource<FindingsResult>('findings:' + tz, s => apiGet('/findings', { tz }, s));
+  const res = useResource<FindingsResult>('findings:' + tz, s => apiGet('/findings', { tz }, s), { serial: true });
   return <Ctx.Provider value={res}>{children}</Ctx.Provider>;
 }
 

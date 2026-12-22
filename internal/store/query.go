@@ -1119,7 +1119,14 @@ func (s *Store) Models(ctx context.Context) ([]string, error) {
 
 // Overview describes what the database holds.
 func (s *Store) Overview(ctx context.Context) (Overview, error) {
-	cutoff, err := retentionCutoff(ctx, s.r)
+	// A concurrent prune must not move the boundary between the cutoff
+	// read and the query that combines detail with hourly counts.
+	tx, err := s.r.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return Overview{}, err
+	}
+	defer tx.Rollback()
+	cutoff, err := retentionCutoff(ctx, tx)
 	if err != nil {
 		return Overview{}, err
 	}
@@ -1134,7 +1141,7 @@ func (s *Store) Overview(ctx context.Context) (Overview, error) {
 		return o
 	}
 
-	rows, err := s.r.QueryContext(ctx, `SELECT agent, missing_since IS NOT NULL, COALESCE(last_error, '') != '',
+	rows, err := tx.QueryContext(ctx, `SELECT agent, missing_since IS NOT NULL, COALESCE(last_error, '') != '',
 		COALESCE(unknown_types, '') FROM source_files`)
 	if err != nil {
 		return Overview{}, err
@@ -1173,40 +1180,34 @@ func (s *Store) Overview(ctx context.Context) (Overview, error) {
 		return Overview{}, err
 	}
 
-	rows, err = s.r.QueryContext(ctx, "SELECT agent, COUNT(*) FROM sessions GROUP BY agent")
+	// /status runs on every refresh. Probe the two ends of requests_session
+	// per session for the exact times (including errors and derived rows).
+	// Rollups survive pruning, so count only complete hours from them. Read
+	// any earlier detail directly, including late imports before the cutoff.
+	rows, err = tx.QueryContext(ctx, `WITH counts AS (
+			SELECT agent, SUM(requests - errors) AS n FROM rollup_hourly
+			WHERE hour >= ?1 AND kind IN ('message', 'advisor') GROUP BY agent
+			UNION ALL
+			SELECT s.agent, COUNT(*) FROM requests r JOIN sessions s ON s.id = r.session_id
+			WHERE r.ts < ?1 AND r.kind IN ('message', 'advisor') AND r.error_type IS NULL GROUP BY s.agent
+		)
+		SELECT s.agent, COUNT(*),
+			COALESCE((SELECT SUM(n) FROM counts WHERE agent = s.agent), 0),
+			COALESCE(MIN((SELECT MIN(ts) FROM requests WHERE session_id = s.id)), 0),
+			COALESCE(MAX((SELECT MAX(ts) FROM requests WHERE session_id = s.id)), 0)
+		FROM sessions s GROUP BY s.agent`, ceilHour(cutoff))
 	if err != nil {
 		return Overview{}, err
 	}
 	for rows.Next() {
 		var agent string
-		var n int64
-		if err := rows.Scan(&agent, &n); err != nil {
-			rows.Close()
-			return Overview{}, err
-		}
-		get(agent).Sessions = n
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return Overview{}, err
-	}
-
-	// Requests counts what the requests metric counts; first and last cover
-	// every row, errors and derived rows included.
-	rows, err = s.r.QueryContext(ctx, `SELECT s.agent, SUM(r.kind IN ('message', 'advisor') AND r.error_type IS NULL),
-		MIN(r.ts), MAX(r.ts) FROM requests r JOIN sessions s ON s.id = r.session_id GROUP BY s.agent`)
-	if err != nil {
-		return Overview{}, err
-	}
-	for rows.Next() {
-		var agent string
-		var n, first, last int64
-		if err := rows.Scan(&agent, &n, &first, &last); err != nil {
+		var sessions, n, first, last int64
+		if err := rows.Scan(&agent, &sessions, &n, &first, &last); err != nil {
 			rows.Close()
 			return Overview{}, err
 		}
 		o := get(agent)
-		o.Requests, o.FirstTS, o.LastTS = n, first, last
+		o.Sessions, o.Requests, o.FirstTS, o.LastTS = sessions, n, first, last
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {

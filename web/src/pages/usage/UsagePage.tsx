@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useI18n } from '../../app/i18n';
-import { useLive } from '../../app/live';
+import { refreshActive, useLive } from '../../app/live';
 import type { Update } from '../../app/route';
 import { useResource, WindowContext } from '../../app/useResource';
 import { useScrollTo } from '../../app/useScrollTo';
@@ -31,30 +31,37 @@ import { groupName, periodLabel } from './measures';
 import { ModelSpeedBlock } from './ModelSpeedBlock';
 import { ModelsBlock } from './ModelsBlock';
 import { RangePicker } from './RangePicker';
-import { GroupSelect, SpendBlock } from './SpendBlock';
+import { GroupSelect, SpendBlock, useUsageTable } from './SpendBlock';
+import { StatGrid } from './StatBlock';
 import { ToolHealthBlock } from './ToolHealthBlock';
-import { ToolResultsBlock, useToolRows } from './ToolResultsBlock';
+import { ToolResultsBlock } from './ToolResultsBlock';
 import { InterruptsBlock, TimePartsBlock, TurnsBlock, type TurnsData } from './TurnBlocks';
 import { UploadBlock } from './UploadBlock';
 
 /**
  * Renders again each time the clock passes a multiple of `step`, so a range
- * of hours keeps rolling while no new data arrives. 0 turns it off. A hidden
- * page does not roll; the step it missed is taken when it shows again.
+ * of hours keeps rolling while no new data arrives. 0 turns it off. An
+ * inactive page takes the step it missed when it becomes active again.
  */
 function useClock(step: number): void {
   const [, setTurn] = useState(0);
   useEffect(() => {
     if (!step) return;
-    const turn = () => setTurn(n => n + 1);
+    const turn = () => {
+      if (refreshActive()) setTurn(n => n + 1);
+    };
     const due = () => {
-      if (document.hidden) document.addEventListener('visibilitychange', turn, { once: true });
-      else turn();
+      if (refreshActive()) turn();
+      else {
+        document.addEventListener('visibilitychange', turn);
+        window.addEventListener('focus', turn);
+      }
     };
     const id = setTimeout(due, step - (Date.now() % step) + 50);
     return () => {
       clearTimeout(id);
       document.removeEventListener('visibilitychange', turn);
+      window.removeEventListener('focus', turn);
     };
   });
 }
@@ -99,10 +106,9 @@ function UsageView({ state, update, span }: { state: HashState; update: Update; 
 
   // A filter lists what the scope holds under the other filters, not under
   // itself, or picking a value would leave it the only choice.
-  const modelScope: Params = { ...scope, model: '' };
-  const projectScope: Params = { ...scope, project_id: '' };
-  const models = useResource<TableRow[]>('models' + JSON.stringify(modelScope), s => apiGet('/usage/table', { ...modelScope, group: 'model' }, s));
-  const projects = useResource<TableRow[]>('projects' + JSON.stringify(projectScope), s => apiGet('/usage/table', { ...projectScope, group: 'project' }, s));
+  const models = useUsageTable({ ...scope, model: '' }, 'model');
+  const projects = useUsageTable({ ...scope, project_id: '' }, 'project');
+  const filterTable = state.group === 'model' && !state.model ? models : state.group === 'project' && !state.project ? projects : undefined;
   // Names a selected project the scope no longer holds.
   const allProjects = useResource<Project[]>(state.project ? 'all-projects' : null, s => apiGet('/projects', undefined, s), { live: false });
 
@@ -112,7 +118,6 @@ function UsageView({ state, update, span }: { state: HashState; update: Update; 
   const turns = useResource<TurnsData>(section !== 'cost' ? 'turns' + JSON.stringify(turnParams) : null, s =>
     apiGet<TurnStats>('/stats/turns', turnParams, s).then(d => ({ ...d, bucket })),
   );
-  const tools = useToolRows(scope, section !== 'speed');
   // The habits follow only the Agent and project filters.
   const habitParams: Params = { from, to, agent: state.agent, project_id: state.project, tz: timeZone() };
   const habits = useResource<Habits>(section === 'quality' ? 'habits' + JSON.stringify(habitParams) : null, s => apiGet('/stats/habits', habitParams, s));
@@ -129,11 +134,11 @@ function UsageView({ state, update, span }: { state: HashState; update: Update; 
   const scopeEmpty = !!summary.data && !hasUsage(summary.data.current);
 
   // "No model" cannot be a filter either: an empty model means all of them.
-  const modelOptions = filterOptions(t, models.data?.filter(r => r.key !== ''), state.model, r => r.key, () => state.model);
+  const modelOptions = filterOptions(t, models.data?.data.filter(r => r.key !== ''), state.model, r => r.key, () => state.model);
   // "No project" cannot be a filter: the API reads project 0 as none.
   const projectOptions = filterOptions(
     t,
-    projects.data?.filter(r => r.key !== '0'),
+    projects.data?.data.filter(r => r.key !== '0'),
     state.project,
     r => groupName('project', r.key, r.name, t),
     () => allProjects.data?.find(p => String(p.id) === state.project)?.name || state.project,
@@ -246,13 +251,14 @@ function UsageView({ state, update, span }: { state: HashState; update: Update; 
         </>
       ) : state.section === 'cost' ? (
         <>
-          <div className="stat-grid" data-section-blocks="cost">
+          <StatGrid section="cost">
             <SpendBlock
               {...shared}
               id="spend"
               title={t('measure.' + state.unit)}
               measure={state.unit}
               group={state.group}
+              filterTable={filterTable}
               note={t('stats.spend.note.' + state.unit)}
               tools={
                 <>
@@ -274,26 +280,26 @@ function UsageView({ state, update, span }: { state: HashState; update: Update; 
             <CacheBlock scope={scope} bucket={bucket} cost={heads.data?.current.cost_usd} canCompare={canCompare} range={range} update={update} onOpenSession={openSession} />
             <ContextBlock scope={scope} bucket={bucket} canCompare={canCompare} range={range} update={update} />
             <ModelsBlock scope={scope} update={update} />
-            <ToolResultsBlock res={tools} update={update} />
+            <ToolResultsBlock scope={scope} update={update} />
             <ActivityBlock scope={scope} update={update} />
-          </div>
+          </StatGrid>
         </>
       ) : state.section === 'speed' ? (
-        <div className="stat-grid" data-section-blocks="speed">
+        <StatGrid section="speed">
           <TurnsBlock {...turnShared} />
           <TimePartsBlock {...turnShared} />
           <ModelSpeedBlock scope={scope} />
           <UploadBlock scope={scope} bucket={bucket} canCompare={canCompare} range={range} update={update} onOpenSession={openSession} />
           <LatencyBlock state={state} update={update} scope={scope} bucket={bucket} />
-        </div>
+        </StatGrid>
       ) : (
-        <div className="stat-grid" data-section-blocks="quality">
+        <StatGrid section="quality">
           <InterruptsBlock {...turnShared} />
           <ErrorsBlock scope={scope} bucket={bucket} canCompare={canCompare} range={range} update={update} onOpenSession={openSession} />
-          <ToolHealthBlock res={tools} update={update} />
+          <ToolHealthBlock scope={scope} update={update} />
           <HabitsBlock res={habits} ignored={!!(state.model || state.origin)} update={update} />
           <PressureBlock res={habits} ignored={!!(state.model || state.origin)} update={update} />
-        </div>
+        </StatGrid>
       )}
     </SessionHost>
   );

@@ -1,15 +1,16 @@
 import { useState } from 'react';
 import { useI18n } from '../../app/i18n';
 import type { Update } from '../../app/route';
-import type { Resource } from '../../app/useResource';
 import { Block } from '../../components/Block';
 import { SortIcon } from '../../components/controls';
 import { TableSkeleton } from '../../components/Skeleton';
-import { LARGE_RESULT_CHARS, MIN_RATE_SAMPLES, type ToolRow } from '../../lib/api-types';
+import type { Params } from '../../lib/api';
+import { LARGE_RESULT_CHARS, MIN_RATE_SAMPLES } from '../../lib/api-types';
 import { fmtInt, fmtLatency, fmtRate, fmtTokTick } from '../../lib/format';
 import { EmptyState } from '../EmptyState';
 import { FindingLinks } from './FindingLinks';
 import { ShowAll, StatBlock } from './StatBlock';
+import { useToolRows } from './ToolResultsBlock';
 
 /** Rows shown before "show all": the tools that failed the most. */
 const FIRST = 15;
@@ -20,8 +21,9 @@ const FIRST = 15;
  * means little for a tool called a handful of times, which is why the
  * failures come first.
  */
-export function ToolHealthBlock({ res, update }: { res: Resource<ToolRow[]>; update: Update }) {
+export function ToolHealthBlock({ scope, update }: { scope: Params; update: Update }) {
   const { t } = useI18n();
+  const res = useToolRows(scope);
   const [all, setAll] = useState(false);
   return (
     <StatBlock id="tool-health" title={t('stats.health.title')} note={t('stats.health.note', { n: MIN_RATE_SAMPLES })} wide>

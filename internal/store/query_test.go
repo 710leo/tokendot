@@ -776,6 +776,32 @@ func TestListsAndOverview(t *testing.T) {
 	}
 }
 
+func TestOverviewAfterPartialPrune(t *testing.T) {
+	ctx := context.Background()
+	s := openTest(t)
+	applyOK(t, s, sampleBatch())
+	// The first hour's rollup still includes the pruned request at minute 5.
+	if err := s.Prune(ctx, base+30*minute); err != nil {
+		t.Fatal(err)
+	}
+	// A late import before the cutoff has no live rollup. The last request
+	// failed, so it affects the end time but not the successful count.
+	late := rq("late", xID, base+minute, "gpt", 1, 1, 0, 0)
+	failed := rq("failed", xID, base+4*hourMS, "gpt", 0, 0, 0, 0)
+	failed.ErrorType = model.ErrRateLimit
+	applyOK(t, s, Batch{Requests: []model.Request{late, failed}})
+	ov, err := s.Overview(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a := ov.Agents[0]; a.Requests != 5 || a.FirstTS != base+40*minute || a.LastTS != base+130*minute {
+		t.Fatalf("claude-code overview = %+v", a)
+	}
+	if a := ov.Agents[1]; a.Requests != 4 || a.FirstTS != late.TS || a.LastTS != failed.TS {
+		t.Fatalf("codex overview = %+v", a)
+	}
+}
+
 // TestJSONTurnsCollision checks that the session turn count (turn_count) and
 // the turn list (turns) of SessionDetail both survive encoding.
 func TestJSONTurnsCollision(t *testing.T) {

@@ -1,8 +1,42 @@
-import type { ReactNode } from 'react';
+import { Children, createContext, useContext, useEffect, useEffectEvent, useRef, useState, type ReactNode, type Ref } from 'react';
 import { useI18n } from '../../app/i18n';
+import { useLive } from '../../app/live';
+import { PausedAt } from '../../app/useResource';
 import { Hint } from '../../components/controls';
 import type { Delta } from '../../lib/delta';
 import { DASH } from '../../lib/format';
+import type { Section } from '../../lib/hash';
+
+const BlockRef = createContext<Ref<HTMLElement>>(null);
+
+// Each child owns one StatBlock. Observe its section without adding a grid
+// element, so a block can stay mounted and keep its layout and controls.
+export function StatGrid({ section, children }: { section: Section; children: ReactNode }) {
+  return (
+    <div className="stat-grid" data-section-blocks={section} key={section}>
+      {Children.map(children, child => <BlockRefresh>{child}</BlockRefresh>)}
+    </div>
+  );
+}
+
+function BlockRefresh({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLElement>(null);
+  const { tick } = useLive();
+  const [paused, setPaused] = useState<number | null>(null);
+  const visibility = useEffectEvent((near: boolean) => {
+    setPaused(last => near ? null : (last ?? tick));
+  });
+  useEffect(() => {
+    if (!ref.current || typeof IntersectionObserver === 'undefined') return;
+    // Catch up just before the block scrolls into view.
+    const observer = new IntersectionObserver(entries => {
+      for (const entry of entries) visibility(entry.isIntersecting);
+    }, { rootMargin: '240px 0px' });
+    observer.observe(ref.current);
+    return () => observer.disconnect();
+  }, []);
+  return <BlockRef.Provider value={ref}><PausedAt.Provider value={paused}>{children}</PausedAt.Provider></BlockRef.Provider>;
+}
 
 /**
  * One block of a section: its title with the block's own controls on the
@@ -20,8 +54,9 @@ export function StatBlock({ id, title, tools, wide, note, children }: {
   children: ReactNode;
 }) {
   const { t } = useI18n();
+  const ref = useContext(BlockRef);
   return (
-    <section className={wide ? 'stat-block wide' : 'stat-block'} data-block={id} aria-labelledby={'block-' + id}>
+    <section ref={ref} className={wide ? 'stat-block wide' : 'stat-block'} data-block={id} aria-labelledby={'block-' + id}>
       <div className="block-head">
         <div className="block-title">
           <h2 id={'block-' + id}>{title}</h2>

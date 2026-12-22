@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { useI18n } from '../../app/i18n';
 import type { Update } from '../../app/route';
-import { useResource } from '../../app/useResource';
+import { useResource, type Resource } from '../../app/useResource';
 import { Chart, type ChartSeries } from '../../charts/Chart';
 import { Block } from '../../components/Block';
 import { Dot, FilterChip, Segmented } from '../../components/controls';
@@ -20,13 +20,19 @@ import { dimName, measureView } from './measures';
 import { Nums, StatBlock } from './StatBlock';
 import { UsageTable, type Drill } from './UsageTable';
 
+export function useUsageTable(scope: Params, group: UsageGroup, enabled = true): Resource<Split<TableRow[]>> {
+  return useResource<Split<TableRow[]>>(enabled ? 'table' + JSON.stringify(scope) + group : null, s =>
+    apiGet<TableRow[]>('/usage/table', { ...scope, group }, s).then(data => ({ dim: group, data })),
+  );
+}
+
 /**
  * A measure over time split by a group, as stacked columns, with the same
  * numbers below as a table by group or by bucket. A row that can be a filter
  * narrows the page to it; a column or bucket row opens that day's sessions.
  * The cost section draws cost or tokens with it, the quality section errors.
  */
-export function SpendBlock({ id, title, tools, note, state, update, scope, bucket, measure, group, summary }: {
+export function SpendBlock({ id, title, tools, note, state, update, scope, bucket, measure, group, summary, filterTable }: {
   id: string;
   title: string;
   tools: ReactNode;
@@ -39,6 +45,8 @@ export function SpendBlock({ id, title, tools, note, state, update, scope, bucke
   group: UsageGroup;
   /** The scope total, for the table's last row. */
   summary: Summary | undefined;
+  /** The filter already loads this exact table when its own dimension is unrestricted. */
+  filterTable?: Resource<Split<TableRow[]>>;
 }) {
   const { t, lang } = useI18n();
   const view = measureView(measure, t);
@@ -51,9 +59,8 @@ export function SpendBlock({ id, title, tools, note, state, update, scope, bucke
   );
   // The table by bucket is drawn from the series; the totals table loads only when shown.
   const byTime = state.view === 'time';
-  const table = useResource<Split<TableRow[]>>(byTime ? null : 'table' + JSON.stringify(scope) + group, s =>
-    apiGet<TableRow[]>('/usage/table', { ...scope, group }, s).then(data => ({ dim: group, data })),
-  );
+  const ownTable = useUsageTable(scope, group, !byTime && !filterTable);
+  const table = filterTable ?? ownTable;
 
   // Colors follow the chart's groups. Table rows the chart does not draw (its
   // "other") get gray, so a color never means two different things.

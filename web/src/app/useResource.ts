@@ -13,6 +13,9 @@ export const SKELETON_DELAY_MS = 200;
  */
 export const WindowContext = createContext<{ from: number; to: number; view: string } | null>(null);
 
+/** An offscreen block keeps its last live tick. Its first load, key changes and retries still run. */
+export const PausedAt = createContext<number | null>(null);
+
 export interface Resource<T> {
   data: T | undefined;
   error: ApiFailure | null;
@@ -36,12 +39,13 @@ export interface Resource<T> {
  * re-renders, and a failure keeps the data until the next tick. Only a new view, a filter or range the person
  * changed, dims the block, since its data is about to be replaced.
  */
-export function useResource<T>(key: string | null, load: (signal: AbortSignal) => Promise<T>, opts?: { live?: boolean }): Resource<T> {
-  const { tick: live, track } = useLive();
+export function useResource<T>(key: string | null, load: (signal: AbortSignal) => Promise<T>, opts?: { live?: boolean; serial?: boolean }): Resource<T> {
+  const { tick: live, track, enqueue } = useLive();
   // A resource that changes only with its key (text read from a session
   // file, which is slow to read) ignores the live tick and does not hold it.
   const follows = opts?.live !== false;
-  const tick = follows ? live : 0;
+  const paused = useContext(PausedAt);
+  const tick = follows ? (paused ?? live) : 0;
   const [data, setData] = useState<T | undefined>(undefined);
   const [error, setError] = useState<ApiFailure | null>(null);
   const [loading, setLoading] = useState(key != null);
@@ -59,7 +63,10 @@ export function useResource<T>(key: string | null, load: (signal: AbortSignal) =
     const ac = new AbortController();
     const silent = view != null && shown.current?.view === view;
     if (!silent) setLoading(true);
-    const pending = loader.current(ac.signal);
+    // The statistics blocks and navigation's findings count would otherwise
+    // keep several cores busy at once. Never queue a first load or new view.
+    const serial = silent && follows && (win != null || opts?.serial);
+    const pending = serial ? enqueue(loader.current, ac.signal) : loader.current(ac.signal);
     (follows ? track(pending) : pending).then(
       d => {
         if (ac.signal.aborted) return;

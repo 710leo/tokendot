@@ -19,8 +19,9 @@ const BAR_COLOR = 'var(--s1)';
  * most characters, with how much each call returned on average, and how many
  * calls returned a large result.
  */
-export function ToolResultsBlock({ res, update }: { res: Resource<ToolRow[]>; update: Update }) {
+export function ToolResultsBlock({ scope, update }: { scope: Params; update: Update }) {
   const { t } = useI18n();
+  const res = useToolRows(scope);
   return (
     <StatBlock id="tool-results" title={t('stats.results.title')} note={t('stats.results.note', { size: fmtTokTick(LARGE_RESULT_CHARS) })} wide>
       <Block res={res} what={t('block.tools')} skeleton={<LinesSkeleton lines={6} />} minHeight={240}>
@@ -59,6 +60,6 @@ export function ToolResultsBlock({ res, update }: { res: Resource<ToolRow[]>; up
 }
 
 /** GET /stats/tools, shared by the tool-results block and the tool-health table of the other section. */
-export function useToolRows(scope: Params, on: boolean): Resource<ToolRow[]> {
-  return useResource<ToolRow[]>(on ? 'tools' + JSON.stringify(scope) : null, s => apiGet('/stats/tools', scope, s));
+export function useToolRows(scope: Params): Resource<ToolRow[]> {
+  return useResource<ToolRow[]>('tools' + JSON.stringify(scope), s => apiGet('/stats/tools', scope, s));
 }

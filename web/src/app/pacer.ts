@@ -44,6 +44,8 @@ export class RefreshPacer {
   private measuring = false;
   // A change arrived that no refetch started since has covered.
   private changed = false;
+  private paused = false;
+  private tail = Promise.resolve();
   private timer: unknown = null;
 
   /** `due` is called when a refetch should start; it calls `start` when it does. */
@@ -61,15 +63,45 @@ export class RefreshPacer {
   /** A refetch starts now. */
   start(): void {
     this.cancel();
+    // A refresh that replaces a hung one must not queue behind it.
+    this.tail = Promise.resolve();
+    this.paused = false;
     this.changed = false;
     this.started = this.clock.now();
     this.measuring = true;
   }
 
-  /** When the last refetch started; -Infinity before the first. */
-  lastStart(): number {
-    return this.started;
+  /** Keep a pending change, even one already waiting on a timer, until the window is in use again. */
+  pause(): void {
+    this.paused = true;
+    this.cancel();
   }
+
+  /** A newly shown window might have crossed midnight. Focus alone only needs missed changes. */
+  resume(shown: boolean): void {
+    this.paused = false;
+    const elapsed = this.clock.now() - this.started >= REFRESH_MS;
+    if (shown && elapsed) this.changed = true;
+    if (!this.changed) return;
+    // Catch up on return without replacing a refresh still loading.
+    if (!this.inflight && (shown || elapsed)) this.due();
+    else this.schedule();
+  }
+
+  /** Run expensive silent reads one at a time. A new view loads independently. */
+  readonly enqueue = <T>(load: (signal: AbortSignal) => Promise<T>, signal: AbortSignal): Promise<T> => {
+    const p = this.tail.then(() => {
+      signal.throwIfAborted();
+      if (this.paused) {
+        // A blur during a refresh leaves the rest for the next focus.
+        this.changed = true;
+        throw new DOMException('Refresh paused', 'AbortError');
+      }
+      return load(signal);
+    });
+    this.tail = p.then(() => {}, () => {});
+    return p;
+  };
 
   /** Counts `p` as a request in flight until it settles, and returns it. Bound, so it can be passed around. */
   readonly track = <T>(p: Promise<T>): Promise<T> => {
@@ -99,6 +131,7 @@ export class RefreshPacer {
   }
 
   private schedule(): void {
+    if (this.paused) return;
     // A refetch still loading schedules the next one when it settles.
     if (this.timer != null || (this.inflight > 0 && this.clock.now() - this.busySince < MAX_WAIT_MS)) return;
     const at = Math.max(this.started + REFRESH_MS, this.ended + Math.min(MAX_WAIT_MS, COST_FACTOR * this.cost));
@@ -109,7 +142,8 @@ export class RefreshPacer {
     }
     this.timer = this.clock.setTimeout(() => {
       this.timer = null;
-      this.due();
+      // Scrolling can bring another block into view during the wait.
+      this.schedule();
     }, wait);
   }
 }
