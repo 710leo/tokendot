@@ -14,7 +14,10 @@ const tokenCookie = "tokendot_token"
 // auth requires the access token on every request, static files included. A
 // browser gets it once through ?token=..., which sets a cookie and redirects
 // to the same URL without the token, so the token does not linger in history.
-func (s *server) auth(next http.Handler) http.Handler {
+//
+// The command line has a token of its own, which opens only the requests that
+// forCLI accepts and is never turned into a cookie.
+func (s *server) auth(next http.Handler, forCLI func(*http.Request) bool) http.Handler {
 	want := []byte(s.Token)
 	ok := func(got string) bool {
 		return subtle.ConstantTimeCompare([]byte(got), want) == 1
@@ -45,9 +48,19 @@ func (s *server) auth(next http.Handler) http.Handler {
 				return
 			}
 		}
-		if h, found := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); found && ok(h) {
-			next.ServeHTTP(w, r)
-			return
+		if h, found := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); found {
+			if ok(h) {
+				next.ServeHTTP(w, r)
+				return
+			}
+			if s.CLIToken != "" && subtle.ConstantTimeCompare([]byte(h), []byte(s.CLIToken)) == 1 {
+				if !forCLI(r) {
+					writeError(w, http.StatusForbidden, codeUserOnly, "only the user can do this, in the TokenDot window")
+					return
+				}
+				next.ServeHTTP(w, r)
+				return
+			}
 		}
 		if c, err := r.Cookie(tokenCookie); err == nil && ok(c.Value) {
 			next.ServeHTTP(w, r)

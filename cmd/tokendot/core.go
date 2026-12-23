@@ -53,6 +53,7 @@ type core struct {
 	prices      *pricing.Table
 	ingest      *ingest.Service
 	detect      *detect.Engine
+	runner      *insight.CLIRunner
 	insight     *insight.Engine
 	codexReset  *codexreset.Client
 	geminiReset *geminireset.Client
@@ -169,7 +170,8 @@ func openCore(ctx context.Context, dataDir string, log *slog.Logger) (*core, err
 	})
 	c.detect = detect.New(st.Reader(), findingStates{st}, prices)
 	// The model analysis stays idle unless the user switched it on in settings.
-	c.insight = insight.New(insight.Options{Store: insightStore{st}, Findings: c.detect, Prices: prices, Logger: log})
+	c.runner = insight.NewCLIRunner(log)
+	c.insight = insight.New(insight.Options{Store: insightStore{st}, Findings: c.detect, Runner: c.runner, Prices: prices, Logger: log})
 	userAgent := fmt.Sprintf("TokenDot/%s (+https://github.com/710leo/tokendot)", version)
 	c.codexReset = codexreset.New(codexreset.Options{
 		CachePath: filepath.Join(c.dataDir, codexreset.CacheFilename),

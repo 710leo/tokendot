@@ -4,7 +4,7 @@
 import type { Agent, Bucket, Origin } from './api-types';
 import { BUCKET_MS, customSpan, dayKey, slotKey, slotSpan } from './time';
 
-export type Page = 'usage' | 'sessions' | 'findings' | 'report' | 'settings' | 'status' | 'popover';
+export type Page = 'usage' | 'sessions' | 'findings' | 'report' | 'evals' | 'settings' | 'status' | 'popover';
 /** A rolling window of hours, today, this week so far, or a number of calendar days ending today. */
 export type Preset = '1h' | '6h' | '24h' | 'today' | 'week' | 7 | 30 | 90;
 /** A preset, or the calendar days from `from` to `to`. */
@@ -28,6 +28,12 @@ export type LimitView = 'period' | 'cumulative';
 export type YieldMeasure = 'tokens' | 'uncached' | 'cost';
 /** A share dialog the main window opens over its page, such as the tray panel's Share asks for. */
 export type Share = '' | 'today';
+
+/** The evals page's sub-pages: the sets, the runs, one run's report and the comparison of past sessions. */
+export type EvalTab = 'sets' | 'runs' | 'report' | 'history';
+/** What the user is doing on it: reviewing a set's tasks one by one, or voting blind on a run's answers. */
+export type EvalAct = '' | 'review' | 'blind';
+export type HistoryDays = 7 | 30 | 90;
 
 export interface HashState {
   page: Page;
@@ -68,6 +74,17 @@ export interface HashState {
   finding: string;
   /** The share dialog open over the page: "today" for today's usage; "" for none. */
   share: Share;
+  /** The evals page's sub-page. */
+  tab: EvalTab;
+  /** The open eval set, or "". */
+  set: string;
+  /** The run whose report is shown, or "" for the newest. */
+  run: string;
+  /** The open task of the set or the run, or "". */
+  task: string;
+  act: EvalAct;
+  /** How many days the comparison of past sessions covers. */
+  days: HistoryDays;
 }
 
 export const DEFAULTS: HashState = {
@@ -96,9 +113,15 @@ export const DEFAULTS: HashState = {
   block: '',
   finding: '',
   share: '',
+  tab: 'sets',
+  set: '',
+  run: '',
+  task: '',
+  act: '',
+  days: 30,
 };
 
-export const PAGES: readonly Page[] = ['usage', 'sessions', 'findings', 'report', 'settings', 'status', 'popover'];
+export const PAGES: readonly Page[] = ['usage', 'sessions', 'findings', 'report', 'evals', 'settings', 'status', 'popover'];
 export const RANGES: readonly Range[] = ['1h', '6h', '24h', 'today', 'week', 7, 30, 90, 'custom'];
 export const SECTIONS: readonly Section[] = ['cost', 'speed', 'quality'];
 export const UNITS: readonly Unit[] = ['tokens', 'cost'];
@@ -112,10 +135,13 @@ export const TABLE_VIEWS: readonly TableView[] = ['total', 'time'];
 export const LIMIT_VIEWS: readonly LimitView[] = ['period', 'cumulative'];
 export const YIELD_MEASURES: readonly YieldMeasure[] = ['tokens', 'uncached', 'cost'];
 export const SHARES: readonly Share[] = ['today'];
+export const EVAL_TABS: readonly EvalTab[] = ['sets', 'runs', 'report', 'history'];
+const EVAL_ACTS: readonly EvalAct[] = ['review', 'blind'];
+export const HISTORY_DAYS: readonly HistoryDays[] = [7, 30, 90];
 
 const PARAM_KEYS = [
   'range', 'from', 'to', 'section', 'unit', 'group', 'by', 'stat', 'agent', 'origin', 'model', 'project', 'view', 'day', 'slot', 'session', 'turn', 'span', 'report',
-  'block', 'finding', 'limitView', 'yieldMeasure', 'share',
+  'block', 'finding', 'limitView', 'yieldMeasure', 'share', 'tab', 'set', 'run', 'task', 'act', 'days',
 ] as const;
 
 /**
@@ -184,6 +210,12 @@ export function decodeHash(hash: string): HashState {
     block: /^[a-z][a-z-]*$/.test(p.get('block') ?? '') ? p.get('block')! : '',
     finding: /^[a-z_]+$/.test(p.get('finding') ?? '') ? p.get('finding')! : '',
     share: pick<Share>(SHARES, p.get('share'), ''),
+    tab: pick(EVAL_TABS, p.get('tab'), DEFAULTS.tab),
+    set: p.get('set') ?? '',
+    run: p.get('run') ?? '',
+    task: p.get('task') ?? '',
+    act: pick<EvalAct>(EVAL_ACTS, p.get('act'), ''),
+    days: HISTORY_DAYS.find(n => String(n) === p.get('days')) ?? DEFAULTS.days,
   };
 }
 

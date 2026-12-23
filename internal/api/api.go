@@ -12,7 +12,9 @@ import (
 
 	"github.com/710leo/tokendot/internal/adapter/claudecode"
 	"github.com/710leo/tokendot/internal/adapter/kimicode"
+	"github.com/710leo/tokendot/internal/agentkit"
 	"github.com/710leo/tokendot/internal/codexreset"
+	"github.com/710leo/tokendot/internal/evals"
 	"github.com/710leo/tokendot/internal/geminireset"
 	"github.com/710leo/tokendot/internal/ingest"
 	"github.com/710leo/tokendot/internal/pricing"
@@ -41,6 +43,10 @@ type Deps struct {
 	DBPath  string
 	// Token is the access token. Required.
 	Token string
+	// CLIToken is the command line's own token. It opens only the endpoints
+	// marked for the command line, so that a coding agent cannot take the
+	// decisions that are the user's. Empty turns command line access off.
+	CLIToken string
 	// Static is the built web interface. Nil serves a short placeholder page.
 	Static fs.FS
 	// RefreshPrices downloads a new built-in price list and installs it. Nil
@@ -71,6 +77,11 @@ type Deps struct {
 	// Insight is the model analysis engine. Nil makes the insight and report
 	// endpoints return 501 and leaves /events with ingest events only.
 	Insight Insight
+	// Evals keeps and runs the eval sets. Nil makes its endpoints return 501.
+	Evals *evals.Engine
+	// Kit installs the command line and the Skill for coding agents. Nil
+	// makes its endpoints return 501.
+	Kit *agentkit.Kit
 	// Statusline reports on the Claude Code status line snapshot. Nil leaves
 	// it out of GET /status.
 	Statusline func(ctx context.Context) claudecode.StatuslineState
@@ -122,6 +133,13 @@ type server struct {
 	// The main window and tray can both ask for quota during an active refresh.
 	agyLimits  limitRefresher
 	kimiLimits limitRefresher
+}
+
+// route is an endpoint with who may use it.
+type route struct {
+	pattern string
+	cli     bool // open to the command line's token too
+	handler http.HandlerFunc
 }
 
 // New returns the handler for the whole local server: the API under /api/v1,
@@ -205,6 +223,21 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("POST /api/v1/reports", s.startReport)
 	mux.HandleFunc("GET /api/v1/reports", s.listReports)
 	mux.HandleFunc("GET /api/v1/reports/{id}", s.getReport)
+	cli := map[string]bool{}
+	engine := func(on bool, list []route) {
+		for _, rt := range list {
+			h := rt.handler
+			if !on {
+				h = func(w http.ResponseWriter, r *http.Request) {
+					writeError(w, http.StatusNotImplemented, codeNotImplemented, "not available")
+				}
+			}
+			mux.HandleFunc(rt.pattern, h)
+			cli[rt.pattern] = rt.cli
+		}
+	}
+	engine(d.Evals != nil, s.evalRoutes())
+	engine(d.Kit != nil, s.kitRoutes())
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, codeNotFound, "no such endpoint")
 	})
@@ -214,7 +247,10 @@ func New(d Deps) http.Handler {
 
 	var h http.Handler = mux
 	h = limitBody(h)
-	h = s.auth(h)
+	h = s.auth(h, func(r *http.Request) bool {
+		_, pattern := mux.Handler(r)
+		return cli[pattern]
+	})
 	h = localOnly(h)
 	h = s.recoverPanics(h)
 	return h

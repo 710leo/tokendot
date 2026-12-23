@@ -34,6 +34,9 @@
   --bad-text: #c2392f;
   --warn: #fab219;
   --critical: #c2392f;
+  /* Added lines and removed lines in a diff, behind the text colors for good and bad. */
+  --diff-add: rgba(0, 99, 0, 0.07);
+  --diff-del: rgba(194, 57, 47, 0.07);
   --skeleton: rgba(20, 20, 19, 0.06);
   --backdrop: rgba(20, 20, 19, 0.18);
   --overlay-shadow: 0 6px 20px rgba(20, 20, 19, 0.10);
@@ -68,6 +71,8 @@
   --good-text: #4cb84c;
   --bad-text: #ee7b7b;
   --critical: #ee7b7b;
+  --diff-add: rgba(120, 200, 120, 0.09);
+  --diff-del: rgba(240, 120, 110, 0.10);
   --skeleton: rgba(250, 249, 245, 0.07);
   --backdrop: rgba(0, 0, 0, 0.5);
   --overlay-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
@@ -88,6 +93,7 @@
     --band-1: #184f95; --band-2: #256abf; --band-3: #3987e5; --band-4: #6da7ec; --band-5: #9ec5f4;
     --part-wait: #184f95;
     --good-text: #4cb84c; --bad-text: #ee7b7b; --critical: #ee7b7b;
+    --diff-add: rgba(120, 200, 120, 0.09); --diff-del: rgba(240, 120, 110, 0.10);
     --skeleton: rgba(250, 249, 245, 0.07);
     --backdrop: rgba(0, 0, 0, 0.5);
     --overlay-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);

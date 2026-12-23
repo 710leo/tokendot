@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+
+	"github.com/710leo/tokendot/internal/evals"
 )
 
 // Error codes of the JSON error body.
@@ -31,6 +33,16 @@ const (
 	// codeUnconfirmedURL: an address that would receive a login token is not
 	// the service's own, and the user has not confirmed it.
 	codeUnconfirmedURL = "unconfirmed_url"
+	// codeUserOnly: the command line asked for a decision that is the user's.
+	codeUserOnly = "user_only"
+	// codeBudgetRequired: a run was asked for without a cost cap. The body
+	// carries the estimate.
+	codeBudgetRequired = "budget_required"
+	// codeValidationFailed: a task of the eval set does not pass validation.
+	codeValidationFailed = "validation_failed"
+	// codeForeignFile: installing the command line would overwrite a file
+	// that TokenDot did not make.
+	codeForeignFile = "foreign_file"
 )
 
 type errorBody struct {
@@ -40,6 +52,8 @@ type errorBody struct {
 type errorDetail struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`
+	// Estimate comes with budget_required only.
+	Estimate *evals.Estimate `json:"estimate,omitempty"`
 }
 
 // apiError is an error whose status and message are safe to send as is.
@@ -60,7 +74,7 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	b, err := json.Marshal(v)
 	if err != nil {
 		status = http.StatusInternalServerError
-		b, _ = json.Marshal(errorBody{errorDetail{codeInternal, "internal error"}})
+		b, _ = json.Marshal(errorBody{errorDetail{Code: codeInternal, Message: "internal error"}})
 	}
 	h := w.Header()
 	h.Set("Content-Type", "application/json; charset=utf-8")
@@ -70,7 +84,7 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 }
 
 func writeError(w http.ResponseWriter, status int, code, msg string) {
-	writeJSON(w, status, errorBody{errorDetail{code, msg}})
+	writeJSON(w, status, errorBody{errorDetail{Code: code, Message: msg}})
 }
 
 // fail writes the response for err. Errors the client caused keep their

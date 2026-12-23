@@ -17,8 +17,10 @@ import (
 	"time"
 
 	"github.com/710leo/tokendot/internal/adapter/kimicode"
+	"github.com/710leo/tokendot/internal/agentkit"
 	"github.com/710leo/tokendot/internal/api"
 	"github.com/710leo/tokendot/internal/detect"
+	"github.com/710leo/tokendot/internal/evals"
 	"github.com/710leo/tokendot/internal/insight"
 	"github.com/710leo/tokendot/internal/store"
 	"github.com/710leo/tokendot/internal/webui"
@@ -44,12 +46,9 @@ func runServe(args []string) error {
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level}))
 
 	if *token == "" {
-		b := make([]byte, 16)
-		if _, err := rand.Read(b); err != nil {
-			return err
-		}
-		*token = hex.EncodeToString(b)
+		*token = randomToken()
 	}
+	cliToken := randomToken()
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -59,6 +58,14 @@ func runServe(args []string) error {
 		return err
 	}
 	defer c.close()
+
+	// Here and not in openCore: a new engine marks unfinished runs as
+	// interrupted, which `doctor` must not do to the app's run.
+	runs := evals.New(ctx, evals.Options{Store: c.store, Prices: c.prices, Runner: c.runner, DataDir: c.dataDir, Logger: log})
+	kit, err := newKit(c)
+	if err != nil {
+		return err
+	}
 
 	var ui fs.FS
 	switch {
@@ -88,6 +95,7 @@ func runServe(args []string) error {
 		Version:            version,
 		DBPath:             c.dbPath,
 		Token:              *token,
+		CLIToken:           cliToken,
 		Static:             ui,
 		RefreshPrices:      c.refreshPrices,
 		RefreshAgyLimits:   c.refreshAgyLimits,
@@ -97,6 +105,8 @@ func runServe(args []string) error {
 		GeminiResetStatus:  c.geminiReset.Get,
 		UpdateStatus:       c.update.Get,
 		UpdateNotes:        c.update.Notes,
+		Evals:              runs,
+		Kit:                kit,
 		Statusline:         c.statusline,
 		Logger:             log,
 	})
@@ -119,6 +129,16 @@ func runServe(args []string) error {
 	ingestDone := make(chan error, 1)
 	go func() { ingestDone <- c.ingest.Run(ctx) }()
 	go c.pruneLoop(ctx)
+	go func() {
+		if err := kit.Refresh(ctx); err != nil {
+			log.Warn("updating the installed command line", "err", err)
+		}
+	}()
+	conn := connection{Port: addr.Port, Token: cliToken, PID: os.Getpid(), Version: version}
+	if err := conn.write(c.dataDir); err != nil {
+		log.Warn("the tokendot command will not find this process", "err", err)
+	}
+	defer conn.remove(c.dataDir)
 
 	// The first stdout line is machine-readable so a parent process can find the server.
 	printJSON(map[string]any{
@@ -146,7 +166,29 @@ func runServe(args []string) error {
 	// A report in progress is abandoned: its model calls are killed with the process group.
 	c.insight.Cancel()
 	c.insight.Wait()
+	// An eval run is cut off too; the next start marks it as interrupted and
+	// the user can continue it.
+	runs.Quit()
 	return err
+}
+
+func randomToken() string {
+	b := make([]byte, 16)
+	_, _ = rand.Read(b) // never fails
+	return hex.EncodeToString(b)
+}
+
+func newKit(c *core) (*agentkit.Kit, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil, err
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return nil, err
+	}
+	return agentkit.New(agentkit.Options{Home: home, Executable: exe, Setting: c.store.Setting, SetSetting: c.store.SetSetting,
+		SearchPath: c.runner.SearchPath, Logger: c.log}), nil
 }
 
 // singleFile is a file system that serves one file from disk as index.html.

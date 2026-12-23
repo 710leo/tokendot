@@ -22,6 +22,7 @@ const RULES: Record<string, Rule> = {
   insight_provider: oneOf('', 'codex', 'claude'),
   insight_review_model: null,
   insight_review_effort: oneOf('', 'low', 'medium', 'high', 'xhigh', 'max'),
+  evals_judge: v => (/^$|^off$|^(claude|codex):.+$/.test(v) ? null : 'must be empty, "off", "claude:<model>" or "codex:<model>"'),
   claude_statusline_file: filePath,
   codex_reset_forecast: oneOf('', 'true', 'false'),
   gemini_reset_reminder: oneOf('', 'true', 'false'),

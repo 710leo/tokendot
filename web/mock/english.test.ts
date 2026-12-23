@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { MockStore } from './data';
 import { CJK, englishReplacer, SAMPLE_PHRASES, sampleReplacer, toEnglish } from './english';
+import { evalsReply } from './evals';
 import { findingsResult } from './findings';
 import { insightPreview, reportById } from './insight';
 import { SAMPLES } from './translations';
+import type { EvalSet } from '../src/lib/api-types';
 
 vi.hoisted(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -39,6 +41,15 @@ describe('English sample text', () => {
     const marks = reportById(store, 'two', now, tz, 'latest')!.dimensions.flatMap(d => d.behaviors.flatMap(b => b.marks));
     expect(marks.some(m => CJK.test(m.quote))).toBe(true);
     expect(chinese(inEnglish(marks))).toEqual([]);
+  });
+
+  it('replaces the Chinese in the eval sets, a task and its result', () => {
+    const get = (path: string) => evalsReply(store, 'normal', { method: 'GET', path, params: new URLSearchParams(), body: {}, now, tz, empty: false, push: () => {} })!.body;
+    const sets = get('/evals/sets') as EvalSet[];
+    const [set, task] = [sets[0]!.id, sets[0]!.tasks[0]!.id];
+    const all = [sets, get(`/evals/sets/${set}/tasks/${task}`), get('/evals/runs'), get('/evals/runs/latest'), get(`/evals/runs/latest/tasks/${task}`), get('/evals/runs/latest/blind'), get('/evals/history'), get('/cli')];
+    expect(CJK.test(JSON.stringify(all))).toBe(true);
+    expect(chinese(inEnglish(all))).toEqual([]);
   });
 
   it('leaves text without Chinese alone', () => {

@@ -1,9 +1,10 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { MISS_CAUSES, TIME_PARTS } from '../lib/api-types';
+import { EVAL_CHECKS, EVAL_FAILS, EVAL_RUN_STATES, EVAL_TIERS, EVAL_VERDICTS, EVAL_WHYS, MISS_CAUSES, TIME_PARTS } from '../lib/api-types';
+import { ROW_FILTERS } from '../lib/evals';
 import { LANGS } from '../lib/format';
-import { AGENTS, GROUPS, ORIGINS, SECTIONS, YIELD_MEASURES } from '../lib/hash';
+import { AGENTS, EVAL_TABS, GROUPS, ORIGINS, SECTIONS, YIELD_MEASURES } from '../lib/hash';
 import { DICTS } from '../lib/i18n';
 
 const en = DICTS.en;
@@ -78,6 +79,25 @@ describe('locale files', () => {
       ...['sampling', 'reviewing', 'writing'].map(x => 'report.step.' + x),
       ...['today', 'yesterday', 'thisWeek', 'lastWeek', 'thisMonth', 'lastMonth'].map(x => 'usage.shortcut.' + x),
       ...LANGS.flatMap(x => ['lang.' + x, 'report.language.' + x]),
+      'nav.evals',
+      ...EVAL_TABS.map(x => 'evals.tab.' + x),
+      ...EVAL_TIERS.map(x => 'evals.tier.' + x),
+      ...EVAL_WHYS.map(x => 'evals.why.' + x),
+      ...EVAL_CHECKS.flatMap(x => [`evals.check.${x}.ok`, `evals.check.${x}.bad`]),
+      ...EVAL_RUN_STATES.map(x => 'evals.state.' + x),
+      ...EVAL_FAILS.map(x => 'evals.fail.' + x),
+      ...EVAL_VERDICTS.map(x => 'evals.verdict.' + x),
+      ...ROW_FILTERS.map(x => 'evals.filter.' + x),
+      ...['busy', 'not_enabled', 'validation_failed', 'foreign_file'].map(x => 'evals.refused.' + x),
+      ...['pending', 'approved', 'rejected'].map(x => 'evals.review.state.' + x),
+      ...['budget', 'rate_limit'].map(x => 'evals.stop.' + x),
+      ...['pending', 'running'].map(x => 'evals.cell.' + x),
+      ...['pass', 'fail', 'none'].map(x => 'evals.tests.' + x),
+      ...['candidate', 'baseline', 'tie', 'none'].map(x => 'evals.winner.' + x),
+      ...['tests', 'human', 'judge'].map(x => 'evals.by.' + x),
+      ...['too_easy', 'suspect', 'too_easyHelp', 'suspectHelp'].map(x => 'evals.flag.' + x),
+      ...['a', 'b', 'tie', 'none'].map(x => 'evals.choice.' + x),
+      ...['new', 'gone'].map(x => 'evals.diff.' + x),
     ];
     expect(need.filter(k => !(k in z))).toEqual([]);
   });

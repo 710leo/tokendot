@@ -6,13 +6,14 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/710leo/tokendot/internal/evals"
 	"github.com/710leo/tokendot/internal/ingest"
 	"github.com/710leo/tokendot/internal/insight"
 )
 
-// events streams ingest events and insight run progress as server-sent
-// events until the client disconnects, the request context ends or either
-// source closes its subscription.
+// events streams ingest events, insight run progress and eval run progress as
+// server-sent events until the client disconnects, the request context ends or
+// one of the sources closes its subscription.
 func (s *server) events(w http.ResponseWriter, r *http.Request) {
 	rc := http.NewResponseController(w)
 	// A server-wide WriteTimeout would otherwise cut every stream after a
@@ -33,6 +34,13 @@ func (s *server) events(w http.ResponseWriter, r *http.Request) {
 		c, unsubscribe := s.Insight.Subscribe()
 		defer unsubscribe()
 		insightCh = c
+	}
+
+	var evalsCh <-chan evals.Run
+	if s.Evals != nil {
+		c, unsubscribe := s.Evals.Subscribe()
+		defer unsubscribe()
+		evalsCh = c
 	}
 
 	h := w.Header()
@@ -68,6 +76,10 @@ func (s *server) events(w http.ResponseWriter, r *http.Request) {
 			// A closed channel means the engine stopped; ending the stream
 			// lets the client's EventSource reconnect and resubscribe.
 			if !ok || send(eventInsight, run) != nil {
+				return
+			}
+		case run, ok := <-evalsCh:
+			if !ok || send(eventEvals, run) != nil {
 				return
 			}
 		case <-tick.C:

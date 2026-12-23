@@ -29,6 +29,10 @@ describe('hash state', () => {
       { ...DEFAULTS, section: 'quality', block: 'tool-health' },
       { ...DEFAULTS, page: 'sessions', range: '24h', slot: '2026-12-08T0500_60' },
       { ...DEFAULTS, page: 'findings', finding: 'tool_failure_loop' },
+      { ...DEFAULTS, page: 'evals' },
+      { ...DEFAULTS, page: 'evals', set: 'daily-1a2b3c', task: 'fix-it-9f', act: 'review' },
+      { ...DEFAULTS, page: 'evals', tab: 'report', run: 'run-1', act: 'blind' },
+      { ...DEFAULTS, page: 'evals', tab: 'history', days: 90 },
     ];
     for (const s of states) expect(decodeHash(encodeHash(s))).toEqual(s);
   });

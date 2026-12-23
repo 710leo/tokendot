@@ -1253,6 +1253,387 @@ export interface InsightPreview {
   sessions: InsightPreviewSession[];
 }
 
+// Evals (internal/evals/contract.go, internal/agentkit).
+
+export type EvalTier = 'easy' | 'medium' | 'hard';
+/** Hardest first, the order of every table. */
+export const EVAL_TIERS: readonly EvalTier[] = ['hard', 'medium', 'easy'];
+
+/** One top-level session a person started that changed files, with its subagents folded in. */
+export interface EvalSession {
+  id: string;
+  agent: Agent;
+  title: string;
+  project_id: number;
+  project: string;
+  model: string;
+  effort: string;
+  tier: EvalTier;
+  started_at: number;
+  last_at: number;
+  active_ms: number;
+  cost_usd: number;
+  tokens: number;
+  human_turns: number;
+  tool_calls: number;
+  lines_changed: number;
+  commits: number;
+  interrupts: number;
+  /** Interruptions, plus prompts after the first file change that made the agent change files again. */
+  corrections: number;
+  /** The model analysis' reading; "" when it was not read. */
+  outcome: string;
+  picked: boolean;
+}
+
+export interface EvalSessionList {
+  schema_version: number;
+  days: number;
+  items: EvalSession[];
+}
+
+export interface EvalHistoryRow {
+  tier: EvalTier | '';
+  agent: Agent | '';
+  model: string;
+  effort: string;
+  project: string;
+  sessions: number;
+  /** Too small a group to read anything into. */
+  few: boolean;
+  /** How many the model analysis read; first_try and rework count among those. */
+  reviewed: number;
+  first_try: number;
+  rework: number;
+  corrections_mean: number;
+  active_ms_median: number;
+  cost_usd_median: number;
+  tokens_median: number;
+  tool_calls_median: number;
+  cost_usd_total: number;
+  lines_changed_total: number;
+}
+
+export interface EvalHistory {
+  schema_version: number;
+  days: number;
+  by: string[];
+  sessions: number;
+  rows: EvalHistoryRow[];
+}
+
+/** Why a session cannot become a task. */
+export const EVAL_WHYS = ['agent', 'no_repo', 'repo_gone', 'file_gone', 'no_start', 'no_reference', 'dirty_start', 'too_large'] as const;
+export type EvalWhy = (typeof EVAL_WHYS)[number];
+
+export interface EvalStart {
+  commit: string;
+  branch: string;
+  exact: boolean;
+}
+
+export interface EvalReference {
+  commit: string;
+  commits: number;
+  others: number;
+  files: number;
+  lines_added: number;
+  lines_removed: number;
+  test_files: string[];
+}
+
+export interface EvalCandidate extends EvalSession {
+  usable: boolean;
+  why: EvalWhy | '';
+  external: boolean;
+  start: EvalStart | null;
+  reference: EvalReference | null;
+}
+
+export interface EvalCandidateList {
+  schema_version: number;
+  days: number;
+  usable: Partial<Record<EvalTier, number>>;
+  excluded: Partial<Record<EvalWhy, number>>;
+  items: EvalCandidate[];
+}
+
+export type EvalReview = 'pending' | 'approved' | 'rejected';
+export const EVAL_CHECKS = ['format', 'snapshot', 'leak', 'prepare', 'tests_at_start', 'tests_on_ref', 'no_tests', 'no_test_files'] as const;
+
+export interface EvalCheck {
+  code: (typeof EVAL_CHECKS)[number];
+  ok: boolean;
+  /** Not ok, but does not stop a run. */
+  warn: boolean;
+  detail: string;
+}
+
+export interface EvalOriginal {
+  active_ms: number;
+  cost_usd: number;
+  tokens: number;
+  tool_calls: number;
+  human_turns: number;
+  corrections: number;
+}
+
+export interface EvalTask {
+  id: string;
+  title: string;
+  tier: EvalTier;
+  session_id: string;
+  project: string;
+  agent: Agent;
+  model: string;
+  effort: string;
+  started_at: number;
+  start: EvalStart;
+  has_tests: boolean;
+  review: EvalReview;
+  reason: string;
+  checked: boolean;
+  valid: boolean;
+  checks: EvalCheck[];
+  dir: string;
+  reviewed_at: number;
+  original: EvalOriginal;
+}
+
+export interface EvalTaskText extends EvalTask {
+  instruction: string;
+  failure_modes: string[];
+  prepare: string;
+  test_script: string;
+  test_files: string[];
+  prompts: string[];
+  /** The reference diff. */
+  reference: string;
+  truncated: boolean;
+}
+
+export interface EvalSet {
+  id: string;
+  name: string;
+  description: string;
+  version: number;
+  created_at: number;
+  created_by: string;
+  dir: string;
+  tasks: EvalTask[];
+  tiers: Partial<Record<EvalTier, number>>;
+  approved: number;
+  rejected: number;
+  valid: number;
+  last_run: string;
+  /** -1 while it is being measured. */
+  bytes: number;
+}
+
+export interface EvalContestant {
+  agent: Agent;
+  model: string;
+  effort: string;
+  version: string;
+}
+
+export const EVAL_RUN_STATES = ['running', 'done', 'stopped', 'paused', 'cancelled', 'interrupted', 'failed'] as const;
+export type EvalRunState = (typeof EVAL_RUN_STATES)[number];
+
+export interface EvalRun {
+  id: string;
+  set_id: string;
+  set_name: string;
+  set_version: number;
+  state: EvalRunState;
+  stop_reason: '' | 'budget' | 'rate_limit';
+  error: string;
+  started_at: number;
+  finished_at: number;
+  /** The first is the baseline. */
+  contestants: EvalContestant[];
+  judge: string;
+  tasks: number;
+  unreviewed: number;
+  cells: number;
+  done: number;
+  failed: number;
+  max_cost_usd: number;
+  cost_usd: number;
+}
+
+export const EVAL_FAILS = ['timeout', 'rate_limit', 'budget', 'cli', 'setup', 'tests'] as const;
+
+export interface EvalCell {
+  contestant: number;
+  state: 'pending' | 'running' | 'done' | 'failed';
+  fail: '' | (typeof EVAL_FAILS)[number];
+  tests: '' | 'pass' | 'fail' | 'none';
+  started_at: number;
+  duration_ms: number;
+  ttft_ms: number | null;
+  tool_calls: number;
+  tokens: number;
+  cost_usd: number | null;
+  files: number;
+  lines_added: number;
+  lines_removed: number;
+}
+
+export type EvalWinner = '' | 'candidate' | 'baseline' | 'tie' | 'none';
+
+export interface EvalPair {
+  candidate: number;
+  judge: EvalWinner;
+  human: EvalWinner;
+  overall: EvalWinner;
+  by: '' | 'tests' | 'human' | 'judge';
+}
+
+export interface EvalResultRow {
+  task_id: string;
+  title: string;
+  tier: EvalTier;
+  session_id: string;
+  approved: boolean;
+  has_tests: boolean;
+  flag: '' | 'too_easy' | 'suspect';
+  cells: EvalCell[];
+  pairs: EvalPair[];
+  original: EvalOriginal;
+}
+
+export const EVAL_VERDICTS = ['better', 'worse', 'tradeoff', 'same', 'few'] as const;
+export type EvalVerdict = (typeof EVAL_VERDICTS)[number];
+
+export interface EvalTierResult {
+  tier: EvalTier;
+  tasks: number;
+  compared: number;
+  verdict: EvalVerdict;
+  with_tests: number;
+  pass_baseline: number;
+  pass_candidate: number;
+  wins: number;
+  ties: number;
+  losses: number;
+  ms_baseline: number;
+  ms_candidate: number;
+  cost_baseline: number;
+  cost_candidate: number;
+  cost_known: boolean;
+}
+
+export interface EvalComparison {
+  candidate: number;
+  tiers: EvalTierResult[];
+  voted: number;
+  agreed: number;
+  judge_doubtful: boolean;
+}
+
+export interface EvalResults {
+  schema_version: number;
+  run: EvalRun;
+  comparisons: EvalComparison[];
+  rows: EvalResultRow[];
+  blind_left: number;
+}
+
+export interface EvalAnswer {
+  diff: string;
+  truncated: boolean;
+  tests: string;
+  error: string;
+}
+
+export interface EvalJudgeNote {
+  candidate: number;
+  agree: boolean;
+  reasons: string[];
+}
+
+export interface EvalTaskResult {
+  run: EvalRun;
+  row: EvalResultRow;
+  instruction: string;
+  failure_modes: string[];
+  start: EvalStart;
+  reference: EvalAnswer;
+  /** By contestant, against the start. */
+  answers: EvalAnswer[];
+  /** By contestant, against the reference. */
+  vs_reference: EvalAnswer[];
+  notes: EvalJudgeNote[];
+}
+
+export interface EvalEstimate {
+  tasks: number;
+  cells: number;
+  cost_usd: number;
+  duration_ms: number;
+  max_cost_usd: number;
+  judge: string;
+  unpriced: boolean;
+  unreviewed: number;
+  skipped: number;
+  invalid: number;
+  contestants: (EvalContestant & { cost_usd: number })[];
+}
+
+export interface EvalCLI {
+  agent: Agent;
+  found: boolean;
+  version: string;
+  models: string[];
+  efforts: string[];
+}
+
+export interface EvalStatus {
+  schema_version: number;
+  enabled: boolean;
+  /** The command lines the user agreed to run tasks with, "claude" and "codex". */
+  recipients: string[];
+  /** Found on this machine but not agreed to. */
+  missing: string[];
+  clis: EvalCLI[];
+  baseline: EvalContestant | null;
+  run: EvalRun | null;
+  sets: number;
+  runs: number;
+  dir: string;
+  bytes: number;
+}
+
+export interface EvalBlind {
+  task_id: string;
+  candidate: number;
+  title: string;
+  tier: EvalTier;
+  instruction: string;
+  a: EvalAnswer;
+  b: EvalAnswer;
+  position: number;
+  total: number;
+}
+
+export type EvalChoice = 'a' | 'b' | 'tie' | 'none';
+
+/** Indexes into the run's contestants. */
+export interface EvalReveal {
+  a: number;
+  b: number;
+}
+
+/** GET /cli: the installed tokendot command and the Skill of each agent. */
+export interface CLIStatus {
+  installed: boolean;
+  command: { path: string; installed: boolean; on_path: boolean };
+  skills: { agent: Agent; path: string; found: boolean; installed: boolean }[];
+  /** The shell line that puts the command on the PATH; "" when it is there, and on Windows. */
+  hint: string;
+}
+
 export interface ApiError {
   error: { code: string; message: string };
 }

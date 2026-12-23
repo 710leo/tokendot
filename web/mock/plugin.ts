@@ -10,6 +10,7 @@
 //   ?mock=no-claude-limits  Claude Code sessions exist, but no status line snapshot or limit rows
 //   ?insight=off|none|two|fail|nocli   model analysis: off; on with no report; on with two
 //                       reports (default); runs fail midway; no command line found
+//   ?evals=none         evals on a first visit: no command line installed, nothing allowed, no sets
 //   ?gemini_reset_state=quiet|rolling_out|applied|confirmed_recent|expired_unconfirmed|unavailable
 //                       Gemini global reset, announced by default once quota has loaded; applied is a
 //                       rollout that the refreshed weekly quota shows has reached the account
@@ -28,11 +29,12 @@ import type { Connect, Plugin } from 'vite';
 import { BUCKETS, MockStore, MEASURES, GROUP_FNS, GROUP_MEASURES, PROJECTS, status, emptyTotals, type Query } from './data';
 import { cacheStats, contextStats, errorStats, habitStats, headSummary, limitStats, limitYield, modelStats, toolRows, turnStats, uploadStats } from './stats';
 import { addDays, startOfDay, validZone } from './tz';
+import { evalsReply, resetEvals } from './evals';
 import { findingsResult, resetFindings, setFindingState } from './findings';
 import { cancelRun, confirmConsent, deleteInsightData, insightPreview, insightStatus, reportById, reportList, resetInsight, startRun, type InsightMode } from './insight';
 import { getSettings, priceList, putPrice, putSettings, overrides, refreshPrices, resetSettings, settings } from './settings';
 import { sampleReplacer, translateSample } from './english';
-import type { CodexResetForecast, GeminiResetEvent, GeminiResetStatus, InsightRun, KimiQuotaSource, RateLimitRow, UpdateNotes, UpdateStatus } from '../src/lib/api-types';
+import type { CodexResetForecast, EvalRun, GeminiResetEvent, GeminiResetStatus, InsightRun, KimiQuotaSource, RateLimitRow, UpdateNotes, UpdateStatus } from '../src/lib/api-types';
 import { isLang, LANGS } from '../src/lib/format';
 
 type Mode = 'normal' | 'backfill' | 'empty' | 'unauthorized' | 'recent' | 'no-claude-limits';
@@ -103,6 +105,10 @@ function readJSON(req: IncomingMessage): Promise<unknown> {
 
 function pushInsight(r: InsightRun): void {
   for (const c of clients) sse(c.res, 'insight', r);
+}
+
+function pushEvals(r: EvalRun): void {
+  for (const c of clients) sse(c.res, 'evals', JSON.parse(JSON.stringify(r, sampleReplacer(settings.get('language') ?? ''))));
 }
 
 function send(res: ServerResponse, code: number, body: unknown, translate = true): void {
@@ -311,6 +317,7 @@ function handle(req: IncomingMessage, res: ServerResponse, next: Connect.NextFun
       delays.clear();
       resetFindings();
       resetInsight();
+      resetEvals();
       resetSettings();
       agyLimits = [];
       kimiLimits = [];
@@ -547,6 +554,14 @@ function handle(req: IncomingMessage, res: ServerResponse, next: Connect.NextFun
         const err = putPrice(model, b);
         return err ? fail(res, 400, 'bad_request', err) : send(res, 200, priceList());
       });
+  }
+  if (/^\/(evals|cli)(\/|$)/.test(path)) {
+    const answer = (body: unknown) => {
+      const mode = resetState(req, url, 'evals') === 'none' ? 'none' : 'normal';
+      const r = evalsReply(store, mode, { method, path, params: url.searchParams, body, now: Date.now(), tz, empty: noData, push: pushEvals })!;
+      send(res, r.code, r.body);
+    };
+    return method === 'POST' ? withBody(answer) : answer({});
   }
   if (path === '/insight/status') return send(res, 200, insightStatus(store, im, now, tz));
   if (path === '/insight/preview') {

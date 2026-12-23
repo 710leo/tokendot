@@ -11,6 +11,7 @@ import { apiGet, apiSend } from '../../lib/api';
 import type { UpdateStatus } from '../../lib/api-types';
 import { fmtDayTime, isLang, LANGS } from '../../lib/format';
 import type { LangPref, ThemePref } from '../../lib/prefs';
+import { CLISection, EvalsSection } from './EvalsSection';
 import { InsightSection } from './InsightSection';
 import { KimiLimitsSection } from './KimiLimitsSection';
 import { LimitsSection } from './LimitsSection';
@@ -42,6 +43,8 @@ export function SettingsPage({ update }: { update: Update }) {
             {/* Prices last of the long sections: the real list runs to 150+ models. */}
             <GeneralSection s={s} save={save} />
             <InsightSection s={s} save={save} />
+            <EvalsSection s={s} save={save} />
+            <CLISection />
             <LimitsSection s={s} save={save} />
             <KimiLimitsSection s={s} save={save} />
             <ResetReminderSection provider="codex" s={s} save={save} />

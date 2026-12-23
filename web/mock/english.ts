@@ -50,6 +50,16 @@ const PAIRS: [string, string][] = [
   ['改完跑一下 go test ./...', 'Run go test ./... when you are done'],
   ['只动 handler，不要改存储层', 'Only touch the handler, leave the storage layer alone'],
   ['这个结论有依据吗？贴一下日志', 'What is that based on? Paste the log'],
+  // Eval sets, a task's request and the judge's reasons (evals.ts).
+  ['我的日常开发任务', 'My everyday tasks'],
+  ['近 30 天里简单、一般、复杂各 5 个任务', '5 simple, 5 medium and 5 complex tasks from the last 30 days'],
+  ['历史错题集', 'Tasks I had to correct'],
+  ['我纠正过 3 次以上的任务', 'Tasks where I stepped in three times or more'],
+  ['最后一页的数量不足一页时，分页接口返回 500，日志里是下标越界。请修好它：最后一页应该返回剩下的条目。只改 handler，不要动存储层，并补上测试。', 'When the last page is not full, the pagination API returns 500 and the log says index out of range. Fix it: the last page should return the items that are left. Only change the handler, not the storage layer, and add a test.'],
+  ['只处理了空列表，最后一页仍然越界', 'Handles only the empty list, so the last page still goes out of range'],
+  ['改动了存储层', 'Changes the storage layer'],
+  ['两份改动都修好了越界。B 补了最后一页的测试，A 没有测试，所以 B 更好。', 'Both changes fix the range error. B adds a test for the last page and A has none, so B is better.'],
+  ['两份改动的行为一致。A 带了测试，改动也更小，所以 A 更好。', 'Both changes behave the same. A comes with a test and is smaller, so A is better.'],
 ];
 
 const range = (from: number, to: number) => String.fromCharCode(from) + '-' + String.fromCharCode(to);

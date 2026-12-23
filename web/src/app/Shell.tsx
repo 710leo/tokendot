@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { HashState, Page } from '../lib/hash';
 import { fmtFullDateTime, fmtInt, fmtTime } from '../lib/format';
+import { EvalsPage } from '../pages/evals/EvalsPage';
 import { SessionsPage } from '../pages/sessions/SessionsPage';
 import { StatusPage } from '../pages/status/StatusPage';
 import { UsagePage } from '../pages/usage/UsagePage';
@@ -39,7 +40,7 @@ export function Shell({ state, update }: { state: HashState; update: Update }) {
               panel, so the window says it too. */}
           <UpdateBanner className="side-new" />
           <nav className="nav" aria-label={t('nav.label')}>
-            {(['usage', 'sessions', 'findings', 'report'] as const).map(p => (
+            {(['usage', 'sessions', 'findings', 'report', 'evals'] as const).map(p => (
               <button key={p} type="button" data-page={p} aria-current={page === p ? 'page' : undefined} onClick={() => go(p)}>
                 {t('nav.' + p)}
                 {p === 'findings' && <NewCount />}
@@ -53,6 +54,7 @@ export function Shell({ state, update }: { state: HashState; update: Update }) {
           {page === 'sessions' && <SessionsPage state={state} update={update} />}
           {page === 'findings' && <FindingsPage state={state} update={update} />}
           {page === 'report' && <ReportPage state={state} update={update} />}
+          {page === 'evals' && <EvalsPage state={state} update={update} />}
           {page === 'settings' && <SettingsPage update={update} />}
           {page === 'status' && <StatusPage />}
         </main>

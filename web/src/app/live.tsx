@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { API_BASE, apiGet, ApiFailure } from '../lib/api';
-import type { IngestEvent, InsightRun, Status } from '../lib/api-types';
+import type { EvalRun, IngestEvent, InsightRun, Status } from '../lib/api-types';
 import { RefreshPacer } from './pacer';
 import { shell } from './shellBridge';
 
@@ -12,12 +12,14 @@ interface Live {
   reloadStatus: () => void;
   /** The latest model-analysis run pushed on the `insight` event, if any arrived. */
   insightRun: InsightRun | null;
+  /** The latest eval run pushed on the `evals` event, if any arrived. */
+  evalRun: EvalRun | null;
   /** Counts a request that follows the tick, so the next tick waits for it and for longer the slower it was. */
   track: <T>(p: Promise<T>) => Promise<T>;
   enqueue: RefreshPacer['enqueue'];
 }
 
-const Ctx = createContext<Live>({ status: null, statusError: null, tick: 0, reloadStatus: () => {}, insightRun: null, track: p => p, enqueue: (load, signal) => load(signal) });
+const Ctx = createContext<Live>({ status: null, statusError: null, tick: 0, reloadStatus: () => {}, insightRun: null, evalRun: null, track: p => p, enqueue: (load, signal) => load(signal) });
 
 // A desktop window can remain visible behind other apps for hours. Only
 // the tray panel needs to refresh as soon as it appears, even before focus.
@@ -30,6 +32,7 @@ export function LiveProvider({ children, panel }: { children: ReactNode; panel: 
   const [statusError, setStatusError] = useState<ApiFailure | null>(null);
   const [tick, setTick] = useState(0);
   const [insightRun, setInsightRun] = useState<InsightRun | null>(null);
+  const [evalRun, setEvalRun] = useState<EvalRun | null>(null);
   const due = useRef(() => {});
   const [pacer] = useState(() => new RefreshPacer(() => due.current()));
 
@@ -75,6 +78,13 @@ export function LiveProvider({ children, panel }: { children: ReactNode; panel: 
         // Ignore a malformed event; the page also polls the status.
       }
     };
+    const onEvals = (ev: MessageEvent<string>) => {
+      try {
+        setEvalRun(JSON.parse(ev.data) as EvalRun);
+      } catch {
+        // As above.
+      }
+    };
     // EventSource hides the HTTP status. A failed stream may mean the token
     // is gone; asking /status lets the 401 handler decide.
     const onError = () => loadStatus();
@@ -84,6 +94,7 @@ export function LiveProvider({ children, panel }: { children: ReactNode; panel: 
       es.addEventListener('ingest', onIngest as EventListener);
       es.addEventListener('changed', onChanged);
       es.addEventListener('insight', onInsight as EventListener);
+      es.addEventListener('evals', onEvals as EventListener);
       es.addEventListener('error', onError);
     };
     const close = () => {
@@ -129,7 +140,7 @@ export function LiveProvider({ children, panel }: { children: ReactNode; panel: 
     };
   }, [pacer, loadStatus, panel]);
 
-  return <Ctx.Provider value={{ status, statusError, tick, reloadStatus: loadStatus, insightRun, track: pacer.track, enqueue: pacer.enqueue }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ status, statusError, tick, reloadStatus: loadStatus, insightRun, evalRun, track: pacer.track, enqueue: pacer.enqueue }}>{children}</Ctx.Provider>;
 }
 
 export function useLive(): Live {

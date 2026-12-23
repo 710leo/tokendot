@@ -15,6 +15,7 @@ TokenDot has three parts: a Go core (`cmd/tokendot`, `internal/`) that reads Cla
 - `cd web && pnpm build:e2e && node e2e/readme-images.mjs` re-records the README images in `docs/images/` from the sample data: a demo GIF per interface language (needs ffmpeg) and the tray, findings and speed screenshots. Run it when the interface those images show changes.
 - `cd web && pnpm dev` runs the interface against the mock API (`web/mock/`). Set `TOKENDOT_API=http://127.0.0.1:<port>` to proxy a real `tokendot serve`.
 - `tokendot serve` and `tokendot doctor` default to the user's real database. Pass `--data-dir <temp dir>` when experimenting.
+- `tokendot sessions`, `stats`, `eval` and `guide` are the command line for the user's coding agents. They call the running core over HTTP and find it through `serve.json` in the data directory. Their `--json` output is a public contract with a `schema_version`. `internal/agentkit/SKILL.md` teaches agents to use them and has to change with them; `tokendot guide` prints it.
 - Use pnpm (v11), not npm or yarn. The Makefile installs with `--frozen-lockfile`.
 - Every tool version is exact and lives in one file, which CI and the release scripts read: Go in the `go` directive of `go.mod` (`go mod edit -go=<x.y.z>`), Node.js in `.node-version`, pnpm in `packageManager` of `web/package.json` and `desktop/package.json` (the same value with its `+sha512.` hash, which corepack checks; run `corepack use pnpm@<x.y.z>` in both directories), Rust in `channel` of `rust-toolchain.toml` (rustup installs it on first use; `release-macos.sh` adds the two Apple targets). `.github/actions/setup` installs them in CI. Release builds restore no cache, and cargo runs with `--locked` there.
 - Workflows use no third-party actions, because the release job holds the signing secrets: only `./.github/actions/...` and GitHub's own `actions/*` pinned to a full commit SHA with the version in a comment (`@<sha> # v7.0.1`). To update one, resolve the release tag to its commit (`gh api repos/actions/<name>/git/ref/tags/<tag>`, and for an annotated tag follow `object.url` to the commit) and change every reference. `python3 tools/check-pins.py` checks all of this and runs in test.yml.
@@ -31,7 +32,9 @@ TokenDot has three parts: a Go core (`cmd/tokendot`, `internal/`) that reads Cla
 - Schema change: add the next `migrate_NNN.sql` and append it to `migrations` in `internal/store/store.go`. Never edit an existing migration.
 - Parsing change: bump the adapter's `Version()` (`internal/adapter/*/`), so stored files are re-read.
 - Dependencies point one way. `adapter/*`, `pricing` and `project` depend only on `model` within the repo. Adapters never touch TokenDot's database, and `store` knows no agent's file format.
-- The database stores numbers, titles and paths, never prompt or response text, except that model analysis reviews and reports may quote prompt excerpts of up to 120 characters. Session content is read from the agent's file on request, masked and not kept.
+- The database stores numbers, titles and paths, never prompt or response text, except that model analysis reviews and reports may quote prompt excerpts of up to 120 characters. Session content is read from the agent's file on request, masked and not kept. Eval sets are the exception on disk: requests, code snapshots, diffs and judge reasons are files under `evals/` in the data directory, and the user can delete them in the settings.
+- The command line has its own token, which opens only routes marked `cli: true` in `internal/api`; everything else answers `user_only`. Approving tasks, blind votes, allowing re-runs and deleting stay with the user, so never mark those.
+- An eval contestant must not reach the answer: the original repository, TokenDot's data directory and the agents' session folders are denied in `internal/evals/contestant.go`, and the snapshot is a new repository with one commit. Keep it that way when adding a command line.
 - `tokendot serve` reserves the first stdout line for the listening notice, which the desktop shell parses. Logs go to stderr.
 
 ## Store performance (modernc SQLite, pure Go)
@@ -51,7 +54,7 @@ TokenDot has three parts: a Go core (`cmd/tokendot`, `internal/`) that reads Cla
 ## Tests
 
 - `testdata/` holds redacted real sessions, and `testdata/expected.json` comes from an independent Python reference (`make fixtures`). Before committing fixtures, run the three leak checks in `tools/fixtures/README.md`.
-- Tests of the `internal/insight` runner must never use the real `$SHELL`. A login shell finds the real `claude`/`codex` and sends real requests, so swap in a fake script.
+- Tests of the `internal/insight` runner must never use the real `$SHELL`. A login shell finds the real `claude`/`codex` and sends real requests, so swap in a fake script. The same goes for `internal/evals`: its tests use the fake `Runner` in `helpers_test.go`.
 
 ## Repository
 

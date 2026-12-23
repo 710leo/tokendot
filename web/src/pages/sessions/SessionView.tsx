@@ -6,7 +6,7 @@ import { ContextLine } from '../../charts/ContextLine';
 import { Block } from '../../components/Block';
 import { Dot } from '../../components/controls';
 import { LinesSkeleton, TableSkeleton } from '../../components/Skeleton';
-import { apiGet } from '../../lib/api';
+import { apiGet, apiSend } from '../../lib/api';
 import type { EventRow, ReportedRow, SessionDetail, TableRow, TurnRow, TurnTexts } from '../../lib/api-types';
 import { slotColor, slotsFor } from '../../lib/colors';
 import { fmtDayTime, fmtFullDateTime, fmtInt, fmtLatency, fmtSpan, fmtTime, fmtTok, fmtUSD, type Translate } from '../../lib/format';
@@ -160,6 +160,7 @@ function SessionBody({ d, texts, textsFailed, current, onTurn }: {
           {d.project && <span className="tag">{d.project}</span>}
           <span>{t('session.startedAt', { time: fmtFullDateTime(d.started_at, lang) })}</span>
           {d.cli_version && <span className="muted">{t('session.version', { v: d.cli_version })}</span>}
+          <EvalPick id={d.id} agent={d.agent} />
         </p>
       </div>
 
@@ -293,6 +294,28 @@ function SessionBody({ d, texts, textsFailed, current, onTurn }: {
         <dd className="mono">{d.file_path}</dd>
       </dl>
     </>
+  );
+}
+
+/** Marks the session as one the user wants in an eval set, so that the agent making the set takes it first. */
+function EvalPick({ id, agent }: { id: string; agent: SessionDetail['agent'] }) {
+  const { t } = useI18n();
+  // Only these two agents can run a task again.
+  const can = agent === 'claude-code' || agent === 'codex';
+  const picks = useResource<string[]>(can ? 'evals-picks' : null, s => apiGet('/evals/picks', undefined, s), { live: false });
+  const [busy, setBusy] = useState(false);
+  if (!can || !picks.data) return null;
+  const on = picks.data.includes(id);
+  const toggle = () => {
+    setBusy(true);
+    apiSend<string[]>(on ? 'DELETE' : 'PUT', '/evals/picks/' + encodeURIComponent(id))
+      .then(picks.set, picks.retry)
+      .finally(() => setBusy(false));
+  };
+  return (
+    <button type="button" className="link-btn" aria-pressed={on} disabled={busy} onClick={toggle} title={t('evals.pick.help')} data-testid="evals-pick">
+      {t(on ? 'evals.pick.on' : 'evals.pick.off')}
+    </button>
   );
 }
 

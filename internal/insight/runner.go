@@ -458,25 +458,8 @@ type claudeResult struct {
 	} `json:"modelUsage"`
 }
 
-// parseClaudeOutput reads the result object. claude prints it as one line,
-// but a login shell's start-up files may have printed before it, so the last
-// JSON object starting a line with "type":"result" is taken. Decoding from
-// the line start also accepts an object that spans lines.
-func parseClaudeOutput(out []byte) (json.RawMessage, CallUsage, error) {
-	var res claudeResult
-	found := false
-	for end := len(out); end > 0 && !found; {
-		start := bytes.LastIndexByte(out[:end-1], '\n') + 1
-		if line := bytes.TrimSpace(out[start:end]); len(line) > 0 && line[0] == '{' {
-			res = claudeResult{}
-			found = json.NewDecoder(bytes.NewReader(out[start:])).Decode(&res) == nil && res.Type == "result"
-		}
-		end = start
-	}
-	if !found {
-		return nil, CallUsage{}, errors.New("insight: claude printed no result object")
-	}
-
+// usage is what the call consumed, over all the models it used.
+func (res *claudeResult) usage() CallUsage {
 	var u CallUsage
 	if len(res.ModelUsage) > 0 {
 		var cost, best float64
@@ -500,7 +483,29 @@ func parseClaudeOutput(out []byte) (json.RawMessage, CallUsage, error) {
 		c := *res.TotalCostUSD
 		u.CostUSD = &c
 	}
+	return u
+}
 
+// parseClaudeOutput reads the result object. claude prints it as one line,
+// but a login shell's start-up files may have printed before it, so the last
+// JSON object starting a line with "type":"result" is taken. Decoding from
+// the line start also accepts an object that spans lines.
+func parseClaudeOutput(out []byte) (json.RawMessage, CallUsage, error) {
+	var res claudeResult
+	found := false
+	for end := len(out); end > 0 && !found; {
+		start := bytes.LastIndexByte(out[:end-1], '\n') + 1
+		if line := bytes.TrimSpace(out[start:end]); len(line) > 0 && line[0] == '{' {
+			res = claudeResult{}
+			found = json.NewDecoder(bytes.NewReader(out[start:])).Decode(&res) == nil && res.Type == "result"
+		}
+		end = start
+	}
+	if !found {
+		return nil, CallUsage{}, errors.New("insight: claude printed no result object")
+	}
+
+	u := res.usage()
 	if res.IsError {
 		return nil, u, fmt.Errorf("insight: claude reported an error (%s): %s", res.Subtype, truncate(res.Result, 200))
 	}

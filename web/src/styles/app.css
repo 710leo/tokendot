@@ -1157,3 +1157,117 @@ pre.pop-err-text { max-height: 220px; overflow-y: auto; }
 .update-hint { padding: 12px 20px 0; border-top: 1px solid var(--line); max-height: 24vh; overflow: auto; }
 .update-actions { justify-content: flex-end; flex-wrap: wrap; }
 .update-actions .btn { height: 30px; padding: 0 14px; }
+
+/* Added: evals. A dialog with a scrolling body, for choices that need more room than a line. */
+.dialog {
+  width: min(520px, calc(100vw - 48px)); padding: 0; color: var(--ink); background: var(--raised);
+  border: 1px solid var(--line-strong); border-radius: 8px; box-shadow: var(--overlay-shadow);
+}
+.dialog.wide { width: min(680px, calc(100vw - 48px)); }
+.dialog::backdrop { background: var(--backdrop); }
+.dialog-content { padding: 14px 20px 4px; overflow-y: auto; line-height: 1.6; }
+.dialog-content > * + * { margin-top: 12px; }
+.dialog input[type="text"], .dialog input[type="number"] {
+  height: 28px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--raised); color: var(--ink); font: inherit; font-size: 12px;
+}
+.dialog input[type="number"] { width: 90px; }
+.consent-list { margin: 0; }
+.consent-list dt { font-weight: 600; }
+.consent-list dd { margin: 0 0 10px; color: var(--ink-2); }
+.consent-clis { display: grid; gap: 6px; margin: 0; padding: 0; border: 0; }
+.consent-clis legend { padding: 0 0 6px; font-weight: 600; }
+.consent-clis label { display: flex; align-items: center; gap: 8px; }
+.consent-clis input { accent-color: var(--ink); }
+.eval-who { display: grid; gap: 8px; justify-items: start; }
+.eval-who-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.eval-who-row .label { min-width: 52px; color: var(--ink-2); }
+.eval-who > .link-btn { margin-left: 60px; }
+.eval-estimate { grid-template-columns: max-content minmax(0, 1fr); gap: 8px 20px; font-variant-numeric: tabular-nums; }
+
+/* Added: how an eval set comes about, as numbered steps. */
+.eval-guide { max-width: 760px; }
+.eval-guide .section-title { margin-top: 32px; font-size: 14px; font-weight: 600; }
+.eval-guide ol { display: grid; gap: 16px; margin: 18px 0 0; padding-left: 20px; }
+.eval-guide li::marker { color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.eval-guide li b { font-weight: 600; }
+.eval-guide li p { margin-top: 4px; }
+.eval-guide .link-btn, .eval-task .link-btn, .session-meta .link-btn, .foot-note .link-btn, .eval-sessions .link-btn { margin-left: 0; }
+
+/* Added: the run in progress. */
+.eval-progress { margin-top: 14px; }
+.eval-progress-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-variant-numeric: tabular-nums; }
+.eval-progress-line .row-actions { margin-left: auto; }
+.eval-progress .meter { margin-top: 10px; }
+.eval-names { display: inline-grid; justify-items: start; }
+.eval-runs td { height: auto; padding-top: 6px; padding-bottom: 6px; }
+
+/* Added: a run's report. */
+.eval-pick { margin: 16px 0 10px; }
+.eval-pick .select-trigger { max-width: 100%; }
+.eval-versus { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.eval-notes { display: grid; gap: 4px; margin: 12px 0 0; padding: 0; list-style: none; font-size: 12px; color: var(--ink-2); }
+.eval-notes li { display: flex; align-items: baseline; gap: 6px; }
+.eval-notes .dot { position: relative; top: -1px; background: var(--warn); }
+.flag.bad .dot { background: var(--critical); }
+.section-actions .help { margin-top: 0; }
+.section-actions > .btn.plain:first-child { margin-left: -10px; }
+.eval-matrix td, table td.eval-result { height: auto; padding-top: 7px; padding-bottom: 7px; }
+.eval-matrix td { vertical-align: top; }
+.eval-matrix .truncate { max-width: 280px; }
+.eval-matrix td small, .eval-result small { display: flex; align-items: center; gap: 6px; margin-top: 2px; font-size: 12px; font-weight: 400; color: var(--ink-2); }
+.eval-matrix td small.muted { color: var(--ink-3); }
+.eval-cell .muted { margin-left: 6px; }
+.eval-more { margin-top: 14px; }
+.eval-more > summary { width: fit-content; color: var(--ink-2); cursor: pointer; }
+.eval-more > summary:hover { color: var(--ink); }
+.eval-more > .io-text, .eval-more > .diff { margin-top: 8px; }
+.eval-list { display: grid; gap: 4px; max-width: 760px; margin: 8px 0 0; padding-left: 18px; color: var(--ink-2); }
+.eval-opinion { max-width: 760px; margin-top: 8px; }
+.eval-opinion .help { max-width: none; }
+
+/* Added: one task, for a review, a report and a blind vote. The actions stay in reach while a long diff scrolls. */
+.eval-task h3 { margin: 14px 0 6px; font-size: 12px; font-weight: 600; color: var(--ink-2); }
+.eval-task .head h2 { margin: 0; }
+.eval-task .session-section > .io-text { margin-top: 8px; }
+.eval-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; margin-top: 20px; align-items: start; }
+.eval-two h2 { margin-bottom: 8px; font-size: 14px; font-weight: 600; }
+.eval-two .diff { margin-top: 0; }
+.eval-prompts { display: grid; gap: 8px; max-height: 420px; overflow: auto; margin: 0; padding: 10px 12px 10px 32px; border-radius: 6px; background: var(--well); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.eval-checks { display: grid; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; }
+.eval-checks li { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 6px; }
+.eval-checks li > span:first-child { color: var(--ink-3); }
+.eval-checks .bad > span:first-child { color: var(--bad-text); }
+.eval-checks .io-text { margin-top: 6px; }
+.eval-bar {
+  position: sticky; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  margin-top: 24px; padding: 12px 0; border-top: 1px solid var(--line); background: var(--surface);
+}
+.eval-bar .btn { height: 30px; padding: 0 12px; }
+.eval-bar kbd { margin-left: 4px; font: 11px/1 ui-monospace, "SF Mono", Menlo, Consolas, monospace; opacity: 0.6; }
+.eval-bar textarea { flex: 1 1 320px; min-height: 30px; padding: 5px 10px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--raised); color: var(--ink); font: inherit; resize: vertical; }
+
+/* Added: a unified diff, a closed or open part per file. */
+.diff { display: grid; gap: 8px; margin-top: 12px; }
+.diff details { min-width: 0; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.diff summary { display: flex; align-items: baseline; gap: 8px; padding: 6px 10px; background: var(--well); cursor: pointer; }
+.diff-count { flex: none; margin-left: auto; font-size: 12px; font-variant-numeric: tabular-nums; }
+.diff pre { margin: 0; max-height: 640px; overflow: auto; padding: 6px 0; font: 12px/1.55 ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+.diff pre span { display: block; min-width: max-content; padding: 0 10px; }
+.diff-add { color: var(--good-text); background: var(--diff-add); }
+.diff-del { color: var(--bad-text); background: var(--diff-del); }
+.diff-hunk { color: var(--ink-3); }
+
+/* Added: the comparison of past sessions, a group of rows per difficulty. */
+.eval-history-head { margin-top: 14px; }
+.eval-group th { padding-top: 14px; color: var(--ink); font-weight: 600; }
+.eval-open { display: inline-flex; align-items: center; gap: 8px; padding: 0; border: 0; background: none; font-weight: 500; }
+.eval-open + small { margin-left: 8px; font-size: 12px; font-weight: 400; }
+.eval-open:hover { text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
+.eval-sub td, tbody tr.eval-sub:hover td { height: auto; padding: 8px 0 12px 16px; background: none; text-align: left; white-space: normal; }
+.eval-sessions { display: grid; gap: 6px; max-height: 320px; overflow: auto; margin: 0; padding: 0; list-style: none; }
+.eval-sessions li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; font-size: 12px; }
+.eval-sessions .link-btn { color: var(--ink); text-align: left; }
+.cli-facts { grid-template-columns: max-content minmax(0, 1fr); margin-top: 10px; }
+@media (max-width: 760px) {
+  .eval-two { grid-template-columns: minmax(0, 1fr); }
+}

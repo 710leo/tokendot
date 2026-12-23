@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { decodeHash, encodeHash, type HashState } from '../lib/hash';
+import { decodeHash, DEFAULTS, encodeHash, type HashState } from '../lib/hash';
 
 export type Update = (patch: Partial<HashState>, opts?: { push?: boolean }) => void;
 
@@ -40,7 +40,8 @@ const PUSHED = 'tokendot.pushed';
 /**
  * A turn belongs to a session and a span to a turn: changing one drops what
  * is under it. A block and a finding are where a link landed, so moving to
- * another section or page drops them too.
+ * another section or page drops them too. On the evals page a sub-page holds a
+ * set or a run, and those hold a task and what is being done with them.
  */
 function cascade(patch: Partial<HashState>): Partial<HashState> {
   const out = { ...patch };
@@ -48,6 +49,18 @@ function cascade(patch: Partial<HashState>): Partial<HashState> {
   if (('session' in patch || 'turn' in patch) && !('span' in patch)) out.span = '';
   if (('section' in patch || 'page' in patch) && !('block' in patch)) out.block = '';
   if ('page' in patch && !('finding' in patch)) out.finding = '';
+  const drop = <K extends 'tab' | 'set' | 'run' | 'task' | 'act'>(k: K) => {
+    if (!(k in patch)) out[k] = DEFAULTS[k];
+  };
+  if ('page' in patch) drop('tab');
+  if ('page' in patch || 'tab' in patch) {
+    drop('set');
+    drop('run');
+  }
+  if ('page' in patch || 'tab' in patch || 'set' in patch || 'run' in patch) {
+    drop('task');
+    drop('act');
+  }
   return out;
 }
 
