@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -45,12 +46,24 @@ func read(t *testing.T, path string) string {
 	return string(b)
 }
 
-func TestInstallAndUninstall(t *testing.T) {
+// eachSystem runs a test with the way of installing of Windows, which works
+// everywhere, and with that of the other systems, which needs links.
+func eachSystem(t *testing.T, test func(t *testing.T, windows bool)) {
+	t.Run("windows", func(t *testing.T) { test(t, true) })
+	if runtime.GOOS != "windows" {
+		t.Run("unix", func(t *testing.T) { test(t, false) })
+	}
+}
+
+func TestInstallAndUninstall(t *testing.T) { eachSystem(t, testInstallAndUninstall) }
+
+func testInstallAndUninstall(t *testing.T, windows bool) {
 	k, home := newKit(t, nil)
+	k.o.windows = windows
 	if err := k.Refresh(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if st, err := k.Status(ctx); err != nil || st.Installed || st.Command.Installed || st.Hint == "" {
+	if st, err := k.Status(ctx); err != nil || st.Installed || st.Command.Installed || (st.Hint == "") != windows {
 		t.Fatalf("before: %+v, %v", st, err)
 	}
 	st, err := k.Install(ctx)
@@ -64,7 +77,7 @@ func TestInstallAndUninstall(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(home, ".agents")); !errors.Is(err, os.ErrNotExist) || st.Skills[1].Found {
 		t.Errorf("wrote a Skill for an agent that is not there: %v", err)
 	}
-	if to, _ := os.Readlink(st.Command.Path); to != filepath.Join(home, "App", "tokendot") {
+	if to, _ := os.Readlink(st.Command.Path); !windows && to != filepath.Join(home, "App", "tokendot") {
 		t.Errorf("link to %q", to)
 	}
 	// Installing again, and an update that changed the Skill.
@@ -95,22 +108,31 @@ func TestInstallAndUninstall(t *testing.T) {
 }
 
 func TestInstallLeavesTheUsersFilesAlone(t *testing.T) {
-	for _, path := range []string{".local/bin/tokendot", ".claude/skills/tokendot/SKILL.md"} {
-		k, home := newKit(t, nil)
-		put(t, filepath.Join(home, path), "mine")
+	eachSystem(t, testInstallLeavesTheUsersFilesAlone)
+}
+
+func testInstallLeavesTheUsersFilesAlone(t *testing.T, windows bool) {
+	for _, place := range []func(k *Kit) string{(*Kit).command, func(k *Kit) string { return k.skills()[0].Path }} {
+		k, _ := newKit(t, nil)
+		k.o.windows = windows
+		path := place(k)
+		put(t, path, "mine")
 		if _, err := k.Install(ctx); !errors.Is(err, ErrForeign) {
 			t.Errorf("%s: %v", path, err)
 		}
 		if _, err := k.Uninstall(ctx); err != nil {
 			t.Error(err)
 		}
-		if got := read(t, filepath.Join(home, path)); got != "mine" {
+		if got := read(t, path); got != "mine" {
 			t.Errorf("%s now holds %q", path, got)
 		}
 	}
 }
 
 func TestAppImageIsCopied(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("AppImages are for Linux")
+	}
 	k, home := newKit(t, map[string]string{"APPIMAGE": "/x.AppImage"})
 	st, err := k.Install(ctx)
 	if err != nil {
