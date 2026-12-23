@@ -37,6 +37,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import struct
 import subprocess
 import sys
@@ -717,11 +718,25 @@ def listed_packages(text):
 
 # check
 
+def check_launchers(root):
+    """Mounted images belong to root. Checking access as the builder would
+    miss a launcher that only its owner and group can run."""
+    for rel in ("AppRun", "AppRun.wrapped", "usr/bin/tokendot-desktop", "usr/bin/tokendot"):
+        path = root / rel
+        if not path.is_file():
+            problem(f"{rel} is missing or not a regular file")
+            continue
+        mode = stat.S_IMODE(path.stat().st_mode)
+        if mode & 0o555 != 0o555:
+            problem(f"{rel} has mode {mode:04o}, must be readable and executable by everyone")
+
+
 def check(image_path, same_files):
     dpkg = Dpkg()
     with Image(image_path) as image:
         if image.runtime is not None:
             check_runtime(image.runtime)
+        check_launchers(image.root)
         inv = Inventory(image, dpkg)
         inv.verify_copies()
         list_path = image.root / LIST_FILE

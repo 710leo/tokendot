@@ -65,6 +65,21 @@ reported="$("$desktop/src-tauri/binaries/tokendot-$triple$ext" version)"
 # Remove earlier bundles so each pattern below matches this build only.
 bundle="$desktop/src-tauri/target/release/bundle"
 rm -rf "$bundle"
+if [[ "$os" == linux ]]; then
+  # Tauri downloads AppRun with mode 0770. linuxdeploy can preserve it as
+  # AppRun.wrapped, which ordinary users cannot run on a root-owned mount.
+  # Seed the project-local tools directory (tauri.linux.conf.json) with
+  # the same launcher at 0755 before either AppImage is built.
+  case "$arch" in
+    x86_64) sha256=f30140a43a0a59e46db21bdefdf749b9e9f2c6946e92afabbacf98b8ae73fb4f ;;
+    aarch64) sha256=072f17c0895a85c490282fe5395c5007e5fc75da727e553b3b8fb680feb11578 ;;
+  esac
+  mkdir -p "$bundle"
+  launcher="AppRun-$arch"
+  curl -fsSL --retry 3 "https://github.com/tauri-apps/binary-releases/releases/download/apprun-old/$launcher" -o "$bundle/$launcher"
+  printf '%s  %s\n' "$sha256" "$bundle/$launcher" | sha256sum -c -
+  install -Dm755 "$bundle/$launcher" "$desktop/src-tauri/target/.tauri/$launcher"
+fi
 # The update signing key stays out of the build: sign-update.sh signs the
 # files in dist/ afterwards.
 unset TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PATH TAURI_SIGNING_PRIVATE_KEY_PASSWORD

@@ -56,8 +56,12 @@ the reason.
 The `.deb` and `.rpm` hold only TokenDot's own files, but Tauri's AppImage
 bundler (linuxdeploy and its GTK plugin) copies GTK, WebKitGTK and about two
 hundred other libraries, modules and data files from the build machine into the
-AppImage. `appimage.py` accounts for them. `desktop/scripts/release-bundle.sh`
-runs it in the release workflow's Linux job:
+AppImage. `appimage.py` accounts for them.
+
+Before either build, `desktop/scripts/release-bundle.sh` downloads Tauri's
+AppRun, checks its SHA-256 and installs it in `target/.tauri/` with mode
+`0755`. Tauri's default `0770` can leave ordinary users unable to run the
+root-owned `AppRun.wrapped` in the mounted image. The Linux job then runs:
 
 1. `appimage.py collect <first AppImage> <dir>` puts every file of the image in
    one of three groups: TokenDot's own (`OURS`), written by the bundling tools
@@ -72,7 +76,8 @@ runs it in the release workflow's Linux job:
 3. `appimage.py check <AppImage in dist/> --same-files <dir>/files.tsv` opens
    the released file and fails unless every file is accounted for, every
    listed package has its copyright file, every license text those refer to is
-   there, and the image holds the same files as the first one.
+   there, and the image holds the same files as the first one. It also checks
+   that everyone can read and execute both launchers and both TokenDot binaries.
 
 Both commands fail on a file in no group, on one that two installed files
 could have supplied, and on a copy that differs from the installed file in more
