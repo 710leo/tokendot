@@ -116,6 +116,17 @@ func (k *Kit) command() string {
 	return filepath.Join(k.binDir(), "tokendot")
 }
 
+// commandFiles lists the files that make up the command. On Windows the second
+// one is for Git Bash, which Claude Code uses there and which does not run
+// .cmd files.
+func (k *Kit) commandFiles() []string {
+	p := k.command()
+	if k.o.windows {
+		return []string{p, strings.TrimSuffix(p, ".cmd")}
+	}
+	return []string{p}
+}
+
 // skills lists where each agent looks for the user's Skills.
 func (k *Kit) skills() []Skill {
 	claude := cmp.Or(k.o.Getenv("CLAUDE_CONFIG_DIR"), filepath.Join(k.o.Home, ".claude"))
@@ -180,8 +191,12 @@ func (k *Kit) Install(ctx context.Context) (Status, error) {
 			return Status{}, fmt.Errorf("%w: %s", ErrForeign, s.Path)
 		}
 	}
-	if was == "" && k.foreignCommand() {
-		return Status{}, fmt.Errorf("%w: %s", ErrForeign, k.command())
+	if was == "" {
+		for _, p := range k.commandFiles() {
+			if foreignCommand(p) {
+				return Status{}, fmt.Errorf("%w: %s", ErrForeign, p)
+			}
+		}
 	}
 	mode, err := k.writeCommand()
 	if err != nil {
@@ -200,10 +215,9 @@ func (k *Kit) Install(ctx context.Context) (Status, error) {
 	return k.Status(ctx)
 }
 
-// foreignCommand reports whether the command's place holds something that is
-// not a link to a tokendot program.
-func (k *Kit) foreignCommand() bool {
-	p := k.command()
+// foreignCommand reports whether p holds something that is not a link to a
+// tokendot program.
+func foreignCommand(p string) bool {
 	info, err := os.Lstat(p)
 	if err != nil {
 		return false
@@ -219,15 +233,15 @@ func (k *Kit) writeCommand() (mode string, err error) {
 	if err := os.MkdirAll(k.binDir(), 0o755); err != nil {
 		return "", err
 	}
-	p := k.command()
+	files := k.commandFiles()
+	p := files[0]
 	switch {
 	case k.o.windows:
-		// Links need a privilege on Windows. The second file is for Git Bash,
-		// which Claude Code uses there and which does not run .cmd files.
+		// Links need a privilege on Windows.
 		if err := replaceFile(p, strings.NewReader("@\""+k.o.Executable+"\" %*\r\n"), 0o755); err != nil {
 			return "", err
 		}
-		return modeLink, replaceFile(strings.TrimSuffix(p, ".cmd"),
+		return modeLink, replaceFile(files[1],
 			strings.NewReader("#!/bin/sh\nexec \""+filepath.ToSlash(k.o.Executable)+"\" \"$@\"\n"), 0o755)
 	case k.temporary():
 		f, err := os.Open(k.o.Executable)
@@ -275,11 +289,7 @@ func (k *Kit) Uninstall(ctx context.Context) (Status, error) {
 		return Status{}, err
 	}
 	if was != "" {
-		files := []string{k.command()}
-		if k.o.windows {
-			files = append(files, strings.TrimSuffix(k.command(), ".cmd"))
-		}
-		for _, f := range files {
+		for _, f := range k.commandFiles() {
 			if err := os.Remove(f); err != nil && !errors.Is(err, os.ErrNotExist) {
 				return Status{}, err
 			}

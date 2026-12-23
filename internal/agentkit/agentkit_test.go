@@ -112,13 +112,23 @@ func TestInstallLeavesTheUsersFilesAlone(t *testing.T) {
 }
 
 func testInstallLeavesTheUsersFilesAlone(t *testing.T, windows bool) {
-	for _, place := range []func(k *Kit) string{(*Kit).command, func(k *Kit) string { return k.skills()[0].Path }} {
+	for i := 0; ; i++ {
 		k, _ := newKit(t, nil)
 		k.o.windows = windows
-		path := place(k)
+		places := append(k.commandFiles(), k.skills()[0].Path)
+		if i == len(places) {
+			return
+		}
+		path := places[i]
 		put(t, path, "mine")
-		if _, err := k.Install(ctx); !errors.Is(err, ErrForeign) {
+		if _, err := k.Install(ctx); !errors.Is(err, ErrForeign) || !strings.Contains(err.Error(), path) {
 			t.Errorf("%s: %v", path, err)
+		}
+		// Nothing was written next to it either.
+		for _, p := range places {
+			if _, err := os.Stat(p); p != path && !errors.Is(err, os.ErrNotExist) {
+				t.Errorf("%s was written: %v", p, err)
+			}
 		}
 		if _, err := k.Uninstall(ctx); err != nil {
 			t.Error(err)
