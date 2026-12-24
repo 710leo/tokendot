@@ -18,6 +18,9 @@ import (
 // ErrBadRequest reports an unknown detector, state or time zone.
 var ErrBadRequest = errors.New("detect: bad request")
 
+// ErrDecided reports a finding the user has already decided about.
+var ErrDecided = errors.New("detect: already decided")
+
 // State is the user's decision about one detector, as stored.
 type State struct {
 	Detector  string
@@ -284,7 +287,7 @@ func impactSize(i Impact) float64 {
 	switch i.Kind {
 	case ImpactConfirmed:
 		return i.USD
-	case ImpactEstimated:
+	case ImpactEstimated, ImpactUpperBound:
 		return i.High
 	}
 	return 0

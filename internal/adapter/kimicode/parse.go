@@ -939,6 +939,9 @@ func (p *parser) handleToolCall(ev *loopEvent, ts, off int64) {
 	if added, removed, ok := editLines(ev.Name, ev.Args); ok {
 		p.edits[rawID] = pendingEdit{added: added, removed: removed, has: true}
 	}
+	if kind == model.ToolEdit {
+		tc.Exts = model.EditExts(ev.Args)
+	}
 	p.tools[rawID] = tc
 	p.toolList = append(p.toolList, tc)
 	p.openTool[rawID] = true

@@ -21,6 +21,7 @@ func (s *server) evalRoutes() []route {
 		// Session IDs contain ':' and '/', so the wildcard takes the whole rest.
 		{"GET /api/v1/evals/sessions/{id...}", true, s.evalSession},
 		{"GET /api/v1/evals/history", true, s.evalHistory},
+		{"GET /api/v1/evals/compare", true, s.evalCompare},
 		{"GET /api/v1/evals/candidates", true, s.evalCandidates},
 		{"GET /api/v1/evals/picks", true, s.evalPicks},
 		{"PUT /api/v1/evals/picks/{id...}", false, s.evalPick(true)},
@@ -81,28 +82,37 @@ func (s *server) evalStatus(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) evalSessions(w http.ResponseWriter, r *http.Request) {
-	days, _, err := intParam(r.URL.Query(), "days")
+	tasks, err := s.parseTaskQuery(r)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	list, err := s.Evals.Sessions(r.Context(), int(days))
+	limit, _, err := intParam(r.URL.Query(), "limit")
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	list, err := s.Evals.Sessions(r.Context(), tasks, r.URL.Query().Get("sort"), int(limit))
 	evalsReply(s, w, r, list, err)
 }
 
 func (s *server) evalSession(w http.ResponseWriter, r *http.Request) {
-	d, err := s.Evals.Session(r.Context(), r.PathValue("id"))
-	evalsReply(s, w, r, d, err)
-}
-
-func (s *server) evalHistory(w http.ResponseWriter, r *http.Request) {
-	q := r.URL.Query()
-	days, _, err := intParam(q, "days")
+	text, err := enumParam(r.URL.Query(), "text", []string{"brief", "full"}, false)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	h, err := s.Evals.History(r.Context(), int(days), q.Get("by"))
+	d, err := s.Evals.Session(r.Context(), r.PathValue("id"), text == "full")
+	evalsReply(s, w, r, d, err)
+}
+
+func (s *server) evalHistory(w http.ResponseWriter, r *http.Request) {
+	tasks, err := s.parseTaskQuery(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	h, err := s.Evals.History(r.Context(), tasks, r.URL.Query().Get("by"))
 	evalsReply(s, w, r, h, err)
 }
 

@@ -1,12 +1,15 @@
 package api
 
 import (
+	"fmt"
+	"net/http"
 	"net/url"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/710leo/tokendot/internal/evals"
 	"github.com/710leo/tokendot/internal/model"
 	"github.com/710leo/tokendot/internal/store"
 )
@@ -196,6 +199,59 @@ func parseSessionQuery(q url.Values) (store.SessionQuery, error) {
 		return sq, badRequest("active must be 0 or 1")
 	}
 	return sq, nil
+}
+
+// parseTaskQuery reads which of the user's tasks are meant.
+func (s *server) parseTaskQuery(r *http.Request) (evals.Query, error) {
+	var out evals.Query
+	q := r.URL.Query()
+	days, _, err := intParam(q, "days")
+	if err != nil {
+		return out, err
+	}
+	f, err := s.projectFilter(r)
+	if err != nil {
+		return out, err
+	}
+	return evals.Query{From: f.From, To: f.To, Days: int(days), Project: f.ProjectID, Agent: f.Agent, Model: f.Model,
+		Language: q.Get("language"), Size: q.Get("size")}, nil
+}
+
+// projectFilter is parseFilter that also takes the project by its name or
+// path in the parameter project, which is what a person or an agent knows.
+func (s *server) projectFilter(r *http.Request) (store.Filter, error) {
+	q := r.URL.Query()
+	f, err := parseFilter(q, false)
+	name := strings.TrimSpace(q.Get("project"))
+	if err != nil || name == "" || f.ProjectID != 0 {
+		return f, err
+	}
+	list, err := s.Store.Projects(r.Context())
+	if err != nil {
+		return f, err
+	}
+	var found []store.Project
+	for _, p := range list {
+		if p.Root == name || strconv.FormatInt(p.ID, 10) == name {
+			found = []store.Project{p}
+			break
+		}
+		if strings.EqualFold(p.Name, name) {
+			found = append(found, p)
+		}
+	}
+	switch len(found) {
+	case 0:
+		return f, badRequest("no project is called %q", name)
+	case 1:
+		f.ProjectID = found[0].ID
+		return f, nil
+	}
+	var names []string
+	for _, p := range found {
+		names = append(names, fmt.Sprintf("%d (%s)", p.ID, p.Root))
+	}
+	return f, badRequest("%d projects are called %q; use the number of one: %s", len(found), name, strings.Join(names, ", "))
 }
 
 // intParam reads an integer parameter. An empty value counts as absent.

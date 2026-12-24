@@ -18,9 +18,12 @@ import (
 	"time"
 
 	"github.com/710leo/tokendot/internal/api"
+	"github.com/710leo/tokendot/internal/changes"
+	"github.com/710leo/tokendot/internal/detect"
 	"github.com/710leo/tokendot/internal/evals"
 	"github.com/710leo/tokendot/internal/insight"
 	"github.com/710leo/tokendot/internal/model"
+	"github.com/710leo/tokendot/internal/pricing"
 	"github.com/710leo/tokendot/internal/store"
 )
 
@@ -67,7 +70,14 @@ func startCore(t *testing.T) (dataDir, url string) {
 	}
 	log := slog.New(slog.DiscardHandler)
 	engine := evals.New(ctx, evals.Options{Store: st, Runner: noAgents{}, DataDir: dataDir, Logger: log})
-	srv := httptest.NewServer(api.New(api.Deps{Store: st, Token: "ui", CLIToken: "cli", Evals: engine, Logger: log}))
+	prices, err := pricing.Builtin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	api.IsBadQuery = func(err error) bool { return errors.Is(err, store.ErrBadQuery) }
+	api.IsBadRequest = func(err error) bool { return errors.Is(err, detect.ErrBadRequest) }
+	srv := httptest.NewServer(api.New(api.Deps{Store: st, Token: "ui", CLIToken: "cli", Evals: engine, Logger: log, Prices: prices,
+		Findings: detect.New(st.Reader(), findingStates{st}, prices), Changes: changes.New(changes.Options{Store: st, Home: t.TempDir(), Logger: log})}))
 	t.Cleanup(srv.Close)
 	conn := connection{Port: srv.Listener.Addr().(*net.TCPAddr).Port, Token: "cli", PID: os.Getpid()}
 	if err := conn.write(dataDir); err != nil {
@@ -109,6 +119,25 @@ func TestClient(t *testing.T) {
 	if code, v = tokendot(t, dir, runStats, "--by", "model"); code != 0 || len(v["rows"].([]any)) != 1 {
 		t.Errorf("stats: %d %v", code, v)
 	}
+	// The general questions.
+	if code, v = tokendot(t, dir, runUsage, "--by", "agent", "--bucket", "week", "--project", "W"); code != 0 || len(v["rows"].([]any)) != 1 || v["total"].(map[string]any)["cost_usd"] != 1.5 {
+		t.Errorf("usage: %d %v", code, v)
+	}
+	if code, v = tokendot(t, dir, runFindings, "--days", "7"); code != 0 || v["sessions"] != 1.0 || len(v["signals"].([]any)) == 0 {
+		t.Errorf("findings: %d %v", code, v)
+	}
+	if code, v = tokendot(t, dir, runFindings, "adopt", "unverified_edits"); code != 0 || v["state"] != "adopted" {
+		t.Errorf("findings adopt: %d %v", code, v)
+	}
+	if code, v = tokendot(t, dir, runFindings, "adopt", "unverified_edits"); code != 1 || errorCode(v) != "already_decided" {
+		t.Errorf("findings adopt again: %d %v", code, v)
+	}
+	if code, v = tokendot(t, dir, runChanges); code != 0 || len(v["items"].([]any)) != 0 {
+		t.Errorf("changes: %d %v", code, v)
+	}
+	if code, v = tokendot(t, dir, runCompare, "--at", time.Now().AddDate(0, 0, -1).Format("2006-01-02")); code != 0 || v["enough"] != false || v["changes"] == nil {
+		t.Errorf("compare: %d %v", code, v)
+	}
 	// A bare list and a body without a version are wrapped.
 	if code, v = tokendot(t, dir, runEval, "list"); code != 0 || v["items"] == nil {
 		t.Errorf("eval list: %d %v", code, v)
@@ -122,6 +151,10 @@ func TestClient(t *testing.T) {
 	}{
 		{"unknown session", runSessions, []string{"show", "nope"}, 1, "not_found"},
 		{"bad grouping", runStats, []string{"--by", "color"}, 1, "bad_request"},
+		{"unknown project", runUsage, []string{"--project", "nope"}, 1, "bad_request"},
+		{"unknown finding", runFindings, []string{"adopt", "nope"}, 1, "bad_request"},
+		{"bad time", runUsage, []string{"--from", "yesterday"}, 2, "usage"},
+		{"no time to compare at", runCompare, nil, 2, "usage"},
 		{"unusable session", runEval, []string{"create", "x", "--sessions", "claude-code:a/b c"}, 1, "bad_request"},
 		{"unknown set", runEval, []string{"run", "我的/任务", "--contestants", "claude:a,claude:b"}, 1, "not_found"},
 		{"bad contestant", runEval, []string{"estimate", "x", "--contestants", "gemini:a"}, 2, "usage"},
@@ -176,6 +209,8 @@ func TestClientTokenIsLimited(t *testing.T) {
 		{"DELETE", "/api/v1/evals/data"},
 		{"PUT", "/api/v1/evals/picks/x"},
 		{"PUT", "/api/v1/settings"},
+		{"GET", "/api/v1/findings"},
+		{"POST", "/api/v1/findings/advisor_cost/state"},
 		{"POST", "/api/v1/cli/install"},
 		{"GET", "/api/v1/sessions"},
 		{"GET", "/"},
@@ -197,6 +232,65 @@ func TestClientTokenIsLimited(t *testing.T) {
 	}
 }
 
+// Without --json the commands print tables for a person.
+func TestClientTables(t *testing.T) {
+	dir, _ := startCore(t)
+	for _, c := range []struct {
+		run  func(*client, []string) error
+		args []string
+		want []string
+	}{
+		{runUsage, []string{"--bucket", "day"}, []string{"w · m", "$1.50", "100%", "human $1.50"}},
+		{runSessions, []string{"list"}, []string{"claude-code:a/b c", "small", "About 1 of 1 sessions and 100% of their cost"}},
+		{runSessions, []string{"show", "claude-code:a/b c"}, []string{"Fix it", "waiting for you", "Cannot become a task: no_repo"}},
+		{runStats, nil, []string{"small · claude-code/m", "1 (few)", "a correlation, not an effect"}},
+		{runFindings, nil, []string{"unverified_edits", "do not add up their costs"}},
+		{runCompare, []string{"--at", time.Now().AddDate(0, 0, -1).Format("2006-01-02")}, []string{"cost_usd", "unclear", "too few"}},
+	} {
+		var out, errOut bytes.Buffer
+		cl := &client{out: &out, err: &errOut, ctx: context.Background()}
+		if code := cl.finish(c.run(cl, append(c.args, "--data-dir", dir))); code != 0 {
+			t.Errorf("%v: exit %d, %s", c.args, code, errOut.String())
+		}
+		for _, w := range c.want {
+			if !strings.Contains(out.String(), w) {
+				t.Errorf("%v: no %q in\n%s", c.args, w, out.String())
+			}
+		}
+	}
+}
+
+func TestMoment(t *testing.T) {
+	day := time.Date(2026, 12, 1, 0, 0, 0, 0, time.Local)
+	for _, c := range []struct {
+		in   string
+		end  bool
+		want time.Time
+	}{
+		{"2026-12-01", false, day},
+		{"2026-12-01", true, day.AddDate(0, 0, 1)},
+		{"2026-12-01 14:30", true, day.Add(14*time.Hour + 30*time.Minute)},
+		{"2026-12-01T14:30:05", false, day.Add(14*time.Hour + 30*time.Minute + 5*time.Second)},
+		{"2026-12-01T14:30:00Z", false, time.Date(2026, 12, 1, 14, 30, 0, 0, time.UTC)},
+	} {
+		if got, err := moment(c.in, c.end); err != nil || got != c.want.UnixMilli() {
+			t.Errorf("moment(%q, %v) = %d, %v", c.in, c.end, got, err)
+		}
+	}
+}
+
+func TestReadToken(t *testing.T) {
+	if got, err := readToken(strings.NewReader("abc\nrest")); err != nil || got != "abc" {
+		t.Errorf("got %q, %v", got, err)
+	}
+	// A cut-off line would be another token than the shell uses.
+	for _, in := range []string{"", "\n", "abc", strings.Repeat("x", 5000) + "\n"} {
+		if got, err := readToken(strings.NewReader(in)); err == nil {
+			t.Errorf("%.10q: got %q", in, got)
+		}
+	}
+}
+
 func TestConnectionFile(t *testing.T) {
 	dir := t.TempDir()
 	c := connection{Port: 1, Token: "t", PID: 42}
@@ -213,17 +307,5 @@ func TestConnectionFile(t *testing.T) {
 	c.remove(dir)
 	if _, err := readConnection(dir); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("still there: %v", err)
-	}
-}
-
-func TestReadToken(t *testing.T) {
-	if got, err := readToken(strings.NewReader("abc\nrest")); err != nil || got != "abc" {
-		t.Errorf("got %q, %v", got, err)
-	}
-	// A cut-off line would be another token than the shell uses.
-	for _, in := range []string{"", "\n", "abc", strings.Repeat("x", 5000) + "\n"} {
-		if got, err := readToken(strings.NewReader(in)); err == nil {
-			t.Errorf("%.10q: got %q", in, got)
-		}
 	}
 }

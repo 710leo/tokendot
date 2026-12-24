@@ -33,6 +33,8 @@ type step struct {
 	promptChars                int
 	toolID, tool               string
 	inputHash                  string
+	exts                       string // of the files an edit names
+	added, removed             *int   // lines an edit changes, nil when unknown
 	usage                      usage
 	retries                    []usage
 	turn                       *model.Turn
@@ -110,6 +112,10 @@ func (p *parser) readSteps(ctx context.Context, tx *sql.Tx) error {
 		if args := tool.bytes(3); len(args) > 0 {
 			hash := sha256.Sum256(args)
 			st.inputHash = hex.EncodeToString(hash[:])
+			if toolKind(st.tool) == model.ToolEdit {
+				st.exts = model.EditExts(args)
+				st.added, st.removed = editLines(args)
+			}
 		}
 		st.usage = readUsage(m.sub(9))
 		st.retries = retries(m, 28, st.usage)

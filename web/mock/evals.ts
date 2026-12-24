@@ -3,10 +3,10 @@
 // when the interface starts one. `?evals=none` is a first visit: nothing
 // installed, allowed or made yet.
 import type {
-  Agent, CLIStatus, EvalBlind, EvalCandidateList, EvalCell, EvalCheck, EvalChoice, EvalContestant, EvalEstimate, EvalHistory, EvalPair, EvalResultRow, EvalResults,
-  EvalReview, EvalRun, EvalSession, EvalSet, EvalStatus, EvalTask, EvalTaskResult, EvalTaskText, EvalTier, EvalTierResult, EvalVerdict, EvalWinner, SessionRow,
+  Agent, CLIStatus, EvalBlind, EvalCandidateList, EvalCell, EvalCheck, EvalChoice, EvalContestant, EvalCoverage, EvalEstimate, EvalHistory, EvalPair, EvalResultRow, EvalResults,
+  EvalReview, EvalRun, EvalSession, EvalSessionList, EvalSet, EvalSize, EvalStatus, EvalTask, EvalTaskResult, EvalTaskText, EvalTier, EvalTierResult, EvalVerdict, EvalWinner, SessionRow,
 } from '../src/lib/api-types';
-import { EVAL_TIERS } from '../src/lib/api-types';
+import { EVAL_SIZES, EVAL_TIERS } from '../src/lib/api-types';
 import type { MockStore } from './data';
 import { hash } from './hash';
 import { settings } from './settings';
@@ -66,12 +66,43 @@ const median = (v: number[]): number => {
 
 // ---------------------------------------------------------------- sessions
 
+const sizeOf = (lines: number): EvalSize => (lines <= 0 ? '' : lines <= 50 ? 'small' : lines <= 400 ? 'medium' : 'large');
+const LANGUAGES = [['typescript', 'docs'], ['go'], ['python', 'config'], ['go', 'docs']];
+
+/** A sample session with where its time went and the size of its change. */
+function measured(s: Omit<EvalSession, 'worked_ms' | 'time' | 'unpriced_requests' | 'size' | 'languages'>): EvalSession {
+  const waiting = Math.round(s.active_ms * 0.15 * chance(s.id, 'wait'));
+  const stalled = chance(s.id, 'stall') < 0.1 ? Math.round(s.active_ms * 0.4) : 0;
+  const worked = s.active_ms - waiting - stalled;
+  const tool = Math.round(worked * (0.2 + 0.3 * chance(s.id, 'tool')));
+  const model = Math.round((worked - tool) * 0.9);
+  return {
+    ...s, worked_ms: worked, time: { model_ms: model, tool_ms: tool, waiting_ms: waiting, stalled_ms: stalled, other_ms: worked - tool - model },
+    unpriced_requests: 0, size: sizeOf(s.lines_changed), languages: LANGUAGES[hash(s.id) % LANGUAGES.length]!,
+  };
+}
+
+/** The tasks, with the questions and the scripts' sessions that are none. */
+function coverage(list: EvalSession[]): EvalCoverage {
+  const cost = list.reduce((a, s) => a + (s.cost_usd ?? 0), 0);
+  const questions = Math.round(list.length * 0.8);
+  const scripts = Math.round(list.length * 0.3);
+  return {
+    sessions: list.length, cost_usd: cost, all_sessions: list.length + questions + scripts, all_cost_usd: cost * 1.25, unpriced_requests: 0,
+    excluded: list.length === 0 ? [] : [{ reason: 'no_changes', sessions: questions, cost_usd: cost * 0.15 }, { reason: 'automated', sessions: scripts, cost_usd: cost * 0.1 }],
+  };
+}
+
+function sessionList(list: EvalSession[], days: number, now: number): EvalSessionList {
+  return { schema_version: 1, from: now - days * DAY, to: now, days, coverage: coverage(list), total: list.length, items: list };
+}
+
 function evalSessions(store: MockStore, st: State, days: number, now: number, tz: string): EvalSession[] {
   const rows = store.sessionList({ from: now - days * DAY, to: now }, 5000, '', tz).items.filter(s => s.origin === 'human' && s.title);
   const load = (s: SessionRow) => s.active_ms * (0.5 + chance(s.id, 'load'));
   const byLoad = [...rows].sort((a, b) => load(a) - load(b));
   const tier = new Map(byLoad.map((s, i) => [s.id, (['easy', 'medium', 'hard'] as const)[Math.min(2, Math.floor((i * 3) / byLoad.length))]!]));
-  return rows.map(s => ({
+  return rows.map(s => measured({
     id: s.id, agent: s.agent, title: s.title, project_id: s.project_id, project: s.project, model: s.model, effort: 'high', tier: tier.get(s.id)!,
     started_at: s.started_at, last_at: s.last_at, active_ms: s.active_ms, cost_usd: s.cost_usd, tokens: s.tokens, human_turns: Math.ceil(s.turn_count / 4),
     tool_calls: s.turn_count * 3, lines_changed: Math.round(s.turn_count * 7 * (0.4 + chance(s.id, 'lines'))), commits: 1 + (hash(s.id) % 3), interrupts: s.interrupts,
@@ -96,18 +127,22 @@ function candidates(list: EvalSession[], days: number): EvalCandidateList {
   return out;
 }
 
-function history(list: EvalSession[], days: number): EvalHistory {
+function history(list: EvalSession[], days: number, now: number): EvalHistory {
   const groups = new Map<string, EvalSession[]>();
-  for (const s of list) groups.set([s.tier, s.agent, s.model].join('|'), [...(groups.get([s.tier, s.agent, s.model].join('|')) ?? []), s]);
+  for (const s of list) {
+    const k = [s.size, s.agent, s.model].join('|');
+    groups.set(k, [...(groups.get(k) ?? []), s]);
+  }
   const rows = [...groups.values()].map(g => ({
-    tier: g[0]!.tier, agent: g[0]!.agent, model: g[0]!.model, effort: '', project: '', sessions: g.length, few: g.length < 5,
+    size: g[0]!.size, tier: '' as const, language: '', agent: g[0]!.agent, model: g[0]!.model, effort: '', project: '', sessions: g.length, few: g.length < 5,
     reviewed: g.filter(s => s.outcome).length, first_try: g.filter(s => s.outcome === 'first_try').length, rework: g.filter(s => s.outcome === 'rework').length,
-    corrections_mean: g.reduce((a, s) => a + s.corrections, 0) / g.length, active_ms_median: median(g.map(s => s.active_ms)), cost_usd_median: median(g.map(s => s.cost_usd)),
+    corrections_mean: g.reduce((a, s) => a + s.corrections, 0) / g.length, active_ms_median: median(g.map(s => s.active_ms)), worked_ms_median: median(g.map(s => s.worked_ms)),
+    cost_usd_median: median(g.map(s => s.cost_usd ?? 0)), priced: g.length, unpriced_requests: 0,
     tokens_median: median(g.map(s => s.tokens)), tool_calls_median: median(g.map(s => s.tool_calls)),
-    cost_usd_total: g.reduce((a, s) => a + s.cost_usd, 0), lines_changed_total: g.reduce((a, s) => a + s.lines_changed, 0),
+    cost_usd_total: g.reduce((a, s) => a + (s.cost_usd ?? 0), 0), lines_changed_total: g.reduce((a, s) => a + s.lines_changed, 0),
   }));
-  rows.sort((a, b) => EVAL_TIERS.indexOf(a.tier) - EVAL_TIERS.indexOf(b.tier) || b.sessions - a.sessions);
-  return { schema_version: 1, days, by: ['tier', 'model'], sessions: list.length, rows };
+  rows.sort((a, b) => EVAL_SIZES.indexOf(a.size) - EVAL_SIZES.indexOf(b.size) || b.sessions - a.sessions);
+  return { schema_version: 1, from: now - days * DAY, to: now, days, by: ['size', 'model'], coverage: coverage(list), sessions: list.length, rows };
 }
 
 // -------------------------------------------------------------------- sets
@@ -123,7 +158,7 @@ function task(s: EvalSession, review: EvalReview, kind: 'tests' | 'none' | 'brok
     id: 'task-' + s.id.slice(3), title: s.title, tier: s.tier, session_id: s.id, project: s.project, agent: s.agent, model: s.model, effort: s.effort, started_at: s.started_at,
     start: { commit: hash(s.id).toString(16).padStart(8, '0').repeat(5), branch: 'main', exact: hash(s.id) % 5 > 0 }, has_tests: kind !== 'none', review, reason: '',
     checked: true, valid: kind !== 'broken', checks, dir: '', reviewed_at: review === 'pending' ? 0 : s.last_at + DAY,
-    original: { active_ms: s.active_ms * cut, cost_usd: s.cost_usd * cut, tokens: s.tokens * cut, tool_calls: s.tool_calls, human_turns: s.human_turns, corrections: s.corrections },
+    original: { active_ms: s.worked_ms * cut, cost_usd: (s.cost_usd ?? 0) * cut, tokens: s.tokens * cut, tool_calls: s.tool_calls, human_turns: s.human_turns, corrections: s.corrections },
   };
 }
 
@@ -460,9 +495,9 @@ export function evalsReply(store: MockStore, mode: EvalsMode, r: EvalsRequest): 
       return ok(statusOf(store, st, now, tz));
     case 'sessions':
       if (seg.length > 2) break; // only the command line asks for one session
-      return ok({ schema_version: 1, days, items: list() });
+      return ok(sessionList(list(), days, now));
     case 'history':
-      return ok(history(list(), days));
+      return ok(history(list(), days, now));
     case 'candidates':
       return ok(candidates(list(), days));
     case 'picks':

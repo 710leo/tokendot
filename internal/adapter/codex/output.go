@@ -55,6 +55,39 @@ func patchText(input string) (string, bool) {
 	return input, strings.Contains(input, beginPatch)
 }
 
+const endPatch = "*** End Patch"
+
+// scriptPatches returns the patches inside the script of an exec call. Codex
+// changes files from there, with tools.apply_patch or the apply_patch command,
+// and records no call of its own for it. In a script the patch stands in a
+// template literal as it is, or in a string literal with its newlines escaped,
+// once for each level of quoting. A script that only mentions the format has
+// no file header after the first line, or no end.
+func scriptPatches(script string) []string {
+	var out []string
+	for {
+		i := strings.Index(script, beginPatch)
+		if i < 0 {
+			return out
+		}
+		script = script[i:]
+		n := strings.Index(script, endPatch)
+		if n < 0 {
+			return out
+		}
+		patch := script[:n+len(endPatch)]
+		script = script[n:]
+		rest := patch[len(beginPatch):]
+		if quoted := strings.TrimLeft(rest, `\`); len(quoted) < len(rest) && strings.HasPrefix(quoted, "n") {
+			patch = strings.ReplaceAll(patch, rest[:len(rest)-len(quoted)+1], "\n")
+			rest = patch[len(beginPatch):]
+		}
+		if strings.HasPrefix(strings.TrimLeft(rest, " \r"), "\n*** ") {
+			out = append(out, patch)
+		}
+	}
+}
+
 // patchLines counts the lines a patch adds and removes. Lines of an added
 // file and changed lines of an updated one start with "+" or "-"; the
 // "***" headers and "@@" lines do not. A deleted file lists none of its
@@ -70,7 +103,7 @@ func patchLines(patch string) (added, removed int) {
 		}
 		switch {
 		case strings.HasPrefix(line, "***"):
-			if strings.HasPrefix(line, "*** End Patch") {
+			if strings.HasPrefix(line, endPatch) {
 				return added, removed
 			}
 			deleting = strings.HasPrefix(line, "*** Delete File:")

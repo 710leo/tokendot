@@ -6,20 +6,21 @@ import { Block } from '../../components/Block';
 import { Dot, Segmented } from '../../components/controls';
 import { TableSkeleton } from '../../components/Skeleton';
 import { apiGet } from '../../lib/api';
-import { EVAL_TIERS, type EvalHistory, type EvalHistoryRow, type EvalSession, type EvalSessionList } from '../../lib/api-types';
+import { EVAL_SIZES, type EvalCoverage, type EvalHistory, type EvalHistoryRow, type EvalSession, type EvalSessionList } from '../../lib/api-types';
 import { slotColor, slotsFor } from '../../lib/colors';
+import { fmtShare } from '../../lib/findings';
 import { DASH, fmtDayTime, fmtInt, fmtSpan, fmtUSD } from '../../lib/format';
 import { HISTORY_DAYS, type HashState } from '../../lib/hash';
 import { useSessionReturn } from '../sessions/useSessionReturn';
 
-const keyOf = (r: { tier: string; agent: string; model: string }) => [r.tier, r.agent, r.model].join('|');
+const keyOf = (r: { size: string; agent: string; model: string }) => [r.size, r.agent, r.model].join('|');
 
 /** How the models did in the sessions the user really had with them. Nothing is run again. */
 export function HistoryTab({ state, update }: { state: HashState; update: Update }) {
   const { t } = useI18n();
   const days = state.days;
   const [open, setOpen] = useState('');
-  const res = useResource<EvalHistory>('evals-history:' + days, s => apiGet('/evals/history', { days, by: 'tier,model' }, s), { serial: true });
+  const res = useResource<EvalHistory>('evals-history:' + days, s => apiGet('/evals/history', { days, by: 'size,model' }, s), { serial: true });
   const list = useResource<EvalSessionList>(open ? 'evals-sessions:' + days : null, s => apiGet('/evals/sessions', { days }, s), { live: false });
   const openSession = useSessionReturn(state.session, update, id => document.querySelector<HTMLElement>(`[data-eval-session="${CSS.escape(id)}"]`));
   return (
@@ -33,14 +34,18 @@ export function HistoryTab({ state, update }: { state: HashState; update: Update
           h.rows.length === 0 ? (
             <p className="empty">{t('evals.history.empty', { n: h.days })}</p>
           ) : (
-            <Table h={h} open={open} onToggle={k => setOpen(open === k ? '' : k)} sessions={list.data?.items} onSession={openSession} />
+            <>
+              <Table h={h} open={open} onToggle={k => setOpen(open === k ? '' : k)} sessions={list.data?.items} onSession={openSession} />
+              <Coverage c={h.coverage} />
+            </>
           )
         }
       </Block>
       <details className="eval-more">
         <summary>{t('evals.history.how')}</summary>
         <ul className="eval-list">
-          <li>{t('evals.history.tiers')}</li>
+          <li>{t('evals.history.sizes')}</li>
+          <li>{t('evals.history.worked')}</li>
           <li>{t('evals.history.corrections')}</li>
           <li>{t('evals.history.outcome')}</li>
           <li>{t('evals.history.causal')}</li>
@@ -76,12 +81,12 @@ function Table({ h, open, onToggle, sessions, onSession }: {
             <th>{t('evals.col.sessionCost')}</th>
           </tr>
         </thead>
-        {EVAL_TIERS.map(tier => {
-          const rows = h.rows.filter(r => r.tier === tier);
+        {EVAL_SIZES.map(size => {
+          const rows = h.rows.filter(r => r.size === size);
           if (rows.length === 0) return null;
           return (
-            <tbody key={tier} data-tier={tier}>
-              <tr className="eval-group"><th colSpan={cols} scope="rowgroup">{t('evals.tier.' + tier)}</th></tr>
+            <tbody key={size} data-size={size}>
+              <tr className="eval-group"><th colSpan={cols} scope="rowgroup">{t('evals.size.' + (size || 'unknown'))}</th></tr>
               {rows.map(r => {
                 const k = keyOf(r);
                 return (
@@ -98,8 +103,8 @@ function Table({ h, open, onToggle, sessions, onSession }: {
                       {reviewed && <td>{share(r.first_try, r)}</td>}
                       {reviewed && <td>{share(r.rework, r)}</td>}
                       <td>{r.corrections_mean.toFixed(1)}</td>
-                      <td>{fmtSpan(r.active_ms_median, t)}</td>
-                      <td>{fmtUSD(r.cost_usd_median)}</td>
+                      <td>{fmtSpan(r.worked_ms_median, t)}</td>
+                      <td title={r.cost_usd_median == null ? t('evals.history.noPrice') : undefined}>{fmtUSD(r.cost_usd_median)}</td>
                     </tr>
                     {open === k && (
                       <tr className="eval-sub">
@@ -119,6 +124,19 @@ function Table({ h, open, onToggle, sessions, onSession }: {
   );
 }
 
+/** How much of the period the table is about, so that nobody takes it for everything. */
+function Coverage({ c }: { c: EvalCoverage }) {
+  const { t } = useI18n();
+  const left = c.excluded.map(x => t('evals.excluded.' + x.reason, { n: x.sessions }));
+  return (
+    <p className="help eval-coverage" data-testid="evals-coverage">
+      {t('evals.history.coverage', { n: c.sessions, all: c.all_sessions, share: fmtShare(c.all_cost_usd > 0 ? (c.cost_usd / c.all_cost_usd) * 100 : null) })}
+      {left.length > 0 && ' ' + t('evals.history.excluded', { list: left.join(t('list.sep')) })}
+      {c.unpriced_requests > 0 && ' ' + t('evals.history.unpriced', { n: c.unpriced_requests })}
+    </p>
+  );
+}
+
 const share = (n: number, r: EvalHistoryRow) => (r.reviewed ? `${n}/${r.reviewed}` : DASH);
 
 function Sessions({ list, onSession }: { list: EvalSession[]; onSession: (id: string) => void }) {
@@ -129,7 +147,7 @@ function Sessions({ list, onSession }: { list: EvalSession[]; onSession: (id: st
         <li key={s.id}>
           <button type="button" className="link-btn" data-eval-session={s.id} onClick={() => onSession(s.id)}>{s.title || t('sessions.untitled')}</button>
           <span className="muted">
-            {[s.project, fmtDayTime(s.started_at, lang), fmtSpan(s.active_ms, t), fmtUSD(s.cost_usd), s.corrections > 0 && t('evals.history.corrected', { n: s.corrections })].filter(Boolean).join(' · ')}
+            {[s.project, fmtDayTime(s.started_at, lang), fmtSpan(s.worked_ms, t), fmtUSD(s.cost_usd), s.corrections > 0 && t('evals.history.corrected', { n: s.corrections })].filter(Boolean).join(' · ')}
           </span>
         </li>
       ))}

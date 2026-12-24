@@ -3,11 +3,13 @@ import { useI18n } from '../../app/i18n';
 import { goUp, type Update } from '../../app/route';
 import { useResource } from '../../app/useResource';
 import { ContextLine } from '../../charts/ContextLine';
+import { AskAgent } from '../../components/AskAgent';
 import { Block } from '../../components/Block';
 import { Dot } from '../../components/controls';
 import { LinesSkeleton, TableSkeleton } from '../../components/Skeleton';
 import { apiGet, apiSend } from '../../lib/api';
 import type { EventRow, ReportedRow, SessionDetail, TableRow, TurnRow, TurnTexts } from '../../lib/api-types';
+import { sessionPrompt } from '../../lib/ask';
 import { slotColor, slotsFor } from '../../lib/colors';
 import { fmtDayTime, fmtFullDateTime, fmtInt, fmtLatency, fmtSpan, fmtTime, fmtTok, fmtUSD, type Translate } from '../../lib/format';
 import type { HashState } from '../../lib/hash';
@@ -51,13 +53,13 @@ export function useFocusOnMount<T extends HTMLElement>() {
   return ref;
 }
 
-/** Esc goes up one level, unless the key is meant for a field. */
+/** Esc goes up one level, unless the key is meant for a field or a dialog. */
 function useEscape(onEscape: () => void) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented) return;
       const el = e.target as HTMLElement | null;
-      if (el && (el.tagName === 'INPUT' || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA')) return;
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA' || el.closest('dialog'))) return;
       onEscape();
     };
     document.addEventListener('keydown', onKey);
@@ -161,6 +163,7 @@ function SessionBody({ d, texts, textsFailed, current, onTurn }: {
           <span>{t('session.startedAt', { time: fmtFullDateTime(d.started_at, lang) })}</span>
           {d.cli_version && <span className="muted">{t('session.version', { v: d.cli_version })}</span>}
           <EvalPick id={d.id} agent={d.agent} />
+          <AskAgent prompt={sessionPrompt(d, untitledText(d, t), t)} />
         </p>
       </div>
 

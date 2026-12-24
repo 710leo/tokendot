@@ -256,20 +256,20 @@ func (s *Store) waitedTurns(ctx context.Context, f Filter) ([]waitedTurn, error)
 	return out, err
 }
 
-// interval is a half-open range [from, to) of unix milliseconds.
-type interval struct{ from, to int64 }
+// Interval is a half-open range [From, To) of unix milliseconds.
+type Interval struct{ From, To int64 }
 
 // turnTime is the range of one timed turn and the parts of it its spans
 // cover, already clipped to the range.
 type turnTime struct {
 	start, end             int64
-	ask, tool, model, wait []interval
+	ask, tool, model, wait []Interval
 }
 
 // add clips [from, from+dur) to the turn and keeps what is left in *ivs.
-func (t *turnTime) add(ivs *[]interval, from, dur int64) {
-	iv := interval{max(from, t.start), min(from+dur, t.end)}
-	if iv.from < iv.to {
+func (t *turnTime) add(ivs *[]Interval, from, dur int64) {
+	iv := Interval{max(from, t.start), min(from+dur, t.end)}
+	if iv.From < iv.To {
 		*ivs = append(*ivs, iv)
 	}
 }
@@ -292,30 +292,30 @@ func (t *turnTime) request(from, dur int64, ttft sql.NullInt64) {
 // then one waiting for its first token; what none of them covers is other.
 // The parts are in TimeParts order and add up to the turn's duration.
 func (t *turnTime) split() [5]int64 {
-	ask := covered(t.ask)
-	tool := covered(slices.Concat(t.ask, t.tool))
-	gen := covered(slices.Concat(t.ask, t.tool, t.model))
-	all := covered(slices.Concat(t.ask, t.tool, t.model, t.wait))
+	ask := Covered(t.ask)
+	tool := Covered(slices.Concat(t.ask, t.tool))
+	gen := Covered(slices.Concat(t.ask, t.tool, t.model))
+	all := Covered(slices.Concat(t.ask, t.tool, t.model, t.wait))
 	return [5]int64{all - gen, gen - tool, tool - ask, ask, t.end - t.start - all}
 }
 
-// covered returns the length of the union of ivs, which it sorts.
-func covered(ivs []interval) int64 {
+// Covered returns the length of the union of ivs, which it sorts.
+func Covered(ivs []Interval) int64 {
 	if len(ivs) == 0 {
 		return 0
 	}
-	slices.SortFunc(ivs, func(a, b interval) int { return cmp.Compare(a.from, b.from) })
+	slices.SortFunc(ivs, func(a, b Interval) int { return cmp.Compare(a.From, b.From) })
 	var sum int64
 	cur := ivs[0]
 	for _, iv := range ivs[1:] {
-		if iv.from > cur.to {
-			sum += cur.to - cur.from
+		if iv.From > cur.To {
+			sum += cur.To - cur.From
 			cur = iv
 			continue
 		}
-		cur.to = max(cur.to, iv.to)
+		cur.To = max(cur.To, iv.To)
 	}
-	return sum + cur.to - cur.from
+	return sum + cur.To - cur.From
 }
 
 // spanSlackMS widens the time range the spans of a set of turns are looked

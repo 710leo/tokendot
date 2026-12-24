@@ -29,7 +29,7 @@ func New() *Adapter { return &Adapter{} }
 func (*Adapter) Name() string { return model.AgentDsh }
 
 // Version is bumped whenever parsing changes, so ingest re-reads stored files.
-func (*Adapter) Version() int { return 2 }
+func (*Adapter) Version() int { return 3 }
 
 // HomeDir returns dsh's data directory: DSH_HOME when it is set and not
 // blank, otherwise ~/.dsh. A leading ~ is expanded as dsh does.

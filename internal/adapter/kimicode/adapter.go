@@ -23,7 +23,7 @@ func New() *Adapter { return &Adapter{} }
 func (*Adapter) Name() string { return model.AgentKimiCode }
 
 // Version is bumped whenever parsing changes, so ingest re-reads stored files.
-func (*Adapter) Version() int { return 2 }
+func (*Adapter) Version() int { return 3 }
 
 // HomeDir returns Kimi Code's data directory: KIMI_CODE_HOME when set,
 // otherwise ~/.kimi-code.

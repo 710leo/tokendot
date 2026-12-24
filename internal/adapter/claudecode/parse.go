@@ -560,8 +560,11 @@ func (p *parser) user(u *userLine, result []byte, ts int64, hasTS bool, off int6
 				tc.DurationMS = ptr(max(ts-tc.TS, 0))
 			}
 			if results == 1 {
-				added, removed, commit, pr := readToolResult(result)
+				added, removed, exts, commit, pr := readToolResult(result)
 				tc.LinesAdded, tc.LinesRemoved = added, removed
+				if exts != "" {
+					tc.Exts = exts
+				}
 				// Only commands count as commits and PRs, as for the command
 				// text in assistant.
 				if tc.Kind == model.ToolExec {
@@ -718,6 +721,9 @@ func (p *parser) assistant(a *assistantLine, entrypoint string, ts int64, hasTS 
 			Name: b.Name, Kind: kind, Model: m.Model, Origin: origin,
 			InputHash: hex.EncodeToString(sum[:16]), Verify: verify(cmd),
 			GitCommit: gitCommit(cmd), PRCreate: prCreate(cmd), SrcOff: off,
+		}
+		if kind == model.ToolEdit {
+			tc.Exts = model.EditExts(b.Input)
 		}
 		p.tools[b.ID] = tc
 		p.toolList = append(p.toolList, tc)

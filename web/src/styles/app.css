@@ -781,6 +781,8 @@ table.sessions td { height: 48px; padding-top: 4px; padding-bottom: 4px; }
 .trend-link:hover { color: var(--ink); }
 .actions { display: flex; gap: 6px; flex-wrap: wrap; }
 .decision { display: grid; gap: 6px; }
+/* Added: copies the finding for the user's coding agent. */
+.aside > .link-btn { justify-self: start; }
 .ignore-form { display: grid; gap: 6px; }
 .ignore-form input {
   height: 26px; padding: 0 8px; min-width: 0;
@@ -1191,7 +1193,7 @@ pre.pop-err-text { max-height: 220px; overflow-y: auto; }
 .eval-guide li::marker { color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .eval-guide li b { font-weight: 600; }
 .eval-guide li p { margin-top: 4px; }
-.eval-guide .link-btn, .eval-task .link-btn, .session-meta .link-btn, .foot-note .link-btn, .eval-sessions .link-btn { margin-left: 0; }
+.eval-guide .link-btn, .eval-task .link-btn, .session-meta .link-btn, .foot-note .link-btn, .aside > .link-btn, .eval-sessions .link-btn { margin-left: 0; }
 
 /* Added: the run in progress. */
 .eval-progress { margin-top: 14px; }
@@ -1260,6 +1262,8 @@ pre.pop-err-text { max-height: 220px; overflow-y: auto; }
 /* Added: the comparison of past sessions, a group of rows per difficulty. */
 .eval-history-head { margin-top: 14px; }
 .eval-group th { padding-top: 14px; color: var(--ink); font-weight: 600; }
+.eval-coverage { margin-top: 12px; }
+.dialog-content .help + p { margin-top: 10px; }
 .eval-open { display: inline-flex; align-items: center; gap: 8px; padding: 0; border: 0; background: none; font-weight: 500; }
 .eval-open + small { margin-left: 8px; font-size: 12px; font-weight: 400; }
 .eval-open:hover { text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }

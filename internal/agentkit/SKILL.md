@@ -1,6 +1,6 @@
 ---
 name: tokendot
-description: Query the user's own coding-agent history with the TokenDot command line, and compare models on tasks the user really did. Use when the user asks which model did better on their work, how long or how costly their recent sessions were by model or difficulty, how often they had to correct an agent, or when they want an eval set made from their past tasks and run with a new and an old model.
+description: Answer questions about the user's own use of coding agents with the TokenDot command line, which reads the local history of Claude Code, Codex and others. Use when the user asks where their tokens, money or time went (by project, model, effort or week), which sessions were the slowest or dearest, what was wasted, which model or effort suits their work, how often they had to correct an agent, or whether a change of AGENTS.md, CLAUDE.md or the default model helped. Also use when they want an eval set made from their past tasks and run with a new and an old model.
 ---
 
 <!-- Installed by TokenDot, which rewrites this file when it updates. -->
@@ -11,19 +11,51 @@ TokenDot reads the session files of the coding agents on this machine and keeps 
 
 If `tokendot` is not on the PATH, try `~/.local/bin/tokendot`. Error `not_running` means that the app is not open: ask the user to start it.
 
+What you print becomes part of this conversation and goes to your model's provider: session titles, project names and prompts included. Ask for no more than the question needs, and do not send any of it elsewhere.
+
 ## Look things up (free, read only)
 
-```
-tokendot sessions list --days 30 --json     # one line per task: project, model, effort, tier, time, cost, corrections
-tokendot sessions show <session id> --json  # the user's prompts in order, the start commit, the reference commit
-tokendot stats --by tier,model --days 30 --json   # medians per group; also agent, effort, project
-```
+| Question | Command |
+| --- | --- |
+| Where did tokens and money go? | `tokendot usage --by project,model --days 30 --json` |
+| How did that move over time? | `tokendot usage --by model --bucket week --from 2026-10-01 --json` |
+| Which tasks took longest, or cost most? | `tokendot sessions list --sort worked --limit 10 --json`; also `cost`, `waiting`, `stalled`, `corrections` |
+| What happened in one session? | `tokendot sessions show <session id> --json` |
+| Which model or effort suits this kind of work? | `tokendot stats --by size,model --language go --json`; also `effort`, `language`, `project`, `agent`, `tier` |
+| What was wasted? | `tokendot findings --project <name> --json` |
+| What did I change, and when? | `tokendot changes --json` |
+| Did that change help? | `tokendot compare --at "2026-12-01 14:00" --json` |
 
-- A session is listed when the user started it and it changed files. Subagents are folded in.
-- `tier` is `easy`, `medium` or `hard`. It is relative: the user's sessions of the last 30 days, ranked by size of the change, tool calls, working time, human turns and corrections, and cut into three equal parts.
-- `corrections` counts how often the user interrupted, or asked for another change after files had already been changed.
+All of them but `show` take `--project` (name, folder or number), `--agent` and `--days`; except for `compare`, where `--days` is the length of each side, also `--from` and `--to` instead. Lists print the first 20 rows; `--limit 0` prints all.
+
+### What the numbers mean
+
+- **Usage** counts every request, scripts and subagents too; `origins` splits the total. **Sessions and stats** are about tasks: sessions that the user drove and that changed files. `coverage` says how many sessions and how much of the cost that is, and what was left out. Say so when it is far from everything.
+- A `cost_usd` of `null` means that the model has no price, not that it was free. With `unpriced_requests` above 0 the cost is too low. The user can refresh the prices in the settings.
+- `size` is the lines a task added and removed: `small` up to 50, `medium` up to 400, `large` above, empty when not known. Compare models within one size. `tier` is a relative difficulty, for choosing eval tasks; do not compare models by it, because a model that needs more calls and corrections moves its own tasks up a tier.
+- `worked_ms` is the time to compare. `time` splits a session: `model_ms`, `tool_ms`, `waiting_ms` (for an answer or a permission of the user), `stalled_ms` (a suspected hang: one call beyond 10 minutes, or 10 minutes with nothing recorded) and `other_ms`. `active_ms` is all of it together and says little about the agent's speed. A stalled stretch can also be a long build or a computer that slept: look before you call it a hang.
+- `languages` come from the changed files. They are empty for older sessions whose files the agent already deleted.
+- `corrections` counts how often the user interrupted, or asked for another change after files had already been changed. That can also be the next step of the work, so it is a hint.
 - `outcome`, `first_try` and `rework` exist only when the user switched on model analysis. `reviewed` says for how many sessions.
-- Different models did different tasks here. Report such a difference as a correlation, always with the number of sessions, and say so when `few` is true. Only an eval run compares models on the same tasks.
+- Different models did different tasks here. Report a difference as a correlation, always with the number of sessions, and say so when `few` is true. Only an eval run compares models on the same tasks.
+- `sessions show` cuts prompts and replies to 300 characters. `--full` prints up to 4000 of each: use it only when you need the wording.
+
+### Waste
+
+`tokendot findings` lists signs of waste with the projects and sessions they were found in. There is no waste score, and you should not make one up.
+
+- `impact.kind` says how sure the money is: `confirmed` was spent on it; `estimated` is a range that a change could save; `upper_bound` is what the turns cost altogether, of which some part was of use.
+- The findings overlap: one turn can be in several. Never add up their costs.
+- Open two or three of the `evidence` sessions with `sessions show` before you explain a finding. The rule only says that a pattern is there.
+- `clear` lists what was checked and not found.
+
+### Did a change help?
+
+1. Agree with the user on one change, for example a line in AGENTS.md. Show it to them and write it only after they agree.
+2. If it answers a finding, run `tokendot findings adopt <id>` afterwards. This tells TokenDot to check that finding again after 7 days; `state` then becomes `improved` or `not_improved`. Use it only when the user agreed to act on the finding. `already_decided` means that they decided about it before: leave it.
+3. After a week or more of work, run `tokendot compare --at <time of the change>`. `tokendot changes` has the time: TokenDot notes when instruction files change and when the user goes over to another model or effort.
+4. Read `verdict` for each metric. It compares only tasks with the same agent and model and of a similar size. `unclear` is a full answer: say that the data does not show a difference, not that there is a small one. `enough: false` means too few tasks; name a later date instead of guessing.
+5. `changes` in the answer lists what else changed in these days. When there is more than the one change, say that the effect cannot be told apart.
 
 ## Make an eval set
 
@@ -33,7 +65,7 @@ An eval set is a folder of tasks. Each task has a snapshot of the repository fro
 2. Choose tasks that fit what the user wants to find out. By default take 5 per tier, from different projects, and prefer tasks with `reference.test_files` and with corrections, because easy tasks do not tell models apart. `reference.others` above 0 means that some of the reference commits were not made in the session: check that the diff is still one piece of work. `external` means that the session also deployed something or looked at a server: take it only when the change in the repository stands on its own, and ask only for that part.
 3. `tokendot eval create "<name>" --sessions <id>,<id> --description "<one sentence>" --by "<your name>" --json` makes the set. Each task has a `dir`.
 4. In every task folder:
-   - `instruction.md`: write the request. Read `tokendot sessions show <id>` first. Say what is wanted and every constraint the user stated, in any turn, in the user's language. Do not say how to solve it. Do not name anything that only the finished work has, such as a new function or file, unless the user named it. If the original agent made a mistake that the user corrected, do not warn about it in the request; add it to `failure_modes` in `task.toml` instead.
+   - `instruction.md`: write the request. Read `tokendot sessions show <id> --full` first. Say what is wanted and every constraint the user stated, in any turn, in the user's language. Do not say how to solve it. Do not name anything that only the finished work has, such as a new function or file, unless the user named it. If the original agent made a mistake that the user corrected, do not warn about it in the request; add it to `failure_modes` in `task.toml` instead.
    - `tests/test.sh`: a script that is run in the root of the project and exits 0 only when the work is right. The test files that the user committed are in `tests/files/` and are copied over the project before the script runs. Run only the tests that matter for this task. Leave the script out when nothing can be tested; then a model and the user judge.
    - `task.toml`: `title`, `difficulty`, `failure_modes`, and `prepare`, a command that installs dependencies. Contestants have no network, so everything that the build and the tests download must be fetched by `prepare`. It must not change tracked files.
    - Do not touch `environment/repo` and `solution/`.

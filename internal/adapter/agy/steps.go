@@ -72,7 +72,10 @@ func (p *parser) toolCall(st *step) (model.ToolCall, bool) {
 	t := model.ToolCall{
 		ID: "agy:tool:" + firstText(st.toolID, st.key), SessionID: p.session.ID,
 		TS: st.created, Name: st.tool, Kind: toolKind(st.tool), Origin: p.origin(st),
-		Model: p.models[st.modelID].name, InputHash: st.inputHash,
+		Model: p.models[st.modelID].name, InputHash: st.inputHash, Exts: st.exts,
+	}
+	if st.status == statusDone {
+		t.LinesAdded, t.LinesRemoved = st.added, st.removed
 	}
 	if st.turn != nil {
 		t.TurnID = st.turn.ID

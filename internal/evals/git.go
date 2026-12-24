@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,54 +11,13 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
+
+	"github.com/710leo/tokendot/internal/gitcmd"
 )
 
-// gitTimeout bounds one git command. Archiving a large repository takes the
-// longest.
-const gitTimeout = 2 * time.Minute
-
-// git runs git in dir and returns its standard output. The user's hooks,
-// signing and external diff tools never run: the output is parsed, and a
-// signing prompt would hang.
+// git runs git in dir and returns its standard output.
 func git(ctx context.Context, dir string, env []string, args ...string) ([]byte, error) {
-	return gitInput(ctx, dir, env, nil, args...)
-}
-
-func gitInput(ctx context.Context, dir string, env []string, stdin []byte, args ...string) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(ctx, gitTimeout)
-	defer cancel()
-	pre := []string{"-c", "core.hooksPath=" + os.DevNull, "-c", "commit.gpgsign=false", "-c", "core.quotepath=off",
-		"-c", "core.fsmonitor=false", "-c", "diff.noprefix=false", "-c", "diff.mnemonicPrefix=false", "-c", "color.ui=false"}
-	cmd := exec.CommandContext(ctx, "git", append(pre, args...)...)
-	cmd.Dir = dir
-	cmd.Env = append(cleanGitEnv(), "GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0", "LC_ALL=C")
-	cmd.Env = append(cmd.Env, env...)
-	cmd.WaitDelay = 2 * time.Second
-	if stdin != nil {
-		cmd.Stdin = bytes.NewReader(stdin)
-	}
-	var out, errOut bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &out, &errOut
-	if err := cmd.Run(); err != nil {
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
-		}
-		return nil, fmt.Errorf("git %s: %w: %s", args[0], err, tail(strings.TrimSpace(errOut.String()), 300))
-	}
-	return out.Bytes(), nil
-}
-
-// cleanGitEnv is the environment without the variables that point git at a
-// repository: TokenDot may have been started from inside one.
-func cleanGitEnv() []string {
-	var env []string
-	for _, kv := range os.Environ() {
-		if !strings.HasPrefix(kv, "GIT_") {
-			env = append(env, kv)
-		}
-	}
-	return env
+	return gitcmd.Run(ctx, dir, env, nil, args...)
 }
 
 func gitLine(ctx context.Context, dir string, args ...string) (string, error) {
@@ -298,7 +256,7 @@ func applyPatch(ctx context.Context, dir string, patch []byte) error {
 	if len(bytes.TrimSpace(patch)) == 0 {
 		return nil
 	}
-	_, err := gitInput(ctx, dir, nil, patch, "apply", "--whitespace=nowarn", "--binary", "-")
+	_, err := gitcmd.Run(ctx, dir, nil, patch, "apply", "--whitespace=nowarn", "--binary", "-")
 	return err
 }
 
@@ -322,7 +280,7 @@ func patchTrees(ctx context.Context, repo, base string, from, to []byte) ([]byte
 			return "", err
 		}
 		if len(bytes.TrimSpace(patch)) > 0 {
-			if _, err := gitInput(ctx, repo, env, patch, "apply", "--cached", "--whitespace=nowarn", "--binary", "-"); err != nil {
+			if _, err := gitcmd.Run(ctx, repo, env, patch, "apply", "--cached", "--whitespace=nowarn", "--binary", "-"); err != nil {
 				return "", err
 			}
 		}

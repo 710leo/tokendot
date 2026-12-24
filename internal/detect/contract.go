@@ -18,6 +18,10 @@ const (
 	AdvisorCost         = "advisor_cost"          // share of cost spent on advisor calls
 	UnverifiedEdits     = "unverified_edits"      // code changed without running a check
 	OpenerWithoutAnchor = "opener_without_anchor" // opening prompts with no file, URL, image or error text
+
+	// Only in a Scan. They tell where to look rather than what to change.
+	InterruptedTurns = "interrupted_turns" // turns the user stopped
+	CorrectionTurns  = "correction_turns"  // prompts that made the agent change files again
 )
 
 // Good-pattern IDs.
@@ -49,7 +53,10 @@ const (
 const (
 	ImpactConfirmed = "confirmed" // money already spent that the data shows directly
 	ImpactEstimated = "estimated" // a range that a change could save
-	ImpactNone      = "none"
+	// ImpactUpperBound is what the turns concerned cost altogether, in High.
+	// Part of that work was of use, and nobody can tell how much.
+	ImpactUpperBound = "upper_bound"
+	ImpactNone       = "none"
 )
 
 // Query asks for the findings as of a moment.
@@ -113,6 +120,57 @@ type Evidence struct {
 	Turn      int     `json:"turn"`  // 1-based index of the turn within its session; 0 when unknown
 	Value     float64 `json:"value"` // the detector's own measure for this item
 	Label     string  `json:"label"` // for example a tool name
+}
+
+// ScanQuery asks for the signs of waste in any period, for a coding agent that
+// looks into one project or one month.
+type ScanQuery struct {
+	Query
+	From      int64  `json:"from"` // inclusive, unix ms
+	To        int64  `json:"to"`   // exclusive
+	Agent     string `json:"agent,omitempty"`
+	ProjectID int64  `json:"project_id,omitempty"`
+}
+
+// Scan is the body of GET /findings/scan. The signals overlap: one turn can be
+// interrupted, read-only and in a long session, so their costs must not be
+// added up. There is no score for the same reason.
+type Scan struct {
+	From int64 `json:"from"`
+	To   int64 `json:"to"`
+	// Sessions counts the top-level sessions that started in the period.
+	Sessions int64    `json:"sessions"`
+	Signals  []Signal `json:"signals"` // those with something to show, the most expensive first
+	Clear    []string `json:"clear"`   // the detectors that found nothing
+}
+
+// Signal is what one detector found in the period.
+type Signal struct {
+	ID       string             `json:"id"`
+	Category string             `json:"category"`
+	Unit     string             `json:"unit"`
+	Value    *float64           `json:"value"`
+	Impact   Impact             `json:"impact"`
+	Params   map[string]float64 `json:"params"`
+	Labels   map[string]string  `json:"labels"`
+	Projects []ProjectCount     `json:"projects"` // where it happened, at most 10
+	Evidence []Evidence         `json:"evidence"` // at most 5, strongest first
+	// The user's decision on the finding and how it went since: State is
+	// empty without one. Weeks are the metric over the last four weeks, in
+	// all projects, which is what the recheck looks at.
+	State     string     `json:"state"`
+	AdoptedAt int64      `json:"adopted_at"`
+	Baseline  *float64   `json:"baseline"`
+	Weeks     []*float64 `json:"weeks"`
+}
+
+// ProjectCount is one project's part of a signal.
+type ProjectCount struct {
+	ProjectID int64  `json:"project_id"`
+	Project   string `json:"project"`
+	Count     int    `json:"count"`
+	// USD is the part of the signal's own cost, 0 when it has none.
+	USD float64 `json:"usd"`
 }
 
 // Good is a positive pattern that holds in the current window.

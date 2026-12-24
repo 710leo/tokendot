@@ -23,6 +23,7 @@ import (
 	"github.com/710leo/tokendot/internal/adapter/kimicode"
 	"github.com/710leo/tokendot/internal/adapter/opencode"
 	"github.com/710leo/tokendot/internal/api"
+	"github.com/710leo/tokendot/internal/changes"
 	"github.com/710leo/tokendot/internal/codexreset"
 	"github.com/710leo/tokendot/internal/detect"
 	"github.com/710leo/tokendot/internal/geminireset"
@@ -53,6 +54,7 @@ type core struct {
 	prices      *pricing.Table
 	ingest      *ingest.Service
 	detect      *detect.Engine
+	changes     *changes.Engine
 	runner      *insight.CLIRunner
 	insight     *insight.Engine
 	codexReset  *codexreset.Client
@@ -169,6 +171,12 @@ func openCore(ctx context.Context, dataDir string, log *slog.Logger) (*core, err
 		Logger: log,
 	})
 	c.detect = detect.New(st.Reader(), findingStates{st}, prices)
+	home, err := os.UserHomeDir()
+	if err != nil {
+		st.Close()
+		return nil, err
+	}
+	c.changes = changes.New(changes.Options{Store: st, Home: home, Logger: log})
 	// The model analysis stays idle unless the user switched it on in settings.
 	c.runner = insight.NewCLIRunner(log)
 	c.insight = insight.New(insight.Options{Store: insightStore{st}, Findings: c.detect, Runner: c.runner, Prices: prices, Logger: log})

@@ -117,6 +117,7 @@ func runServe(args []string) error {
 		UpdateStatus:       c.update.Get,
 		UpdateNotes:        c.update.Notes,
 		Evals:              runs,
+		Changes:            c.changes,
 		Kit:                kit,
 		Statusline:         c.statusline,
 		Logger:             log,
@@ -140,6 +141,7 @@ func runServe(args []string) error {
 	ingestDone := make(chan error, 1)
 	go func() { ingestDone <- c.ingest.Run(ctx) }()
 	go c.pruneLoop(ctx)
+	go c.changes.Run(ctx)
 	go func() {
 		if err := kit.Refresh(ctx); err != nil {
 			log.Warn("updating the installed command line", "err", err)

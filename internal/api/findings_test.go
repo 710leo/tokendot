@@ -18,10 +18,12 @@ type fakeFindings struct {
 	err    error
 	result detect.Result
 	habits detect.Habits
+	scan   detect.Scan
 
 	calls     int
 	gotQuery  detect.Query
 	gotHabits detect.HabitQuery
+	gotScan   detect.ScanQuery
 	gotID     string
 	gotState  string
 	gotReason string
@@ -43,6 +45,18 @@ func (f *fakeFindings) Habits(_ context.Context, q detect.HabitQuery) (detect.Ha
 	f.calls++
 	f.gotHabits = q
 	return f.habits, f.err
+}
+
+func (f *fakeFindings) Scan(_ context.Context, q detect.ScanQuery) (detect.Scan, error) {
+	f.calls++
+	f.gotScan = q
+	return f.scan, f.err
+}
+
+func (f *fakeFindings) Adopt(_ context.Context, id string, q detect.Query) (detect.Result, error) {
+	f.calls++
+	f.gotID, f.gotQuery = id, q
+	return f.result, f.err
 }
 
 func newFindingsHandler(ff *fakeFindings) http.Handler {

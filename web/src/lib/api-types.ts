@@ -1255,6 +1255,10 @@ export interface InsightPreview {
 
 // Evals (internal/evals/contract.go, internal/agentkit).
 
+/** By the changed lines: up to 50, up to 400, more. "" when the lines are not known. */
+export type EvalSize = 'small' | 'medium' | 'large' | '';
+/** Largest first, with the unknown ones last. */
+export const EVAL_SIZES: readonly EvalSize[] = ['large', 'medium', 'small', ''];
 export type EvalTier = 'easy' | 'medium' | 'hard';
 /** Hardest first, the order of every table. */
 export const EVAL_TIERS: readonly EvalTier[] = ['hard', 'medium', 'easy'];
@@ -1272,11 +1276,19 @@ export interface EvalSession {
   started_at: number;
   last_at: number;
   active_ms: number;
-  cost_usd: number;
+  /** active_ms without the time that waited for the user and the suspected hangs. */
+  worked_ms: number;
+  time: EvalTimeSplit;
+  /** null when no request has a price; too low when unpriced_requests is above 0. */
+  cost_usd: number | null;
+  unpriced_requests: number;
   tokens: number;
   human_turns: number;
   tool_calls: number;
   lines_changed: number;
+  size: EvalSize;
+  /** Of the changed files, the most edited first. */
+  languages: string[];
   commits: number;
   interrupts: number;
   /** Interruptions, plus prompts after the first file change that made the agent change files again. */
@@ -1286,14 +1298,44 @@ export interface EvalSession {
   picked: boolean;
 }
 
+/** Where the time of the turns went; the parts add up to active_ms. */
+export interface EvalTimeSplit {
+  model_ms: number;
+  tool_ms: number;
+  waiting_ms: number;
+  stalled_ms: number;
+  other_ms: number;
+}
+
+/** How much of the use in the period a result is about. */
+export interface EvalCoverage {
+  sessions: number;
+  cost_usd: number;
+  all_sessions: number;
+  all_cost_usd: number;
+  unpriced_requests: number;
+  excluded: { reason: EvalExcluded; sessions: number; cost_usd: number }[];
+}
+
+export const EVAL_EXCLUDED = ['no_changes', 'automated', 'filtered', 'empty'] as const;
+export type EvalExcluded = (typeof EVAL_EXCLUDED)[number];
+
 export interface EvalSessionList {
   schema_version: number;
+  from: number;
+  to: number;
   days: number;
+  coverage: EvalCoverage;
+  /** items may hold only the first of them. */
+  total: number;
   items: EvalSession[];
 }
 
 export interface EvalHistoryRow {
+  size: EvalSize;
   tier: EvalTier | '';
+  /** The main one of the changed files. */
+  language: string;
   agent: Agent | '';
   model: string;
   effort: string;
@@ -1307,7 +1349,11 @@ export interface EvalHistoryRow {
   rework: number;
   corrections_mean: number;
   active_ms_median: number;
-  cost_usd_median: number;
+  worked_ms_median: number;
+  /** Over the `priced` sessions, whose every request has a price; null without any. */
+  cost_usd_median: number | null;
+  priced: number;
+  unpriced_requests: number;
   tokens_median: number;
   tool_calls_median: number;
   cost_usd_total: number;
@@ -1316,14 +1362,17 @@ export interface EvalHistoryRow {
 
 export interface EvalHistory {
   schema_version: number;
+  from: number;
+  to: number;
   days: number;
   by: string[];
+  coverage: EvalCoverage;
   sessions: number;
   rows: EvalHistoryRow[];
 }
 
 /** Why a session cannot become a task. */
-export const EVAL_WHYS = ['agent', 'no_repo', 'repo_gone', 'file_gone', 'no_start', 'no_reference', 'dirty_start', 'too_large'] as const;
+export const EVAL_WHYS = ['agent', 'no_repo', 'repo_gone', 'file_gone', 'no_start', 'no_reference', 'dirty_start', 'too_large', 'no_task'] as const;
 export type EvalWhy = (typeof EVAL_WHYS)[number];
 
 export interface EvalStart {

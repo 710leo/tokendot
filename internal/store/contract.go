@@ -33,6 +33,9 @@ type API interface {
 	ResetFile(ctx context.Context, path string) error
 	// MarkMissing records that a source file no longer exists. Its data stays.
 	MarkMissing(ctx context.Context, path string, at int64) error
+	// RenameFile moves what is stored of a source file to the name the agent
+	// has given it since, for example when it compressed the file.
+	RenameFile(ctx context.Context, from, to string) error
 	// SetPricer installs the function used to price derived (unrecorded) rows
 	// and to reprice. It must be set before Apply is called.
 	SetPricer(p Pricer)
@@ -51,6 +54,8 @@ type API interface {
 	Summary(ctx context.Context, f Filter) (Summary, error)
 	Series(ctx context.Context, q SeriesQuery) (Series, error)
 	Table(ctx context.Context, q TableQuery) ([]TableRow, error)
+	// Usage adds up requests, tokens and cost by several dimensions at once.
+	Usage(ctx context.Context, q UsageQuery) (Usage, error)
 	Spans(ctx context.Context, q SpanQuery) (SpanStats, error)
 	SpanSeries(ctx context.Context, q SpanSeriesQuery) (Series, error)
 	// Heads returns the numbers of the statistics page's three section heads.

@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"regexp"
 	"strings"
+
+	"github.com/710leo/tokendot/internal/model"
 )
 
 // Output rules: the lines a tool
@@ -75,12 +77,12 @@ type toolResult struct {
 var resultMarkers = [][]byte{[]byte("structuredPatch"), []byte("bashEditDiff"), []byte("gitOperation"), []byte(`"create"`)}
 
 // readToolResult reads the raw toolUseResult of a tool call: the lines it
-// added and removed, nil when it changed nothing that can be counted, and
-// whether git reported a commit or a new pull request. Failed and rejected
+// added and removed, nil when it changed nothing that can be counted, the
+// extensions of the files a command changed, and whether git reported a commit or a new pull request. Failed and rejected
 // calls write a string instead of an object and get nothing.
-func readToolResult(raw []byte) (added, removed *int, commit, pr bool) {
+func readToolResult(raw []byte) (added, removed *int, exts string, commit, pr bool) {
 	if len(raw) == 0 || raw[0] != '{' {
-		return nil, nil, false, false
+		return nil, nil, "", false, false
 	}
 	marked := false
 	for _, m := range resultMarkers {
@@ -91,7 +93,7 @@ func readToolResult(raw []byte) (added, removed *int, commit, pr bool) {
 	}
 	var r toolResult
 	if !marked || !decode(raw, &r) {
-		return nil, nil, false, false
+		return nil, nil, "", false, false
 	}
 	commit = r.GitOperation.Commit != nil
 	pr = r.GitOperation.PR.Action == "created"
@@ -108,13 +110,17 @@ func readToolResult(raw []byte) (added, removed *int, commit, pr bool) {
 	if isObject(r.BashEditDiff) {
 		var d struct {
 			Files []struct {
-				Hunks []hunk `json:"hunks"`
+				FilePath string `json:"filePath"`
+				Hunks    []hunk `json:"hunks"`
 			} `json:"files"`
 		}
 		decode(r.BashEditDiff, &d)
+		var files []string
 		for _, f := range d.Files {
 			hunks = append(hunks, f.Hunks...)
+			files = append(files, f.FilePath)
 		}
+		exts = model.FileExts(files...)
 		counted = true
 	}
 	var a, del int
@@ -139,9 +145,9 @@ func readToolResult(raw []byte) (added, removed *int, commit, pr bool) {
 		counted = true
 	}
 	if !counted {
-		return nil, nil, commit, pr
+		return nil, nil, exts, commit, pr
 	}
-	return &a, &del, commit, pr
+	return &a, &del, exts, commit, pr
 }
 
 // lineCount counts the lines of a file body: a final newline ends the last

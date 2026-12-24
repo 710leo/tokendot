@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/710leo/tokendot/internal/gitcmd"
 	"github.com/710leo/tokendot/internal/insight"
 	"github.com/710leo/tokendot/internal/model"
 	"github.com/710leo/tokendot/internal/pricing"
@@ -51,6 +52,9 @@ type sess struct {
 	tools                             int // further tool calls
 	commitAt                          int64
 	cost                              float64
+	unpriced                          bool   // the model has no price
+	exts                              string // of the changed files
+	minutes                           int64  // of a turn, 1 when 0
 	origin                            model.Origin
 	interrupts                        int
 }
@@ -71,7 +75,7 @@ func addSession(t *testing.T, st *store.Store, s sess) string {
 		s.agent = model.AgentClaudeCode
 	}
 	id := s.agent + ":" + s.id
-	end := s.start + int64(s.turns)*60_000
+	end := s.start + int64(s.turns)*max(s.minutes, 1)*60_000
 	b := store.Batch{
 		File:     store.FileState{Path: s.file, Agent: s.agent, SessionID: id},
 		Sessions: []model.Session{{ID: id, Agent: s.agent, Cwd: s.cwd, Title: "Task " + s.id, StartedAt: s.start, LastAt: end, FilePath: s.file}},
@@ -80,7 +84,7 @@ func addSession(t *testing.T, st *store.Store, s sess) string {
 	if s.root != "" {
 		b.Projects[s.cwd] = store.ProjectInfo{Root: s.root, Name: filepath.Base(s.root), Kind: project.KindRepo}
 	}
-	ok, minute := true, int64(60_000)
+	ok, minute := true, max(s.minutes, 1)*60_000
 	for i := range s.turns {
 		ts := s.start + int64(i)*minute
 		turn := s.turnID(i)
@@ -88,9 +92,12 @@ func addSession(t *testing.T, st *store.Store, s sess) string {
 		b.Turns = append(b.Turns, model.Turn{ID: turn, SessionID: id, Agent: s.agent, StartedAt: ts, DurationMS: &minute, Origin: s.origin, Ended: model.TurnCompleted})
 		b.Requests = append(b.Requests, model.Request{ID: fmt.Sprintf("%s:r%d", id, i), SessionID: id, TurnID: turn, Agent: s.agent, TS: ts + 1000,
 			Model: s.mdl, Effort: s.effort, Origin: s.origin, Kind: model.KindMessage, InputTokens: 10_000, OutputTokens: 1000, CostUSD: &cost})
+		if s.unpriced {
+			b.Requests[i].CostUSD = nil
+		}
 		if i < s.edits {
 			b.ToolCalls = append(b.ToolCalls, model.ToolCall{ID: fmt.Sprintf("%s:e%d", id, i), SessionID: id, TurnID: turn, TS: ts + 2000, Name: "Edit",
-				Kind: model.ToolEdit, Origin: s.origin, OK: &ok, LinesAdded: &s.lines})
+				Kind: model.ToolEdit, Origin: s.origin, OK: &ok, LinesAdded: &s.lines, Exts: s.exts})
 		}
 	}
 	for i := range s.tools {
@@ -122,7 +129,7 @@ func gitRun(t *testing.T, dir string, when time.Time, args ...string) string {
 	cmd := exec.Command("git", args...)
 	cmd.Dir = dir
 	date := fmt.Sprintf("@%d +0000", when.Unix())
-	cmd.Env = append(cleanGitEnv(), "GIT_AUTHOR_NAME=T", "GIT_AUTHOR_EMAIL=t@example.com", "GIT_COMMITTER_NAME=T", "GIT_COMMITTER_EMAIL=t@example.com",
+	cmd.Env = append(gitcmd.CleanEnv(), "GIT_AUTHOR_NAME=T", "GIT_AUTHOR_EMAIL=t@example.com", "GIT_COMMITTER_NAME=T", "GIT_COMMITTER_EMAIL=t@example.com",
 		"GIT_AUTHOR_DATE="+date, "GIT_COMMITTER_DATE="+date, "GIT_CONFIG_GLOBAL="+os.DevNull)
 	out, err := cmd.CombinedOutput()
 	if err != nil {

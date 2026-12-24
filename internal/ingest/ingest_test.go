@@ -55,7 +55,7 @@ func (a *fakeAdapter) Parse(ctx context.Context, f model.SourceFile, r io.Reader
 	a.sinces[f.Path] = append(a.sinces[f.Path], since)
 	a.mu.Unlock()
 
-	stem := strings.TrimSuffix(filepath.Base(f.Path), ".log")
+	stem := strings.TrimSuffix(strings.TrimSuffix(filepath.Base(f.Path), ".z"), ".log")
 	sid := "fake:" + stem
 	var off int64
 	emitted := false
@@ -112,6 +112,7 @@ type fakeStore struct {
 	batches   []store.Batch
 	resets    []string
 	missing   []string
+	renames   []string
 	failApply func(store.Batch) error
 }
 
@@ -180,6 +181,17 @@ func (s *fakeStore) MarkMissing(_ context.Context, path string, at int64) error 
 	st := s.files[path]
 	st.MissingSince = at
 	s.files[path] = st
+	return nil
+}
+
+func (s *fakeStore) RenameFile(_ context.Context, from, to string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.renames = append(s.renames, from+" -> "+to)
+	st := s.files[from]
+	delete(s.files, from)
+	st.Path, st.MissingSince = to, 0
+	s.files[to] = st
 	return nil
 }
 
@@ -894,5 +906,89 @@ func TestCursorSnapshotAdapter(t *testing.T) {
 	}
 	if st := e.store.state(db); st.CommittedOff != 50 || st.MissingSince != 0 {
 		t.Errorf("file state = %+v", st)
+	}
+}
+
+// packedAdapter is a fakeAdapter whose agent may compress a log to .log.z.
+type packedAdapter struct{ *fakeAdapter }
+
+func (a packedAdapter) Match(path string) bool {
+	return a.fakeAdapter.Match(strings.TrimSuffix(path, ".z"))
+}
+
+func (a packedAdapter) OtherName(path string) (string, bool) {
+	if p, ok := strings.CutSuffix(path, ".z"); ok {
+		return p, true
+	}
+	return path + ".z", false
+}
+
+// TestCompressedFile follows one log that its agent compresses and later
+// unpacks again: it stays one file, and is never counted twice or as gone.
+func TestCompressedFile(t *testing.T) {
+	e := newEnv(t)
+	plain := e.write("a.log", "1,10\n2,20\n")
+	packed := plain + ".z"
+	s := e.service(func(o *Options) { o.Adapters = []model.Adapter{packedAdapter{e.ad}} })
+	syncOnce(t, s)
+
+	// Both are there for a moment: the plain one counts.
+	e.write("a.log.z", "1,10\n2,20\n")
+	syncOnce(t, s)
+	s.syncPath(context.Background(), packed)
+	if got := len(e.store.batchesFor(packed)); got != 0 {
+		t.Fatalf("the compressed copy was read next to the plain file: %d batches", got)
+	}
+
+	if err := os.Remove(plain); err != nil {
+		t.Fatal(err)
+	}
+	syncOnce(t, s)
+	bs := e.store.batchesFor(packed)
+	if _, missing := e.store.calls(); len(bs) != 1 || len(missing) != 0 || !slices.Equal(e.store.renames, []string{plain + " -> " + packed}) {
+		t.Fatalf("after compressing: %d batches, missing %v, renames %v", len(bs), missing, e.store.renames)
+	}
+	syncOnce(t, s)
+	if got := len(e.store.batchesFor(packed)); got != 1 {
+		t.Errorf("an unchanged compressed file was read again: %d batches", got)
+	}
+
+	// The user goes on with the session. The watcher sees it first.
+	e.write("a.log", "1,10\n2,20\n3,30\n")
+	s.syncPath(context.Background(), plain)
+	if err := os.Remove(packed); err != nil {
+		t.Fatal(err)
+	}
+	syncOnce(t, s)
+	bs = e.store.batchesFor(plain)
+	if last := bs[len(bs)-1]; len(e.store.renames) != 2 || !slices.Equal(requestIDs(last), []string{"fake:a:3"}) {
+		t.Errorf("after unpacking: renames %v, last requests %v", e.store.renames, requestIDs(bs[len(bs)-1]))
+	}
+	if _, missing := e.store.calls(); len(missing) != 0 {
+		t.Errorf("reported as gone: %v", missing)
+	}
+}
+
+// TestUnreadableRereadKeepsData checks that a file which has to be read again
+// but cannot be keeps what is stored of it.
+func TestUnreadableRereadKeepsData(t *testing.T) {
+	e := newEnv(t)
+	a := e.write("a.log", "1,10\n")
+	s := e.service()
+	syncOnce(t, s)
+	e.ad.version.Store(2)
+	e.write("a.log", "1,10\nFAIL\n")
+	syncOnce(t, s)
+	if resets, _ := e.store.calls(); len(resets) != 0 {
+		t.Errorf("the stored data was deleted: resets %v", resets)
+	}
+	if st := e.store.state(a); st.LastError == "" || st.CommittedOff != 0 {
+		t.Errorf("file state = %+v", st)
+	}
+	e.write("a.log", "1,10\n2,2000\n")
+	syncOnce(t, s)
+	bs := e.store.batchesFor(a)
+	if got := requestIDs(bs[len(bs)-1]); len(got) != 2 {
+		t.Errorf("read again: %v, want both requests", got)
 	}
 }

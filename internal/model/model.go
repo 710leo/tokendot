@@ -197,9 +197,12 @@ type ToolCall struct {
 	// request.
 	LinesAdded   *int
 	LinesRemoved *int
-	GitCommit    bool
-	PRCreate     bool
-	SrcOff       int64
+	// Exts are the extensions of the files the call changed, as FileExts
+	// gives them, "" when it changed none or they cannot be told.
+	Exts      string
+	GitCommit bool
+	PRCreate  bool
+	SrcOff    int64
 }
 
 // SessionEvent is a notable point in a session that is not a request.

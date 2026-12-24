@@ -24,6 +24,7 @@ const (
 	maxNameChars = 80
 	maxPrompts   = 40
 	maxPrompt    = 4000 // characters of one of the user's prompts
+	briefPrompt  = 300  // the same in the overview of a session
 )
 
 func randomHex(n int) string {
@@ -166,7 +167,7 @@ func (e *Engine) makeTasks(ctx context.Context, set string, list []Candidate) ([
 		out = append(out, store.EvalTask{
 			SetID: set, ID: id, SessionID: c.ID, Project: c.Project, Repo: c.root, Agent: c.Agent, Model: c.Model, Effort: c.Effort,
 			SessionAt: c.StartedAt, StartCommit: c.Start.Commit, StartBranch: c.Start.Branch, StartExact: c.Start.Exact, Snapshot: snapshot,
-			ActiveMS: c.ActiveMS, CostUSD: c.CostUSD, InputTokens: c.tokens.input, OutputTokens: c.tokens.output,
+			ActiveMS: c.WorkedMS, CostUSD: c.cost(), InputTokens: c.tokens.input, OutputTokens: c.tokens.output,
 			CacheReadTokens: c.tokens.cacheRead, CacheWriteTokens: c.tokens.cacheWrite,
 			ToolCalls: c.ToolCalls, HumanTurns: c.HumanTurns, Corrections: c.Corrections,
 		})
@@ -404,7 +405,7 @@ func (e *Engine) TaskText(ctx context.Context, set, id string) (TaskText, error)
 		e.log.Warn("evals: reading the session's prompts", "session", row.SessionID, "err", err)
 	}
 	for _, p := range prompts[:min(len(prompts), maxPrompts)] {
-		p, _ = masked(p)
+		p, _ = masked(p, maxPrompt)
 		tt.Prompts = append(tt.Prompts, p)
 	}
 	return tt, nil
@@ -413,7 +414,7 @@ func (e *Engine) TaskText(ctx context.Context, set, id string) (TaskText, error)
 // prompts returns what the user wrote in a session, in order. It returns
 // nothing when the agent's file is gone.
 func (e *Engine) prompts(ctx context.Context, session string) ([]string, error) {
-	turns, err := e.humanTurns(ctx, session)
+	turns, err := e.turns(ctx, Session{ID: session, HumanTurns: 1})
 	var out []string
 	for _, t := range turns {
 		if t.Prompt != "" {
@@ -423,107 +424,10 @@ func (e *Engine) prompts(ctx context.Context, session string) ([]string, error) 
 	return out, err
 }
 
-// humanTurns lists the turns the user started in a session, with their text
-// from the agent's own file. The text is not masked. When the file cannot be
-// read the turns come without text, together with the error.
-func (e *Engine) humanTurns(ctx context.Context, session string) ([]SessionTurn, error) {
-	db := querier{e.store.Reader()}
-	var out []SessionTurn
-	index := map[string]int{}
-	if err := db.each(ctx, "SELECT id, started_at, COALESCE(duration_ms, 0) FROM turns WHERE session_id = ? AND origin = 'human' ORDER BY started_at, id",
-		[]any{session}, func(scan func(...any) error) error {
-			var id string
-			var t SessionTurn
-			if err := scan(&id, &t.StartedAt, &t.DurationMS); err != nil {
-				return err
-			}
-			index[id] = len(out)
-			out = append(out, t)
-			return nil
-		}); err != nil {
-		return nil, err
-	}
-	if err := db.each(ctx, "SELECT turn_id FROM tool_calls WHERE session_id = ?", []any{session}, func(scan func(...any) error) error {
-		var id *string
-		if err := scan(&id); err != nil {
-			return err
-		}
-		if id != nil {
-			if i, ok := index[*id]; ok {
-				out[i].ToolCalls++
-			}
-		}
-		return nil
-	}); err != nil {
-		return nil, err
-	}
-	files, err := e.store.SessionFiles(ctx, session)
-	if errors.Is(err, store.ErrNotFound) {
-		return out, nil
-	}
-	if err != nil {
-		return out, err
-	}
-	var failed error
-	for _, f := range files {
-		if f.SessionID != session || f.Missing {
-			continue
-		}
-		texts, err := transcript.TurnTexts(f.Agent, f.Path, f.TurnIDs)
-		if err != nil && !errors.Is(err, os.ErrNotExist) {
-			failed = err
-		}
-		for id, text := range texts {
-			if i, ok := index[id]; ok {
-				out[i].Prompt, out[i].Reply = strings.TrimSpace(text.Prompt), strings.TrimSpace(text.Last)
-			}
-		}
-	}
-	return out, failed
-}
-
-// masked hides what looks like a secret and cuts the text to a length a page
-// or an agent can take in.
-func masked(s string) (string, bool) {
+// masked hides what looks like a secret and cuts the text to n characters.
+func masked(s string, n int) (string, bool) {
 	s, _ = transcript.Redact(s)
-	return clip(s, maxPrompt)
-}
-
-// Session returns one session with the user's own turns and whether it could
-// become a task.
-func (e *Engine) Session(ctx context.Context, id string) (SessionDetail, error) {
-	d := SessionDetail{SchemaVersion: SchemaVersion}
-	list, err := e.sessions(ctx, maxDays)
-	if err != nil {
-		return d, err
-	}
-	i := slices.IndexFunc(list, func(s Session) bool { return s.ID == id })
-	if i < 0 {
-		return d, fmt.Errorf("%w: no session %q that changed files in the last %d days", ErrNotFound, id, maxDays)
-	}
-	s := list[i]
-	// The tier is the one of the last 30 days where the session is in them.
-	recent, err := e.sessions(ctx, tierDays)
-	if err != nil {
-		return d, err
-	}
-	if i := slices.IndexFunc(recent, func(s Session) bool { return s.ID == id }); i >= 0 {
-		s = recent[i]
-	}
-	d.Candidate = e.candidate(ctx, s)
-	turns, err := e.humanTurns(ctx, id)
-	if err != nil {
-		e.log.Warn("evals: reading the session's prompts", "session", id, "err", err)
-	}
-	d.Turns = orEmpty(turns)
-	for i := range d.Turns {
-		t := &d.Turns[i]
-		var cutPrompt, cutReply bool
-		t.Prompt, cutPrompt = masked(t.Prompt)
-		t.Reply, cutReply = masked(t.Reply)
-		t.Truncated = cutPrompt || cutReply
-	}
-	return d, ctx.Err()
+	return clip(s, n)
 }
 
 // Validate checks the tasks of a set, or one of them, and returns the set. It

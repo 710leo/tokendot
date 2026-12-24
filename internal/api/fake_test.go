@@ -40,7 +40,9 @@ type fakeStore struct {
 	gotReconcile  store.Filter
 	gotErrors     store.ErrorQuery
 	gotStats      store.StatsQuery
+	gotUsage      store.UsageQuery
 
+	usage      store.Usage
 	summary    store.Summary
 	series     store.Series
 	spanStats  store.SpanStats
@@ -92,6 +94,7 @@ func (f *fakeStore) File(context.Context, string) (store.FileState, bool, error)
 func (f *fakeStore) Files(context.Context) ([]store.FileState, error) { return nil, nil }
 func (f *fakeStore) Apply(context.Context, store.Batch) error         { return nil }
 func (f *fakeStore) ResetFile(context.Context, string) error          { return nil }
+func (f *fakeStore) RenameFile(context.Context, string, string) error { return nil }
 func (f *fakeStore) MarkMissing(context.Context, string, int64) error {
 	return nil
 }
@@ -126,6 +129,12 @@ func (f *fakeStore) Summary(_ context.Context, q store.Filter) (store.Summary, e
 	defer f.lock()()
 	f.gotFilter = q
 	return f.summary, f.err
+}
+
+func (f *fakeStore) Usage(_ context.Context, q store.UsageQuery) (store.Usage, error) {
+	defer f.lock()()
+	f.gotUsage = q
+	return f.usage, f.err
 }
 
 func (f *fakeStore) Series(_ context.Context, q store.SeriesQuery) (store.Series, error) {

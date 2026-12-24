@@ -24,6 +24,14 @@ func main() {
 		os.Exit(runClient(runSessions, os.Args[2:]))
 	case "stats":
 		os.Exit(runClient(runStats, os.Args[2:]))
+	case "usage":
+		os.Exit(runClient(runUsage, os.Args[2:]))
+	case "findings":
+		os.Exit(runClient(runFindings, os.Args[2:]))
+	case "changes":
+		os.Exit(runClient(runChanges, os.Args[2:]))
+	case "compare":
+		os.Exit(runClient(runCompare, os.Args[2:]))
 	case "eval":
 		os.Exit(runClient(runEval, os.Args[2:]))
 	case "guide":
@@ -49,13 +57,17 @@ func usage() {
 Commands:
   serve     collect usage and serve the interface on 127.0.0.1
   doctor    read every session file once and report what was understood
-  sessions  list your recent coding tasks, or show one
+  usage     tokens and cost by project, agent, model, effort and time
+  sessions  list your recent coding tasks, or show where one spent its time
   stats     compare models over your recent tasks
+  findings  signs of waste, with the sessions they were found in
+  changes   when your instruction files and default models changed
+  compare   your tasks before and after such a change
   eval      make eval sets from your tasks and run them with several models
-  guide     explain sessions, stats and eval to a coding agent
+  guide     explain all of these to a coding agent
   version   print the version
 
-sessions, stats and eval ask the running TokenDot; add --json for JSON.
+usage and the commands below it ask the running TokenDot; add --json for JSON.
 Run "tokendot <command> -h" for the flags of a command.
 `)
 }

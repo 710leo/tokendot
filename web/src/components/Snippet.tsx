@@ -24,7 +24,7 @@ export function Snippet({ code }: { code: string }) {
 }
 
 /** Clipboard API first; the selection fallback covers webviews that refuse it. */
-async function copyText(s: string): Promise<boolean> {
+export async function copyText(s: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(s);
     return true;

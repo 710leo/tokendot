@@ -13,6 +13,10 @@ import (
 type Findings interface {
 	Findings(ctx context.Context, q detect.Query) (detect.Result, error)
 	SetState(ctx context.Context, id, state, reason string, q detect.Query) (detect.Result, error)
+	// Scan looks for the same signs in any period and project.
+	Scan(ctx context.Context, q detect.ScanQuery) (detect.Scan, error)
+	// Adopt is SetState with "adopted" that never replaces a decision.
+	Adopt(ctx context.Context, id string, q detect.Query) (detect.Result, error)
 	// Habits serves GET /stats/habits: the statistics page's habit block is
 	// computed by the detectors, so the two pages agree.
 	Habits(ctx context.Context, q detect.HabitQuery) (detect.Habits, error)

@@ -6,10 +6,10 @@ import (
 	"context"
 	"encoding/json"
 	"io"
-	"os"
 	"strconv"
 	"strings"
 
+	"github.com/710leo/tokendot/internal/adapter/codex"
 	"github.com/710leo/tokendot/internal/adapter/opencode"
 	"github.com/710leo/tokendot/internal/model"
 )
@@ -62,14 +62,25 @@ func ErrorText(agent, path, id string, off int64) (text string, found bool, err 
 // isShortRead is the error of an offset at or past the end of the file.
 func isShortRead(err error) bool { return err == io.EOF || err == io.ErrUnexpectedEOF }
 
+// skip moves r past its first n bytes. A compressed file has no other way there
+// than to read them.
+func skip(r io.Reader, n int64) error {
+	if s, ok := r.(io.Seeker); ok {
+		_, err := s.Seek(n, io.SeekStart)
+		return err
+	}
+	_, err := io.CopyN(io.Discard, r, n)
+	return err
+}
+
 // lineAt returns the complete line that starts at off, without its newline.
 func lineAt(path string, off int64) ([]byte, error) {
-	f, err := os.Open(path)
+	f, err := codex.Open(path)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
-	if _, err := f.Seek(off, io.SeekStart); err != nil {
+	if err := skip(f, off); err != nil {
 		return nil, err
 	}
 	line, err := bufio.NewReaderSize(io.LimitReader(f, maxLine), 1<<16).ReadBytes('\n')

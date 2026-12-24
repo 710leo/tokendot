@@ -25,7 +25,7 @@ func New() *Adapter { return &Adapter{} }
 func (*Adapter) Name() string { return model.AgentClaudeCode }
 
 // Version implements model.Adapter.
-func (*Adapter) Version() int { return 9 }
+func (*Adapter) Version() int { return 10 }
 
 // Roots implements model.Adapter.
 func (*Adapter) Roots() []string {

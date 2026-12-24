@@ -1,4 +1,5 @@
 // Package codex reads Codex rollout files (~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl).
+// Codex compresses the older ones to .jsonl.zst.
 //
 // tools/fixtures/expected.py implements the same parsing rules independently
 // and the tests compare the two.
@@ -31,7 +32,7 @@ type Adapter struct {
 // New returns a Codex adapter.
 func New() *Adapter { return &Adapter{} }
 
-var _ model.StreamAdapter = (*Adapter)(nil)
+var _ model.CompressedAdapter = (*Adapter)(nil)
 
 func (*Adapter) Name() string { return model.AgentCodex }
 
@@ -44,7 +45,7 @@ func (*Adapter) Name() string { return model.AgentCodex }
 // derives request-level TTFT, thinking duration and non-reasoning tool-call
 // generation stretches when the items tell, and version 10 also takes Windows
 // drive and UNC paths in a prompt as paths.
-func (*Adapter) Version() int { return 10 }
+func (*Adapter) Version() int { return 11 }
 
 // Roots returns $CODEX_HOME/sessions, or ~/.codex/sessions.
 func (*Adapter) Roots() []string {
@@ -58,10 +59,10 @@ func (*Adapter) Roots() []string {
 	return []string{filepath.Join(home, ".codex", "sessions")}
 }
 
-// Match accepts <root>/YYYY/MM/DD/rollout-*.jsonl.
+// Match accepts <root>/YYYY/MM/DD/rollout-*.jsonl, compressed or not.
 func (a *Adapter) Match(path string) bool {
 	path = filepath.Clean(path)
-	base := filepath.Base(path)
+	base := strings.TrimSuffix(filepath.Base(path), zstdSuffix)
 	if !strings.HasPrefix(base, "rollout-") || !strings.HasSuffix(base, ".jsonl") {
 		return false
 	}
@@ -94,6 +95,11 @@ func digits(s string, n int) bool {
 
 // Parse implements model.Adapter.
 func (a *Adapter) Parse(ctx context.Context, f model.SourceFile, r io.Reader, since int64, emit func(model.Record)) (model.ParseResult, error) {
+	r, done, err := uncompressed(f.Path, r)
+	if err != nil {
+		return model.ParseResult{}, err
+	}
+	defer done()
 	p := newParser(f.Path)
 	p.titles = a.titles.get(a.indexPath())
 	br := bufio.NewReaderSize(r, 1<<20)
@@ -349,11 +355,27 @@ type toolState struct {
 	dur         *int64
 	chars       int
 	verify      bool
-	// added and removed count the lines of an apply_patch call, nil for
-	// other calls; commit and pr mark a command that commits or opens a
-	// pull request.
+	// added and removed count the lines of the patches the call applies, in
+	// its input or in its script, nil for other calls; exts are the
+	// extensions of the files in them. commit and pr mark a command that
+	// commits or opens a pull request.
 	added, removed *int
+	exts           string
 	commit, pr     bool
+}
+
+// patched records the patches the call applies.
+func (t *toolState) patched(patches ...string) {
+	var files []string
+	for _, p := range patches {
+		added, removed := patchLines(p)
+		if t.added == nil {
+			t.added, t.removed = new(int), new(int)
+		}
+		*t.added, *t.removed = *t.added+added, *t.removed+removed
+		files = append(files, model.PatchFiles(p)...)
+	}
+	t.exts = model.FileExts(files...)
 }
 
 type eventState struct {
@@ -751,10 +773,10 @@ func (p *parser) responseItem(off int64, h *header) {
 			text := inputText(input)
 			t.verify = isVerify(text)
 			t.commit, t.pr = commandFlags(text)
+			t.patched(scriptPatches(text)...)
 		case model.ToolEdit:
 			if patch, ok := patchText(inputText(input)); ok {
-				added, removed := patchLines(patch)
-				t.added, t.removed = &added, &removed
+				t.patched(patch)
 			}
 		}
 		p.tools[callID] = t
@@ -798,6 +820,9 @@ func (p *parser) responseItem(off int64, h *header) {
 		t.outOff = off
 		if ok, found := exitStatus(text); found {
 			t.ok = &ok
+		} else if t.added != nil && strings.HasPrefix(text, "Script failed") {
+			// The script threw, most often because the patch was refused.
+			t.ok = new(bool)
 		}
 	default:
 		if !ignoredResponse[h.ptype] {
@@ -1047,7 +1072,7 @@ func (p *parser) finish(since int64, emit func(model.Record)) {
 			ID: "cx:tool:" + t.callID, SessionID: sid, TurnID: turnID(t.turn), TS: t.ts,
 			Name: t.name, Kind: t.kind, Model: m, Origin: origin, OK: t.ok, DurationMS: t.dur,
 			ResultChars: t.chars, InputHash: t.hash, Verify: t.verify,
-			LinesAdded: t.added, LinesRemoved: t.removed, GitCommit: t.commit, PRCreate: t.pr, SrcOff: src,
+			LinesAdded: t.added, LinesRemoved: t.removed, Exts: t.exts, GitCommit: t.commit, PRCreate: t.pr, SrcOff: src,
 		})
 	}
 
@@ -1108,7 +1133,7 @@ func (p *parser) rawID() string {
 	if p.meta != nil && p.meta.ID != "" {
 		return p.meta.ID
 	}
-	stem := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(p.path), "rollout-"), ".jsonl")
+	stem := strings.TrimSuffix(strings.TrimSuffix(strings.TrimPrefix(filepath.Base(p.path), "rollout-"), zstdSuffix), ".jsonl")
 	if len(stem) > 20 && stem[19] == '-' {
 		return stem[20:]
 	}

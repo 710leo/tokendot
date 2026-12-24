@@ -30,6 +30,12 @@ var detectorList = []detectorInfo{
 	{OpenerWithoutAnchor, CategoryCollaboration, "percent"},
 }
 
+// scanList is every detector of a Scan.
+var scanList = append(slices.Clip(detectorList),
+	detectorInfo{InterruptedTurns, CategoryCollaboration, "count"},
+	detectorInfo{CorrectionTurns, CategoryQuality, "count"},
+)
+
 // goodOrder is the order good patterns are listed in.
 var goodOrder = []string{GoodVerifiedEdits, GoodAnchoredOpens, GoodNoFailureLoop, GoodNoRebuilds}
 
@@ -45,6 +51,7 @@ func detectorByID(id string) (detectorInfo, bool) {
 // Detector thresholds and limits.
 const (
 	maxEvidence = 5
+	maxProjects = 10
 
 	rebuildHit = 3
 
@@ -101,6 +108,7 @@ type detResult struct {
 	labels   map[string]string
 	impact   Impact
 	evidence []Evidence
+	projects []ProjectCount
 }
 
 func newResult() *detResult {
@@ -115,6 +123,7 @@ type item struct {
 	ts      int64
 	value   float64
 	label   string
+	usd     float64 // what it cost, when the detector knows
 }
 
 type session struct {
@@ -360,6 +369,8 @@ var (
 		(*computation).cacheRebuild, (*computation).requestDetectors, (*computation).contextPressure, (*computation).largeOutput,
 		(*computation).failureLoops, (*computation).longSessions, (*computation).unverifiedEdits, (*computation).openers,
 	}
+	// scanSteps are allSteps and what only a Scan has.
+	scanSteps = append(slices.Clip(allSteps), (*computation).rework)
 	// habitSteps compute the four detectors the statistics page shows.
 	habitSteps = []step{(*computation).contextPressure, (*computation).longSessions, (*computation).unverifiedEdits, (*computation).openers}
 )
@@ -379,10 +390,11 @@ func (e *Engine) computeWindow(ctx context.Context, p *pass, w window, loc *time
 		return cmp.Compare(slices.Index(goodOrder, a.ID), slices.Index(goodOrder, b.ID))
 	})
 	if withEvidence {
-		for _, d := range detectorList {
+		for _, d := range scanList {
 			if out.det[d.id] == nil {
 				continue
 			}
+			out.det[d.id].projects = c.projects[d.id]
 			ev, err := c.resolve(c.items[d.id])
 			if err != nil {
 				return nil, err
@@ -397,9 +409,10 @@ type computation struct {
 	e   *Engine
 	ctx context.Context
 	*pass
-	w     window
-	loc   *time.Location
-	items map[string][]item
+	w        window
+	loc      *time.Location
+	items    map[string][]item
+	projects map[string][]ProjectCount
 
 	withEvidence bool
 }
@@ -419,13 +432,39 @@ func (c *computation) setItems(id string, items []item, less func(a, b item) int
 		}
 		return cmp.Compare(a.session, b.session)
 	})
+	if c.items == nil {
+		c.items, c.projects = map[string][]item{}, map[string][]ProjectCount{}
+	}
+	if c.withEvidence {
+		c.projects[id] = c.byProject(items)
+	}
 	if len(items) > maxEvidence {
 		items = items[:maxEvidence]
 	}
-	if c.items == nil {
-		c.items = map[string][]item{}
-	}
 	c.items[id] = items
+}
+
+// byProject counts the items per project, the most expensive first.
+func (c *computation) byProject(items []item) []ProjectCount {
+	byID := map[int64]*ProjectCount{}
+	for _, it := range items {
+		t := top(c.sessions, it.session)
+		p := byID[t.projectID]
+		if p == nil {
+			p = &ProjectCount{ProjectID: t.projectID, Project: t.project}
+			byID[t.projectID] = p
+		}
+		p.Count++
+		p.USD += it.usd
+	}
+	out := make([]ProjectCount, 0, len(byID))
+	for _, p := range byID {
+		out = append(out, *p)
+	}
+	slices.SortFunc(out, func(a, b ProjectCount) int {
+		return cmp.Or(cmp.Compare(b.USD, a.USD), cmp.Compare(b.Count, a.Count), cmp.Compare(a.ProjectID, b.ProjectID))
+	})
+	return out[:min(len(out), maxProjects)]
 }
 
 func byValueDesc(a, b item) int { return cmp.Compare(b.value, a.value) }
@@ -529,7 +568,8 @@ func (c *computation) cacheRebuild(out *windowResult) error {
 			tokens += missed
 			actual := c.cost(model.Request{Model: mdl, InputTokens: input, CacheWriteTokens: cw, CacheWrite1hTokens: cw1h})
 			atRead := c.cost(model.Request{Model: mdl, CacheReadTokens: missed})
-			usd += max(0, actual-atRead)
+			it.usd = max(0, actual-atRead)
+			usd += it.usd
 			it.value = float64(missed)
 			items = append(items, it)
 			return nil
@@ -559,7 +599,9 @@ func (c *computation) cacheRebuild(out *windowResult) error {
 			if err := scan(&sid, &n); err != nil {
 				return err
 			}
-			reqs[top(c.sessions, sid).id] += n
+			if !c.skip(sid) {
+				reqs[top(c.sessions, sid).id] += n
+			}
 			return nil
 		})
 	if err != nil {
@@ -593,16 +635,18 @@ func (c *computation) cost(r model.Request) float64 {
 func (c *computation) requestDetectors(out *windowResult) error {
 	costByModel := map[string]float64{}
 	var total float64
-	err := c.query(`SELECT model, COALESCE(SUM(cost_usd), 0) FROM requests
-		WHERE ts >= ? AND ts < ? AND origin <> 'tokendot' GROUP BY model`,
+	err := c.query(`SELECT session_id, model, COALESCE(SUM(cost_usd), 0) FROM requests
+		WHERE ts >= ? AND ts < ? AND origin <> 'tokendot' GROUP BY session_id, model`,
 		[]any{c.w.from, c.w.to}, func(scan func(...any) error) error {
-			var m string
+			var sid, m string
 			var v float64
-			if err := scan(&m, &v); err != nil {
+			if err := scan(&sid, &m, &v); err != nil {
 				return err
 			}
-			costByModel[m] = v
-			total += v
+			if !c.skip(sid) {
+				costByModel[m] += v
+				total += v
+			}
 			return nil
 		})
 	if err != nil {
@@ -626,6 +670,9 @@ func (c *computation) requestDetectors(out *windowResult) error {
 			var input int
 			if err := scan(&sid, &turn, &ts, &mdl, &kind, &errType, &cost, &input); err != nil {
 				return err
+			}
+			if c.skip(sid) {
+				return nil
 			}
 			t := top(c.sessions, sid).id
 			if errType == "rate_limit" {
@@ -686,7 +733,11 @@ func (c *computation) requestDetectors(out *windowResult) error {
 		}
 	}
 	adv.labels["model"] = best
-	c.setItems(AdvisorCost, groupItems(advisorBySession, func(g *group) float64 { return g.value }), byValueDesc)
+	calls := groupItems(advisorBySession, func(g *group) float64 { return g.value })
+	for i := range calls {
+		calls[i].usd = calls[i].value
+	}
+	c.setItems(AdvisorCost, calls, byValueDesc)
 	out.det[AdvisorCost] = adv
 	return nil
 }
@@ -751,7 +802,7 @@ func (c *computation) premiumReadonly(out *windowResult, costByModel map[string]
 			if other == 0 && output < readonlyMaxOutput {
 				readonly++
 				cost += tcost
-				it.value = tcost
+				it.value, it.usd = tcost, tcost
 				items = append(items, it)
 			}
 			return nil
@@ -1011,16 +1062,20 @@ func (c *computation) unverifiedEdits(out *windowResult) error {
 		verified bool
 	}
 	edits := map[string]*editSession{}
-	err = c.query(`SELECT session_id, COALESCE(turn_id, ''), ts, kind, verify FROM tool_calls
-		WHERE ts >= ? AND ts < ? AND origin <> 'tokendot' AND (kind = 'edit' OR verify = 1)`,
+	// Codex applies its patches from inside a script, which is an exec call
+	// with changed lines.
+	err = c.query(`SELECT t.session_id, COALESCE(t.turn_id, ''), t.ts, t.kind = 'edit' OR (s.agent = 'codex' AND t.lines_added IS NOT NULL), t.verify
+		FROM tool_calls t LEFT JOIN sessions s ON s.id = t.session_id
+		WHERE t.ts >= ? AND t.ts < ? AND t.origin <> 'tokendot' AND (t.kind = 'edit' OR t.verify = 1 OR t.lines_added IS NOT NULL)`,
 		[]any{c.w.from, c.w.to}, func(scan func(...any) error) error {
-			var sid, turn, kind string
+			var sid, turn string
 			var ts int64
+			var edit sql.NullBool
 			var verify int
-			if err := scan(&sid, &turn, &ts, &kind, &verify); err != nil {
+			if err := scan(&sid, &turn, &ts, &edit, &verify); err != nil {
 				return err
 			}
-			if c.skip(sid) {
+			if c.skip(sid) || (!edit.Bool && verify == 0) {
 				return nil
 			}
 			t := top(c.sessions, sid).id
@@ -1032,7 +1087,7 @@ func (c *computation) unverifiedEdits(out *windowResult) error {
 			if verify == 1 {
 				es.verified = true
 			}
-			if kind == "edit" {
+			if edit.Bool {
 				es.add(ts, turn, sid)
 			}
 			return nil

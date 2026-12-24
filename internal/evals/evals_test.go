@@ -36,7 +36,7 @@ func TestTiersAndHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 	e := New(ctx, Options{Store: st, Runner: &fakeRunner{t: t}, DataDir: t.TempDir(), Now: nowFunc})
-	list, err := e.Sessions(ctx, 0)
+	list, err := e.Sessions(ctx, Query{}, "", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,21 +49,21 @@ func TestTiersAndHistory(t *testing.T) {
 			t.Errorf("%s is %s, want %s", s.ID, s.Tier, w)
 		}
 	}
-	h, err := e.History(ctx, 30, "tier,model")
+	h, err := e.History(ctx, Query{Days: 30}, "tier,model")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(h.Rows) != 3 || h.Rows[0].Tier != TierHard || h.Rows[0].Model != "big" || h.Rows[0].Sessions != 3 {
 		t.Fatalf("rows = %+v", h.Rows)
 	}
-	if r := h.Rows[0]; r.Reviewed != 1 || r.Rework != 1 || r.CostUSDMedian != 8 || !r.Few {
+	if r := h.Rows[0]; r.Reviewed != 1 || r.Rework != 1 || r.CostUSDMedian == nil || *r.CostUSDMedian != 8 || !r.Few {
 		t.Errorf("hard row = %+v", r)
 	}
-	if _, err := e.History(ctx, 30, "color"); !errors.Is(err, ErrBadRequest) {
+	if _, err := e.History(ctx, Query{}, "color"); !errors.Is(err, ErrBadRequest) {
 		t.Errorf("unknown grouping: %v", err)
 	}
 	// A shorter period keeps the tiers of the 30 days.
-	short, err := e.Sessions(ctx, 1)
+	short, err := e.Sessions(ctx, Query{Days: 1}, "", 0)
 	if err != nil || len(short.Items) != 0 {
 		t.Errorf("1 day: %d sessions, %v", len(short.Items), err)
 	}

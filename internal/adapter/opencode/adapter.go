@@ -20,8 +20,9 @@ import (
 )
 
 // Version 2 reads shell exit codes and interrupted shell commands, and ends
-// thinking where the next part of a response starts.
-const parserVersion = 2
+// thinking where the next part of a response starts. Version 3 reads the
+// extensions of the files a call changed.
+const parserVersion = 3
 
 // lookback is how far before the cursor a read looks for changes. Sessions
 // are picked by their activity times, and a write can commit a little after

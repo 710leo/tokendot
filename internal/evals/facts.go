@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/710leo/tokendot/internal/model"
 )
@@ -31,9 +32,18 @@ func (q querier) each(ctx context.Context, query string, args []any, row func(sc
 	return nil
 }
 
-// loadSessions reads the top-level sessions that started in [from, to), were
-// mostly driven by a person and changed files, newest first. A session that
-// changed nothing is a question and not a task, so it has no difficulty.
+// Reasons why a session is not one of the tasks that are compared.
+const (
+	outAutomated = "automated"  // a script or a schedule drove it, not a person
+	outNoChange  = "no_changes" // a question: it changed no files
+	outEmpty     = "empty"      // no request to a model succeeded in it
+	outFiltered  = "filtered"   // the language or size asked for leaves it out
+)
+
+// loadSessions reads the top-level sessions that started in [from, to), newest
+// first. Those with an empty out are the tasks: a person drove them and they
+// changed files. A session that changed nothing is a question and not a task,
+// so it has no difficulty.
 //
 // The requests and tool calls of the period are read row by row and added up
 // here: over this many rows that is faster than GROUP BY in SQL.
@@ -47,6 +57,17 @@ func loadSessions(ctx context.Context, db *sql.DB, from, to int64) ([]Session, e
 		origins  map[string]int
 		turnEdit map[string]bool // main-thread turns that changed files
 		edits    int
+		exts     map[string]int    // file extension -> edits
+		spans    map[string]*spans // main-thread turn -> what happened in it
+		subs     background
+	}
+	turnSpans := func(a *agg, turn string) *spans {
+		s := a.spans[turn]
+		if s == nil {
+			s = &spans{}
+			a.spans[turn] = s
+		}
+		return s
 	}
 	byID := map[string]*agg{}
 	owner := map[string]string{} // session or subagent -> top-level session
@@ -70,7 +91,7 @@ func loadSessions(ctx context.Context, db *sql.DB, from, to int64) ([]Session, e
 			}
 			owner[s.ID] = s.ID
 			byID[s.ID] = &agg{s: s, models: map[string]float64{}, counts: map[string]int{}, efforts: map[string]int{},
-				origins: map[string]int{}, turnEdit: map[string]bool{}}
+				origins: map[string]int{}, turnEdit: map[string]bool{}, exts: map[string]int{}, spans: map[string]*spans{}}
 			return nil
 		})
 	if err != nil {
@@ -88,24 +109,33 @@ func loadSessions(ctx context.Context, db *sql.DB, from, to int64) ([]Session, e
 	}
 
 	err = q.each(ctx, `SELECT session_id, model, COALESCE(effort, ''), origin, kind, input_tokens, output_tokens,
-			cache_read_tokens, cache_write_tokens, COALESCE(cost_usd, 0)
+			cache_read_tokens, cache_write_tokens, cost_usd, COALESCE(turn_id, ''), COALESCE(started_at, 0), COALESCE(duration_ms, 0)
 		FROM requests WHERE ts >= ? AND error_type IS NULL`, []any{from}, func(scan func(...any) error) error {
 		var sid, mdl, effort, origin, kind string
-		var in, out, cr, cw int64
-		var cost float64
-		if err := scan(&sid, &mdl, &effort, &origin, &kind, &in, &out, &cr, &cw, &cost); err != nil {
+		var in, out, cr, cw, started, ms int64
+		var price sql.NullFloat64
+		var turn string
+		if err := scan(&sid, &mdl, &effort, &origin, &kind, &in, &out, &cr, &cw, &price, &turn, &started, &ms); err != nil {
 			return err
 		}
 		a := byID[owner[sid]]
 		if a == nil {
 			return nil
 		}
-		a.s.CostUSD += cost
+		cost := price.Float64
+		if price.Valid {
+			a.s.addCost(cost)
+		} else if in+out+cr+cw > 0 {
+			a.s.UnpricedRequests++
+		}
 		a.s.Tokens += in + out + cr + cw
 		a.s.tokens.input += in
 		a.s.tokens.output += out
 		a.s.tokens.cacheRead += cr
 		a.s.tokens.cacheWrite += cw
+		if sid != a.s.ID {
+			a.subs.add(started, ms)
+		}
 		if sid == a.s.ID && kind == string(model.KindMessage) {
 			a.models[mdl] += cost
 			a.counts[mdl]++
@@ -113,19 +143,23 @@ func loadSessions(ctx context.Context, db *sql.DB, from, to int64) ([]Session, e
 			if effort != "" {
 				a.efforts[effort]++
 			}
+			if turn != "" {
+				turnSpans(a, turn).reply(started, ms)
+			}
 		}
 		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
-	err = q.each(ctx, `SELECT session_id, COALESCE(turn_id, ''), kind, COALESCE(lines_added, 0) + COALESCE(lines_removed, 0),
+	err = q.each(ctx, `SELECT session_id, COALESCE(turn_id, ''), name, kind, ts, COALESCE(duration_ms, 0), COALESCE(exts, ''), COALESCE(lines_added, 0) + COALESCE(lines_removed, 0),
 			lines_added IS NOT NULL OR lines_removed IS NOT NULL, git_commit, COALESCE(ok, 1)
 		FROM tool_calls WHERE ts >= ?`, []any{from}, func(scan func(...any) error) error {
-		var sid, turn, kind string
+		var sid, turn, name, kind, exts string
+		var ts, ms int64
 		var lines, commit, ok int
 		var changed bool
-		if err := scan(&sid, &turn, &kind, &lines, &changed, &commit, &ok); err != nil {
+		if err := scan(&sid, &turn, &name, &kind, &ts, &ms, &exts, &lines, &changed, &commit, &ok); err != nil {
 			return err
 		}
 		a := byID[owner[sid]]
@@ -133,12 +167,20 @@ func loadSessions(ctx context.Context, db *sql.DB, from, to int64) ([]Session, e
 			return nil
 		}
 		a.s.ToolCalls++
+		if sid != a.s.ID {
+			a.subs.add(ts, ms)
+		} else if turn != "" {
+			turnSpans(a, turn).call(name, kind, ts, ms)
+		}
 		a.s.LinesChanged += lines
 		if commit != 0 && ok != 0 {
 			a.s.Commits++
 		}
 		if (kind == model.ToolEdit || changed) && ok != 0 {
 			a.edits++
+			for ext := range strings.SplitSeq(exts, ",") {
+				a.exts[ext]++
+			}
 			if sid == a.s.ID {
 				a.turnEdit[turn] = true
 			}
@@ -148,13 +190,16 @@ func loadSessions(ctx context.Context, db *sql.DB, from, to int64) ([]Session, e
 	if err != nil {
 		return nil, err
 	}
+	for _, a := range byID {
+		a.subs.sort()
+	}
 	// In order of time, so that "after the first change" can be told.
 	edited := map[string]bool{}
-	err = q.each(ctx, `SELECT session_id, id, origin, COALESCE(duration_ms, 0) FROM turns WHERE started_at >= ?
+	err = q.each(ctx, `SELECT session_id, id, origin, started_at, COALESCE(duration_ms, 0) FROM turns WHERE started_at >= ?
 		ORDER BY started_at, id`, []any{from}, func(scan func(...any) error) error {
 		var sid, id, origin string
-		var ms int64
-		if err := scan(&sid, &id, &origin, &ms); err != nil {
+		var started, ms int64
+		if err := scan(&sid, &id, &origin, &started, &ms); err != nil {
 			return err
 		}
 		a := byID[sid]
@@ -162,6 +207,9 @@ func loadSessions(ctx context.Context, db *sql.DB, from, to int64) ([]Session, e
 			return nil
 		}
 		a.s.ActiveMS += ms
+		if ms > 0 {
+			a.s.Time.add(turnSpans(a, id).split(started, started+ms, a.subs))
+		}
 		human := origin == string(model.OriginHuman)
 		if human {
 			a.s.HumanTurns++
@@ -226,15 +274,29 @@ func loadSessions(ctx context.Context, db *sql.DB, from, to int64) ([]Session, e
 
 	out := []Session{}
 	for _, a := range byID {
-		if a.edits == 0 || a.s.HumanTurns == 0 || top(a.origins) != string(model.OriginHuman) {
-			continue
+		switch {
+		case len(a.origins) == 0:
+			a.s.out = outEmpty
+		case a.s.HumanTurns == 0 || top(a.origins) != string(model.OriginHuman):
+			a.s.out = outAutomated
+		case a.edits == 0 && a.s.Commits == 0:
+			a.s.out = outNoChange
 		}
 		// The model that cost the most; without prices, the one asked most.
 		a.s.Model = topBy(a.models, func(m string) float64 { return float64(a.counts[m]) })
 		a.s.Effort = top(a.efforts)
+		a.s.WorkedMS = a.s.ActiveMS - a.s.Time.WaitingMS - a.s.Time.StalledMS
+		a.s.Size = sizeOf(a.s.LinesChanged)
+		a.s.Languages = languagesOf(a.exts)
 		out = append(out, *a.s)
 	}
-	assignTiers(out)
+	// The tasks first, because the tiers are drawn among them alone.
+	slices.SortFunc(out, func(a, b Session) int { return cmp.Compare(a.out, b.out) })
+	n := slices.IndexFunc(out, func(s Session) bool { return s.out != "" })
+	if n < 0 {
+		n = len(out)
+	}
+	assignTiers(out[:n])
 	slices.SortFunc(out, func(a, b Session) int {
 		return cmp.Or(cmp.Compare(b.StartedAt, a.StartedAt), cmp.Compare(a.ID, b.ID))
 	})
@@ -275,7 +337,7 @@ func assignTiers(list []Session) {
 	for _, sign := range []func(*Session) float64{
 		func(s *Session) float64 { return float64(s.LinesChanged) },
 		func(s *Session) float64 { return float64(s.ToolCalls) },
-		func(s *Session) float64 { return float64(s.ActiveMS) },
+		func(s *Session) float64 { return float64(s.WorkedMS) },
 		func(s *Session) float64 { return float64(s.HumanTurns) },
 		func(s *Session) float64 { return float64(s.Corrections) },
 	} {

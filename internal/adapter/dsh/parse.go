@@ -972,6 +972,9 @@ func (p *parser) toolCall(callID, name string, args json.RawMessage, ts, off int
 	if added, removed, ok := editLines(name, args); ok {
 		p.edits[callID] = pendingEdit{added, removed}
 	}
+	if kind == model.ToolEdit {
+		tc.Exts = model.EditExts(args)
+	}
 	p.tools[callID] = tc
 	p.toolList = append(p.toolList, tc)
 	p.open[callID] = true

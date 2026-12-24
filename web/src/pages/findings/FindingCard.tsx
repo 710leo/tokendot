@@ -2,8 +2,10 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useI18n } from '../../app/i18n';
 import { ApiFailure, apiPost } from '../../lib/api';
 import type { Finding, FindingEvidence, FindingsResult, GoodPattern } from '../../lib/api-types';
+import { findingPrompt } from '../../lib/ask';
 import { fmtMetric, fmtUSD2, TREND_BLOCK } from '../../lib/findings';
 import { fmtDay, fmtDayTime, fmtUSD, type Translate } from '../../lib/format';
+import { AskAgent } from '../../components/AskAgent';
 import { Hint } from '../../components/controls';
 import { Snippet } from '../../components/Snippet';
 import { evidenceDetail, findingText, goodText } from './text';
@@ -20,9 +22,10 @@ export function FindingCard({ f, onResult, onOpenSession, onTrend }: {
   onOpenSession: (id: string) => void;
   onTrend: (f: Finding) => void;
 }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const text = findingText(f, t);
   const trend = TREND_BLOCK[f.id];
+  const prompt = findingPrompt(f, text.title, text.basis, t, lang);
   return (
     <article className="finding" data-finding={f.id} data-state={f.state}>
       <div>
@@ -70,6 +73,7 @@ export function FindingCard({ f, onResult, onOpenSession, onTrend }: {
           )}
         </div>
         <Decision f={f} onResult={onResult} />
+        {prompt && <AskAgent prompt={prompt} />}
       </div>
     </article>
   );

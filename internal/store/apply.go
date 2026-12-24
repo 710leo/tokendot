@@ -100,6 +100,18 @@ func (s *Store) MarkMissing(ctx context.Context, path string, at int64) error {
 	})
 }
 
+// RenameFile moves what is stored of a session file to the name the agent has
+// given it since. The file is there again if it was marked missing.
+func (s *Store) RenameFile(ctx context.Context, from, to string) error {
+	return s.write(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, "UPDATE source_files SET path = ?, missing_since = NULL WHERE path = ?", to, from); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, "UPDATE sessions SET file_path = ? WHERE file_path = ?", to, from)
+		return err
+	})
+}
+
 // ------------------------------------------------------------------ writer
 
 // writer carries the state of one write transaction: the hours whose rollups
@@ -439,12 +451,12 @@ func (w *writer) leaves(b Batch) error {
 			}},
 		{name: "tool calls", table: "tool_calls", key: func(i int) (string, string) { return b.ToolCalls[i].ID, b.ToolCalls[i].SessionID },
 			sql: `INSERT OR REPLACE INTO tool_calls(id, session_id, turn_id, ts, name, kind, model, origin,
-			ok, duration_ms, result_chars, input_hash, verify, lines_added, lines_removed, git_commit, pr_create, src_off)
-			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, n: len(b.ToolCalls), args: func(i int) []any {
+			ok, duration_ms, result_chars, input_hash, verify, lines_added, lines_removed, exts, git_commit, pr_create, src_off)
+			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, n: len(b.ToolCalls), args: func(i int) []any {
 				c := b.ToolCalls[i]
 				return []any{c.ID, c.SessionID, nullStr(c.TurnID), c.TS, c.Name, c.Kind, nullStr(c.Model),
 					string(c.Origin), boolPtrArg(c.OK), nullIntPtr(c.DurationMS), c.ResultChars, nullStr(c.InputHash), c.Verify,
-					nullCountPtr(c.LinesAdded), nullCountPtr(c.LinesRemoved), c.GitCommit, c.PRCreate, c.SrcOff}
+					nullCountPtr(c.LinesAdded), nullCountPtr(c.LinesRemoved), nullStr(c.Exts), c.GitCommit, c.PRCreate, c.SrcOff}
 			}},
 		{name: "events", table: "session_events", key: func(i int) (string, string) { return b.Events[i].ID, b.Events[i].SessionID },
 			sql: `INSERT OR REPLACE INTO session_events(id, session_id, ts, kind, data, src_off)

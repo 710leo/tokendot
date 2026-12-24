@@ -168,13 +168,16 @@ func TestRoundTripTTFTAndOutput(t *testing.T) {
 
 	// The next read of the file replaces the records with what it says now.
 	b.Requests[1].TTFTMS, b.Requests[1].ThinkingMS = i64(700), nil
-	b.ToolCalls[1].LinesAdded, b.ToolCalls[1].LinesRemoved, b.ToolCalls[1].PRCreate = intp(4), nil, true
+	b.ToolCalls[1].LinesAdded, b.ToolCalls[1].LinesRemoved, b.ToolCalls[1].PRCreate, b.ToolCalls[1].Exts = intp(4), nil, true, "go,ts"
 	applyOK(t, s, b)
 	if r, _ := requestRow(t, s, "cc:2"); !eqPtr(r.TTFTMS, i64(700)) || r.ThinkingMS != nil {
 		t.Errorf("replaced request: ttft %s thinking %s", fmtI(r.TTFTMS), fmtI(r.ThinkingMS))
 	}
 	if got := tool("cc:tool:2"); got != " 4 NULL 0 1\n" {
 		t.Errorf("replaced cc:tool:2 = %q", got)
+	}
+	if got := queryText(t, s, "SELECT exts FROM tool_calls WHERE id IN ('cc:tool:1', 'cc:tool:2') ORDER BY id"); got != " NULL\n go,ts\n" {
+		t.Errorf("stored extensions = %q", got)
 	}
 
 	// Usage recorded without a session file keeps the fields as well.
@@ -594,4 +597,37 @@ func TestOwnershipAcrossFiles(t *testing.T) {
 	applyOK(t, first, bs[0])
 	checkRollups(t, first, "re-apply owner")
 	sameDump(t, "reset and re-apply owner", dumps[0], dump(t, first))
+}
+
+// TestRenameFile moves a session file that its agent compressed: the session
+// and its records stay, under the new name, and can be replaced from there.
+func TestRenameFile(t *testing.T) {
+	ctx := context.Background()
+	s := openTest(t)
+	b := Batch{File: FileState{Path: "/c/a.jsonl", Agent: "codex", SessionID: "codex:a"},
+		Sessions: []model.Session{{ID: "codex:a", Agent: "codex", StartedAt: base, LastAt: base, FilePath: "/c/a.jsonl"}},
+		Requests: []model.Request{rq("cx:1", "codex:a", base, "m", 10, 10, 0, 0)}}
+	applyOK(t, s, b)
+	if err := s.MarkMissing(ctx, "/c/a.jsonl", base+1); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RenameFile(ctx, "/c/a.jsonl", "/c/a.jsonl.zst"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, _ := s.File(ctx, "/c/a.jsonl"); ok {
+		t.Error("the old name is still there")
+	}
+	f, ok, err := s.File(ctx, "/c/a.jsonl.zst")
+	if err != nil || !ok || f.MissingSince != 0 || f.SessionID != "codex:a" {
+		t.Errorf("renamed file = %+v, %v, %v", f, ok, err)
+	}
+	if countRows(t, s, "SELECT COUNT(*) FROM requests") != 1 {
+		t.Error("renaming lost the request")
+	}
+	if err := s.ResetFile(ctx, "/c/a.jsonl.zst"); err != nil {
+		t.Fatal(err)
+	}
+	if countRows(t, s, "SELECT COUNT(*) FROM requests") != 0 {
+		t.Error("the session does not belong to the renamed file")
+	}
 }

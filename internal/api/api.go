@@ -79,6 +79,9 @@ type Deps struct {
 	Insight Insight
 	// Evals keeps and runs the eval sets. Nil makes its endpoints return 501.
 	Evals *evals.Engine
+	// Changes lists when instruction files and default models changed. Nil
+	// makes GET /changes return 501.
+	Changes Changes
 	// Kit installs the command line and the Skill for coding agents. Nil
 	// makes its endpoints return 501.
 	Kit *agentkit.Kit
@@ -236,6 +239,7 @@ func New(d Deps) http.Handler {
 			cli[rt.pattern] = rt.cli
 		}
 	}
+	engine(true, s.queryRoutes())
 	engine(d.Evals != nil, s.evalRoutes())
 	engine(d.Kit != nil, s.kitRoutes())
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {

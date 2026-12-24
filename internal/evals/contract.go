@@ -40,15 +40,29 @@ type Session struct {
 	Tier      string `json:"tier"`
 	StartedAt int64  `json:"started_at"`
 	LastAt    int64  `json:"last_at"`
-	// ActiveMS is the agent's working time: the sum of the turns' durations.
-	ActiveMS     int64   `json:"active_ms"`
-	CostUSD      float64 `json:"cost_usd"`
-	Tokens       int64   `json:"tokens"`
-	HumanTurns   int     `json:"human_turns"`
-	ToolCalls    int     `json:"tool_calls"`
-	LinesChanged int     `json:"lines_changed"`
-	Commits      int     `json:"commits"`
-	Interrupts   int     `json:"interrupts"`
+	// ActiveMS is the sum of the turns' durations, from the prompt to the end
+	// of the answer. It holds time that nobody worked in; WorkedMS is what is
+	// left without the waiting and the suspected hangs, and is the time to
+	// compare.
+	ActiveMS int64     `json:"active_ms"`
+	WorkedMS int64     `json:"worked_ms"`
+	Time     TimeSplit `json:"time"`
+	// CostUSD is null when no request of the session has a price. With
+	// UnpricedRequests above 0 it is less than the real cost.
+	CostUSD          *float64 `json:"cost_usd"`
+	UnpricedRequests int      `json:"unpriced_requests"`
+	Tokens           int64    `json:"tokens"`
+	HumanTurns       int      `json:"human_turns"`
+	ToolCalls        int      `json:"tool_calls"`
+	LinesChanged     int      `json:"lines_changed"`
+	// Size is small up to 50 changed lines, medium up to 400, else large, and
+	// "" when the lines are not known.
+	Size string `json:"size"`
+	// Languages are those of the changed files, the most edited first; docs
+	// and config, which are no languages, come last.
+	Languages  []string `json:"languages"`
+	Commits    int      `json:"commits"`
+	Interrupts int      `json:"interrupts"`
 	// Corrections counts how often the user had to step in again: the
 	// interruptions, plus the prompts after the first change to a file that
 	// made the agent change files once more.
@@ -60,15 +74,66 @@ type Session struct {
 
 	kind, root, cwd, file string // of the project and the session file
 	tokens                tokens
+	out                   string // why it is not a task, "" when it is
+}
+
+func (s *Session) addCost(v float64) {
+	if s.CostUSD == nil {
+		s.CostUSD = new(float64)
+	}
+	*s.CostUSD += v
+}
+
+// cost is the cost as far as it is known.
+func (s *Session) cost() float64 {
+	if s.CostUSD == nil {
+		return 0
+	}
+	return *s.CostUSD
+}
+
+// priced is whether the cost holds every request.
+func (s *Session) priced() bool { return s.CostUSD != nil && s.UnpricedRequests == 0 }
+
+// language is the main one, "" when no file name was recorded.
+func (s *Session) language() string {
+	if len(s.Languages) == 0 {
+		return ""
+	}
+	return s.Languages[0]
 }
 
 // tokens is a session's use by class, to price it with another model.
 type tokens struct{ input, output, cacheRead, cacheWrite int64 }
 
+// Coverage says how much of the use in a period a result is about. A session
+// counts in the period it started in, with everything it cost.
+type Coverage struct {
+	Sessions    int     `json:"sessions"` // the tasks in the result
+	CostUSD     float64 `json:"cost_usd"`
+	AllSessions int     `json:"all_sessions"` // tasks or not
+	AllCostUSD  float64 `json:"all_cost_usd"`
+	// UnpricedRequests have no price: the costs here are too low by theirs.
+	UnpricedRequests int        `json:"unpriced_requests"`
+	Excluded         []Excluded `json:"excluded"`
+}
+
+// Excluded is a group of sessions that are not in a result, with the reason:
+// no_changes (a question), automated, empty, or filtered.
+type Excluded struct {
+	Reason   string  `json:"reason"`
+	Sessions int     `json:"sessions"`
+	CostUSD  float64 `json:"cost_usd"`
+}
+
 // SessionList is the body of GET /evals/sessions.
 type SessionList struct {
 	SchemaVersion int       `json:"schema_version"`
+	From          int64     `json:"from"`
+	To            int64     `json:"to"`
 	Days          int       `json:"days"`
+	Coverage      Coverage  `json:"coverage"`
+	Total         int       `json:"total"` // Items may hold only the first of them
 	Items         []Session `json:"items"`
 }
 
@@ -77,19 +142,25 @@ type SessionList struct {
 type SessionDetail struct {
 	SchemaVersion int `json:"schema_version"`
 	Candidate
-	// Turns are the user's own turns, in order. Their text is read from the
-	// agent's file and masked; it is empty when that file is gone.
+	// Turns are the user's own turns, in order, or all of them when a script
+	// drove the session. Their text is read from the agent's file and masked;
+	// it is empty when that file is gone.
 	Turns []SessionTurn `json:"turns"`
 }
 
 // SessionTurn is one thing the user asked for and what came of it.
 type SessionTurn struct {
-	StartedAt  int64  `json:"started_at"`
-	DurationMS int64  `json:"duration_ms"`
-	ToolCalls  int    `json:"tool_calls"`
-	Prompt     string `json:"prompt"`
-	Reply      string `json:"reply"` // the end of the turn
-	Truncated  bool   `json:"truncated"`
+	StartedAt  int64     `json:"started_at"`
+	DurationMS int64     `json:"duration_ms"`
+	Time       TimeSplit `json:"time"`
+	// CostUSD is what the session spent from this turn to the next one here,
+	// subagents included. It is null when none of it has a price.
+	CostUSD   *float64 `json:"cost_usd"`
+	Tokens    int64    `json:"tokens"`
+	ToolCalls int      `json:"tool_calls"`
+	Prompt    string   `json:"prompt"`
+	Reply     string   `json:"reply"` // the end of the turn
+	Truncated bool     `json:"truncated"`
 }
 
 // History is the body of GET /evals/history: what the sessions of a period
@@ -97,15 +168,20 @@ type SessionTurn struct {
 // between two of them is a correlation and not the effect of the model.
 type History struct {
 	SchemaVersion int          `json:"schema_version"`
+	From          int64        `json:"from"`
+	To            int64        `json:"to"`
 	Days          int          `json:"days"`
 	By            []string     `json:"by"`
+	Coverage      Coverage     `json:"coverage"`
 	Sessions      int          `json:"sessions"`
 	Rows          []HistoryRow `json:"rows"`
 }
 
 // HistoryRow is one group. The fields not grouped by are empty.
 type HistoryRow struct {
+	Size     string `json:"size"`
 	Tier     string `json:"tier"`
+	Language string `json:"language"` // the main one
 	Agent    string `json:"agent"`
 	Model    string `json:"model"`
 	Effort   string `json:"effort"`
@@ -115,16 +191,21 @@ type HistoryRow struct {
 	Few bool `json:"few"`
 	// Reviewed is how many of the sessions the model analysis read; FirstTry
 	// and Rework are counts among those.
-	Reviewed          int     `json:"reviewed"`
-	FirstTry          int     `json:"first_try"`
-	Rework            int     `json:"rework"`
-	CorrectionsMean   float64 `json:"corrections_mean"`
-	ActiveMSMedian    int64   `json:"active_ms_median"`
-	CostUSDMedian     float64 `json:"cost_usd_median"`
-	TokensMedian      int64   `json:"tokens_median"`
-	ToolCallsMedian   int     `json:"tool_calls_median"`
-	CostUSDTotal      float64 `json:"cost_usd_total"`
-	LinesChangedTotal int     `json:"lines_changed_total"`
+	Reviewed        int     `json:"reviewed"`
+	FirstTry        int     `json:"first_try"`
+	Rework          int     `json:"rework"`
+	CorrectionsMean float64 `json:"corrections_mean"`
+	ActiveMSMedian  int64   `json:"active_ms_median"`
+	WorkedMSMedian  int64   `json:"worked_ms_median"`
+	// CostUSDMedian is over the Priced sessions, in which every request has a
+	// price; it is null without any.
+	CostUSDMedian     *float64 `json:"cost_usd_median"`
+	Priced            int      `json:"priced"`
+	UnpricedRequests  int      `json:"unpriced_requests"`
+	TokensMedian      int64    `json:"tokens_median"`
+	ToolCallsMedian   int      `json:"tool_calls_median"`
+	CostUSDTotal      float64  `json:"cost_usd_total"`
+	LinesChangedTotal int      `json:"lines_changed_total"`
 }
 
 // Reasons why a session cannot become a task.
@@ -137,6 +218,7 @@ const (
 	WhyNoReference = "no_reference" // no commit followed, so there is no reference answer
 	WhyDirtyStart  = "dirty_start"  // it began from changes that were never committed
 	WhyTooLarge    = "too_large"    // the snapshot or the reference is too large
+	WhyNoTask      = "no_task"      // a question or an automated session, so there is nothing to repeat
 )
 
 // Candidate is a session that could become a task, or the reason why not.
@@ -237,6 +319,8 @@ type Task struct {
 
 // Original is what the source session of a task took.
 type Original struct {
+	// ActiveMS leaves out the time that waited for the user, as WorkedMS of a
+	// Session does. A contestant never waits.
 	ActiveMS    int64   `json:"active_ms"`
 	CostUSD     float64 `json:"cost_usd"`
 	Tokens      int64   `json:"tokens"`

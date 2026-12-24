@@ -637,6 +637,9 @@ func (p *parser) toolCall(m *message, t tool, modelName string) (model.ToolCall,
 	if cmd := execCommand(tc.Kind, t.input); cmd != "" {
 		tc.Verify, tc.GitCommit, tc.PRCreate = verify(cmd), gitCommit(cmd), prCreate(cmd)
 	}
+	if tc.Kind == model.ToolEdit {
+		tc.Exts = model.EditExts(t.input)
+	}
 	if t.status == "completed" {
 		if added, removed, ok := editLines(t.name, t.input); ok && added+removed > 0 {
 			tc.LinesAdded, tc.LinesRemoved = &added, &removed

@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { EVAL_CHECKS, EVAL_FAILS, EVAL_RUN_STATES, EVAL_TIERS, EVAL_VERDICTS, EVAL_WHYS, MISS_CAUSES, TIME_PARTS } from '../lib/api-types';
+import { EVAL_CHECKS, EVAL_EXCLUDED, EVAL_FAILS, EVAL_RUN_STATES, EVAL_SIZES, EVAL_TIERS, EVAL_VERDICTS, EVAL_WHYS, MISS_CAUSES, TIME_PARTS } from '../lib/api-types';
 import { ROW_FILTERS } from '../lib/evals';
 import { LANGS } from '../lib/format';
 import { AGENTS, EVAL_TABS, GROUPS, ORIGINS, SECTIONS, YIELD_MEASURES } from '../lib/hash';
@@ -83,6 +83,8 @@ describe('locale files', () => {
       ...EVAL_TABS.map(x => 'evals.tab.' + x),
       ...EVAL_TIERS.map(x => 'evals.tier.' + x),
       ...EVAL_WHYS.map(x => 'evals.why.' + x),
+      ...EVAL_SIZES.map(x => 'evals.size.' + (x || 'unknown')),
+      ...EVAL_EXCLUDED.map(x => 'evals.excluded.' + x),
       ...EVAL_CHECKS.flatMap(x => [`evals.check.${x}.ok`, `evals.check.${x}.bad`]),
       ...EVAL_RUN_STATES.map(x => 'evals.state.' + x),
       ...EVAL_FAILS.map(x => 'evals.fail.' + x),

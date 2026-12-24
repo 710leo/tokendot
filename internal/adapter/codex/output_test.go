@@ -2,6 +2,7 @@ package codex
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/710leo/tokendot/internal/model"
@@ -141,4 +142,62 @@ func deref(p *int) any {
 		return nil
 	}
 	return *p
+}
+
+func TestScriptPatches(t *testing.T) {
+	const patch = "*** Begin Patch\n*** Update File: a.go\n@@\n-old\n+new\n+more\n*** Add File: web/b.ts\n+x\n*** End Patch"
+	quoted := strings.ReplaceAll(patch, "\n", `\n`)
+	for _, c := range []struct {
+		name, script string
+		n            int
+	}{
+		{"template literal", "const r = await tools.apply_patch(`" + patch + "`);", 1},
+		{"string literal", `await tools.apply_patch("` + quoted + `");`, 1},
+		{"quoted twice", `await eval("tools.apply_patch('` + strings.ReplaceAll(patch, "\n", `\\n`) + `')")`, 1},
+		{"heredoc", "tools.exec_command({cmd: `apply_patch <<'EOF'\n" + patch + "\nEOF`})", 1},
+		{"two", "tools.apply_patch(`" + patch + "`); tools.apply_patch(`" + patch + "`)", 2},
+		{"no header", `rg "*** Begin Patch" docs; echo "*** End Patch"`, 0},
+		{"no end", "tools.apply_patch(`*** Begin Patch\n*** Add File: a.go\n+x", 0},
+		{"no patch", "tools.exec_command({cmd: 'ls'})", 0},
+	} {
+		got := scriptPatches(c.script)
+		if len(got) != c.n {
+			t.Errorf("%s: %d patches, want %d", c.name, len(got), c.n)
+			continue
+		}
+		for _, p := range got {
+			if a, r := patchLines(p); a != 3 || r != 1 {
+				t.Errorf("%s: +%d -%d", c.name, a, r)
+			}
+			if e := model.FileExts(model.PatchFiles(p)...); e != "go,ts" {
+				t.Errorf("%s: extensions %q", c.name, e)
+			}
+		}
+	}
+}
+
+// TestExecPatch reads a patch that Codex applied from inside an exec script:
+// the call keeps its kind and gains the lines and the file types.
+func TestExecPatch(t *testing.T) {
+	line := func(sec, payload string) string {
+		return `{"timestamp":"2026-11-01T10:00:` + sec + `.000Z","type":"response_item","payload":` + payload + `}`
+	}
+	call := func(sec, id string) string {
+		return line(sec, `{"type":"custom_tool_call","call_id":"`+id+`","name":"exec","input":"const r = await tools.apply_patch(\"*** Begin Patch\\n*** Update File: a/b.go\\n@@\\n-old\\n+new\\n+more\\n*** End Patch\");"}`)
+	}
+	data := joinLines(lMeta, lStart, lCtx,
+		call("20", "c-good"), line("21", `{"type":"custom_tool_call_output","call_id":"c-good","output":"Script completed\nWall time 0.1 seconds\nOutput:\n"}`),
+		call("22", "c-failed"), line("23", `{"type":"custom_tool_call_output","call_id":"c-failed","output":"Script failed\nWall time 0.1 seconds\nOutput:\n"}`),
+	)
+	got := map[string]model.ToolCall{}
+	for _, tc := range byType[model.ToolCall](parseBytes(t, syntheticFn, data, 0).records) {
+		got[tc.ID] = tc
+	}
+	good, failed := got["cx:tool:c-good"], got["cx:tool:c-failed"]
+	if good.Kind != model.ToolExec || deref(good.LinesAdded) != 2 || deref(good.LinesRemoved) != 1 || good.Exts != "go" {
+		t.Errorf("patch in a script: kind %q +%v -%v exts %q", good.Kind, deref(good.LinesAdded), deref(good.LinesRemoved), good.Exts)
+	}
+	if failed.OK == nil || *failed.OK {
+		t.Errorf("failed script: ok = %v, want false", failed.OK)
+	}
 }

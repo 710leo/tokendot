@@ -41,8 +41,12 @@ func openDB(t *testing.T) *sql.DB {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	for _, f := range []string{"schema.sql", "migrate_002.sql", "migrate_003.sql"} {
-		b, err := os.ReadFile(filepath.Join("..", "store", f))
+	migrations, err := filepath.Glob("../store/migrate_*.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range append([]string{"../store/schema.sql"}, migrations...) {
+		b, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)
 		}

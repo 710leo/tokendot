@@ -16,7 +16,7 @@ import (
 	"github.com/710leo/tokendot/internal/pricing"
 )
 
-// fixture is a database with both schema files applied, filled by hand.
+// fixture is a database with every schema file applied, filled by hand.
 type fixture struct {
 	t      *testing.T
 	db     *sql.DB
@@ -32,7 +32,11 @@ func newFixture(t *testing.T) *fixture {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	for _, f := range []string{"../store/schema.sql", "../store/migrate_002.sql"} {
+	migrations, err := filepath.Glob("../store/migrate_*.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range append([]string{"../store/schema.sql"}, migrations...) {
 		b, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)
@@ -158,6 +162,7 @@ type T struct {
 	ID, S, Model, Origin string
 	TS                   int64
 	Chars, Flags         int
+	Stopped              bool // by the user
 }
 
 func (f *fixture) turn(t T) {
@@ -169,7 +174,7 @@ func (f *fixture) turn(t T) {
 		t.Origin = "human"
 	}
 	f.exec(`INSERT INTO turns(id, session_id, agent, started_at, model, origin, ended, prompt_chars, prompt_flags, src_off)
-		VALUES (?, ?, ?, ?, ?, ?, 'completed', ?, ?, 0)`, t.ID, t.S, f.agents[t.S], t.TS, t.Model, t.Origin, t.Chars, t.Flags)
+		VALUES (?, ?, ?, ?, ?, ?, IIF(?, 'interrupted', 'completed'), ?, ?, 0)`, t.ID, t.S, f.agents[t.S], t.TS, t.Model, t.Origin, t.Stopped, t.Chars, t.Flags)
 }
 
 // C is a tool call row. OK defaults to success; Fail marks a failure.
@@ -178,6 +183,7 @@ type C struct {
 	TS                                int64
 	Fail, Unknown, Verify             bool
 	Chars                             int
+	Lines                             any // added, when the call changed files
 }
 
 func (f *fixture) tool(c C) {
@@ -212,8 +218,8 @@ func (f *fixture) tool(c C) {
 	if c.Verify {
 		verify = 1
 	}
-	f.exec(`INSERT INTO tool_calls(id, session_id, turn_id, ts, name, kind, origin, ok, result_chars, input_hash, verify, src_off)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`, f.id("c"), c.S, turn, c.TS, c.Name, c.Kind, c.Origin, ok, c.Chars, hash, verify)
+	f.exec(`INSERT INTO tool_calls(id, session_id, turn_id, ts, name, kind, origin, ok, result_chars, input_hash, verify, lines_added, src_off)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`, f.id("c"), c.S, turn, c.TS, c.Name, c.Kind, c.Origin, ok, c.Chars, hash, verify, c.Lines)
 }
 
 func (f *fixture) compaction(sid string, ts int64) {

@@ -54,6 +54,17 @@ type StreamAdapter interface {
 	Parse(ctx context.Context, f SourceFile, r io.Reader, since int64, emit func(Record)) (ParseResult, error)
 }
 
+// CompressedAdapter is a StreamAdapter whose agent compresses its older logs,
+// which gives them another name. Ingest then moves what it stored of the file
+// to the new name instead of taking one file for gone and the other for new.
+// Offsets always count uncompressed bytes.
+type CompressedAdapter interface {
+	StreamAdapter
+	// OtherName returns the name the same log has in its other form, and
+	// whether path itself is the compressed one.
+	OtherName(path string) (other string, compressed bool)
+}
+
 // SnapshotAdapter reads a consistent view of a mutable source such as a
 // SQLite database. It emits the observed records with stable IDs on each
 // read, so ingest can upsert them and keep previously observed history

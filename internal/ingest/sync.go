@@ -26,13 +26,30 @@ type job struct {
 	mtime int64 // unix ms
 	stamp string
 	prev  store.FileState
-	known bool // prev came from the store
+	known bool   // prev came from the store
+	from  string // the name prev is stored under, when the agent has renamed the file since
+}
+
+// renamed takes over what is stored of a file under the name it had before the
+// agent compressed it, or before it unpacked it again.
+func (j *job) renamed(prev store.FileState) {
+	j.from = prev.Path
+	j.prev, j.known = prev, true
+	j.prev.Path = j.path
+}
+
+// otherName is the name of the same log in its other form, or "".
+func otherName(ad model.Adapter, path string) (other string, compressed bool) {
+	if c, ok := ad.(model.CompressedAdapter); ok {
+		return c.OtherName(path)
+	}
+	return "", false
 }
 
 // changed reports whether the file needs another look. A file that came back
 // after being marked missing counts as changed so its row stops saying missing.
 func (j job) changed() bool {
-	return !j.known ||
+	return !j.known || j.from != "" ||
 		j.prev.ParserVersion != j.ad.Version() ||
 		j.prev.MissingSince != 0 ||
 		j.size != j.prev.Size ||
@@ -168,6 +185,11 @@ func (s *Service) discover(known map[string]store.FileState) ([]job, map[string]
 				if !d.Type().IsRegular() || seen[path] || !ad.Match(path) {
 					return nil
 				}
+				// The plain form sorts first, and counts while both are there.
+				other, compressed := otherName(ad, path)
+				if compressed && seen[other] {
+					return nil
+				}
 				info, err := d.Info()
 				if err != nil {
 					return nil // removed while walking
@@ -175,6 +197,10 @@ func (s *Service) discover(known map[string]store.FileState) ([]job, map[string]
 				seen[path] = true
 				prev, ok := known[path]
 				j := job{ad: ad, path: path, prev: prev, known: ok}
+				if was, ok := known[other]; ok && !j.known {
+					j.renamed(was)
+					seen[other] = true // not gone
+				}
 				j.stat(info)
 				if j.changed() {
 					jobs = append(jobs, j)
@@ -250,6 +276,21 @@ func (s *Service) syncPath(ctx context.Context, path string) {
 		return
 	}
 	j := job{ad: ad, path: path, prev: prev, known: known}
+	if other, compressed := otherName(ad, path); other != "" && !known {
+		if _, err := os.Lstat(other); err == nil && compressed {
+			return // still there; the next pass sees when it is gone
+		}
+		was, ok, err := s.o.Store.File(ctx, other)
+		if err != nil {
+			if ctx.Err() == nil {
+				s.log.Error("ingest: read file state", "path", other, "err", err)
+			}
+			return
+		}
+		if ok {
+			j.renamed(was)
+		}
+	}
 	j.stat(info)
 	if j.changed() {
 		s.syncFile(ctx, j)
@@ -313,13 +354,15 @@ func (s *Service) syncFile(ctx context.Context, j job) {
 	if info, err := f.Stat(); err == nil {
 		j.stat(info)
 	}
-	if reason := j.resetReason(); reason != "" {
-		s.log.Info("ingest: rereading file", "path", j.path, "reason", reason)
-		if err := s.write(ctx, func(ctx context.Context) error { return s.o.Store.ResetFile(ctx, j.path) }); err != nil {
-			s.fail(ctx, j, prev, fmt.Errorf("reset: %w", err))
+	if j.from != "" {
+		if err := s.write(ctx, func(ctx context.Context) error { return s.o.Store.RenameFile(ctx, j.from, j.path) }); err != nil {
+			s.log.Error("ingest: rename file", "path", j.path, "err", err)
 			return
 		}
-		prev = store.FileState{Path: j.path, Agent: ad.Name(), ParserVersion: ad.Version()}
+	}
+	reason := j.resetReason()
+	if reason != "" {
+		prev.CommittedOff, prev.ParserVersion = 0, ad.Version()
 	}
 	// A snapshot cursor is kept across parser versions only when the parser
 	// stayed the same, and a file that came back may be another file.
@@ -331,6 +374,15 @@ func (s *Service) syncFile(ctx context.Context, j job) {
 	if err != nil {
 		s.fail(ctx, j, prev, fmt.Errorf("parse: %w", err))
 		return
+	}
+	// Only now: what is stored of a file that cannot be read any more stays.
+	if reason != "" {
+		s.log.Info("ingest: rereading file", "path", j.path, "reason", reason)
+		if err := s.write(ctx, func(ctx context.Context) error { return s.o.Store.ResetFile(ctx, j.path) }); err != nil {
+			s.fail(ctx, j, prev, fmt.Errorf("reset: %w", err))
+			return
+		}
+		prev = store.FileState{Path: j.path, Agent: ad.Name(), ParserVersion: ad.Version()}
 	}
 	// The row is saved whole, so an append that emits no session keeps the
 	// session ID found earlier.

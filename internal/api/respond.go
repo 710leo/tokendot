@@ -43,6 +43,8 @@ const (
 	// codeForeignFile: installing the command line would overwrite a file
 	// that TokenDot did not make.
 	codeForeignFile = "foreign_file"
+	// codeDecided: the user already decided about the finding.
+	codeDecided = "already_decided"
 )
 
 type errorBody struct {

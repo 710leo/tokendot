@@ -12,12 +12,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 
 	"github.com/710leo/tokendot/internal/adapter/agy"
+	"github.com/710leo/tokendot/internal/adapter/codex"
 	"github.com/710leo/tokendot/internal/adapter/opencode"
 	"github.com/710leo/tokendot/internal/model"
 )
@@ -41,7 +41,7 @@ func eachLine(path string, f func(line []byte)) error {
 
 // eachLineUntil is eachLine that stops reading once f returns false.
 func eachLineUntil(path string, f func(line []byte) bool) error {
-	fh, err := os.Open(path)
+	fh, err := codex.Open(path)
 	if err != nil {
 		return err
 	}

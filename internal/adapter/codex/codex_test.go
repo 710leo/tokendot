@@ -1016,7 +1016,7 @@ func TestMatchAndRoots(t *testing.T) {
 			t.Errorf("Match(%s) = %v, want %v", path, got, want)
 		}
 	}
-	if a.Name() != model.AgentCodex || a.Version() != 10 {
+	if a.Name() != model.AgentCodex || a.Version() != 11 {
 		t.Errorf("Name/Version = %s/%d", a.Name(), a.Version())
 	}
 }
