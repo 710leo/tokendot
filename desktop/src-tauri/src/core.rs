@@ -158,9 +158,11 @@ impl Core {
         let mut cmd = Command::new(&exe);
         // The environment is inherited as is: later the core needs the user's
         // PATH to find `claude` and `codex`, and it resolves that itself.
-        cmd.args(["serve", "--port", "0", "--token", &self.token, "--parent-pid"])
+        // The token goes through stdin: any program of the user, a coding agent
+        // included, can read the arguments of a process.
+        cmd.args(["serve", "--port", "0", "--token-stdin", "--parent-pid"])
             .arg(std::process::id().to_string())
-            .stdin(Stdio::null())
+            .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
         // Development aid: serve one HTML file (e.g. a static mockup) as the interface.
@@ -183,6 +185,11 @@ impl Core {
         let mut child = cmd
             .spawn()
             .map_err(|e| End::Fatal(format!("cannot start {}: {e}", exe.display())))?;
+        // A failure means that the core is gone already, which wait_ready sees.
+        // Dropping the pipe afterwards closes it.
+        let mut stdin = child.stdin.take().expect("piped stdin");
+        let _ = writeln!(stdin, "{}", self.token);
+        drop(stdin);
 
         let (tx, rx) = mpsc::channel();
         let stdout = child.stdout.take().expect("piped stdout");

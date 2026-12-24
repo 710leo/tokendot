@@ -35,7 +35,7 @@ TokenDot has three parts: a Go core (`cmd/tokendot`, `internal/`) that reads Cla
 - The database stores numbers, titles and paths, never prompt or response text, except that model analysis reviews and reports may quote prompt excerpts of up to 120 characters. Session content is read from the agent's file on request, masked and not kept. Eval sets are the exception on disk: requests, code snapshots, diffs and judge reasons are files under `evals/` in the data directory, and the user can delete them in the settings.
 - The command line has its own token, which opens only routes marked `cli: true` in `internal/api`; everything else answers `user_only`. Approving tasks, blind votes, allowing re-runs and deleting stay with the user, so never mark those.
 - An eval contestant must not reach the answer: the original repository, TokenDot's data directory and the agents' session folders are denied in `internal/evals/contestant.go`, and the snapshot is a new repository with one commit. Keep it that way when adding a command line.
-- `tokendot serve` reserves the first stdout line for the listening notice, which the desktop shell parses. Logs go to stderr.
+- `tokendot serve` reserves the first stdout line for the listening notice, which the desktop shell parses. Logs go to stderr. The shell writes the interface's token to stdin (`--token-stdin`): never put it in the arguments, where every program of the user can read it.
 
 ## Store performance (modernc SQLite, pure Go)
 

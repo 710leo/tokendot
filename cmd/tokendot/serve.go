@@ -1,18 +1,21 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -29,7 +32,8 @@ import (
 func runServe(args []string) error {
 	fl := flag.NewFlagSet("serve", flag.ContinueOnError)
 	port := fl.Int("port", 0, "port to listen on; 0 picks a free one")
-	token := fl.String("token", "", "access token; generated when empty")
+	token := fl.String("token", "", "access token, which other programs can read from the process list; generated when empty")
+	tokenStdin := fl.Bool("token-stdin", false, "read the access token from the first line of standard input")
 	parentPID := fl.Int("parent-pid", 0, "exit when this process is gone; 0 disables the check")
 	dataDir := fl.String("data-dir", "", "where the database is kept; defaults to the per-user application data directory")
 	webDir := fl.String("web-dir", "", "serve the interface from this directory instead of the built-in one (development)")
@@ -45,6 +49,13 @@ func runServe(args []string) error {
 	// Logs go to stderr: the first stdout line is reserved for the listening notice.
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level}))
 
+	if *tokenStdin {
+		t, err := readToken(os.Stdin)
+		if err != nil {
+			return err
+		}
+		*token = t
+	}
 	if *token == "" {
 		*token = randomToken()
 	}
@@ -170,6 +181,17 @@ func runServe(args []string) error {
 	// the user can continue it.
 	runs.Quit()
 	return err
+}
+
+// readToken reads the token the desktop shell writes. Everything in a command
+// line can be read by any program of the same user, and a coding agent that
+// lists the processes would find the token that is only the interface's.
+func readToken(r io.Reader) (string, error) {
+	line, err := bufio.NewReader(io.LimitReader(r, 4096)).ReadString('\n')
+	if token := strings.TrimSpace(line); err == nil && token != "" {
+		return token, nil
+	}
+	return "", errors.New("--token-stdin: no token on standard input")
 }
 
 func randomToken() string {

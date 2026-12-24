@@ -215,3 +215,15 @@ func TestConnectionFile(t *testing.T) {
 		t.Errorf("still there: %v", err)
 	}
 }
+
+func TestReadToken(t *testing.T) {
+	if got, err := readToken(strings.NewReader("abc\nrest")); err != nil || got != "abc" {
+		t.Errorf("got %q, %v", got, err)
+	}
+	// A cut-off line would be another token than the shell uses.
+	for _, in := range []string{"", "\n", "abc", strings.Repeat("x", 5000) + "\n"} {
+		if got, err := readToken(strings.NewReader(in)); err == nil {
+			t.Errorf("%.10q: got %q", in, got)
+		}
+	}
+}
