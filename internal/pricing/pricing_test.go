@@ -18,11 +18,13 @@ func TestBuiltinKnownModels(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := len(tab.Entries()); n != 235 {
-		t.Errorf("builtin has %d models, want 235", n)
+	if n := len(tab.Entries()); n != 237 {
+		t.Errorf("builtin has %d models, want 237", n)
 	}
 	cases := map[string]Price{
-		"claude-opus-5-5": {Input: 4, Output: 20, CacheRead: 0.2, CacheWrite5m: 5, CacheWrite1h: 8},
+		"claude-opus-5-5":   {Input: 4, Output: 20, CacheRead: 0.2, CacheWrite5m: 5, CacheWrite1h: 8},
+		"claude-opus-5-6":   {Input: 4, Output: 20, CacheRead: 0.2, CacheWrite5m: 5, CacheWrite1h: 8},
+		"claude-sonnet-5-6": {Input: 2, Output: 10, CacheRead: 0.1, CacheWrite5m: 2.5, CacheWrite1h: 4},
 		// No 1-hour tier: falls back to the 5-minute price.
 		"gpt-6.1-sol":   {Input: 2, Output: 10, CacheRead: 0.1, CacheWrite5m: 2.5, CacheWrite1h: 2.5},
 		"gpt-6.3-astra": {Input: 8, Output: 40, CacheRead: 0.4, CacheWrite5m: 10, CacheWrite1h: 10},
