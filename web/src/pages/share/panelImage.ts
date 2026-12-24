@@ -6,7 +6,7 @@
 // Unlike the paper styles it is as tall as what it shows, with the same margin
 // all round.
 
-import { drawMark, ellipsize, roundRect, type ImageTheme } from '../usage/yieldImage';
+import { drawAppIcon, drawMark, ellipsize, roundRect, type ImageTheme } from '../usage/yieldImage';
 import { CARD_SCALE, CARD_W } from './receipt';
 import type { TodayCard } from './todayCard';
 
@@ -133,14 +133,8 @@ export function drawPanel(c: TodayCard, theme: ImageTheme, dark: boolean): HTMLC
   // The slogan, then TokenDot's app icon and the website at the right.
   const siteFont = font(700, 28);
   const siteW = measure(siteFont)(c.site);
-  const ICON = 28, iconX = X0 + PANEL_W - siteW - 10 - ICON, iconY = footY - ICON / 2;
-  ctx.fillStyle = theme.ink;
-  roundRect(ctx, iconX, iconY, ICON, ICON, ICON * 0.23);
-  ctx.fill();
-  ctx.fillStyle = theme.surface;
-  ctx.beginPath();
-  ctx.arc(iconX + ICON / 2, iconY + ICON / 2, ICON * 0.2, 0, Math.PI * 2);
-  ctx.fill();
+  const ICON = 28, iconX = X0 + PANEL_W - siteW - 10 - ICON;
+  drawAppIcon(ctx, iconX, footY - ICON / 2, ICON, theme);
   text(ellipsize(c.text.slogan, iconX - X0 - 32, measure(font(400, 24))), X0, footY, font(400, 24), theme.ink2);
   text(c.site, X0 + PANEL_W, footY, siteFont, theme.ink, 'right');
   return canvas;

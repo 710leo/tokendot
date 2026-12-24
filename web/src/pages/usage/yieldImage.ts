@@ -55,7 +55,7 @@ export interface YieldImageRow {
 
 export interface YieldImageSpec {
   title: string;
-  /** The period, at the top right. */
+  /** The period, under the title. */
   period: string;
   /** The model column's heading, then the headings in imageColumns order. */
   heads: string[];
@@ -163,6 +163,17 @@ export function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w
   ctx.closePath();
 }
 
+/** TokenDot's app icon in a size × size box at (x, y): an ink rounded square with a surface dot. */
+export function drawAppIcon(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, theme: ImageTheme) {
+  ctx.fillStyle = theme.ink;
+  roundRect(ctx, x, y, size, size, size * 0.23);
+  ctx.fill();
+  ctx.fillStyle = theme.surface;
+  ctx.beginPath();
+  ctx.arc(x + size / 2, y + size / 2, size * 0.2, 0, Math.PI * 2);
+  ctx.fill();
+}
+
 /** The agent's mark in a size × size box at (x, y), as AgentLogo draws it. */
 export function drawMark(ctx: CanvasRenderingContext2D, agent: Agent, x: number, y: number, size: number, ink: string) {
   const paths: [string, string | CanvasGradient][] =
@@ -193,8 +204,8 @@ export function drawMark(ctx: CanvasRenderingContext2D, agent: Agent, x: number,
 }
 
 /**
- * The image: TokenDot's mark and the period, the title, one row per model with a bar for the chosen measure, the caveats,
- * and a band with the slogan and the website. The bars are all in ink: they
+ * The image: the title over the period, one row per model with a bar for the chosen measure, the caveats,
+ * and a band with the slogan, then TokenDot's app icon and the website. The bars are all in ink: they
  * compare one measure, and the agent marks already tell the rows apart.
  */
 export function drawYieldImage(spec: YieldImageSpec, theme: ImageTheme): HTMLCanvasElement {
@@ -213,9 +224,9 @@ export function drawYieldImage(spec: YieldImageSpec, theme: ImageTheme): HTMLCan
   const headLines = Math.max(...heads.map(h => h.length));
   const noteLines = wrapText(spec.note, W - 2 * PAD, measureIn(font(400, 15)), 4);
 
-  const brandY = 56;
-  const titleY = brandY + 36 + 44;
-  const headY = titleY + titleLines.length * 56 + 44;
+  const titleY = 48;
+  const periodY = titleY + titleLines.length * 56 + 18;
+  const headY = periodY + 12 + 44;
   const rowsY = headY + headLines * 20 + 14;
   const noteY = rowsY + spec.rows.length * ROW_H + 24;
   const bandY = noteY + noteLines.length * 22 + 40;
@@ -239,18 +250,8 @@ export function drawYieldImage(spec: YieldImageSpec, theme: ImageTheme): HTMLCan
   ctx.fillStyle = theme.surface;
   ctx.fillRect(0, 0, W, H);
 
-  // The app icon: an ink rounded square with a surface dot, 36 px beside a 30 px name.
-  ctx.fillStyle = theme.ink;
-  roundRect(ctx, PAD, brandY, 36, 36, 8);
-  ctx.fill();
-  ctx.fillStyle = theme.surface;
-  ctx.beginPath();
-  ctx.arc(PAD + 18, brandY + 18, 7.2, 0, Math.PI * 2);
-  ctx.fill();
-  text('TokenDot', PAD + 48, brandY + 19, font(700, 30), theme.ink);
-  text(spec.period, W - PAD, brandY + 19, font(400, 18), theme.ink2, 'right');
-
   titleLines.forEach((l, i) => text(l, PAD, titleY + 28 + i * 56, font(700, 44), theme.ink));
+  text(ellipsize(spec.period, W - 2 * PAD, measureIn(font(400, 18))), PAD, periodY, font(400, 18), theme.ink2);
 
   // Headings sit on the rule; the chosen measure's in ink.
   const headX = [PAD, NUM_RIGHT, ...OTHER_RIGHTS];
@@ -292,7 +293,9 @@ export function drawYieldImage(spec: YieldImageSpec, theme: ImageTheme): HTMLCan
   ctx.fillRect(0, bandY, W, H - bandY);
   const siteFont = font(700, 22);
   const siteW = measureIn(siteFont)(spec.site);
-  text(ellipsize(spec.slogan, W - 2 * PAD - siteW - 32, measureIn(font(400, 18))), PAD, bandY + 38, font(400, 18), theme.ink2);
+  const ICON = 24, iconX = W - PAD - siteW - 8 - ICON;
+  drawAppIcon(ctx, iconX, bandY + 38 - ICON / 2, ICON, theme);
+  text(ellipsize(spec.slogan, iconX - PAD - 32, measureIn(font(400, 18))), PAD, bandY + 38, font(400, 18), theme.ink2);
   text(spec.site, W - PAD, bandY + 38, siteFont, theme.ink, 'right');
   return canvas;
 }
