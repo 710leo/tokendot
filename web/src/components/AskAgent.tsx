@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '../app/i18n';
-import { apiGet } from '../lib/api';
-import type { CLIStatus } from '../lib/api-types';
+import { useCLI } from '../app/cli';
+import { agentPrompt } from '../lib/ask';
 import { CLISetup } from '../pages/evals/CLISetup';
 import { Dialog } from './Dialog';
 import { copyText, Snippet } from './Snippet';
@@ -13,18 +13,21 @@ import { copyText, Snippet } from './Snippet';
  */
 export function AskAgent({ prompt }: { prompt: string }) {
   const { t } = useI18n();
+  const cli = useCLI();
   const [copied, setCopied] = useState(false);
   const [open, setOpen] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => void (timer.current && clearTimeout(timer.current)), []);
   const copy = async () => {
-    const ok = await copyText(prompt);
+    if (!cli.data?.command.installed) {
+      setOpen(true);
+      return;
+    }
+    const ok = await copyText(agentPrompt(prompt, cli.data, t));
     setCopied(ok);
+    if (!ok) setOpen(true);
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => setCopied(false), 1600);
-    // Without an answer the text alone still helps, so the button stays quiet.
-    const cli = await apiGet<CLIStatus>('/cli').catch(() => null);
-    if (!ok || (cli && !cli.installed)) setOpen(true);
   };
   return (
     <>
@@ -34,9 +37,14 @@ export function AskAgent({ prompt }: { prompt: string }) {
       {open && (
         <Dialog title={t('ask.dialog')} onClose={() => setOpen(false)} testId="ask-agent-dialog"
           actions={<button type="button" className="btn" onClick={() => setOpen(false)}>{t('action.close')}</button>}>
-          <CLISetup compact />
-          <p className="help">{t('ask.paste')}</p>
-          <Snippet code={prompt} />
+          <CLISetup>
+            {s => (
+              <>
+                <p className="help">{t('ask.paste')}</p>
+                <Snippet code={agentPrompt(prompt, s, t)} />
+              </>
+            )}
+          </CLISetup>
         </Dialog>
       )}
     </>

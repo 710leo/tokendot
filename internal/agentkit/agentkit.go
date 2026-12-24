@@ -1,24 +1,20 @@
-// Package agentkit gives the user's coding agents access to TokenDot: it puts
-// the tokendot command where a terminal finds it and installs the Skill that
-// explains the command to Claude Code and Codex.
+// Package agentkit makes the desktop app's command available to coding agents
+// and keeps a copy of its Skill in TokenDot's own data directory.
 package agentkit
 
 import (
-	"bytes"
 	"cmp"
 	"context"
+	"crypto/sha256"
 	_ "embed"
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
-
-	"github.com/710leo/tokendot/internal/model"
 )
 
 //go:embed SKILL.md
@@ -38,36 +34,23 @@ func Guide() string {
 // ErrForeign: something the user made is in the place of a file to install.
 var ErrForeign = errors.New("agentkit: there is already a file that TokenDot did not make")
 
-// settingInstalled remembers in the database how the command was installed,
-// "link" or "copy", and that updates should refresh it. A development copy
-// with a database of its own therefore never touches what the app installed.
+// An absent row means first launch. An existing empty value means the user
+// removed the command, including with versions that predate automatic setup.
+// Remember the target or digest so later launches can detect a replacement.
 const settingInstalled = "agentkit_installed"
-
-const (
-	modeLink = "link"
-	modeCopy = "copy"
-)
 
 // Command is the installed command.
 type Command struct {
 	Path      string `json:"path"`
 	Installed bool   `json:"installed"`
 	OnPath    bool   `json:"on_path"` // a new terminal finds it
-}
-
-// Skill is the Skill file of one agent.
-type Skill struct {
-	Agent     string `json:"agent"`
-	Path      string `json:"path"`
-	Found     bool   `json:"found"` // the agent is used on this machine
-	Installed bool   `json:"installed"`
+	System    bool   `json:"system"`  // managed by the OS package manager
 }
 
 // Status is the body of GET /cli.
 type Status struct {
-	Installed bool    `json:"installed"`
 	Command   Command `json:"command"`
-	Skills    []Skill `json:"skills"`
+	SkillPath string  `json:"skill_path"` // empty when only "tokendot guide" is available
 	// Hint is the shell line that puts the command on the PATH. It is empty
 	// when the command is there already, and on Windows.
 	Hint string `json:"hint"`
@@ -76,26 +59,23 @@ type Status struct {
 // Options configures a Kit.
 type Options struct {
 	Home       string // the user's home directory
+	DataDir    string // TokenDot data, never an agent configuration directory
 	Executable string // this program
 	Setting    func(ctx context.Context, key string) (string, bool, error)
 	SetSetting func(ctx context.Context, key, value string) error
 	// SearchPath is the PATH of a new terminal.
 	SearchPath func() string
 	Getenv     func(string) string
-	Logger     *slog.Logger
 	windows    bool
 }
 
-// Kit installs and removes the command and the Skill.
+// Kit manages the command and the local Skill.
 type Kit struct{ o Options }
 
 // New returns a Kit.
 func New(o Options) *Kit {
 	if o.Getenv == nil {
 		o.Getenv = os.Getenv
-	}
-	if o.Logger == nil {
-		o.Logger = slog.Default()
 	}
 	o.windows = o.windows || runtime.GOOS == "windows"
 	return &Kit{o}
@@ -127,217 +107,258 @@ func (k *Kit) commandFiles() []string {
 	return []string{p}
 }
 
-// skills lists where each agent looks for the user's Skills.
-func (k *Kit) skills() []Skill {
-	claude := cmp.Or(k.o.Getenv("CLAUDE_CONFIG_DIR"), filepath.Join(k.o.Home, ".claude"))
-	codex := cmp.Or(k.o.Getenv("CODEX_HOME"), filepath.Join(k.o.Home, ".codex"))
-	list := []Skill{
-		{Agent: model.AgentClaudeCode, Path: filepath.Join(claude, "skills", "tokendot", "SKILL.md"), Found: isDir(claude)},
-		{Agent: model.AgentCodex, Path: filepath.Join(k.o.Home, ".agents", "skills", "tokendot", "SKILL.md"), Found: isDir(codex)},
-	}
-	for i := range list {
-		list[i].Installed = ours(list[i].Path)
-	}
-	return list
+func (k *Kit) skillPath() string {
+	return filepath.Join(k.o.DataDir, "skills", "tokendot", "SKILL.md")
 }
 
-func isDir(p string) bool {
-	info, err := os.Stat(p)
-	return err == nil && info.IsDir()
-}
-
-// ours reports whether path holds a Skill this package wrote.
-func ours(path string) bool {
-	b, err := os.ReadFile(path)
-	return err == nil && bytes.Contains(b, []byte(mark))
+// The Linux packages already put the core on the system PATH. There is
+// nothing to install or remove in the user's home in this case.
+func (k *Kit) systemCommand() bool {
+	return !k.o.windows && k.o.Executable == "/usr/bin/tokendot"
 }
 
 // Status reports what is installed.
 func (k *Kit) Status(ctx context.Context) (Status, error) {
-	mode, _, err := k.o.Setting(ctx, settingInstalled)
-	if err != nil {
-		return Status{}, err
+	st := Status{Command: Command{Path: k.command()}}
+	if k.systemCommand() {
+		st.Command = Command{Path: k.o.Executable, Installed: true, System: true}
+	} else {
+		was, _, err := k.o.Setting(ctx, settingInstalled)
+		if err != nil {
+			return Status{}, err
+		}
+		complete, err := k.checkCommand(was)
+		st.Command.Installed = complete && err == nil && (was == "link" || was == "link:"+k.o.Executable || strings.HasPrefix(was, "copy"))
 	}
-	st := Status{Command: Command{Path: k.command()}, Skills: k.skills()}
-	_, err = os.Stat(st.Command.Path)
-	st.Command.Installed = mode != "" && err == nil
+	if text, err := k.readSkill(); err == nil && text == skill {
+		st.SkillPath = k.skillPath()
+	}
+	dir := filepath.Dir(st.Command.Path)
 	st.Command.OnPath = slices.ContainsFunc(filepath.SplitList(k.o.SearchPath()), func(d string) bool {
-		return filepath.Clean(d) == filepath.Clean(k.binDir())
+		if k.o.windows {
+			return strings.EqualFold(filepath.Clean(d), dir)
+		}
+		return filepath.Clean(d) == dir
 	})
-	if !st.Command.OnPath && !k.o.windows {
+	if !st.Command.OnPath && !k.o.windows && !st.Command.System {
 		st.Hint = `export PATH="$HOME/.local/bin:$PATH"`
 	}
-	st.Installed = st.Command.Installed && !slices.ContainsFunc(st.Skills, func(s Skill) bool { return s.Found && !s.Installed })
 	return st, nil
 }
 
-// temporary reports whether this program is in a place that is gone after it
-// quits, so that a link to it would break: a mounted AppImage, or a macOS app
-// that was opened without being moved to the Applications folder.
-func (k *Kit) temporary() bool {
-	return k.o.Getenv("APPIMAGE") != "" || strings.Contains(k.o.Executable, "/AppTranslocation/")
+// Refresh runs on desktop launch. A conflict in one place should not prevent
+// the other from working. Never write into an agent's own Skill directories.
+func (k *Kit) Refresh(ctx context.Context) error {
+	return errors.Join(k.refreshSkill(), k.ensureCommand(ctx, false))
 }
 
-// Install puts the command and the Skill in place.
+// Only offer or update an ordinary Skill file that TokenDot wrote.
+func (k *Kit) readSkill() (string, error) {
+	p := k.skillPath()
+	info, err := os.Lstat(p)
+	if err != nil {
+		return "", err
+	}
+	if !info.Mode().IsRegular() {
+		return "", fmt.Errorf("%w: %s", ErrForeign, p)
+	}
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return "", err
+	}
+	if !strings.Contains(string(b), mark) {
+		return "", fmt.Errorf("%w: %s", ErrForeign, p)
+	}
+	return string(b), nil
+}
+
+func (k *Kit) refreshSkill() error {
+	text, err := k.readSkill()
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if text == skill {
+		return nil
+	}
+	p := k.skillPath()
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		return err
+	}
+	return replaceFile(p, strings.NewReader(skill), 0o644)
+}
+
+// Install restores a command the user removed.
 func (k *Kit) Install(ctx context.Context) (Status, error) {
-	was, _, err := k.o.Setting(ctx, settingInstalled)
-	if err != nil {
-		return Status{}, err
-	}
-	list := k.skills()
-	// Look at everything before changing anything.
-	for _, s := range list {
-		if _, err := os.Lstat(s.Path); err == nil && s.Found && !s.Installed {
-			return Status{}, fmt.Errorf("%w: %s", ErrForeign, s.Path)
-		}
-	}
-	if was == "" {
-		for _, p := range k.commandFiles() {
-			if foreignCommand(p) {
-				return Status{}, fmt.Errorf("%w: %s", ErrForeign, p)
-			}
-		}
-	}
-	mode, err := k.writeCommand()
-	if err != nil {
-		return Status{}, err
-	}
-	for _, s := range list {
-		if s.Found {
-			if err := writeSkill(s.Path); err != nil {
-				return Status{}, err
-			}
-		}
-	}
-	if err := k.o.SetSetting(ctx, settingInstalled, mode); err != nil {
+	if err := k.ensureCommand(ctx, true); err != nil {
 		return Status{}, err
 	}
 	return k.Status(ctx)
 }
 
-// foreignCommand reports whether p holds something that is not a link to a
-// tokendot program.
-func foreignCommand(p string) bool {
-	info, err := os.Lstat(p)
+func (k *Kit) ensureCommand(ctx context.Context, restore bool) error {
+	if k.systemCommand() {
+		return nil
+	}
+	was, known, err := k.o.Setting(ctx, settingInstalled)
+	if err != nil || (!restore && known && was == "") {
+		return err
+	}
+	complete, err := k.checkCommand(was)
+	if err != nil || (!restore && known && !complete) {
+		// A missing file from a previous installation stays missing.
+		return err
+	}
+	if complete && was == "link:"+k.o.Executable {
+		return nil
+	}
+	if err := os.MkdirAll(k.binDir(), 0o755); err != nil {
+		return err
+	}
+	installed, err := k.writeCommand(complete)
 	if err != nil {
-		return false
+		return err
 	}
-	if info.Mode()&os.ModeSymlink == 0 {
-		return true
-	}
-	to, err := os.Readlink(p)
-	return err != nil || !strings.HasPrefix(filepath.Base(to), "tokendot")
+	return k.o.SetSetting(ctx, settingInstalled, installed)
 }
 
-func (k *Kit) writeCommand() (mode string, err error) {
-	if err := os.MkdirAll(k.binDir(), 0o755); err != nil {
+// checkCommand checks both Windows launchers before changing either one.
+// Older installations recorded just "link" or "copy", without a target.
+func (k *Kit) checkCommand(was string) (complete bool, err error) {
+	mode, target, _ := strings.Cut(was, ":")
+	complete = true
+	for i, p := range k.commandFiles() {
+		fi, err := os.Lstat(p)
+		if errors.Is(err, os.ErrNotExist) {
+			complete = false
+			continue
+		}
+		if err != nil {
+			return false, err
+		}
+		switch {
+		case mode == "link" && k.o.windows && fi.Mode().IsRegular():
+			b, err := os.ReadFile(p)
+			if err == nil && string(b) == launcher(cmp.Or(target, k.o.Executable), i) {
+				continue
+			}
+		case mode == "link" && !k.o.windows && fi.Mode()&os.ModeSymlink != 0:
+			if to, err := os.Readlink(p); err == nil && to == cmp.Or(target, k.o.Executable) {
+				continue
+			}
+		case mode == "copy" && fi.Mode().IsRegular():
+			if target == "" {
+				target, err = digest(k.o.Executable)
+				if err != nil {
+					return false, err
+				}
+			}
+			if sum, err := digest(p); err == nil && sum == target {
+				continue
+			}
+		}
+		return false, fmt.Errorf("%w: %s", ErrForeign, p)
+	}
+	return complete, nil
+}
+
+func digest(path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
 		return "", err
 	}
-	files := k.commandFiles()
-	p := files[0]
+	defer f.Close()
+	h := sha256.New()
+	_, err = io.Copy(h, f)
+	return fmt.Sprintf("%x", h.Sum(nil)), err
+}
+
+func launcher(exe string, index int) string {
+	if index == 0 {
+		return "@\"" + exe + "\" %*\r\n"
+	}
+	return "#!/bin/sh\nexec \"" + filepath.ToSlash(exe) + "\" \"$@\"\n"
+}
+
+func (k *Kit) writeCommand(replace bool) (string, error) {
+	p := k.command()
+	exe := k.o.Executable
 	switch {
 	case k.o.windows:
 		// Links need a privilege on Windows.
-		if err := replaceFile(p, strings.NewReader("@\""+k.o.Executable+"\" %*\r\n"), 0o755); err != nil {
-			return "", err
+		for i, path := range k.commandFiles() {
+			if err := replaceFile(path, strings.NewReader(launcher(exe, i)), 0o755); err != nil {
+				return "", err
+			}
 		}
-		return modeLink, replaceFile(files[1],
-			strings.NewReader("#!/bin/sh\nexec \""+filepath.ToSlash(k.o.Executable)+"\" \"$@\"\n"), 0o755)
-	case k.temporary():
-		f, err := os.Open(k.o.Executable)
+	case k.o.Getenv("APPIMAGE") != "" || strings.Contains(exe, "/AppTranslocation/"):
+		// A link to a temporary mount would break as soon as the app quits.
+		f, err := os.Open(exe)
 		if err != nil {
 			return "", err
 		}
 		defer f.Close()
-		return modeCopy, replaceFile(p, f, 0o755)
+		h := sha256.New()
+		if err := replaceFile(p, io.TeeReader(f, h), 0o755); err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("copy:%x", h.Sum(nil)), nil
+	default:
+		if !replace {
+			return "link:" + exe, os.Symlink(exe, p)
+		}
+		// The app moved. Replace the old link atomically.
+		tmp, err := os.MkdirTemp(k.binDir(), ".tokendot-*")
+		if err != nil {
+			return "", err
+		}
+		defer os.Remove(tmp)
+		link := filepath.Join(tmp, "tokendot")
+		if err := os.Symlink(exe, link); err != nil {
+			return "", err
+		}
+		defer os.Remove(link)
+		return "link:" + exe, os.Rename(link, p)
 	}
-	tmp := p + ".new"
-	_ = os.Remove(tmp)
-	if err := os.Symlink(k.o.Executable, tmp); err != nil {
-		return "", err
-	}
-	return modeLink, os.Rename(tmp, p)
+	return "link:" + exe, nil
 }
 
-func writeSkill(path string) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	return replaceFile(path, strings.NewReader(skill), 0o644)
-}
-
-// replaceFile writes a file next to path and moves it there, so that nothing
-// ever sees half of it.
+// replaceFile creates a private temporary file so a preexisting .new file
+// or link cannot be truncated.
 func replaceFile(path string, r io.Reader, perm os.FileMode) error {
-	tmp := path + ".new"
-	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, perm)
+	f, err := os.CreateTemp(filepath.Dir(path), ".tokendot-*")
 	if err != nil {
 		return err
 	}
-	defer os.Remove(tmp)
+	defer os.Remove(f.Name())
 	_, err = io.Copy(f, r)
-	if err := errors.Join(err, f.Close()); err != nil {
+	if err := errors.Join(err, f.Chmod(perm), f.Close()); err != nil {
 		return err
 	}
-	return os.Rename(tmp, path)
+	return os.Rename(f.Name(), path)
 }
 
-// Uninstall removes what Install made.
+// Uninstall opts out of automatic setup. The Skill belongs to the app's
+// data and stays there, available even without the terminal shortcut.
 func (k *Kit) Uninstall(ctx context.Context) (Status, error) {
+	if k.systemCommand() {
+		return k.Status(ctx)
+	}
 	was, _, err := k.o.Setting(ctx, settingInstalled)
 	if err != nil {
 		return Status{}, err
 	}
 	if was != "" {
+		if _, err := k.checkCommand(was); err != nil {
+			return Status{}, err
+		}
 		for _, f := range k.commandFiles() {
 			if err := os.Remove(f); err != nil && !errors.Is(err, os.ErrNotExist) {
 				return Status{}, err
 			}
 		}
 	}
-	for _, s := range k.skills() {
-		if !s.Installed {
-			continue
-		}
-		if err := os.Remove(s.Path); err != nil {
-			return Status{}, err
-		}
-		_ = os.Remove(filepath.Dir(s.Path)) // only when nothing else is in it
-	}
 	if err := k.o.SetSetting(ctx, settingInstalled, ""); err != nil {
 		return Status{}, err
 	}
 	return k.Status(ctx)
-}
-
-// Refresh brings an installation up to date after TokenDot was updated or
-// moved. It installs nothing that was not there, and it leaves a command or a
-// Skill alone that the user deleted.
-func (k *Kit) Refresh(ctx context.Context) error {
-	was, _, err := k.o.Setting(ctx, settingInstalled)
-	if err != nil || was == "" {
-		return err
-	}
-	if _, err := os.Lstat(k.command()); err == nil {
-		mode, err := k.writeCommand()
-		if err != nil {
-			return err
-		}
-		if mode != was {
-			if err := k.o.SetSetting(ctx, settingInstalled, mode); err != nil {
-				return err
-			}
-		}
-	}
-	for _, s := range k.skills() {
-		if !s.Installed {
-			continue
-		}
-		if b, err := os.ReadFile(s.Path); err == nil && string(b) != skill {
-			if err := writeSkill(s.Path); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
 }

@@ -9,6 +9,7 @@ import { TableSkeleton } from '../../components/Skeleton';
 import { Snippet } from '../../components/Snippet';
 import { apiGet, apiSend } from '../../lib/api';
 import type { EvalCandidateList, EvalSet, EvalStatus, EvalTask } from '../../lib/api-types';
+import { agentPrompt } from '../../lib/ask';
 import { nextPending } from '../../lib/evals';
 import { fmtDay, fmtSpan, fmtUSD } from '../../lib/format';
 import type { HashState } from '../../lib/hash';
@@ -106,10 +107,14 @@ function Guide({ first, status, onConsent }: { first: boolean; status: EvalStatu
   const usable = Object.values(list.data?.usable ?? {}).reduce((a, n) => a + n, 0);
   const excluded = Object.values(list.data?.excluded ?? {}).reduce((a, n) => a + n, 0);
   const prompts = (
-    <>
-      <Snippet code={t('evals.guide.prompt1')} />
-      <Snippet code={t('evals.guide.prompt2')} />
-    </>
+    <CLISetup>
+      {s => (
+        <>
+          <Snippet code={agentPrompt(t('evals.guide.prompt1'), s, t)} />
+          <Snippet code={agentPrompt(t('evals.guide.prompt2'), s, t)} />
+        </>
+      )}
+    </CLISetup>
   );
   return (
     <section className="eval-guide" data-testid="evals-guide">
@@ -117,10 +122,6 @@ function Guide({ first, status, onConsent }: { first: boolean; status: EvalStatu
         <>
           <p className="lead">{t('evals.guide.what')}</p>
           <ol>
-            <li>
-              <b>{t('evals.guide.install')}</b>
-              <CLISetup compact />
-            </li>
             <li>
               <b>{t('evals.guide.allow')}</b>
               {status?.enabled ? (

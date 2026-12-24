@@ -128,6 +128,12 @@ Linux 版是 AppImage，分 x86_64 和 ARM64 兩種。它是在 Ubuntu 22.04 上
 
 Linux 沒有系統匣面板，點一下系統匣圖示會跳出選單，裡面有 **開啟 TokenDot** 和 **結束**。
 
+## 命令列工具和 Skill（開發版）
+
+第一次開啟桌面版時，TokenDot 會自動備妥 `tokendot` 命令。讓應用程式保持執行，在終端機執行 `tokendot usage --days 7 --json` 即可查看最近 7 天的用量。若找不到命令，請到 **設定 → 命令列工具和 Skill** 查看完整路徑和 PATH 提示。
+
+在「發現」或 Session 裡按 **複製給 agent**，再把問題貼給 Claude Code、Codex 或其他 coding agent。提示詞會附上 TokenDot 資料目錄下的 `skills/tokendot/SKILL.md` 路徑。TokenDot 不會改動 agent 的設定。也可以執行 `tokendot guide` 閱讀說明。agent 查到的內容，包括 Session 標題和提示詞，會隨對話傳給服務商。
+
 ## Claude Code 額度
 
 Claude Code 不把方案額度寫進 Session 檔案，只把它傳給你的狀態列指令：狀態列每次重新整理時，這個指令會從標準輸入收到一段 JSON，裡面有 5 小時額度和每週額度各用了多少、什麼時候重置。只有用訂閱帳號登入時才有這項資料，用 API 金鑰登入則沒有。
@@ -234,6 +240,8 @@ TokenDot 的資料庫裡存的是數字：Token 數、費用、耗時和錯誤�
 </details>
 
 ## 解除安裝
+
+開發版使用者請先在 **設定 → 命令列工具和 Skill** 按 **移除命令**（若有此按鈕），再依照下列步驟解除安裝。用 Homebrew 安裝的也一樣。Skill 會隨應用程式資料一起刪除。
 
 <details>
 <summary>macOS</summary>

@@ -21,10 +21,10 @@ func newKit(t *testing.T, env map[string]string) (*Kit, string) {
 		t.Fatal(err)
 	}
 	settings := map[string]string{}
-	return New(Options{Home: home, Executable: exe, Getenv: func(k string) string { return env[k] },
+	return New(Options{Home: home, DataDir: filepath.Join(home, "TokenDot data"), Executable: exe, Getenv: func(k string) string { return env[k] },
 		Setting:    func(_ context.Context, k string) (string, bool, error) { v, ok := settings[k]; return v, ok, nil },
 		SetSetting: func(_ context.Context, k, v string) error { settings[k] = v; return nil },
-		SearchPath: func() string { return "/usr/bin:" + env["extra"] }}), home
+		SearchPath: func() string { return "/usr/bin" + string(os.PathListSeparator) + env["extra"] }}), home
 }
 
 func put(t *testing.T, path, text string) {
@@ -55,56 +55,141 @@ func eachSystem(t *testing.T, test func(t *testing.T, windows bool)) {
 	}
 }
 
-func TestInstallAndUninstall(t *testing.T) { eachSystem(t, testInstallAndUninstall) }
+func TestDesktopSetup(t *testing.T) {
+	eachSystem(t, func(t *testing.T, windows bool) {
+		env := map[string]string{}
+		k, home := newKit(t, env)
+		k.o.windows = windows
+		if st, err := k.Status(ctx); err != nil || st.Command.Installed || st.SkillPath != "" {
+			t.Fatalf("before launch: %+v, %v", st, err)
+		}
+		if err := k.Refresh(ctx); err != nil {
+			t.Fatal(err)
+		}
+		st, err := k.Status(ctx)
+		if err != nil || !st.Command.Installed || st.Command.OnPath || (st.Hint == "") != windows {
+			t.Fatalf("first launch: %+v, %v", st, err)
+		}
+		if !strings.HasPrefix(st.SkillPath, k.o.DataDir+string(os.PathSeparator)) || read(t, st.SkillPath) != skill {
+			t.Errorf("wrong Skill: %q", st.SkillPath)
+		}
+		for _, dir := range []string{".claude", ".agents", ".codex"} {
+			if _, err := os.Stat(filepath.Join(home, dir, "skills")); !errors.Is(err, os.ErrNotExist) {
+				t.Errorf("wrote into %s", dir)
+			}
+		}
+		// A move and an update. The previous executable is gone.
+		if err := os.Remove(k.o.Executable); err != nil {
+			t.Fatal(err)
+		}
+		k.o.Executable = filepath.Join(home, "Moved App", "tokendot")
+		put(t, k.o.Executable, "program 2")
+		env["extra"] = k.binDir()
+		put(t, st.SkillPath, mark+" -->old")
+		if err := k.Refresh(ctx); err != nil || read(t, st.SkillPath) != skill {
+			t.Fatalf("refresh: %v", err)
+		}
+		st, err = k.Status(ctx)
+		if err != nil || !st.Command.Installed || !st.Command.OnPath || st.Hint != "" {
+			t.Fatalf("after update: %+v, %v", st, err)
+		}
+		if windows {
+			if !strings.Contains(read(t, st.Command.Path), k.o.Executable) {
+				t.Error("launcher did not follow the app")
+			}
+		} else if to, _ := os.Readlink(st.Command.Path); to != k.o.Executable {
+			t.Errorf("link to %q", to)
+		}
+		// What the user deleted stays deleted, even an individual launcher.
+		files := k.commandFiles()
+		if err := os.Remove(files[len(files)-1]); err != nil {
+			t.Fatal(err)
+		}
+		if err := k.Refresh(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if st, _ := k.Status(ctx); st.Command.Installed {
+			t.Error("a deleted command came back")
+		}
+		if st, err := k.Install(ctx); err != nil || !st.Command.Installed {
+			t.Fatalf("restore: %+v, %v", st, err)
+		}
+		st, err = k.Uninstall(ctx)
+		if err != nil || st.Command.Installed || read(t, st.SkillPath) != skill {
+			t.Fatalf("removed: %+v, %v", st, err)
+		}
+		if err := k.Refresh(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if st, _ := k.Status(ctx); st.Command.Installed {
+			t.Error("a removed command came back")
+		}
+		if st, err := k.Install(ctx); err != nil || !st.Command.Installed {
+			t.Fatalf("restore after opt-out: %+v, %v", st, err)
+		}
+	})
+}
 
-func testInstallAndUninstall(t *testing.T, windows bool) {
-	k, home := newKit(t, nil)
-	k.o.windows = windows
+func TestSkillConflict(t *testing.T) {
+	k, _ := newKit(t, nil)
+	put(t, k.skillPath(), "mine")
+	if err := k.Refresh(ctx); !errors.Is(err, ErrForeign) {
+		t.Fatalf("refresh: %v", err)
+	}
+	st, err := k.Status(ctx)
+	if err != nil || !st.Command.Installed || st.SkillPath != "" || read(t, k.skillPath()) != "mine" {
+		t.Errorf("foreign Skill must not be offered or block the command: %+v, %v", st, err)
+	}
+}
+
+func TestSystemCommand(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Linux packages")
+	}
+	k, _ := newKit(t, nil)
+	k.o.Executable = "/usr/bin/tokendot"
 	if err := k.Refresh(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if st, err := k.Status(ctx); err != nil || st.Installed || st.Command.Installed || (st.Hint == "") != windows {
-		t.Fatalf("before: %+v, %v", st, err)
+	st, err := k.Uninstall(ctx)
+	if err != nil || !st.Command.System || !st.Command.Installed || !st.Command.OnPath || st.Command.Path != k.o.Executable || st.SkillPath == "" {
+		t.Fatalf("system command: %+v, %v", st, err)
 	}
-	st, err := k.Install(ctx)
-	if err != nil {
-		t.Fatal(err)
+	if _, err := os.Lstat(k.command()); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("created a redundant command: %v", err)
 	}
-	if !st.Installed || !st.Skills[0].Installed {
-		t.Errorf("after: %+v", st)
-	}
-	// Codex is not used here, so nothing is written for it.
-	if _, err := os.Stat(filepath.Join(home, ".agents")); !errors.Is(err, os.ErrNotExist) || st.Skills[1].Found {
-		t.Errorf("wrote a Skill for an agent that is not there: %v", err)
-	}
-	if to, _ := os.Readlink(st.Command.Path); !windows && to != filepath.Join(home, "App", "tokendot") {
-		t.Errorf("link to %q", to)
-	}
-	// Installing again, and an update that changed the Skill.
-	put(t, st.Skills[0].Path, mark+" -->old")
-	if err := k.Refresh(ctx); err != nil || read(t, st.Skills[0].Path) != skill {
-		t.Errorf("the Skill was not refreshed: %v", err)
-	}
-	if _, err := k.Install(ctx); err != nil {
-		t.Error(err)
-	}
-	// What the user deleted stays deleted.
-	if err := os.Remove(st.Command.Path); err != nil {
-		t.Fatal(err)
-	}
-	if err := k.Refresh(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if st, _ := k.Status(ctx); st.Command.Installed {
-		t.Error("a deleted command came back")
-	}
-	st, err = k.Uninstall(ctx)
-	if err != nil || st.Command.Installed || st.Skills[0].Installed {
-		t.Errorf("after uninstalling: %+v, %v", st, err)
-	}
-	if _, err := os.Stat(filepath.Dir(st.Skills[0].Path)); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("the Skill's folder is still there: %v", err)
-	}
+}
+
+func TestReplacedCommand(t *testing.T) {
+	eachSystem(t, func(t *testing.T, windows bool) {
+		k, home := newKit(t, nil)
+		k.o.windows = windows
+		if err := k.Refresh(ctx); err != nil {
+			t.Fatal(err)
+		}
+		p := k.command()
+		if err := os.Remove(p); err != nil {
+			t.Fatal(err)
+		}
+		if windows {
+			put(t, p, "mine")
+		} else {
+			other := filepath.Join(home, "other", "tokendot")
+			put(t, other, "mine")
+			if err := os.Symlink(other, p); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := k.Refresh(ctx); !errors.Is(err, ErrForeign) {
+			t.Errorf("refresh: %v", err)
+		}
+		if _, err := k.Uninstall(ctx); !errors.Is(err, ErrForeign) {
+			t.Errorf("uninstall: %v", err)
+		}
+		if st, _ := k.Status(ctx); st.Command.Installed || read(t, p) != "mine" {
+			t.Errorf("took over a replacement: %+v", st)
+		}
+	})
 }
 
 func TestInstallLeavesTheUsersFilesAlone(t *testing.T) {
@@ -115,12 +200,15 @@ func testInstallLeavesTheUsersFilesAlone(t *testing.T, windows bool) {
 	for i := 0; ; i++ {
 		k, _ := newKit(t, nil)
 		k.o.windows = windows
-		places := append(k.commandFiles(), k.skills()[0].Path)
+		places := k.commandFiles()
 		if i == len(places) {
 			return
 		}
 		path := places[i]
 		put(t, path, "mine")
+		if err := k.Refresh(ctx); !errors.Is(err, ErrForeign) || read(t, k.skillPath()) != skill {
+			t.Errorf("start with an existing command: %v", err)
+		}
 		if _, err := k.Install(ctx); !errors.Is(err, ErrForeign) || !strings.Contains(err.Error(), path) {
 			t.Errorf("%s: %v", path, err)
 		}
@@ -154,6 +242,10 @@ func TestAppImageIsCopied(t *testing.T) {
 	}
 	if err := k.Refresh(ctx); err != nil || read(t, st.Command.Path) != "program 2" {
 		t.Errorf("the copy was not refreshed: %v", err)
+	}
+	put(t, st.Command.Path, "mine")
+	if err := k.Refresh(ctx); !errors.Is(err, ErrForeign) || read(t, st.Command.Path) != "mine" {
+		t.Errorf("replaced copy: %v", err)
 	}
 }
 

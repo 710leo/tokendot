@@ -9,7 +9,7 @@ description: Answer questions about the user's own use of coding agents with the
 
 TokenDot reads the session files of the coding agents on this machine and keeps their numbers in a local database. The `tokendot` command asks the running TokenDot app. Add `--json` to every command: the output then has a `schema_version`, and errors are JSON with a fixed `code` and a non-zero exit status.
 
-If `tokendot` is not on the PATH, try `~/.local/bin/tokendot`. Error `not_running` means that the app is not open: ask the user to start it.
+If the user gave you a full path to the command, use it in place of `tokendot` in every example. If `tokendot` is not on the PATH, try `~/.local/bin/tokendot` on macOS or Linux, or `%LOCALAPPDATA%\Microsoft\WindowsApps\tokendot.cmd` on Windows. Error `not_running` means that the app is not open: ask the user to start it.
 
 What you print becomes part of this conversation and goes to your model's provider: session titles, project names and prompts included. Ask for no more than the question needs, and do not send any of it elsewhere.
 

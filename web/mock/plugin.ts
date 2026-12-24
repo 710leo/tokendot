@@ -10,7 +10,7 @@
 //   ?mock=no-claude-limits  Claude Code sessions exist, but no status line snapshot or limit rows
 //   ?insight=off|none|two|fail|nocli   model analysis: off; on with no report; on with two
 //                       reports (default); runs fail midway; no command line found
-//   ?evals=none         evals on a first visit: no command line installed, nothing allowed, no sets
+//   ?evals=none         evals on a first visit: command ready, nothing allowed, no sets
 //   ?gemini_reset_state=quiet|rolling_out|applied|confirmed_recent|expired_unconfirmed|unavailable
 //                       Gemini global reset, announced by default once quota has loaded; applied is a
 //                       rollout that the refreshed weekly quota shows has reached the account

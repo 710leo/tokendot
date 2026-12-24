@@ -128,6 +128,12 @@ The same page has `.deb` and `.rpm` packages for both architectures. They add To
 
 Linux has no tray panel: the tray icon opens a menu with **Open TokenDot** and **Quit**.
 
+## Command line and Skill (development builds)
+
+The first time you open the desktop app, TokenDot sets up the `tokendot` command. Keep the app open and run `tokendot usage --days 7 --json` to see the last seven days of usage. If your terminal cannot find the command, check **Settings → Command line and Skill** for its full path and PATH instructions.
+
+On a finding or session, click **Copy for agent** and paste the question into Claude Code, Codex or another coding agent. The prompt points to `skills/tokendot/SKILL.md` in TokenDot’s data directory. TokenDot leaves your agent’s settings alone. You can also read the instructions with `tokendot guide`. Anything the agent reads, including session titles and prompts, goes to its provider with the conversation.
+
 ## Claude Code plan limits
 
 Claude Code does not write its plan limits to its session files. It passes them to your status line command instead: each time the status line refreshes, the command receives a JSON payload on standard input with how much of the 5-hour and weekly limits is used and when they reset. This is only there for subscription logins, not API keys.
@@ -234,6 +240,8 @@ The summaries go through the command line you pick in Settings (`codex` by defau
 </details>
 
 ## Uninstall
+
+For development builds, first choose **Settings → Command line and Skill → Remove command** if that button is present, including for Homebrew installations. Removing the app’s data below also removes the Skill.
 
 <details>
 <summary>macOS</summary>

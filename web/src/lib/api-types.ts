@@ -1674,11 +1674,11 @@ export interface EvalReveal {
   b: number;
 }
 
-/** GET /cli: the installed tokendot command and the Skill of each agent. */
+/** GET /cli: the command and the official Skill in TokenDot's data directory. */
 export interface CLIStatus {
-  installed: boolean;
-  command: { path: string; installed: boolean; on_path: boolean };
-  skills: { agent: Agent; path: string; found: boolean; installed: boolean }[];
+  command: { path: string; installed: boolean; on_path: boolean; system: boolean };
+  /** Empty when only tokendot guide is available. */
+  skill_path: string;
   /** The shell line that puts the command on the PATH; "" when it is there, and on Windows. */
   hint: string;
 }

@@ -82,7 +82,7 @@ type Deps struct {
 	// Changes lists when instruction files and default models changed. Nil
 	// makes GET /changes return 501.
 	Changes Changes
-	// Kit installs the command line and the Skill for coding agents. Nil
+	// Kit manages the command line and reports the local Skill path. Nil
 	// makes its endpoints return 501.
 	Kit *agentkit.Kit
 	// Statusline reports on the Claude Code status line snapshot. Nil leaves

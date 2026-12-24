@@ -10,6 +10,7 @@ import { ReportPage } from '../pages/report/ReportPage';
 import { SettingsPage } from '../pages/settings/SettingsPage';
 import { TodayShareDialog } from '../pages/share/TodayShareDialog';
 import { newCount } from '../lib/findings';
+import { CLIProvider } from './cli';
 import { FindingsProvider, useFindings } from './findings';
 import { useI18n } from './i18n';
 import { useLive } from './live';
@@ -49,15 +50,17 @@ export function Shell({ state, update }: { state: HashState; update: Update }) {
           </nav>
           <SideFoot page={page} go={go} />
         </aside>
-        <main className="main" id="main">
-          {page === 'usage' && <UsagePage state={state} update={update} />}
-          {page === 'sessions' && <SessionsPage state={state} update={update} />}
-          {page === 'findings' && <FindingsPage state={state} update={update} />}
-          {page === 'report' && <ReportPage state={state} update={update} />}
-          {page === 'evals' && <EvalsPage state={state} update={update} />}
-          {page === 'settings' && <SettingsPage update={update} />}
-          {page === 'status' && <StatusPage />}
-        </main>
+        <CLIProvider active={!!state.session || page === 'findings' || page === 'evals' || page === 'settings'}>
+          <main className="main" id="main">
+            {page === 'usage' && <UsagePage state={state} update={update} />}
+            {page === 'sessions' && <SessionsPage state={state} update={update} />}
+            {page === 'findings' && <FindingsPage state={state} update={update} />}
+            {page === 'report' && <ReportPage state={state} update={update} />}
+            {page === 'evals' && <EvalsPage state={state} update={update} />}
+            {page === 'settings' && <SettingsPage update={update} />}
+            {page === 'status' && <StatusPage />}
+          </main>
+        </CLIProvider>
       </div>
       {/* Over any page: the tray panel's Share opens it here, where the image can be saved. */}
       {state.share === 'today' && <TodayShareDialog onClose={() => update({ share: '' })} />}

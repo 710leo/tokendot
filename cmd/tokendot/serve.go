@@ -38,6 +38,7 @@ func runServe(args []string) error {
 	dataDir := fl.String("data-dir", "", "where the database is kept; defaults to the per-user application data directory")
 	webDir := fl.String("web-dir", "", "serve the interface from this directory instead of the built-in one (development)")
 	static := fl.String("static", "", "serve this single file as the interface (development)")
+	desktop := fl.Bool("desktop", false, "prepare the command line and Skill for the desktop app")
 	verbose := fl.Bool("verbose", false, "log debug messages")
 	if err := fl.Parse(args); err != nil {
 		return err
@@ -142,11 +143,13 @@ func runServe(args []string) error {
 	go func() { ingestDone <- c.ingest.Run(ctx) }()
 	go c.pruneLoop(ctx)
 	go c.changes.Run(ctx)
-	go func() {
+	// Have the command and Skill ready before the shell opens the interface.
+	// Development servers must never repoint a desktop installation.
+	if *desktop && *dataDir == "" && *webDir == "" && *static == "" {
 		if err := kit.Refresh(ctx); err != nil {
-			log.Warn("updating the installed command line", "err", err)
+			log.Warn("preparing the command line and Skill", "err", err)
 		}
-	}()
+	}
 	conn := connection{Port: addr.Port, Token: cliToken, PID: os.Getpid(), Version: version}
 	if err := conn.write(c.dataDir); err != nil {
 		log.Warn("the tokendot command will not find this process", "err", err)
@@ -211,8 +214,8 @@ func newKit(c *core) (*agentkit.Kit, error) {
 	if err != nil {
 		return nil, err
 	}
-	return agentkit.New(agentkit.Options{Home: home, Executable: exe, Setting: c.store.Setting, SetSetting: c.store.SetSetting,
-		SearchPath: c.runner.SearchPath, Logger: c.log}), nil
+	return agentkit.New(agentkit.Options{Home: home, DataDir: c.dataDir, Executable: exe, Setting: c.store.Setting, SetSetting: c.store.SetSetting,
+		SearchPath: c.runner.SearchPath}), nil
 }
 
 // singleFile is a file system that serves one file from disk as index.html.

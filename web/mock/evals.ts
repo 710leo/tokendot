@@ -1,7 +1,7 @@
 // The evals endpoints and /cli for the mock API: two sets made from the sample
 // sessions, a finished run, one that stopped at its cap, and a run on a timer
 // when the interface starts one. `?evals=none` is a first visit: nothing
-// installed, allowed or made yet.
+// allowed or made yet. The command is ready on first launch.
 import type {
   Agent, CLIStatus, EvalBlind, EvalCandidateList, EvalCell, EvalCheck, EvalChoice, EvalContestant, EvalCoverage, EvalEstimate, EvalHistory, EvalPair, EvalResultRow, EvalResults,
   EvalReview, EvalRun, EvalSession, EvalSessionList, EvalSet, EvalSize, EvalStatus, EvalTask, EvalTaskResult, EvalTaskText, EvalTier, EvalTierResult, EvalVerdict, EvalWinner, SessionRow,
@@ -47,7 +47,7 @@ interface State {
 }
 
 const fresh = (mode: EvalsMode): State => ({
-  recipients: mode === 'none' ? [] : ['claude', 'codex'], installed: mode !== 'none', picks: [], sets: mode === 'none' ? [] : null, runs: [], votes: new Map(), timer: null,
+  recipients: mode === 'none' ? [] : ['claude', 'codex'], installed: true, picks: [], sets: mode === 'none' ? [] : null, runs: [], votes: new Map(), timer: null,
 });
 let states: Record<EvalsMode, State> = { normal: fresh('normal'), none: fresh('none') };
 
@@ -453,13 +453,10 @@ function statusOf(store: MockStore, st: State, now: number, tz: string): EvalSta
 }
 
 function cliStatus(st: State): CLIStatus {
-  const on = st.installed;
   return {
-    installed: on, command: { path: '~/.local/bin/tokendot', installed: on, on_path: on }, hint: '',
-    skills: [
-      { agent: 'claude-code', path: '~/.claude/skills/tokendot/SKILL.md', found: true, installed: on },
-      { agent: 'codex', path: '~/.agents/skills/tokendot/SKILL.md', found: true, installed: on },
-    ],
+    command: { path: '~/.local/bin/tokendot', installed: st.installed, on_path: true, system: false },
+    skill_path: '~/Library/Application Support/TokenDot/skills/tokendot/SKILL.md',
+    hint: '',
   };
 }
 

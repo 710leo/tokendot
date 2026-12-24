@@ -165,9 +165,11 @@ impl Core {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
-        // Development aid: serve one HTML file (e.g. a static mockup) as the interface.
+        // A development build or a preview must not take over the user's CLI.
         if let Some(file) = std::env::var_os("TOKENDOT_STATIC") {
             cmd.arg("--static").arg(file);
+        } else if !cfg!(debug_assertions) {
+            cmd.arg("--desktop");
         }
         #[cfg(windows)]
         {

@@ -8,8 +8,7 @@ import (
 	"github.com/710leo/tokendot/internal/agentkit"
 )
 
-// kitRoutes install and remove the command line and the Skill. Only the
-// interface uses them: they change the user's own folders.
+// Only the interface can manage the command in the user's own folders.
 func (s *server) kitRoutes() []route {
 	return []route{
 		{"GET /api/v1/cli", false, s.kit((*agentkit.Kit).Status)},
