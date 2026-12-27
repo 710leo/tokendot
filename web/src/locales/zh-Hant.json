@@ -926,6 +926,8 @@
   "settings.general.retentionInvalid": "保留月數必須是 1 到 120 之間的整數。",
   "settings.general.running": "目前版本 {version}",
   "settings.general.title": "一般",
+  "settings.general.trayLimits": "系統匣額度",
+  "settings.general.trayLimitsHelp": "勾選要在系統匣面板顯示額度的 Agent。全部取消勾選可隱藏整個額度區，不影響資料收集、統計和分享圖片。",
   "settings.general.upToDate": "已是最新版本，檢查於 {time}",
   "settings.general.updateCheck": "檢查更新",
   "settings.general.updateCheckHelp": "開啟系統匣面板或主視窗時，最多每天一次向 api.tokendot.app 查詢 TokenDot 的最新版本，連不上時改問 GitHub。請求裡只有 TokenDot 的版本號、系統和架構，不傳送用量、Session 或帳號資訊。",

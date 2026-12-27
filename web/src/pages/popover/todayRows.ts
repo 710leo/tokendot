@@ -51,7 +51,7 @@ export function todayRows(d: Today, otherName: string): TodayRow[] {
 }
 
 /** An agent's limit windows today, shortest first. */
-export function limitsOf(d: Today | undefined, agent: string): RateLimitRow[] {
+export function limitsOf(d: Pick<Today, 'rate_limits'> | undefined, agent: string): RateLimitRow[] {
   return d ? d.rate_limits.filter(r => r.agent === agent).sort((a, b) => a.window_minutes - b.window_minutes) : [];
 }
 

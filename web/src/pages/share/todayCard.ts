@@ -6,6 +6,7 @@ import { slotColor, slotsFor } from '../../lib/colors';
 import { countdownShort, DASH, fmtFullDay, fmtTime, fmtTok, fmtTokIn, fmtUSD, windowShort, type Lang, type Translate } from '../../lib/format';
 import { tokensOf } from '../../lib/metrics';
 import { dayKey } from '../../lib/time';
+import { LIMIT_AGENTS } from '../popover/limits';
 import { limitsOf, limitState, todayModels } from '../popover/todayRows';
 import { qrModules } from './qr';
 
@@ -53,12 +54,9 @@ export interface CardLimitGroup {
   rows: CardLimit[];
 }
 
-/** The agents whose limits the panel lists, in its order, with the names it gives them. */
-const LIMIT_AGENTS: [Agent, string][] = [['codex', 'Codex'], ['claude-code', 'Claude Code'], ['agy', 'Gemini'], ['kimi-code', 'Kimi Code']];
-
 /** The agents with a limit reading today, in the panel's order. */
 export function limitAgents(d: Today): { agent: Agent; name: string }[] {
-  return LIMIT_AGENTS.filter(([agent]) => limitsOf(d, agent).length > 0).map(([agent, name]) => ({ agent, name }));
+  return LIMIT_AGENTS.filter(({ agent }) => limitsOf(d, agent).length > 0);
 }
 
 export interface TodayCard {

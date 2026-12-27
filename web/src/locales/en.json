@@ -926,6 +926,8 @@
   "settings.general.retentionInvalid": "Months must be a whole number from 1 to 120.",
   "settings.general.running": "Running version {version}",
   "settings.general.title": "General",
+  "settings.general.trayLimits": "Tray limits",
+  "settings.general.trayLimitsHelp": "Choose which agents’ limits to show in the tray panel. Clear all to hide the section. This does not affect data collection, statistics or shared images.",
   "settings.general.upToDate": "Up to date, checked {time}",
   "settings.general.updateCheck": "Check for updates",
   "settings.general.updateCheckHelp": "At most once a day, when the tray panel or the main window opens, TokenDot asks api.tokendot.app for its latest version, or GitHub when that can't be reached. The request carries only TokenDot's version, system and architecture: no usage, session or account data.",

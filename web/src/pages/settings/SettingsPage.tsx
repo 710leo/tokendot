@@ -11,6 +11,8 @@ import { apiGet, apiSend } from '../../lib/api';
 import type { UpdateStatus } from '../../lib/api-types';
 import { fmtDayTime, isLang, LANGS } from '../../lib/format';
 import type { LangPref, ThemePref } from '../../lib/prefs';
+import { AgentLogo } from '../popover/AgentLogo';
+import { LIMIT_AGENTS, toggleHiddenLimit } from '../popover/limits';
 import { CLISection, EvalsSection } from './EvalsSection';
 import { InsightSection } from './InsightSection';
 import { KimiLimitsSection } from './KimiLimitsSection';
@@ -72,12 +74,14 @@ export function SettingsPage({ update }: { update: Update }) {
   );
 }
 
-/** Language, theme, how long details are kept and the update check. Language and theme apply once saved. */
+/** Saving the general settings also tells the tray to reload its preferences. */
 function GeneralSection({ s, save }: { s: Settings; save: (p: Settings) => Promise<Settings> }) {
   const { t, prefs, setPrefs } = useI18n();
   // The server's values win: local storage may still hold an older choice on a direct load of this page.
   const [lang, setLang] = useState<LangPref>(() => ('language' in s ? (isLang(s.language) ? s.language : 'auto') : prefs.lang));
   const [theme, setTheme] = useState<ThemePref>(() => ('theme' in s ? (s.theme === 'light' || s.theme === 'dark' ? s.theme : 'auto') : prefs.theme));
+  const [hiddenLimits, setHiddenLimits] = useState(s.tray_hidden_limits ?? '');
+  const hiddenAgents = hiddenLimits.split(',');
   const [months, setMonths] = useState(s.retention_months ?? String(RETENTION_DEFAULT));
   const [checkUpdates, setCheckUpdates] = useState(s.update_check !== 'false');
   const [autoDownload, setAutoDownload] = useState(s.update_download === 'true');
@@ -89,7 +93,10 @@ function GeneralSection({ s, save }: { s: Settings; save: (p: Settings) => Promi
   const submit = async () => {
     if (invalid) return saver.fail(t('settings.general.retentionInvalid'));
     const r = await saver.run(() =>
-      save({ language: lang === 'auto' ? '' : lang, theme: theme === 'auto' ? '' : theme, retention_months: String(n), update_check: String(checkUpdates), update_download: String(autoDownload) }),
+      save({
+        language: lang === 'auto' ? '' : lang, theme: theme === 'auto' ? '' : theme, tray_hidden_limits: hiddenLimits,
+        retention_months: String(n), update_check: String(checkUpdates), update_download: String(autoDownload),
+      }),
     );
     if (r) {
       setPrefs({ lang, theme });
@@ -125,6 +132,27 @@ function GeneralSection({ s, save }: { s: Settings; save: (p: Settings) => Promi
             { value: 'dark' as ThemePref, label: t('side.dark') },
           ]}
         />
+        <span className="label" id="tray-limits-label">{t('settings.general.trayLimits')}</span>
+        <div role="group" aria-labelledby="tray-limits-label" aria-describedby="tray-limits-help">
+          <div className="tray-limit-options" data-testid="tray-limit-options">
+            {LIMIT_AGENTS.map(({ agent, name }) => (
+              <label key={agent}>
+                <input
+                  type="checkbox"
+                  value={agent}
+                  checked={!hiddenAgents.includes(agent)}
+                  disabled={saver.state.kind === 'saving'}
+                  onChange={() => {
+                    setHiddenLimits(cur => toggleHiddenLimit(cur, agent));
+                    saver.reset();
+                  }}
+                />
+                <span><AgentLogo agent={agent} />{name}</span>
+              </label>
+            ))}
+          </div>
+          <p className="help" id="tray-limits-help">{t('settings.general.trayLimitsHelp')}</p>
+        </div>
         <label htmlFor="set-retention">{t('settings.general.retention')}</label>
         <div>
           <input

@@ -974,6 +974,25 @@ func TestSettings(t *testing.T) {
 	}
 }
 
+func TestTrayHiddenLimits(t *testing.T) {
+	h := New(testDeps(newFakeStore()))
+	for _, v := range []string{"kimi-code", "codex,claude-code,agy,kimi-code", ""} {
+		body := strings.NewReader(`{"tray_hidden_limits":"` + v + `"}`)
+		w := serve(h, request(http.MethodPut, "/api/v1/settings", body))
+		if w.Code != http.StatusOK {
+			t.Fatalf("PUT %q: %d %s", v, w.Code, w.Body)
+		}
+		got := decode[map[string]string](t, get(h, "/api/v1/settings"))
+		if got["tray_hidden_limits"] != v {
+			t.Fatalf("GET after saving %q: %v", v, got)
+		}
+	}
+	for _, v := range []string{"other", "codex,", "agy,agy"} {
+		body := strings.NewReader(`{"tray_hidden_limits":"` + v + `"}`)
+		wantError(t, serve(h, request(http.MethodPut, "/api/v1/settings", body)), http.StatusBadRequest, codeBadRequest, "tray_hidden_limits")
+	}
+}
+
 func TestBodyLimit(t *testing.T) {
 	st := newFakeStore()
 	h := New(testDeps(st))

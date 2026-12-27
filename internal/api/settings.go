@@ -11,6 +11,7 @@ import (
 	"github.com/710leo/tokendot/internal/adapter/claudecode"
 	"github.com/710leo/tokendot/internal/evals"
 	"github.com/710leo/tokendot/internal/insight"
+	"github.com/710leo/tokendot/internal/model"
 )
 
 // settingRules are the settings the interface may read and write, each with
@@ -19,6 +20,7 @@ import (
 var settingRules = map[string]func(string) error{
 	"language":                oneOfValue(append([]string{""}, insight.Languages...)...),
 	"theme":                   oneOfValue("", "light", "dark"),
+	"tray_hidden_limits":      trayHiddenLimits,
 	"retention_months":        intRange(1, 120),
 	"codex_human_originators": nil,
 	"insight_enabled":         oneOfValue("true", "false"),
@@ -44,6 +46,26 @@ var settingKeys = func() []string {
 	slices.Sort(keys)
 	return keys
 }()
+
+// An empty list leaves every available agent visible in the tray.
+func trayHiddenLimits(v string) error {
+	if v == "" {
+		return nil
+	}
+	seen := make(map[string]bool)
+	for agent := range strings.SplitSeq(v, ",") {
+		switch agent {
+		case model.AgentCodex, model.AgentClaudeCode, model.AgentAgy, model.AgentKimiCode:
+		default:
+			return errors.New("unknown quota agent")
+		}
+		if seen[agent] {
+			return errors.New("duplicate quota agent")
+		}
+		seen[agent] = true
+	}
+	return nil
+}
 
 func oneOfValue(allowed ...string) func(string) error {
 	return func(v string) error {

@@ -8,7 +8,7 @@ import { Block } from '../../components/Block';
 import { Dot, Hint } from '../../components/controls';
 import { LinesSkeleton } from '../../components/Skeleton';
 import { apiGet } from '../../lib/api';
-import type { CodexResetForecast, GeminiResetEvent, GeminiResetStatus, RateLimitRow, Today } from '../../lib/api-types';
+import type { Agent, CodexResetForecast, GeminiResetEvent, GeminiResetStatus, RateLimitRow, Today } from '../../lib/api-types';
 import { countdown, countdownShort, fmtDayTime, fmtTime, fmtTok, fmtTokIn, fmtUSD, windowName, windowShort } from '../../lib/format';
 import { tokensOf } from '../../lib/metrics';
 import { timeZone } from '../../lib/time';
@@ -16,25 +16,27 @@ import { SHARE_TODAY_HASH } from '../share/todayCard';
 import { AgentLogo } from './AgentLogo';
 import { codexResetView, type CodexResetView } from './codexReset';
 import { geminiResetView, type GeminiResetView } from './geminiReset';
-import { hasClaudeCode } from './limits';
+import { trayLimits } from './limits';
 import { panelTargetHeight } from './panelSize';
 import { pickResetHost, type ResetTone } from './resetReminder';
-import { limitsOf, limitState, todayRows } from './todayRows';
+import { limitState, todayRows } from './todayRows';
 
 /**
  * The tray panel: today's usage at a glance, like a
  * system menu. Comparisons, requests and errors are the main window's.
  * The desktop shell loads this route in a 340 px window.
  */
-export function PopoverPage() {
+export function PopoverPage({ hiddenLimits }: { hiddenLimits: string | undefined }) {
   const { t, lang } = useI18n();
   const tz = timeZone();
   const res = useResource<Today>('today', s => apiGet('/today', { tz }, s));
   const sh = shell();
   const { scroller, body, thumb } = usePanelFrame(sh?.resizePanel);
   const today = res.error ? undefined : res.data;
-  const codex = limitsOf(today, 'codex');
-  const gemini = limitsOf(today, 'agy');
+  const { status } = useLive();
+  const groups = trayLimits(today, status, hiddenLimits);
+  const codex = groups.find(g => g.agent === 'codex')?.rows ?? [];
+  const gemini = groups.find(g => g.agent === 'agy')?.rows ?? [];
   const codexResetHost = pickResetHost(codex);
   const geminiResetHost = pickResetHost(gemini);
   // The reset reminders load on their own, so a slow or offline network never
@@ -44,8 +46,9 @@ export function PopoverPage() {
   const geminiReset = useResource<GeminiResetStatus>(geminiResetHost ? 'gemini-reset' : null, s => apiGet('/gemini/reset-status', undefined, s));
   const latestCodexTs = codex.reduce((m, r) => Math.max(m, r.ts), 0) || null;
   const codexView = today && codexResetHost && codexReset.data ? codexResetView(codexReset.data, today.now, latestCodexTs, lang, t) : null;
-  const geminiView = today && geminiResetHost && geminiReset.data
-    ? geminiResetView(geminiReset.data, today.now, lang, t, gemini.find(r => r.name === geminiResetHost))
+  const geminiHostRow = gemini.find(r => r.name === geminiResetHost);
+  const geminiView = today && geminiHostRow && geminiReset.data
+    ? geminiResetView(geminiReset.data, today.now, lang, t, geminiHostRow)
     : null;
   const codexCredit = codexView ? codexReset.data?.source : undefined;
   const geminiCredit = geminiView ? geminiReset.data?.source : undefined;
@@ -61,17 +64,20 @@ export function PopoverPage() {
             {d => (
               <TodayView
                 d={d}
-                codex={codex}
-                gemini={gemini}
-                codexResetHost={codexResetHost}
-                codexReset={codexReset.data}
-                codexView={codexView}
-                geminiResetHost={geminiResetHost}
-                geminiReset={geminiReset.data}
-                geminiView={geminiView}
                 onOpen={sh ? () => sh.open() : undefined}
                 onShare={sh ? () => sh.open(SHARE_TODAY_HASH) : undefined}
-              />
+              >
+                {groups.length > 0 && (
+                  <LimitTable
+                    groups={groups}
+                    now={d.now}
+                    notes={{
+                      codex: codexView && codexReset.data && <CodexResetBadge f={codexReset.data} view={codexView} />,
+                      agy: geminiHostRow && geminiView && geminiReset.data && <GeminiResetBadge data={geminiReset.data} view={geminiView} quota={geminiHostRow} now={d.now} />,
+                    }}
+                  />
+                )}
+              </TodayView>
             )}
           </Block>
           {/* The credit and Quit end the scrolling content rather than staying pinned: they are
@@ -195,29 +201,16 @@ function usePanelFrame(resizePanel?: (height: number) => void | Promise<void>) {
 
 interface TodayViewProps {
   d: Today;
-  codex: RateLimitRow[];
-  gemini: RateLimitRow[];
-  codexResetHost: string | undefined;
-  codexReset: CodexResetForecast | undefined;
-  codexView: CodexResetView | null;
-  geminiResetHost: string | undefined;
-  geminiReset: GeminiResetStatus | undefined;
-  geminiView: GeminiResetView | null;
+  children: ReactNode;
   onOpen?: () => void;
   onShare?: () => void;
 }
 
-function TodayView({ d, codex, gemini, codexResetHost, codexReset, codexView, geminiResetHost, geminiReset, geminiView, onOpen, onShare }: TodayViewProps) {
+function TodayView({ d, children, onOpen, onShare }: TodayViewProps) {
   const { t } = useI18n();
-  const { status } = useLive();
   // Tokens lead and cost follows: what was used matters more than its API price.
   const tokens = tokensOf(d.totals.tokens);
   const rows = todayRows(d, t('group.other'));
-  const claude = limitsOf(d, 'claude-code');
-  const kimi = limitsOf(d, 'kimi-code');
-  const geminiHostRow = gemini.find(r => r.name === geminiResetHost);
-  const showClaudeMissing = claude.length === 0 && hasClaudeCode(status);
-  const hasLimits = codex.length > 0 || claude.length > 0 || showClaudeMissing || gemini.length > 0 || kimi.length > 0;
   return (
     <>
       {/* Today: the total, then the strip and rows that split it by model, read as one block. */}
@@ -287,54 +280,36 @@ function TodayView({ d, codex, gemini, codexResetHost, codexReset, codexView, ge
           </div>
         )}
       </section>
-      {hasLimits && (
-        // One small table: the header names the used share and the reset time once, each agent has a line
-        // with its global reset reminder at the right end, and each window one row under it.
-        <section className="pop-limits" data-testid="limits">
-          <div className="lim-head">
-            <span className="t">{t('popover.limitsHead')}</span>
-            <span className="c">{t('popover.limitsUsed')}</span>
-            <span className="c">{t('popover.limitsResetsIn')}</span>
-          </div>
-          {codex.length > 0 && (
-            <LimitGroup agent="Codex" rows={codex} now={d.now}
-              note={codexResetHost && codexView && codexReset ? <CodexResetBadge f={codexReset} view={codexView} /> : undefined} />
-          )}
-          {claude.length ? (
-            <LimitGroup agent="Claude Code" rows={claude} now={d.now} />
-          ) : showClaudeMissing ? (
-            <div className="lim-group" data-agent="claude-code">
-              <div className="lim-agent">
-                <span className="lim-agent-name"><AgentLogo agent="claude-code" />Claude Code</span>
-                <Hint className="lim-none" tip={t('popover.ccLimitWhy')}>
-                  {t('popover.ccLimitNone')}
-                </Hint>
-              </div>
-            </div>
-          ) : null}
-          {gemini.length > 0 && (
-            <LimitGroup agent="Gemini" rows={gemini} now={d.now}
-              note={geminiHostRow && geminiView && geminiReset
-                ? <GeminiResetBadge data={geminiReset} view={geminiView} quota={geminiHostRow} now={d.now} />
-                : undefined} />
-          )}
-          {kimi.length > 0 && <LimitGroup agent="Kimi Code" rows={kimi} now={d.now} />}
-        </section>
-      )}
+      {children}
     </>
   );
 }
 
-/** An agent's line, its mark and name with its reset reminder at the right end, then one row per limit window. */
-function LimitGroup({ agent, rows, now, note }: { agent: string; rows: RateLimitRow[]; now: number; note?: ReactNode }) {
+/** A single table keeps the window columns aligned across all visible agents. */
+function LimitTable({ groups, now, notes }: {
+  groups: ReturnType<typeof trayLimits>;
+  now: number;
+  notes: Partial<Record<Agent, ReactNode>>;
+}) {
+  const { t } = useI18n();
   return (
-    <div className="lim-group" data-agent={rows[0]?.agent}>
-      <div className="lim-agent">
-        <span className="lim-agent-name"><AgentLogo agent={rows[0]?.agent} />{agent}</span>
-        {note}
+    <section className="pop-limits" data-testid="limits">
+      <div className="lim-head">
+        <span className="t">{t('popover.limitsHead')}</span>
+        <span className="c">{t('popover.limitsUsed')}</span>
+        <span className="c">{t('popover.limitsResetsIn')}</span>
       </div>
-      {rows.map(r => <LimitRow key={r.name} agent={agent} r={r} now={now} />)}
-    </div>
+      {groups.map(({ agent, name, rows }) => (
+        <div className="lim-group" data-agent={agent} key={agent}>
+          <div className="lim-agent">
+            <span className="lim-agent-name"><AgentLogo agent={agent} />{name}</span>
+            {notes[agent]}
+            {agent === 'claude-code' && !rows.length && <Hint className="lim-none" tip={t('popover.ccLimitWhy')}>{t('popover.ccLimitNone')}</Hint>}
+          </div>
+          {rows.map(r => <LimitRow key={r.name} agent={name} r={r} now={now} />)}
+        </div>
+      ))}
+    </section>
   );
 }
 

@@ -865,6 +865,12 @@ table.sessions td { height: 48px; padding-top: 4px; padding-bottom: 4px; }
 .form-grid { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 12px 16px; align-items: start; margin-top: 14px; }
 .form-grid > label, .form-grid > .label { padding-top: 4px; color: var(--ink-2); }
 .form-grid .select-trigger { justify-self: start; min-width: 168px; max-width: 100%; }
+/* Added: one checkbox per agent, with the same marks as the tray. */
+.tray-limit-options { display: flex; flex-wrap: wrap; gap: 4px 18px; }
+.tray-limit-options label { display: inline-flex; align-items: center; gap: 7px; min-height: 28px; cursor: pointer; white-space: nowrap; }
+.tray-limit-options input { margin: 0; accent-color: var(--ink); cursor: pointer; }
+.tray-limit-options input:not(:checked) + span { color: var(--ink-2); }
+.tray-limit-options input:not(:checked) + span .lim-agent-logo { filter: grayscale(1); }
 .settings-section input[type="number"], .settings-section input[type="text"], .settings-section input[type="search"] {
   height: 28px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--raised); color: var(--ink); font: inherit; font-size: 12px;
   transition: border-color 120ms;

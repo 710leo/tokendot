@@ -926,6 +926,8 @@
   "settings.general.retentionInvalid": "保留月数要是 1 到 120 之间的整数。",
   "settings.general.running": "当前版本 {version}",
   "settings.general.title": "通用",
+  "settings.general.trayLimits": "托盘额度",
+  "settings.general.trayLimitsHelp": "勾选要在托盘面板显示额度的 Agent。全部取消勾选可隐藏整个额度区，不影响数据采集、统计和分享图。",
   "settings.general.upToDate": "已是最新版本，检查于 {time}",
   "settings.general.updateCheck": "检查更新",
   "settings.general.updateCheckHelp": "打开托盘面板或主窗口时，最多每天一次向 api.tokendot.app 查询 TokenDot 的最新版本，连不上时改问 GitHub。请求里只有 TokenDot 的版本号、系统和架构，不发送用量、会话或账号信息。",

@@ -2,6 +2,7 @@
 // and pricing.go so the interface sees the same errors.
 import type { Price } from '../src/lib/api-types';
 import { LANGS } from '../src/lib/format';
+import { LIMIT_AGENTS } from '../src/pages/popover/limits';
 
 type Rule = ((v: string) => string | null) | null;
 
@@ -15,6 +16,12 @@ const filePath: Rule = v => (v === '' || /^(~[\\/]|\/|\\\\|[A-Za-z]:[\\/])/.test
 const RULES: Record<string, Rule> = {
   language: oneOf('', ...LANGS),
   theme: oneOf('', 'light', 'dark'),
+  tray_hidden_limits: v => {
+    if (!v) return null;
+    const ids = v.split(',');
+    if (ids.some(id => !LIMIT_AGENTS.some(a => a.agent === id))) return 'unknown quota agent';
+    return new Set(ids).size === ids.length ? null : 'duplicate quota agent';
+  },
   retention_months: intRange(1, 120),
   codex_human_originators: null,
   insight_enabled: oneOf('true', 'false'),

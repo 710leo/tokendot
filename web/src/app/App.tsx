@@ -11,7 +11,7 @@ export function App() {
   const [state, update] = useHashState();
   const [unauthorized, setUnauthorized] = useState(false);
   useEffect(() => onUnauthorized(() => setUnauthorized(true)), []);
-  useServerPrefs();
+  const hiddenLimits = useServerPrefs(state.page === 'popover');
 
   useEffect(() => {
     document.body.classList.toggle('popover-route', state.page === 'popover');
@@ -20,19 +20,21 @@ export function App() {
   if (unauthorized) return <Unauthorized />;
   return (
     <LiveProvider panel={state.page === 'popover'}>
-      <UpdateProvider panel={state.page === 'popover'}>{state.page === 'popover' ? <PopoverPage /> : <Shell state={state} update={update} />}</UpdateProvider>
+      <UpdateProvider panel={state.page === 'popover'}>
+        {state.page === 'popover' ? <PopoverPage hiddenLimits={hiddenLimits} /> : <Shell state={state} update={update} />}
+      </UpdateProvider>
     </LiveProvider>
   );
 }
 
 /**
- * Language and theme are saved on the server so the main window and the tray
- * panel agree. Local storage only bridges the first paint; a value the server
- * holds wins. Re-syncs when the window is focused or shown, or when the desktop
- * shell broadcasts a change from the other window.
+ * The main window saves language, theme and tray quota visibility together.
+ * Reload on focus, when the panel opens, or when the shell broadcasts a save.
+ * Wait for the first read before showing quotas or loading reset reminders.
  */
-function useServerPrefs() {
+function useServerPrefs(panel: boolean) {
   const { applyServerPrefs } = useI18n();
+  const [hiddenLimits, setHiddenLimits] = useState<string>();
   useEffect(() => {
     let ctrl: AbortController | null = null;
     let lastAt = 0;
@@ -45,9 +47,14 @@ function useServerPrefs() {
       lastAt = now;
       apiGet<Record<string, string>>('/settings', undefined, next.signal)
         .then(
-          s => applyServerPrefs(s),
+          s => {
+            if (next.signal.aborted) return;
+            applyServerPrefs(s);
+            if (panel) setHiddenLimits(s.tray_hidden_limits ?? '');
+          },
           () => {
-            // Settings unavailable or aborted: keep the current choice.
+            // A failed refresh keeps the last known choice.
+            if (panel && !next.signal.aborted) setHiddenLimits(cur => cur ?? '');
           },
         )
         .finally(() => {
@@ -69,7 +76,8 @@ function useServerPrefs() {
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('tokendot:prefs', onBroadcast);
     };
-  }, [applyServerPrefs]);
+  }, [applyServerPrefs, panel]);
+  return hiddenLimits;
 }
 
 /** Every request was refused: the page was not opened through the link with the token. */

@@ -926,6 +926,8 @@
   "settings.general.retentionInvalid": "月数は 1～120 の整数で入力してください。",
   "settings.general.running": "実行中のバージョン {version}",
   "settings.general.title": "一般",
+  "settings.general.trayLimits": "トレイの使用制限",
+  "settings.general.trayLimitsHelp": "トレイパネルに使用制限を表示するエージェントを選びます。すべてのチェックを外すと使用制限の欄が非表示になります。データ収集、統計、共有画像には影響しません。",
   "settings.general.upToDate": "最新です（{time} に確認）",
   "settings.general.updateCheck": "アップデートを確認",
   "settings.general.updateCheckHelp": "トレイパネルかメインウィンドウを開いたときに、1 日 1 回まで api.tokendot.app に最新バージョンを問い合わせます。つながらないときは GitHub に問い合わせます。リクエストに含まれるのは TokenDot のバージョン、OS、アーキテクチャだけで、使用量、セッション、アカウントのデータは送りません。",
