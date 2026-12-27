@@ -722,6 +722,38 @@ func TestToday(t *testing.T) {
 	}
 }
 
+func TestTodayRateLimitsByWindow(t *testing.T) {
+	s := openTest(t)
+	check := func(want ...model.RateLimit) {
+		t.Helper()
+		today, err := s.Today(context.Background(), TodayQuery{Now: base + minute})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.EqualFunc(today.RateLimits, want, func(got RateLimitRow, w model.RateLimit) bool {
+			return got == RateLimitRow(w)
+		}) {
+			t.Fatalf("rate limits = %+v, want %+v", today.RateLimits, want)
+		}
+	}
+
+	claude := model.RateLimit{Agent: "claude-code", Name: "seven_day", TS: base, WindowMinutes: 10080, UsedPercent: 30}
+	short := model.RateLimit{Agent: "codex", Name: "primary", TS: base - 8*day, WindowMinutes: 300, ResetsAt: base - 8*day + 5*hourMS}
+	weekly := model.RateLimit{Agent: "codex", Name: "secondary", TS: base - 8*day, WindowMinutes: 10080, UsedPercent: 70, ResetsAt: base - day}
+	applyOK(t, s, Batch{RateLimits: []model.RateLimit{claude, short, weekly}})
+	check(claude, short, weekly)
+
+	// Codex now reports only the weekly window, under primary.
+	current := model.RateLimit{Agent: "codex", Name: "primary", TS: base, WindowMinutes: 10080, UsedPercent: 10, ResetsAt: base + 7*day}
+	applyOK(t, s, Batch{RateLimits: []model.RateLimit{current}})
+	check(claude, current)
+
+	// A newer secondary wins even when neither reading has expired.
+	current.Name, current.TS, current.UsedPercent = "secondary", base+minute, 11
+	applyOK(t, s, Batch{RateLimits: []model.RateLimit{current}})
+	check(claude, current)
+}
+
 func TestListsAndOverview(t *testing.T) {
 	ctx := context.Background()
 	s := openTest(t)

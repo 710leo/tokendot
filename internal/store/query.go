@@ -1055,8 +1055,13 @@ func (s *Store) Today(ctx context.Context, q TodayQuery) (Today, error) {
 		out.BaselineCostUSD, out.BaselineTokens = &b, &bt
 	}
 
+	// Codex can move the weekly window from secondary to primary and stop
+	// reporting secondary. Show the newest snapshot for each known duration.
 	rows, err := s.r.QueryContext(ctx, `SELECT agent, name, ts, used_percent, window_minutes, resets_at,
-		COALESCE(plan_type, '') FROM rate_limits ORDER BY agent, name`)
+		COALESCE(plan_type, '') FROM (
+			SELECT *, ROW_NUMBER() OVER (PARTITION BY agent, window_minutes ORDER BY ts DESC, name) AS rn
+			FROM rate_limits
+		) WHERE window_minutes <= 0 OR rn = 1 ORDER BY agent, name`)
 	if err != nil {
 		return Today{}, err
 	}
