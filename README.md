@@ -210,6 +210,8 @@ TokenDot's database stores numbers: token counts, costs, durations and error typ
 
 The folder holds `tokendot.db`, a SQLite database (with its `-wal` and `-shm` files), and small cache files: `prices.json` if you updated the price list, the reset reminder caches, and the last update check. **Settings → Data** links to a status page that shows the database location and what was read from each agent.
 
+[Export Claude Code token counts by project and model](docs/usage-export.md) without session titles or paths.
+
 Details (requests, turns, tool calls) are kept for 13 months by default, and hourly totals are kept for good, so trends stay intact. Change the retention under **Settings → General**.
 
 ### When it connects to the internet
